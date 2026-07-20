@@ -1,0 +1,76 @@
+package com.fraudengine.api.controller;
+
+import com.fraudengine.api.dto.request.TransactionAssessmentRequest;
+import com.fraudengine.api.dto.response.FraudEvaluationResponse;
+import com.fraudengine.domain.model.Transaction;
+import com.fraudengine.domain.service.FraudEvaluationService;
+import com.fraudengine.domain.service.FraudRuleQueryService;
+import com.fraudengine.api.dto.response.EvaluationStatsResponse;
+import com.fraudengine.persistence.mapper.FraudEvaluationMapper;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/evaluations")
+@Tag(name = "Fraud Evaluations", description = "Submit and retrieve fraud evaluation results")
+public class FraudEvaluationController {
+
+    private final FraudEvaluationService fraudEvaluationService;
+    private final FraudRuleQueryService fraudRuleQueryService;
+    private final FraudEvaluationMapper fraudEvaluationMapper;
+
+    public FraudEvaluationController(
+            FraudEvaluationService fraudEvaluationService,
+            FraudRuleQueryService fraudRuleQueryService,
+            FraudEvaluationMapper fraudEvaluationMapper) {
+        this.fraudEvaluationService = fraudEvaluationService;
+        this.fraudRuleQueryService = fraudRuleQueryService;
+        this.fraudEvaluationMapper = fraudEvaluationMapper;
+    }
+
+    @PostMapping("/assess")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Synchronously evaluate a transaction for fraud")
+    public FraudEvaluationResponse assess(@Valid @RequestBody TransactionAssessmentRequest request) {
+        Transaction transaction = new Transaction(
+                request.transactionId(), request.externalRef(), request.customerId(),
+                request.accountId(), request.merchantId(), request.merchantCategory(),
+                request.amount(), request.currency(), request.countryCode(),
+                request.ipAddress(), request.occurredAt()
+        );
+        return fraudEvaluationMapper.toResponse(
+                fraudEvaluationMapper.toEntity(fraudEvaluationService.evaluate(transaction))
+        );
+    }
+
+    @GetMapping("/{evaluationId}")
+    @Operation(summary = "Retrieve a single evaluation with full rule breakdown")
+    public FraudEvaluationResponse findById(@PathVariable UUID evaluationId) {
+        return fraudEvaluationMapper.toResponse(fraudEvaluationService.findById(evaluationId));
+    }
+
+    @GetMapping
+    @Operation(summary = "Paginated list of evaluations, optionally filtered by decision or customerId")
+    public Page<FraudEvaluationResponse> findAll(
+            @RequestParam(required = false) String decision,
+            @RequestParam(required = false) String customerId,
+            @PageableDefault(size = 20, sort = "evaluatedAt") Pageable pageable) {
+        return fraudEvaluationService.findAll(decision, customerId, pageable)
+                .map(fraudEvaluationMapper::toResponse);
+    }
+
+    @GetMapping("/stats")
+    @Operation(summary = "Aggregate statistics: counts by decision and average risk score")
+    public ResponseEntity<EvaluationStatsResponse> stats() {
+        return ResponseEntity.ok(fraudRuleQueryService.stats());
+    }
+}

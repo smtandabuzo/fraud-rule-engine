@@ -1,0 +1,32 @@
+package com.fraudengine.security;
+
+import com.fraudengine.persistence.entity.ApiKeyEntity;
+import com.fraudengine.persistence.repository.ApiKeyRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Component;
+
+import java.util.Optional;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ApiKeyValidator {
+
+    // BCryptPasswordEncoder is stateless — instantiated directly to avoid a
+    // circular dependency with SecurityConfig (which also needs this filter).
+    private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder();
+
+    private final ApiKeyRepository apiKeyRepository;
+
+    public Optional<String> validate(String rawKey) {
+        if (rawKey == null || rawKey.isBlank()) {
+            return Optional.empty();
+        }
+        return apiKeyRepository.findByActiveTrue().stream()
+                .filter(key -> ENCODER.matches(rawKey, key.getKeyHash()))
+                .findFirst()
+                .map(ApiKeyEntity::getClientName);
+    }
+}
