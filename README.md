@@ -37,6 +37,65 @@ transaction-service  →  Kafka (fraud.transactions)
 
 Decision thresholds: score ≥ 70 → `BLOCKED`; score ≥ 30 → `FLAGGED`; otherwise `APPROVED`.
 
+## Kafka security
+
+All application-facing Kafka listeners use **SASL_SSL** — SCRAM-SHA-512 mutual authentication over TLS. The broker exposes four listeners:
+
+| Listener | Port | Protocol | Purpose |
+|---|---|---|---|
+| `INIT` | 9092 | PLAINTEXT | One-shot credential provisioning only — **no host mapping, unreachable outside Docker** |
+| `INTERNAL` | 9094 | SASL_SSL | Docker Compose services (`fraud-service`, `transaction-service`, Kafka UI) |
+| `EXTERNAL` | 29092 | SASL_SSL | Host machine — IDE runs, local CLI tooling |
+| `CONTROLLER` | 9093 | PLAINTEXT | KRaft internal consensus — never client-facing |
+
+### Why the INIT listener exists
+
+SCRAM-SHA-512 credentials are stored in Kafka's metadata log, not in a static configuration file. This means credentials must be written to a running broker via `kafka-configs.sh`. If every listener requires SASL authentication, `kafka-configs.sh` has no connection to create the first user — a bootstrap deadlock.
+
+The `kafka-init` one-shot container resolves this by connecting to the `INIT` listener (PLAINTEXT, Docker-internal only) to provision two SCRAM principals into the metadata log before any application service starts. Once provisioned, `kafka-init` exits and is never restarted. All subsequent connections exclusively use `INTERNAL` or `EXTERNAL` (both SASL_SSL).
+
+This is the same pattern used by production Kafka operators (Strimzi, Confluent Operator): an internal admin channel protected by network segmentation rather than authentication. In Kubernetes, a `NetworkPolicy` restricts the admin port to the operator namespace. In Docker Compose, the equivalent is that port 9092 has no host mapping — it exists only on the private Docker bridge and is unreachable from outside the stack.
+
+### SCRAM principals
+
+The `kafka-init` container provisions two least-privilege principals, one per service:
+
+| Principal | Default password env var | Default value | Used by |
+|---|---|---|---|
+| `fraud-service` | `KAFKA_FRAUD_SERVICE_PASSWORD` | `fraud-service-secret` | `fraud-service` consumer + producer |
+| `transaction-service` | `KAFKA_TXN_SERVICE_PASSWORD` | `txn-service-secret` | `transaction-service` producer |
+
+Override before starting the stack:
+```bash
+export KAFKA_FRAUD_SERVICE_PASSWORD=your-strong-password
+export KAFKA_TXN_SERVICE_PASSWORD=your-strong-password
+docker compose up --build
+```
+
+### TLS certificates
+
+`docker/kafka/certs/` contains development-only, self-signed certificates (CA CN: `fraud-engine-dev-ca`, valid 365 days). They are committed to the repository because they have no value outside this codebase. The broker certificate includes SANs for both `kafka` (Docker-internal hostname) and `localhost` (host access), so hostname verification is enabled and passes on both connection paths.
+
+In production, replace with certificates issued by your corporate PKI and store passwords in your secrets manager (Vault, AWS Secrets Manager, Kubernetes Secrets with external-secrets-operator).
+
+To regenerate after expiry:
+```bash
+# Re-run the generation commands in docs/DESIGN.md § Certificate generation
+# Commit the three output files: ca.crt, broker.keystore.jks, client.truststore.jks
+# Private keys (*.key) are gitignored and must not be committed
+```
+
+### Running outside Docker (IDE / local CLI)
+
+When running `fraud-service` or `transaction-service` directly from an IDE, set:
+```bash
+export KAFKA_BOOTSTRAP_SERVERS=localhost:29092
+export KAFKA_SASL_USERNAME=fraud-service          # or transaction-service
+export KAFKA_SASL_PASSWORD=fraud-service-secret   # must match the value used at stack startup
+export KAFKA_SSL_TRUSTSTORE_LOCATION=/absolute/path/to/docker/kafka/certs/client.truststore.jks
+export KAFKA_SSL_TRUSTSTORE_PASSWORD=dev-kafka-secret
+```
+
 ## Prerequisites
 
 - Java 25 (e.g. via [SDKMAN](https://sdkman.io/): `sdk install java 25-open`)
@@ -183,7 +242,7 @@ See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule
 | Framework | Spring Boot 3.5.3 |
 | Persistence | PostgreSQL 16 + Flyway + Spring Data JPA |
 | Caching / state | Redis 7 (via Spring Data Redis) |
-| Messaging | Apache Kafka 3.9 (KRaft mode) |
+| Messaging | Apache Kafka 3.9 (KRaft, SASL_SSL, SCRAM-SHA-512) |
 | API docs | SpringDoc OpenAPI 3 / Swagger UI |
 | Observability | Micrometer + Prometheus (`/actuator/prometheus`) |
 | Resilience | Resilience4j circuit breaker on Redis calls |
