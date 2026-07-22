@@ -4,7 +4,6 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.engine.FraudRule;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -12,13 +11,13 @@ import java.time.Duration;
 @Component
 public class DuplicateDetectionRule implements FraudRule {
 
-    private final StringRedisTemplate redisTemplate;
+    private final RedisCircuitBreakerFacade redis;
     private final int duplicateWindowSeconds;
 
     public DuplicateDetectionRule(
-            StringRedisTemplate redisTemplate,
+            RedisCircuitBreakerFacade redis,
             @Value("${fraud.rules.duplicate-window-seconds:300}") int duplicateWindowSeconds) {
-        this.redisTemplate = redisTemplate;
+        this.redis = redis;
         this.duplicateWindowSeconds = duplicateWindowSeconds;
     }
 
@@ -27,12 +26,7 @@ public class DuplicateDetectionRule implements FraudRule {
         String fingerprint = transaction.accountId() + ":" + transaction.merchantId() + ":" + transaction.amount().toPlainString();
         String key = "dup:" + fingerprint;
 
-        Boolean exists = redisTemplate.hasKey(key);
-        if (Boolean.FALSE.equals(exists)) {
-            redisTemplate.opsForValue().set(key, transaction.transactionId(), Duration.ofSeconds(duplicateWindowSeconds));
-        }
-
-        boolean triggered = Boolean.TRUE.equals(exists);
+        boolean triggered = redis.isDuplicate(key, transaction.transactionId(), Duration.ofSeconds(duplicateWindowSeconds));
         return new RuleResult(
                 name(), triggered, triggered ? 55 : 0,
                 triggered

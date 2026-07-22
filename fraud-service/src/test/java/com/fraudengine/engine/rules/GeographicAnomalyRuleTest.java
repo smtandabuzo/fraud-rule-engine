@@ -7,11 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,23 +16,20 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
 class GeographicAnomalyRuleTest {
 
-    @Mock StringRedisTemplate redisTemplate;
-    @Mock ValueOperations<String, String> valueOps;
+    @Mock RedisCircuitBreakerFacade redis;
 
     private GeographicAnomalyRule rule;
 
     @BeforeEach
     void setUp() {
-        when(redisTemplate.opsForValue()).thenReturn(valueOps);
-        rule = new GeographicAnomalyRule(redisTemplate);
+        rule = new GeographicAnomalyRule(redis);
     }
 
     @Test
     void evaluate_noLastLocation_establishesBaseline() {
-        when(valueOps.get(anyString())).thenReturn(null);
+        when(redis.getAndSetLocation(anyString(), anyString(), any(Duration.class))).thenReturn(null);
 
         RuleResult result = rule.evaluate(TransactionFixtures.withCountry("ZA"));
 
@@ -46,7 +40,7 @@ class GeographicAnomalyRuleTest {
 
     @Test
     void evaluate_sameCountry_doesNotTrigger() {
-        when(valueOps.get(anyString())).thenReturn("ZA");
+        when(redis.getAndSetLocation(anyString(), anyString(), any(Duration.class))).thenReturn("ZA");
 
         RuleResult result = rule.evaluate(TransactionFixtures.withCountry("ZA"));
 
@@ -56,13 +50,23 @@ class GeographicAnomalyRuleTest {
 
     @Test
     void evaluate_differentCountry_triggers() {
-        when(valueOps.get(anyString())).thenReturn("ZA");
+        when(redis.getAndSetLocation(anyString(), anyString(), any(Duration.class))).thenReturn("ZA");
 
         RuleResult result = rule.evaluate(TransactionFixtures.withCountry("NG"));
 
         assertThat(result.triggered()).isTrue();
         assertThat(result.score()).isEqualTo(45);
         assertThat(result.reason()).contains("ZA").contains("NG");
+    }
+
+    @Test
+    void evaluate_redisUnavailable_doesNotTrigger() {
+        when(redis.getAndSetLocation(anyString(), anyString(), any(Duration.class))).thenReturn(null);
+
+        RuleResult result = rule.evaluate(TransactionFixtures.withCountry("ZA"));
+
+        assertThat(result.triggered()).isFalse();
+        assertThat(result.score()).isZero();
     }
 
     @Test

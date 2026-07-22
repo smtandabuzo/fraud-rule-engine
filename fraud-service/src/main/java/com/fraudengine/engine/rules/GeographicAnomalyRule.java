@@ -3,7 +3,6 @@ package com.fraudengine.engine.rules;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.engine.FraudRule;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -11,17 +10,16 @@ import java.time.Duration;
 @Component
 public class GeographicAnomalyRule implements FraudRule {
 
-    private final StringRedisTemplate redisTemplate;
+    private final RedisCircuitBreakerFacade redis;
 
-    public GeographicAnomalyRule(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
+    public GeographicAnomalyRule(RedisCircuitBreakerFacade redis) {
+        this.redis = redis;
     }
 
     @Override
     public RuleResult evaluate(Transaction transaction) {
         String key = "geo:" + transaction.accountId();
-        String lastCountry = redisTemplate.opsForValue().get(key);
-        redisTemplate.opsForValue().set(key, transaction.countryCode(), Duration.ofDays(30));
+        String lastCountry = redis.getAndSetLocation(key, transaction.countryCode(), Duration.ofDays(30));
 
         if (lastCountry == null) {
             return new RuleResult(name(), false, 0, "No prior location on record — establishing baseline");
