@@ -17,7 +17,7 @@ transaction-service  →  Kafka (transaction.received)
 
 | Module | Purpose |
 |---|---|
-| `fraud-common` | Shared DTOs, domain events |
+| `fraud-common` | Avro event schemas + generated `SpecificRecord` classes (`TransactionReceived`, `FraudEvaluationCompleted`), topic constants |
 | `fraud-service` | Rule engine, REST API, Kafka consumer, persistence |
 | `transaction-service` | Synthetic transaction publisher (load simulation) |
 
@@ -73,17 +73,19 @@ This is the same pattern used by production Kafka operators (Strimzi, Confluent 
 
 ### SCRAM principals
 
-The `kafka-init` container provisions two least-privilege principals, one per service:
+The `kafka-init` container provisions three least-privilege principals, one per service:
 
 | Principal | Default password env var | Default value | Used by |
 |---|---|---|---|
 | `fraud-service` | `KAFKA_FRAUD_SERVICE_PASSWORD` | `fraud-service-secret` | `fraud-service` consumer + producer |
 | `transaction-service` | `KAFKA_TXN_SERVICE_PASSWORD` | `txn-service-secret` | `transaction-service` producer |
+| `schema-registry` | `SCHEMA_REGISTRY_PASSWORD` | `schema-registry-secret` | Schema Registry kafkastore connection |
 
 Override before starting the stack:
 ```bash
 export KAFKA_FRAUD_SERVICE_PASSWORD=your-strong-password
 export KAFKA_TXN_SERVICE_PASSWORD=your-strong-password
+export SCHEMA_REGISTRY_PASSWORD=your-strong-password
 docker compose up --build
 ```
 
@@ -109,7 +111,10 @@ export KAFKA_SASL_USERNAME=fraud-service          # or transaction-service
 export KAFKA_SASL_PASSWORD=fraud-service-secret   # must match the value used at stack startup
 export KAFKA_SSL_TRUSTSTORE_LOCATION=/absolute/path/to/docker/kafka/certs/client.truststore.jks
 export KAFKA_SSL_TRUSTSTORE_PASSWORD=dev-kafka-secret
+export SCHEMA_REGISTRY_HOST=localhost             # Schema Registry exposed on port 8081 by Docker Compose
 ```
+
+`docker compose up` must be running so that Schema Registry is reachable at `http://localhost:8081` before the service starts.
 
 ## Prerequisites
 
@@ -249,7 +254,7 @@ curl -s -H 'X-API-Key: test-api-key-dev-001' http://localhost:8080/api/v1/rules 
 
 ### Secrets management
 
-Credentials are not stored in source control. The deploy script provisions HashiCorp Vault (dev mode) and installs the External Secrets Operator, which syncs Vault secrets into native K8s Secrets before any application pod starts:
+Credentials are not stored in source control. The deploy script installs the External Secrets Operator and provisions HashiCorp Vault, which syncs secrets into native K8s Secrets before any application pod starts:
 
 ```
 Vault kv (fraud-engine/postgres, kafka, redis)
@@ -262,6 +267,10 @@ Override any credential at deploy time without modifying files:
 ```bash
 POSTGRES_ROOT_PASSWORD=my-pass KAFKA_FRAUD_PASSWORD=my-pass bash k8s/deploy.sh
 ```
+
+**Vault mode:** the deploy script runs Vault in **dev mode** (`-dev`), which is appropriate for a local Rancher Desktop environment — it auto-unseals and requires no TLS configuration, so the demo stack starts in under two minutes. Dev mode is not persistent; secrets are repopulated by `deploy.sh` on every run. This is an intentional trade-off for local development: the ESO + Vault integration pattern, the SecretStore/ExternalSecret resource structure, and the no-secrets-in-source-control discipline are all identical to production.
+
+**Production upgrade path:** swap the dev-mode `vault server -dev` for a production Vault cluster (integrated Raft storage, TLS, auto-unseal via cloud KMS), change the ESO `SecretStore` authentication from static token to Kubernetes service-account auth (`kubernetes` auth method), and apply per-namespace Vault policies that restrict each service account to the secrets it owns. No changes to the application pods or ExternalSecret manifests are required.
 
 ### Why Rancher Desktop and not AWS
 
@@ -315,6 +324,10 @@ HTML reports and CSV histograms from the last test run are in `load-tests/result
 ## Running tests
 
 ```bash
+# Avro event classes are generated automatically during any Maven build phase (generate-sources).
+# To regenerate manually after schema changes, or to make IDE imports work before a full build:
+mvn generate-sources -pl fraud-common
+
 # Unit and slice tests only (no Docker required)
 mvn -pl fraud-service test -B
 
@@ -345,4 +358,4 @@ See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule
 | Resilience | Resilience4j circuit breaker on Redis calls |
 | Build | Maven 3.9 multi-module |
 | Containerisation | Docker Compose (local) + Kubernetes manifests (`k8s/`) |
-| Secrets management | HashiCorp Vault (dev mode) + External Secrets Operator |
+| Secrets management | HashiCorp Vault + External Secrets Operator |

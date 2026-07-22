@@ -43,7 +43,7 @@ The Fraud Rule Engine processes financial transactions from two entry points —
 
 | Module | Responsibility |
 |---|---|
-| `fraud-common` | Shared Kafka event types (`TransactionReceived`, `FraudEvaluationCompleted`), topic constants |
+| `fraud-common` | Avro event schemas (`.avsc`), Avro-generated `SpecificRecord` classes (`TransactionReceived`, `FraudEvaluationCompleted`), topic constants |
 | `transaction-service` | Upstream payment processing service. Publishes `TransactionReceived` events to Kafka at a configurable rate, simulating a real payment flow with standard, suspicious, and high-risk transaction profiles |
 | `fraud-service` | Core engine — Kafka consumer, rule evaluation, persistence, REST API |
 
@@ -279,7 +279,7 @@ curl -s -X POST \
 
 ### Redis circuit breaker
 
-All three Redis operations — velocity recording, duplicate fingerprint check, and geographic location update — are routed through `RedisCircuitBreakerFacade`, which wraps every call in a Resilience4j `CircuitBreaker("redis")` configured via `application.properties`.
+All three Redis operations — velocity recording, duplicate fingerprint check, and geographic location update — are routed through `RedisCircuitBreakerFacade`, which wraps every call in a Resilience4j `CircuitBreaker("redis")` configured via `application.yml`.
 
 | Operation | Safe default on open circuit | Effect |
 |---|---|---|
@@ -383,6 +383,6 @@ that would not be present in a real ingress/load-balancer path.
 
 - **Per-client resource authorization**: associate each API key with an allowed customer scope; enforce at the repository query level. Currently any authenticated client can query any customer's evaluations.
 - ~~**OpenTelemetry distributed tracing**~~ — implemented: W3C `traceparent` propagation across HTTP and Kafka; see `§ Distributed Tracing`.
-- **Schema registry**: register `TransactionReceived` and `FraudEvaluationCompleted` in Confluent Schema Registry or Apicurio with Avro schemas; document the schema evolution contract.
+- ~~**Schema registry**: register `TransactionReceived` and `FraudEvaluationCompleted` in Confluent Schema Registry or Apicurio with Avro schemas; document the schema evolution contract.~~ — implemented: Confluent Schema Registry 7.8 with Avro SpecificRecord, BACKWARD compatibility; see `§ Event Schema Contract`.
 - **Contract tests**: Pact consumer-driven contract tests between `transaction-service` and `fraud-service` to catch schema breaking changes before they reach production.
 - **Rule weight configuration via DB**: allow operations to tune rule weights and thresholds at runtime without a deployment.
