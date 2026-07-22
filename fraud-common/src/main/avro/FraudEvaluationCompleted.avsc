@@ -1,0 +1,16 @@
+{
+  "type": "record",
+  "name": "FraudEvaluationCompleted",
+  "namespace": "com.fraudengine.common.event",
+  "doc": "Event published by fraud-service after the rule engine has reached a decision on a transaction.",
+  "fields": [
+    {"name": "evaluationId",  "type": "string"},
+    {"name": "transactionId", "type": "string"},
+    {"name": "customerId",    "type": "string"},
+    {"name": "decision",      "type": "string",
+     "doc": "One of APPROVED, FLAGGED, or BLOCKED."},
+    {"name": "riskScore",     "type": "int"},
+    {"name": "evaluatedAt",   "type": {"type": "long", "logicalType": "timestamp-millis"},
+     "doc": "Evaluation timestamp as epoch-millis; maps to java.time.Instant via TimestampMillisConversion."}
+  ]
+}

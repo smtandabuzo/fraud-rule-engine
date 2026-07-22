@@ -1,0 +1,21 @@
+{
+  "type": "record",
+  "name": "TransactionReceived",
+  "namespace": "com.fraudengine.common.event",
+  "doc": "Event published by transaction-service when a payment is submitted for fraud screening. amount is a decimal string to preserve BigDecimal precision without a custom logical type.",
+  "fields": [
+    {"name": "transactionId",    "type": "string"},
+    {"name": "externalRef",      "type": "string"},
+    {"name": "customerId",       "type": "string"},
+    {"name": "accountId",        "type": "string"},
+    {"name": "merchantId",       "type": "string"},
+    {"name": "merchantCategory", "type": "string"},
+    {"name": "amount",           "type": "string",
+     "doc": "Decimal string — e.g. \"1000.00\". Using string avoids a custom logical type while preserving BigDecimal precision."},
+    {"name": "currency",         "type": "string"},
+    {"name": "countryCode",      "type": "string"},
+    {"name": "ipAddress",        "type": ["null", "string"], "default": null},
+    {"name": "occurredAt",       "type": {"type": "long", "logicalType": "timestamp-millis"},
+     "doc": "Transaction timestamp as epoch-millis; maps to java.time.Instant via TimestampMillisConversion."}
+  ]
+}

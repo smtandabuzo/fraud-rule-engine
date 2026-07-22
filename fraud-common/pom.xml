@@ -12,16 +12,39 @@
 
     <artifactId>fraud-common</artifactId>
     <name>Fraud Common</name>
-    <description>Shared Kafka events, topic constants, and enums</description>
+    <description>Shared Kafka events (Avro), topic constants, and enums</description>
 
     <dependencies>
         <dependency>
-            <groupId>com.fasterxml.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.datatype</groupId>
-            <artifactId>jackson-datatype-jsr310</artifactId>
+            <groupId>org.apache.avro</groupId>
+            <artifactId>avro</artifactId>
+            <version>${avro.version}</version>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.avro</groupId>
+                <artifactId>avro-maven-plugin</artifactId>
+                <version>${avro.version}</version>
+                <executions>
+                    <execution>
+                        <phase>generate-sources</phase>
+                        <goals><goal>schema</goal></goals>
+                        <configuration>
+                            <sourceDirectory>${project.basedir}/src/main/avro</sourceDirectory>
+                            <outputDirectory>${project.build.directory}/generated-sources/avro</outputDirectory>
+                            <!-- Map Avro string to java.lang.String (not CharSequence) -->
+                            <stringType>String</stringType>
+                            <customConversions>
+                                <!-- Maps timestamp-millis logical type to java.time.Instant -->
+                                <conversion>org.apache.avro.data.TimeConversions$TimestampMillisConversion</conversion>
+                            </customConversions>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>
