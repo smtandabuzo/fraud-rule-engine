@@ -78,6 +78,7 @@ POSTGRES_APP_PASSWORD="${POSTGRES_APP_PASSWORD:-fraudpass}"
 REDIS_PASSWORD="${REDIS_PASSWORD:-redis-k8s-secret}"
 KAFKA_FRAUD_PASSWORD="${KAFKA_FRAUD_PASSWORD:-fraud-service-secret}"
 KAFKA_TXN_PASSWORD="${KAFKA_TXN_PASSWORD:-txn-service-secret}"
+KAFKA_SCHEMA_REGISTRY_PASSWORD="${KAFKA_SCHEMA_REGISTRY_PASSWORD:-schema-registry-secret}"
 
 _vault kv put secret/fraud-engine/postgres \
   postgres-password="${POSTGRES_ROOT_PASSWORD}" \
@@ -86,6 +87,7 @@ _vault kv put secret/fraud-engine/postgres \
 _vault kv put secret/fraud-engine/kafka \
   fraud-service-password="${KAFKA_FRAUD_PASSWORD}" \
   txn-service-password="${KAFKA_TXN_PASSWORD}" \
+  schema-registry-password="${KAFKA_SCHEMA_REGISTRY_PASSWORD}" \
   truststore-password="${JKS_PASSWORD}"
 
 _vault kv put secret/fraud-engine/redis \
@@ -125,7 +127,7 @@ kubectl apply -f "$SCRIPT_DIR/external-secrets.yaml"
 echo "==> Waiting for secrets to sync from Vault..."
 kubectl wait secretstore/vault-backend \
   -n "${NAMESPACE}" --for=condition=Ready --timeout=60s
-for es in fraud-service-secrets transaction-service-secrets postgres-credentials redis-credentials; do
+for es in fraud-service-secrets transaction-service-secrets schema-registry-secrets postgres-credentials redis-credentials; do
   kubectl wait externalsecret/"${es}" \
     -n "${NAMESPACE}" --for=condition=Ready --timeout=60s
 done
@@ -268,6 +270,7 @@ echo "==> Applying application manifests..."
 # are now owned by ExternalSecret resources and synced from Vault above.
 kubectl apply -f "$SCRIPT_DIR/configmap.yaml"
 kubectl apply -f "$SCRIPT_DIR/jaeger.yaml"
+kubectl apply -f "$SCRIPT_DIR/schema-registry.yaml"
 kubectl apply -f "$SCRIPT_DIR/deployment.yaml"
 kubectl apply -f "$SCRIPT_DIR/service.yaml"
 kubectl apply -f "$SCRIPT_DIR/hpa.yaml"

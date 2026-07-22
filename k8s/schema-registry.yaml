@@ -1,0 +1,102 @@
+# Confluent Schema Registry — Deployment + Service
+# Connects to Kafka with SASL_SSL + SCRAM-SHA-512 using a dedicated principal.
+# The schema-registry SCRAM user is bootstrapped alongside fraud-service and
+# transaction-service in the kafka-init container (see kafka.yaml).
+#
+# Production Rancher:
+#   - Pin image by digest for reproducible deployments
+#   - Add HorizontalPodAutoscaler for multi-instance HA
+#   - Use cert-manager for TLS between schema-registry and Kafka
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: schema-registry
+  namespace: fraud-engine
+  labels:
+    app: schema-registry
+spec:
+  selector:
+    app: schema-registry
+  ports:
+    - name: http
+      port: 8081
+      targetPort: 8081
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: schema-registry
+  namespace: fraud-engine
+  labels:
+    app: schema-registry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: schema-registry
+  template:
+    metadata:
+      labels:
+        app: schema-registry
+    spec:
+      containers:
+        - name: schema-registry
+          image: confluentinc/cp-schema-registry:7.8.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8081
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "384Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          env:
+            - name: SCHEMA_REGISTRY_HOST_NAME
+              value: schema-registry
+            - name: SCHEMA_REGISTRY_LISTENERS
+              value: "http://0.0.0.0:8081"
+            - name: SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS
+              value: "kafka.fraud-engine.svc.cluster.local:9092"
+            - name: SCHEMA_REGISTRY_KAFKASTORE_SECURITY_PROTOCOL
+              value: SASL_SSL
+            - name: SCHEMA_REGISTRY_KAFKASTORE_SASL_MECHANISM
+              value: SCRAM-SHA-512
+            - name: SCHEMA_REGISTRY_KAFKASTORE_SASL_JAAS_CONFIG
+              value: "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"schema-registry\" password=\"$(KAFKA_SCHEMA_REGISTRY_PASSWORD)\";"
+            - name: SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_LOCATION
+              value: "/etc/kafka/certs/kafka.truststore.jks"
+            - name: SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_PASSWORD
+              value: "kafka-k8s-secret"
+            - name: SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_TYPE
+              value: JKS
+            - name: KAFKA_SCHEMA_REGISTRY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: schema-registry-secrets
+                  key: kafka-sasl-password
+          volumeMounts:
+            - name: kafka-truststore
+              mountPath: /etc/kafka/certs
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /subjects
+              port: 8081
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 5
+          livenessProbe:
+            httpGet:
+              path: /subjects
+              port: 8081
+            initialDelaySeconds: 40
+            periodSeconds: 20
+            failureThreshold: 3
+      volumes:
+        - name: kafka-truststore
+          secret:
+            secretName: kafka-client-truststore
