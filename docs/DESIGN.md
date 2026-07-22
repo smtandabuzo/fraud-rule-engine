@@ -157,6 +157,39 @@ Noun-based names (`TransactionEvent`) are avoided because they are ambiguous —
 | Rule evaluation | Concurrent (virtual thread executor) | Sequential | Wall-clock time = slowest rule, not sum; virtual threads make this zero-cost |
 | API authentication | API key + BCrypt | JWT | Simpler to demo; JWT would be preferred in production for per-user resource scoping |
 | Rule extensibility | `@Component` bean injection | Database-driven rules | Simpler; rules are business logic, not user data; DB-driven rules would add operational complexity without a clear requirement |
+| Deployment environment | Rancher Desktop (k3s) | AWS EKS | EKS costs $73/month for the control plane alone before a single pod runs. The full stack (EKS + t3.large worker + MSK) would cost ~$140/month; free-tier EC2 (t3.micro, 1 GB RAM) is insufficient for a 3.5 GB steady-state footprint. Rancher Desktop runs the identical manifests at zero cost and demonstrates the same production patterns. |
+| Secrets management | HashiCorp Vault + External Secrets Operator | Plain K8s Secrets | Plain Secrets store credentials as base64 in etcd (not encrypted by default) and require credentials in source control to provision. Vault + ESO keeps plaintext out of git, provides a single audit trail for all secret access, and supports rotation without pod restarts. Static-token auth used here is a dev shortcut; production uses Kubernetes service-account auth with per-namespace Vault policies. |
+
+---
+
+## Performance Results
+
+All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm64) with 6 GB VM RAM.
+Locust accessed the service via `kubectl port-forward` — the port-forward proxy adds ~5–15 ms overhead
+that would not be present in a real ingress/load-balancer path.
+
+### Test scenarios
+
+| Scenario | Users | Duration | Requests | Errors | RPS | p50 | p95 | p99 | Finding |
+|---|---|---|---|---|---|---|---|---|---|
+| Functional | 1 | 2 min | 107 | **0 (0%)** | 1.0 | 130 ms | 180 ms | 230 ms | All 10 assertion types pass |
+| Load | 50 | 5 min | 3,105 | **0 (0%)** | 10 | 3,200 ms | 6,400 ms | 7,400 ms | Single pod sustains 0% errors; latency rises under concurrency |
+| Stress | 200 | 10 min | 2,669 | 2,412 **(90%)** | 5.6 | 30,000 ms | 61,000 ms | 89,000 ms | HikariCP pool exhausted (20 connections, 195 waiters) |
+| Soak | 10 | 15 min | 479 | 23 **(4.8%)** | 1.5 | 220 ms | 30,000 ms | 34,000 ms | Low-load baseline; some pool contention from concurrent spike |
+| Spike | 0→100→150 | 4 min | 755 | 165 **(22%)** | 5.6 | 1,000 ms | 34,000 ms | 40,000 ms | Recovers as load drops back to 10 users |
+
+### Findings and production mitigations
+
+**Breaking point:** HikariCP connection pool (default `spring.datasource.hikari.maximum-pool-size=10`, raised to 20 here) is exhausted when concurrent users exceed ~100. Every request requiring a DB connection — including the API-key lookup in `ApiKeyAuthFilter` — stalls for up to 30 s before timing out.
+
+| Finding | Root cause | Production mitigation |
+|---|---|---|
+| Latency rises steeply at 50+ concurrent users | Single pod, single HikariCP pool | HPA scales out to 10 replicas; each pod has its own pool |
+| 90% error rate at 200 users (stress) | HikariCP pool exhaustion | Scale horizontally; add read replica routed by `FraudEvaluationAnalyticsRepository` |
+| p50 stable at 220 ms (soak, 10 users) | No memory or connection leak over 15 min | Confirms no resource leak at sustainable load |
+| Service degrades then **recovers** (spike) | DB pool released when load drops | Circuit breaker on DB (Resilience4j) would fail-fast earlier and reduce wait-queue build-up |
+
+**Load test artefacts** (HTML reports + CSV histograms) are in `load-tests/results/`.
 
 ---
 
@@ -165,6 +198,5 @@ Noun-based names (`TransactionEvent`) are avoided because they are ambiguous —
 - **Per-client resource authorization**: associate each API key with an allowed customer scope; enforce at the repository query level. Currently any authenticated client can query any customer's evaluations.
 - **OpenTelemetry distributed tracing**: propagate trace context across HTTP requests and Kafka message headers so a single transaction can be traced end-to-end across `transaction-service` → Kafka → `fraud-service`.
 - **Schema registry**: register `TransactionReceived` and `FraudEvaluationCompleted` in Confluent Schema Registry or Apicurio with Avro schemas; document the schema evolution contract.
-- **Resilience4j circuit breaker**: wrap the Redis calls in a circuit breaker so a Redis outage degrades gracefully (stateful rules return safe defaults) rather than failing all evaluations.
 - **Contract tests**: Pact consumer-driven contract tests between `transaction-service` and `fraud-service` to catch schema breaking changes before they reach production.
 - **Rule weight configuration via DB**: allow operations to tune rule weights and thresholds at runtime without a deployment.

@@ -1,0 +1,6 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,GET /actuator/health [soak],HTTPError('503 Server Error:  for url: GET /actuator/health [soak]'),1,2026-07-22T17:44:44Z,2026-07-22T17:44:44Z
+POST,POST /evaluations/assess [soak],HTTPError('403 Client Error:  for url: POST /evaluations/assess [soak]'),9,2026-07-22T17:44:41Z,2026-07-22T17:47:34Z
+GET,GET /evaluations [soak],HTTPError('403 Client Error:  for url: GET /evaluations [soak]'),8,2026-07-22T17:44:41Z,2026-07-22T17:47:36Z
+POST,POST /evaluations/assess [soak],HTTPError('500 Server Error:  for url: POST /evaluations/assess [soak]'),3,2026-07-22T17:44:41Z,2026-07-22T17:45:14Z
+GET,GET /evaluations/stats [soak],HTTPError('403 Client Error:  for url: GET /evaluations/stats [soak]'),2,2026-07-22T17:44:37Z,2026-07-22T17:47:34Z

@@ -1,0 +1,5 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,GET /evaluations [stress],HTTPError('403 Client Error:  for url: GET /evaluations [stress]'),413,2026-07-22T16:43:01Z,2026-07-22T16:50:21Z
+POST,POST /evaluations/assess [stress],HTTPError('500 Server Error:  for url: POST /evaluations/assess [stress]'),228,2026-07-22T16:43:01Z,2026-07-22T16:50:18Z
+POST,POST /evaluations/assess [stress],HTTPError('403 Client Error:  for url: POST /evaluations/assess [stress]'),1763,2026-07-22T16:43:01Z,2026-07-22T16:50:22Z
+GET,GET /evaluations [stress],HTTPError('500 Server Error:  for url: GET /evaluations [stress]'),8,2026-07-22T16:44:36Z,2026-07-22T16:50:14Z

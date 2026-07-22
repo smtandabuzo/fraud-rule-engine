@@ -1,0 +1,13 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,GET /evaluations/stats,HTTPError('403 Client Error:  for url: GET /evaluations/stats'),3,2026-07-22T17:44:37Z,2026-07-22T17:45:47Z
+POST,POST /evaluations/assess [blocked-country],HTTPError('500 Server Error:  for url: POST /evaluations/assess [blocked-country]'),3,2026-07-22T17:44:40Z,2026-07-22T17:44:41Z
+GET,GET /evaluations [paginated],HTTPError('403 Client Error:  for url: GET /evaluations [paginated]'),25,2026-07-22T17:44:37Z,2026-07-22T17:45:47Z
+POST,POST /evaluations/assess [high-value],HTTPError('500 Server Error:  for url: POST /evaluations/assess [high-value]'),10,2026-07-22T17:44:37Z,2026-07-22T17:45:47Z
+GET,GET /actuator/health,HTTPError('503 Server Error:  for url: GET /actuator/health'),7,2026-07-22T17:44:32Z,2026-07-22T17:45:17Z
+GET,GET /rules,HTTPError('403 Client Error:  for url: GET /rules'),12,2026-07-22T17:44:37Z,2026-07-22T17:45:14Z
+GET,GET /evaluations [paginated],HTTPError('500 Server Error:  for url: GET /evaluations [paginated]'),1,2026-07-22T17:44:40Z,2026-07-22T17:44:40Z
+POST,POST /evaluations/assess [blocked-country],HTTPError('403 Client Error:  for url: POST /evaluations/assess [blocked-country]'),6,2026-07-22T17:44:37Z,2026-07-22T17:45:14Z
+GET,GET /evaluations [decision=FLAGGED],HTTPError('403 Client Error:  for url: GET /evaluations [decision=FLAGGED]'),25,2026-07-22T17:44:37Z,2026-07-22T17:45:15Z
+POST,POST /evaluations/assess [high-value],HTTPError('403 Client Error:  for url: POST /evaluations/assess [high-value]'),17,2026-07-22T17:44:32Z,2026-07-22T17:45:47Z
+POST,POST /evaluations/assess [standard],HTTPError('500 Server Error:  for url: POST /evaluations/assess [standard]'),14,2026-07-22T17:44:41Z,2026-07-22T17:45:14Z
+POST,POST /evaluations/assess [standard],HTTPError('403 Client Error:  for url: POST /evaluations/assess [standard]'),42,2026-07-22T17:44:37Z,2026-07-22T17:45:47Z
