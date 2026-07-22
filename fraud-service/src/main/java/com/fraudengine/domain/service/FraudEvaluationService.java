@@ -9,6 +9,7 @@ import com.fraudengine.kafka.producer.FraudEvaluationEventPublisher;
 import com.fraudengine.persistence.entity.FraudEvaluationEntity;
 import com.fraudengine.persistence.mapper.FraudEvaluationMapper;
 import com.fraudengine.persistence.repository.FraudEvaluationRepository;
+import io.micrometer.observation.annotation.Observed;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.data.domain.Page;
@@ -39,6 +40,7 @@ public class FraudEvaluationService {
         this.eventPublisher = eventPublisher;
     }
 
+    @Observed(name = "fraud.evaluation", contextualName = "evaluate-transaction")
     @Transactional
     public FraudEvaluation evaluate(Transaction transaction) {
         MDC.put("transactionId", transaction.transactionId());

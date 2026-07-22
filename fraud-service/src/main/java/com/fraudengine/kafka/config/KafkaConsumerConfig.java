@@ -51,6 +51,7 @@ public class KafkaConsumerConfig {
         ConcurrentKafkaListenerContainerFactory<String, TransactionReceived> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory);
+        factory.getContainerProperties().setObservationEnabled(true);
 
         SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("kafka-listener-");
         executor.setVirtualThreads(true);

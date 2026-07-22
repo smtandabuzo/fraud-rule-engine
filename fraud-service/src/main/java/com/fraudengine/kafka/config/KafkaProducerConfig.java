@@ -25,6 +25,8 @@ public class KafkaProducerConfig {
     @Bean
     public KafkaTemplate<String, FraudEvaluationCompleted> kafkaTemplate(
             ProducerFactory<String, FraudEvaluationCompleted> producerFactory) {
-        return new KafkaTemplate<>(producerFactory);
+        KafkaTemplate<String, FraudEvaluationCompleted> template = new KafkaTemplate<>(producerFactory);
+        template.setObservationEnabled(true);
+        return template;
     }
 }
