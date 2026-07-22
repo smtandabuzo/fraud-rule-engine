@@ -116,8 +116,9 @@ Noun-based names (`TransactionEvent`) are avoided because they are ambiguous —
 - **KRaft mode** — no Zookeeper. Single combined broker+controller node in both Docker Compose and Kubernetes; scales to a multi-node cluster in production with no config changes other than `KAFKA_CONTROLLER_QUORUM_VOTERS`.
 - **Kubernetes StatefulSet** (`k8s/kafka.yaml`) uses `apache/kafka:latest` (official ASF image). The Bitnami Kafka image is no longer freely available — Bitnami Secure Images require a paid subscription (gated since August 2025). SCRAM-SHA-512 credentials are bootstrapped in the init container via `kafka-storage.sh --add-scram` before the broker starts, so no PLAINTEXT listener is needed. `deploy.sh` regenerates TLS certificates on every run and restarts the StatefulSet so the broker always picks up the current keystore.
 - **Producer**: `acks=all`, `retries=3`, `enable.idempotence=true` — strongest durability guarantee; producer-side deduplication prevents retry-induced duplicates.
-- **Consumer**: DLT (Dead Letter Topic) with 3 retries + 1s fixed backoff for transient failures. `DeserializationException` bypasses retries entirely and goes straight to `transaction.received.DLT`, preventing a poison pill from stalling the partition.
-- **Idempotent consumer**: duplicate `TransactionReceived` events (Kafka at-least-once delivery) are detected at the service layer via `existsByTransactionId` and silently acknowledged without re-processing.
+- **Consumer**: DLT (Dead Letter Topic) with 3 retries + 1s fixed backoff for transient failures. `DeserializationException` and `IllegalArgumentException` bypass retries entirely and go straight to `transaction.received.DLT`, preventing a poison pill from stalling the partition.
+- **DLT consumer** (`DltConsumer`): a separate `@KafkaListener` on `transaction.received.DLT` using a `ByteArrayDeserializer` consumer factory so it can receive any payload — including messages that failed deserialization in the first place. Extracts `kafka_dlt-original-topic`, `kafka_dlt-exception-fqcn`, and `kafka_dlt-exception-message` headers and logs a structured ERROR for alerting. The MDC field `dltOriginalTopic` scopes the log line for correlation. A separate group ID (`{group-id}-dlt`) and `dltListenerContainerFactory` isolate the DLT consumer from the main processing pipeline.
+- **Idempotent consumer**: duplicate `TransactionReceived` events (Kafka at-least-once delivery) are detected at the service layer via `existsByTransactionId` and silently acknowledged without re-processing. `TransactionAlreadyProcessedException` is caught inside the consumer and is NOT re-thrown — the message is acked and never delivered to the DLT.
 
 ---
 
@@ -189,6 +190,8 @@ The circuit breaker opens after a configurable failure rate threshold and transi
 |---|---|---|
 | Unit — rule logic | JUnit 5, AssertJ | Each of the nine `FraudRule` implementations in isolation; boundary values for thresholds, BCrypt hash verification for `IdempotencyRule`, circuit-breaker fallback paths in `RedisCircuitBreakerFacade` |
 | Unit — engine | JUnit 5, Mockito | `FraudRuleEngine` concurrent evaluation, score aggregation, cap at 100, decision thresholds |
+| Unit — Kafka consumer | JUnit 5, Mockito | `TransactionEventConsumer` — happy path delegates to service, `TransactionAlreadyProcessedException` silently acked (not re-thrown to DLT), transient/illegal-argument exceptions propagate to `DefaultErrorHandler` |
+| Unit — DLT consumer | JUnit 5, AssertJ | `DltConsumer` — all DLT headers present, missing headers (corrupt payload), raw bytes from `DeserializationException` scenario, `headerString` utility null-safety |
 | Web slice | `@WebMvcTest`, Mockito | `FraudEvaluationController` — request validation, 201/409/401 response shapes, pagination envelope |
 | Repository integration | `@DataJpaTest`, Testcontainers (PostgreSQL) | `FraudEvaluationRepository` — `@EntityGraph` eager-loads `ruleResults`, `findByDecision`, `findByCustomerId`, idempotency check |
 | Functional / E2E | Locust (`load-tests/`) | Full HTTP path: rule correctness assertions, auth boundary, idempotency, pagination schema |
