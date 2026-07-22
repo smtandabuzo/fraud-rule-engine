@@ -1,8 +1,10 @@
 package com.fraudengine.kafka.config;
 
 import com.fraudengine.common.event.TransactionReceived;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.TopicPartition;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,7 +23,7 @@ import java.util.Map;
 @Configuration
 public class KafkaConsumerConfig {
 
-    @Bean
+    @Bean("transactionConsumerFactory")
     public ConsumerFactory<String, TransactionReceived> transactionConsumerFactory(KafkaProperties kafkaProperties) {
         Map<String, Object> props = kafkaProperties.buildConsumerProperties(null);
         return new DefaultKafkaConsumerFactory<>(
@@ -31,9 +33,19 @@ public class KafkaConsumerConfig {
         );
     }
 
+    @Bean("dltConsumerFactory")
+    public ConsumerFactory<String, byte[]> dltConsumerFactory(KafkaProperties kafkaProperties) {
+        Map<String, Object> props = kafkaProperties.buildConsumerProperties(null);
+        return new DefaultKafkaConsumerFactory<>(
+                props,
+                new StringDeserializer(),
+                new ByteArrayDeserializer()
+        );
+    }
+
     @Bean
     public ConcurrentKafkaListenerContainerFactory<String, TransactionReceived> kafkaListenerContainerFactory(
-            ConsumerFactory<String, TransactionReceived> consumerFactory,
+            @Qualifier("transactionConsumerFactory") ConsumerFactory<String, TransactionReceived> consumerFactory,
             KafkaTemplate<String, Object> dltKafkaTemplate) {
 
         ConcurrentKafkaListenerContainerFactory<String, TransactionReceived> factory =
@@ -55,6 +67,21 @@ public class KafkaConsumerConfig {
                 org.springframework.kafka.support.serializer.DeserializationException.class
         );
         factory.setCommonErrorHandler(errorHandler);
+
+        return factory;
+    }
+
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<String, byte[]> dltListenerContainerFactory(
+            @Qualifier("dltConsumerFactory") ConsumerFactory<String, byte[]> dltConsumerFactory) {
+
+        ConcurrentKafkaListenerContainerFactory<String, byte[]> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(dltConsumerFactory);
+
+        SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("dlt-listener-");
+        executor.setVirtualThreads(true);
+        factory.getContainerProperties().setListenerTaskExecutor(executor);
 
         return factory;
     }
