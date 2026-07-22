@@ -10,11 +10,12 @@ spring:
       ssl.truststore.location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:docker/kafka/certs/client.truststore.jks}
       ssl.truststore.password: ${KAFKA_SSL_TRUSTSTORE_PASSWORD:dev-kafka-secret}
       ssl.truststore.type: JKS
+      schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
+      observation-enabled: true
       properties:
-        spring.json.add.type.headers: false
         acks: all
         retries: 3
         enable.idempotence: "true"
@@ -29,11 +30,6 @@ management:
   otlp:
     tracing:
       endpoint: http://${OTEL_COLLECTOR_HOST:localhost}:4318/v1/traces
-
-spring:
-  kafka:
-    producer:
-      observation-enabled: true
 
 logging:
   pattern:
