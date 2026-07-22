@@ -74,6 +74,7 @@ services:
     environment:
       KAFKA_FRAUD_SERVICE_PASSWORD: ${KAFKA_FRAUD_SERVICE_PASSWORD:-fraud-service-secret}
       KAFKA_TXN_SERVICE_PASSWORD: ${KAFKA_TXN_SERVICE_PASSWORD:-txn-service-secret}
+      SCHEMA_REGISTRY_PASSWORD: ${SCHEMA_REGISTRY_PASSWORD:-schema-registry-secret}
     command:
       - bash
       - -c
@@ -89,7 +90,41 @@ services:
           --alter \
           --add-config "SCRAM-SHA-512=[iterations=8192,password=$$KAFKA_TXN_SERVICE_PASSWORD]" \
           --entity-type users --entity-name transaction-service &&
+        /opt/kafka/bin/kafka-configs.sh \
+          --bootstrap-server kafka:9092 \
+          --alter \
+          --add-config "SCRAM-SHA-512=[iterations=8192,password=$$SCHEMA_REGISTRY_PASSWORD]" \
+          --entity-type users --entity-name schema-registry &&
         echo "SCRAM credentials provisioned."
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.8.0
+    ports:
+      - "8081:8081"
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka:9094
+      SCHEMA_REGISTRY_KAFKASTORE_SECURITY_PROTOCOL: SASL_SSL
+      SCHEMA_REGISTRY_KAFKASTORE_SASL_MECHANISM: SCRAM-SHA-512
+      SCHEMA_REGISTRY_KAFKASTORE_SASL_JAAS_CONFIG: >-
+        org.apache.kafka.common.security.scram.ScramLoginModule required
+        username="schema-registry"
+        password="${SCHEMA_REGISTRY_PASSWORD:-schema-registry-secret}";
+      SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_LOCATION: /app/certs/client.truststore.jks
+      SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_PASSWORD: dev-kafka-secret
+      SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_TYPE: JKS
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+    volumes:
+      - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8081/subjects || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
 
   jaeger:
     image: jaegertracing/all-in-one:1.62
@@ -121,6 +156,7 @@ services:
       REDIS_PORT: 6379
       OTEL_COLLECTOR_HOST: jaeger
       OTEL_SAMPLING_PROBABILITY: "1.0"
+      SCHEMA_REGISTRY_HOST: schema-registry
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
     depends_on:
@@ -132,6 +168,8 @@ services:
         condition: service_healthy
       jaeger:
         condition: service_started
+      schema-registry:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O- http://localhost:8080/actuator/health || exit 1"]
       interval: 30s
@@ -152,6 +190,7 @@ services:
       PUBLISH_INTERVAL_MS: ${PUBLISH_INTERVAL_MS:-30000}
       OTEL_COLLECTOR_HOST: jaeger
       OTEL_SAMPLING_PROBABILITY: "1.0"
+      SCHEMA_REGISTRY_HOST: schema-registry
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
     depends_on:
@@ -159,6 +198,8 @@ services:
         condition: service_completed_successfully
       jaeger:
         condition: service_started
+      schema-registry:
+        condition: service_healthy
 
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
