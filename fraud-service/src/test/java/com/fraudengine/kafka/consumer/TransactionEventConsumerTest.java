@@ -9,7 +9,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThatNoException;
@@ -74,10 +73,18 @@ class TransactionEventConsumerTest {
     }
 
     private static TransactionReceived buildEvent(String transactionId) {
-        return new TransactionReceived(
-                transactionId, "EXT-001", "CUST-001", "ACC-001",
-                "MERCH-001", "5411", BigDecimal.valueOf(1000.00),
-                "ZAR", "ZA", null, Instant.parse("2024-01-15T10:00:00Z")
-        );
+        return TransactionReceived.newBuilder()
+                .setTransactionId(transactionId)
+                .setExternalRef("EXT-001")
+                .setCustomerId("CUST-001")
+                .setAccountId("ACC-001")
+                .setMerchantId("MERCH-001")
+                .setMerchantCategory("5411")
+                .setAmount("1000.00")
+                .setCurrency("ZAR")
+                .setCountryCode("ZA")
+                .setIpAddress(null)
+                .setOccurredAt(Instant.parse("2024-01-15T10:00:00Z"))
+                .build();
     }
 }

@@ -29,19 +29,17 @@ spring:
       ssl.truststore.location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:docker/kafka/certs/client.truststore.jks}
       ssl.truststore.password: ${KAFKA_SSL_TRUSTSTORE_PASSWORD:dev-kafka-secret}
       ssl.truststore.type: JKS
+      schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
     consumer:
       group-id: fraud-rule-engine
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      value-deserializer: io.confluent.kafka.serializers.KafkaAvroDeserializer
       properties:
-        spring.json.trusted.packages: "com.fraudengine.common.event"
-        spring.json.add.type.headers: "false"
+        specific.avro.reader: "true"
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-      properties:
-        spring.json.add.type.headers: "false"
+      value-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
   data:
     redis:
       host: ${REDIS_HOST:localhost}

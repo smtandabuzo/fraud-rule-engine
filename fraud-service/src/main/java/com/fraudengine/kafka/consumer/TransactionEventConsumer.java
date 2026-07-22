@@ -28,14 +28,14 @@ public class TransactionEventConsumer {
             @Header(KafkaHeaders.RECEIVED_PARTITION) int partition,
             @Header(KafkaHeaders.OFFSET) long offset) {
 
-        MDC.put("transactionId", event.transactionId());
-        MDC.put("customerId", event.customerId());
+        MDC.put("transactionId", event.getTransactionId());
+        MDC.put("customerId", event.getCustomerId());
         try {
-            log.info("Received transactionId={} partition={} offset={}", event.transactionId(), partition, offset);
+            log.info("Received transactionId={} partition={} offset={}", event.getTransactionId(), partition, offset);
             fraudEvaluationService.evaluate(Transaction.from(event));
         } catch (TransactionAlreadyProcessedException e) {
             // Idempotent consumer — already processed, safe to ack and continue
-            log.warn("Duplicate event skipped transactionId={}", event.transactionId());
+            log.warn("Duplicate event skipped transactionId={}", event.getTransactionId());
         } finally {
             MDC.remove("transactionId");
             MDC.remove("customerId");

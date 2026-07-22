@@ -20,10 +20,17 @@ public record Transaction(
 ) {
     public static Transaction from(TransactionReceived event) {
         return new Transaction(
-                event.transactionId(), event.externalRef(), event.customerId(),
-                event.accountId(), event.merchantId(), event.merchantCategory(),
-                event.amount(), event.currency(), event.countryCode(),
-                event.ipAddress(), event.occurredAt()
+                event.getTransactionId(),
+                event.getExternalRef(),
+                event.getCustomerId(),
+                event.getAccountId(),
+                event.getMerchantId(),
+                event.getMerchantCategory(),
+                new BigDecimal(event.getAmount()),
+                event.getCurrency(),
+                event.getCountryCode(),
+                event.getIpAddress(),
+                event.getOccurredAt()
         );
     }
 }

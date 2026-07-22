@@ -18,14 +18,15 @@ public class FraudEvaluationEventPublisher {
     }
 
     public void publish(FraudEvaluation evaluation) {
-        FraudEvaluationCompleted event = new FraudEvaluationCompleted(
-                evaluation.evaluationId(),
-                evaluation.transaction().transactionId(),
-                evaluation.transaction().customerId(),
-                evaluation.decision().decisionName(),
-                evaluation.riskScore(),
-                evaluation.evaluatedAt()
-        );
+        FraudEvaluationCompleted event = FraudEvaluationCompleted.newBuilder()
+                .setEvaluationId(evaluation.evaluationId())
+                .setTransactionId(evaluation.transaction().transactionId())
+                .setCustomerId(evaluation.transaction().customerId())
+                .setDecision(evaluation.decision().decisionName())
+                .setRiskScore(evaluation.riskScore())
+                .setEvaluatedAt(evaluation.evaluatedAt())
+                .build();
+
         kafkaTemplate.send(Topics.FRAUD_EVALUATION_COMPLETED, evaluation.transaction().transactionId(), event)
                 .whenComplete((result, ex) -> {
                     if (ex != null) {
