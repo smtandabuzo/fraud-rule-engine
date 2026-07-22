@@ -12,12 +12,12 @@ CREATE TABLE api_keys (
 
 -- Seed key for local development and testing.
 -- Plain-text value: test-api-key-dev-001
--- Hash generated with BCrypt strength 10.
+-- Hash generated with: SELECT crypt('test-api-key-dev-001', gen_salt('bf', 10)) in psql (pgcrypto)
 INSERT INTO api_keys (id, client_name, key_hash, active, created_at)
 VALUES (
     gen_random_uuid(),
     'dev-client',
-    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
+    '$2a$10$Vn979jHZzbD6wRVQokwxuOAK0xycj4MWfIS35TyNVIt9IboJfUSC6',
     TRUE,
     NOW()
 );
