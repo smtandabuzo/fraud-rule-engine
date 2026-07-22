@@ -1,0 +1,55 @@
+# HashiCorp Vault — dev mode for local Rancher Desktop.
+#
+# PRODUCTION changes required:
+#   server.dev.enabled: false
+#     Dev mode stores all secrets in memory — data is lost on pod restart or
+#     rescheduling. Use the integrated storage (Raft) backend instead:
+#       server.ha.enabled: true
+#       server.ha.raft.enabled: true
+#       server.ha.replicas: 3
+#
+#   Auto-unseal:
+#     Dev mode never seals. In production, configure auto-unseal so pods
+#     restart cleanly without operator intervention:
+#       server.extraEnvironmentVars.VAULT_SEAL_TYPE: awskms   # or azurekeyvault
+#       server.extraEnvironmentVars.VAULT_AWSKMS_SEAL_KEY_ID: <key-arn>
+#
+#   TLS:
+#     Dev mode disables TLS on the Vault listener. Production must enable it
+#     (server.extraVolumes + server.volumes pointing to cert-manager certs) and
+#     update secretstore.yaml to use https:// and a caBundle.
+#
+#   Dedicated namespace:
+#     Production Rancher installs Vault in its own namespace (e.g. vault-system)
+#     shared across clusters, with a ClusterSecretStore instead of a
+#     namespace-scoped SecretStore. This avoids coupling Vault's lifecycle to
+#     the fraud-engine namespace.
+#
+#   devRootToken:
+#     Static root tokens are a security anti-pattern. In production, ESO
+#     authenticates via Kubernetes auth (service-account JWT), which scopes
+#     Vault access by namespace and service account — no long-lived token needed.
+#     See secretstore.yaml for the auth block to swap in.
+
+server:
+  dev:
+    enabled: true
+    devRootToken: "fraud-engine-root-token"
+  standalone:
+    enabled: true
+  dataStorage:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+# Agent injector not needed — ESO pulls secrets directly from Vault.
+injector:
+  enabled: false
+
+ui:
+  enabled: false

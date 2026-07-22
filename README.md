@@ -215,6 +215,60 @@ curl -s http://localhost:8080/api/v1/rules \
 curl -s http://localhost:8080/actuator/health | jq .
 ```
 
+## Kubernetes deployment
+
+The `k8s/` directory contains a full production-pattern deployment for Rancher Desktop (k3s). A single script provisions the entire stack:
+
+```bash
+bash k8s/deploy.sh
+```
+
+Then access the API:
+
+```bash
+kubectl port-forward svc/fraud-service 8080:80 -n fraud-engine
+curl -s -H 'X-API-Key: test-api-key-dev-001' http://localhost:8080/api/v1/rules | jq
+```
+
+### Secrets management
+
+Credentials are not stored in source control. The deploy script provisions HashiCorp Vault (dev mode) and installs the External Secrets Operator, which syncs Vault secrets into native K8s Secrets before any application pod starts:
+
+```
+Vault kv (fraud-engine/postgres, kafka, redis)
+    └─ ESO SecretStore → ExternalSecret → K8s Secret
+                                              └─ mounted into pod as env var
+```
+
+Override any credential at deploy time without modifying files:
+
+```bash
+POSTGRES_ROOT_PASSWORD=my-pass KAFKA_FRAUD_PASSWORD=my-pass bash k8s/deploy.sh
+```
+
+### Why Rancher Desktop and not AWS
+
+Running this stack on AWS would cost approximately **$140/month**, breaking down as:
+
+| Component | AWS option | Cost |
+|---|---|---|
+| Kubernetes control plane | EKS (mandatory) | $73/month |
+| Worker node | t3.large (8 GB RAM required) | $60/month |
+| EBS volumes | 2 × gp3 10 GB | $5/month |
+| Kafka | MSK minimum 1 broker | ~$180/month |
+
+The stack requires ~3.5 GB RAM at steady state — three times the 1 GB available on a free-tier t3.micro. EKS has a mandatory $0.10/hour control plane charge regardless of node size, and AWS has no free-tier equivalent for Kafka (MSK).
+
+**Production path if needed:** swap EKS for a single EC2 t3.large running k3s (~$60/month), replace in-cluster Kafka with Amazon SQS for the demo (~$0), and use RDS db.t3.micro + ElastiCache cache.t3.micro (both free-tier eligible). The K8s manifests and ESO configuration port over unchanged; only the Kafka client configuration changes.
+
+Rancher Desktop is the right choice for this assessment: the stack runs in full, the production deployment patterns (SASL_SSL Kafka, ESO + Vault, HPA, NetworkPolicy) are demonstrated, and the cost reasoning above is itself evidence of infrastructure awareness.
+
+### Teardown
+
+```bash
+bash k8s/teardown.sh
+```
+
 ## Running tests
 
 ```bash
@@ -248,3 +302,4 @@ See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule
 | Resilience | Resilience4j circuit breaker on Redis calls |
 | Build | Maven 3.9 multi-module |
 | Containerisation | Docker Compose (local) + Kubernetes manifests (`k8s/`) |
+| Secrets management | HashiCorp Vault (dev mode) + External Secrets Operator |

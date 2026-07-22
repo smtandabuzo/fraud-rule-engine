@@ -1,0 +1,33 @@
+# External Secrets Operator — installed in the fraud-engine namespace for
+# local dev simplicity.
+#
+# PRODUCTION changes required:
+#   Dedicated namespace:
+#     Install ESO in a cluster-wide namespace (e.g. external-secrets) so it
+#     can serve multiple application namespaces. Use a ClusterSecretStore
+#     (cluster-scoped) instead of a namespace-scoped SecretStore, then each
+#     ExternalSecret references it with kind: ClusterSecretStore.
+#
+#   Resource sizing:
+#     Increase limits for production workloads with many ExternalSecrets.
+#     ESO's controller reconciles all secrets in the cluster; under-provisioning
+#     causes sync delays.
+#
+#   Webhook + cert-manager:
+#     Enable the validating webhook for ExternalSecret admission control
+#     (webhook.create: true) and provision its TLS certificate via cert-manager
+#     rather than the built-in self-signed cert.
+#
+#   Metrics:
+#     Enable serviceMonitor.enabled: true to scrape ESO's Prometheus metrics
+#     (sync failures, last sync time) and alert on externalsecret_sync_calls_error.
+
+installCRDs: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi

@@ -1,10 +1,17 @@
 # Bitnami PostgreSQL — single primary, no persistence (local dev)
 # Production Rancher: set persistence.enabled=true with a StorageClass
+# Bitnami free tier publishes only :latest since August 2025 (versioned tags require Bitnami Secure Images).
+# For production Rancher: pin via image digest (image.digest: sha256:<hash>) OR
+# mirror the :latest image to your internal registry immediately after pull and reference by digest.
+# Chart version is pinned in deploy.sh (--version 18.8.0) to prevent unexpected chart upgrades.
+
 auth:
-  postgresPassword: "fraudpass"
   username: "frauduser"
-  password: "fraudpass"
   database: "frauddb"
+  existingSecret: "postgres-credentials"
+  secretKeys:
+    adminPasswordKey: "postgres-password"
+    userPasswordKey: "app-password"
 
 primary:
   persistence:

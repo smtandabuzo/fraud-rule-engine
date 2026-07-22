@@ -6,7 +6,7 @@ metadata:
   labels:
     app: fraud-service
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: fraud-service
@@ -27,11 +27,14 @@ spec:
               memory: "512Mi"
             limits:
               cpu: "1000m"
-              memory: "1Gi"
+              memory: "768Mi"
           envFrom:
             - configMapRef:
                 name: fraud-service-config
           env:
+            # Cap JVM heap to container limit; ZGC for low-pause on virtual threads
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=55.0 -XX:InitialRAMPercentage=20.0 -XX:+UseZGC -XX:+ZGenerational -Djava.security.egd=file:/dev/./urandom"
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -62,7 +65,7 @@ spec:
             httpGet:
               path: /actuator/health/readiness
               port: 8080
-            initialDelaySeconds: 30
+            initialDelaySeconds: 60
             periodSeconds: 10
             failureThreshold: 3
       volumes:

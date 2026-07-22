@@ -2,8 +2,20 @@
 # Production Rancher: enable auth + persistence with a StorageClass
 architecture: standalone
 
+# Bitnami free tier publishes only :latest since August 2025 (versioned tags require Bitnami Secure Images).
+# For production Rancher: pin via image digest (image.digest: sha256:<hash>) OR
+# mirror the :latest image to your internal registry immediately after pull and reference by digest.
+# Chart version is pinned in deploy.sh (--version 27.0.15) to prevent unexpected chart upgrades.
+
+# auth.enabled=false for local dev. To activate:
+#   1. Set enabled: true and add existingSecret + existingSecretPasswordKey below.
+#   2. Add REDIS_PASSWORD secretKeyRef to fraud-service deployment.yaml.
+#   3. The redis-credentials ExternalSecret in external-secrets.yaml already provisions the K8s Secret.
 auth:
   enabled: false
+  # enabled: true
+  # existingSecret: "redis-credentials"
+  # existingSecretPasswordKey: "password"
 
 master:
   persistence:
