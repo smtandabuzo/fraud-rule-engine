@@ -184,6 +184,97 @@ This allows correlating all log lines for a single end-to-end transaction by fil
 
 ---
 
+## Event Schema Contract
+
+### Why Avro and Schema Registry
+
+Both Kafka events — `TransactionReceived` and `FraudEvaluationCompleted` — are encoded as **Apache Avro** with schemas registered in **Confluent Schema Registry** (port 8081).
+
+JSON serialization would work for a single team owning both ends of the pipe. Avro is the right choice here for three reasons:
+
+1. **Schema-first discipline** — the `.avsc` files in `fraud-common/src/main/avro/` are the authoritative contract. Both services compile against the generated classes; you cannot publish a field that does not exist in the schema.
+2. **Wire efficiency** — Avro binary is roughly 3–10× smaller than equivalent JSON for a typical financial transaction payload. At 1 000 RPS this matters.
+3. **Schema evolution enforcement** — Schema Registry rejects registrations that break the declared compatibility mode. A downstream consumer is protected from unexpected payload changes even if the upstream team does not coordinate.
+
+### Schema Registry wire format
+
+Every Avro message on the wire uses the Confluent framing:
+
+```
+[ 0x00 ][ 4-byte schema ID ][ Avro binary payload ]
+```
+
+The magic byte (`0x00`) allows consumers to distinguish Avro from legacy formats. The schema ID is resolved against Schema Registry at startup; the actual schema bytes are never repeated on the wire after the first registration.
+
+### Registered schemas
+
+#### `TransactionReceived` — `transaction.received`
+
+| Field | Avro type | Java type | Notes |
+|---|---|---|---|
+| `transactionId` | `string` | `String` | UUID |
+| `externalRef` | `string` | `String` | Upstream reference |
+| `customerId` | `string` | `String` | |
+| `accountId` | `string` | `String` | |
+| `merchantId` | `string` | `String` | |
+| `merchantCategory` | `string` | `String` | ISO MCC |
+| `amount` | `string` | `String` | Decimal string — preserves precision without a custom logical type |
+| `currency` | `string` | `String` | ISO 4217 |
+| `countryCode` | `string` | `String` | ISO 3166-1 alpha-2 |
+| `ipAddress` | `["null","string"]` | `String` (nullable) | Optional; defaults to `null` |
+| `occurredAt` | `long` / `timestamp-millis` | `Instant` | Epoch milliseconds; `TimestampMillisConversion` maps to `java.time.Instant` |
+
+#### `FraudEvaluationCompleted` — `fraud.evaluation.completed`
+
+| Field | Avro type | Java type | Notes |
+|---|---|---|---|
+| `evaluationId` | `string` | `String` | UUID |
+| `transactionId` | `string` | `String` | Correlates to `TransactionReceived` |
+| `customerId` | `string` | `String` | |
+| `decision` | `string` | `String` | `APPROVED`, `FLAGGED`, or `BLOCKED` |
+| `riskScore` | `int` | `int` | Composite weighted score |
+| `evaluatedAt` | `long` / `timestamp-millis` | `Instant` | |
+
+### Schema evolution contract
+
+Both schemas are registered with **BACKWARD** compatibility — the default and safest mode. A new schema version is BACKWARD compatible if consumers running the old schema can read messages written with the new schema.
+
+| Change | BACKWARD compatible? | Notes |
+|---|---|---|
+| Add optional field with `default` | ✅ Yes | Old consumers ignore the new field |
+| Remove a field | ✅ Yes | Old consumers already don't use it |
+| Add required field (no `default`) | ❌ No | Old consumers cannot read new messages |
+| Rename a field | ❌ No | Treated as remove + add |
+| Change field type (e.g. `int` → `long`) | ❌ No | Schema Registry rejects the registration |
+
+**Rule of thumb for this project:** any new field must either have a `default` (for optional fields) or use a `["null", "string"]` union with `"default": null` (for nullable reference types). Never remove a field that a consumer depends on without a coordinated deployment.
+
+### Amount as a decimal string
+
+`amount` is typed as `string` rather than using Avro `bytes` + a custom decimal logical type. Rationale:
+
+- Avro's built-in `decimal` logical type (bytes + precision/scale) requires all consumers to understand the precision/scale metadata. A mismatch silently produces wrong values.
+- `string` round-trips through `new BigDecimal(event.getAmount())` without precision loss and is immediately human-readable in Kafka UI or Registry browser without a custom decoder.
+- The trade-off is a few extra bytes per message — negligible at this scale.
+
+### Checking registered schemas
+
+```bash
+# List all subjects
+curl -s http://localhost:8081/subjects | jq
+
+# Fetch latest TransactionReceived schema
+curl -s http://localhost:8081/subjects/transaction.received-value/versions/latest | jq .schema | python3 -m json.tool
+
+# Test compatibility before registering a candidate schema
+curl -s -X POST \
+  http://localhost:8081/compatibility/subjects/transaction.received-value/versions/latest \
+  -H "Content-Type: application/vnd.schemaregistry.v1+json" \
+  -d '{"schema": "{\"type\":\"record\",...}"}' | jq
+```
+
+---
+
 ## Resilience
 
 ### Redis circuit breaker

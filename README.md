@@ -134,6 +134,7 @@ The following ports are exposed:
 | fraud-service REST API | http://localhost:8080 |
 | Swagger UI | http://localhost:8080/swagger-ui.html |
 | Jaeger UI (distributed traces) | http://localhost:16686 |
+| Schema Registry | http://localhost:8081 |
 | Kafka UI | http://localhost:8090 |
 | Redis Commander | http://localhost:8091 |
 | PostgreSQL | localhost:5432 (db: `frauddb`, user: `frauduser`) |
@@ -338,7 +339,7 @@ See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule
 | Framework | Spring Boot 3.5.3 |
 | Persistence | PostgreSQL 16 + Flyway + Spring Data JPA |
 | Caching / state | Redis 7 (via Spring Data Redis) |
-| Messaging | Apache Kafka 3.9 (KRaft, SASL_SSL, SCRAM-SHA-512) |
+| Messaging | Apache Kafka 3.9 (KRaft, SASL_SSL, SCRAM-SHA-512) + Confluent Schema Registry 7.8 (Avro, BACKWARD compatibility) |
 | API docs | SpringDoc OpenAPI 3 / Swagger UI |
 | Observability | Micrometer + Prometheus (`/actuator/prometheus`), OpenTelemetry tracing (OTLP → Jaeger) |
 | Resilience | Resilience4j circuit breaker on Redis calls |
