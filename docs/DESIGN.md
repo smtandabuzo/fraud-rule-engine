@@ -78,10 +78,10 @@ Each rule contributes an independent score when triggered. Scores are summed (ca
 | `IDEMPOTENCY_CHECK` | 60 | PostgreSQL | Same `transactionId` already evaluated |
 | `DUPLICATE_DETECTION` | 55 | Redis | Same merchant+amount+account fingerprint within 5min |
 | `MERCHANT_RISK` | 35 | Stateless | MCC in high-risk category list (gambling, crypto, wire transfer) |
-| `TIME_OF_DAY` | 20 | Stateless | Transaction between 00:00–05:00 SAST |
+| `TIME_OF_DAY` | 20 | Stateless | Transaction between 00:00–04:59 SAST (hour < 5) |
 | `GEOGRAPHIC_ANOMALY` | 45 | Redis | Country code differs from last known location |
 | `NEW_ACCOUNT_HIGH_VALUE` | 40 | Stateless | New account + amount > R10,000 |
-| `COUNTRY_BLOCKLIST` | 80 | Stateless | Country in blocked jurisdiction list |
+| `COUNTRY_BLOCKLIST` | 80 | Stateless | Country in blocked jurisdiction list (default: NG, KP, IR — configurable via `fraud.rules.blocked-countries`) |
 
 Rules are injected as `List<FraudRule>` Spring beans. Adding a new rule requires implementing the `FraudRule` interface and annotating the class `@Component` — no changes to `FraudRuleEngine`.
 
@@ -113,7 +113,8 @@ Noun-based names (`TransactionEvent`) are avoided because they are ambiguous —
 
 ### Kafka Configuration
 
-- **KRaft mode** — no Zookeeper. Single combined broker+controller node in Docker Compose; scales to a multi-node cluster in production with no config changes other than `KAFKA_CONTROLLER_QUORUM_VOTERS`.
+- **KRaft mode** — no Zookeeper. Single combined broker+controller node in both Docker Compose and Kubernetes; scales to a multi-node cluster in production with no config changes other than `KAFKA_CONTROLLER_QUORUM_VOTERS`.
+- **Kubernetes StatefulSet** (`k8s/kafka.yaml`) uses `apache/kafka:latest` (official ASF image). The Bitnami Kafka image is no longer freely available — Bitnami Secure Images require a paid subscription (gated since August 2025). SCRAM-SHA-512 credentials are bootstrapped in the init container via `kafka-storage.sh --add-scram` before the broker starts, so no PLAINTEXT listener is needed. `deploy.sh` regenerates TLS certificates on every run and restarts the StatefulSet so the broker always picks up the current keystore.
 - **Producer**: `acks=all`, `retries=3`, `enable.idempotence=true` — strongest durability guarantee; producer-side deduplication prevents retry-induced duplicates.
 - **Consumer**: DLT (Dead Letter Topic) with 3 retries + 1s fixed backoff for transient failures. `DeserializationException` bypasses retries entirely and goes straight to `transaction.received.DLT`, preventing a poison pill from stalling the partition.
 - **Idempotent consumer**: duplicate `TransactionReceived` events (Kafka at-least-once delivery) are detected at the service layer via `existsByTransactionId` and silently acknowledged without re-processing.
@@ -125,6 +126,24 @@ Noun-based names (`TransactionEvent`) are avoided because they are ambiguous —
 `spring.threads.virtual.enabled=true` applies virtual threads to all Tomcat request threads. The Kafka listener container factory is additionally configured with a `SimpleAsyncTaskExecutor` with `setVirtualThreads(true)`, ensuring Kafka consumer threads are also virtual.
 
 `FraudRuleEngine` submits each rule to a `newVirtualThreadPerTaskExecutor()` — each rule runs as a virtual thread. Because virtual threads are cheap to create, concurrent rule evaluation adds no meaningful overhead even at high throughput.
+
+---
+
+## Resilience
+
+### Redis circuit breaker
+
+All three Redis operations — velocity recording, duplicate fingerprint check, and geographic location update — are routed through `RedisCircuitBreakerFacade`, which wraps every call in a Resilience4j `CircuitBreaker("redis")` configured via `application.properties`.
+
+| Operation | Safe default on open circuit | Effect |
+|---|---|---|
+| `velocityRecord` | Returns `null` (treated as count 0) | Velocity rule does not trigger — no false blocks |
+| `isDuplicate` | Returns `false` | Duplicate detection does not trigger — no false blocks |
+| `getAndSetLocation` | Returns `null` (treated as "no prior location") | Geographic anomaly rule does not trigger |
+
+A Redis outage therefore degrades gracefully: stateless rules (amount, country, merchant, time-of-day) continue to function normally, stateful rules become permissive. No evaluation fails with a 500 error because of Redis unavailability.
+
+The circuit breaker opens after a configurable failure rate threshold and transitions to half-open automatically, resuming Redis calls once the connection recovers.
 
 ---
 
@@ -142,7 +161,7 @@ Noun-based names (`TransactionEvent`) are avoided because they are ambiguous —
 
 - All collection endpoints are paginated — `Page<T>` responses, no unbounded queries.
 - Stateful fraud rules (`VelocityRule`, `DuplicateDetectionRule`, `GeographicAnomalyRule`) use Redis, not in-process state. The service can scale horizontally without breaking rule correctness.
-- Kubernetes HPA scales between 2 and 10 replicas based on CPU (70%) and memory (80%) utilisation.
+- Kubernetes HPA scales between 2 and 10 replicas based on CPU (70%) and memory (80%) utilisation, with a 120s scaleUp stabilisation window and a 1-pod/60s rate limit to prevent JVM startup CPU spikes from triggering a scale-out cascade.
 - Separate `FraudEvaluationAnalyticsRepository` (ISP) isolates aggregate analytics queries from CRUD operations — analytics queries can be routed to a read replica without changing the CRUD repository.
 
 ---
@@ -159,6 +178,25 @@ Noun-based names (`TransactionEvent`) are avoided because they are ambiguous —
 | Rule extensibility | `@Component` bean injection | Database-driven rules | Simpler; rules are business logic, not user data; DB-driven rules would add operational complexity without a clear requirement |
 | Deployment environment | Rancher Desktop (k3s) | AWS EKS | EKS costs $73/month for the control plane alone before a single pod runs. The full stack (EKS + t3.large worker + MSK) would cost ~$140/month; free-tier EC2 (t3.micro, 1 GB RAM) is insufficient for a 3.5 GB steady-state footprint. Rancher Desktop runs the identical manifests at zero cost and demonstrates the same production patterns. |
 | Secrets management | HashiCorp Vault + External Secrets Operator | Plain K8s Secrets | Plain Secrets store credentials as base64 in etcd (not encrypted by default) and require credentials in source control to provision. Vault + ESO keeps plaintext out of git, provides a single audit trail for all secret access, and supports rotation without pod restarts. Static-token auth used here is a dev shortcut; production uses Kubernetes service-account auth with per-namespace Vault policies. |
+
+---
+
+## Testing
+
+### Test pyramid
+
+| Layer | Technology | What is covered |
+|---|---|---|
+| Unit — rule logic | JUnit 5, AssertJ | Each of the nine `FraudRule` implementations in isolation; boundary values for thresholds, BCrypt hash verification for `IdempotencyRule`, circuit-breaker fallback paths in `RedisCircuitBreakerFacade` |
+| Unit — engine | JUnit 5, Mockito | `FraudRuleEngine` concurrent evaluation, score aggregation, cap at 100, decision thresholds |
+| Web slice | `@WebMvcTest`, Mockito | `FraudEvaluationController` — request validation, 201/409/401 response shapes, pagination envelope |
+| Repository integration | `@DataJpaTest`, Testcontainers (PostgreSQL) | `FraudEvaluationRepository` — `@EntityGraph` eager-loads `ruleResults`, `findByDecision`, `findByCustomerId`, idempotency check |
+| Functional / E2E | Locust (`load-tests/`) | Full HTTP path: rule correctness assertions, auth boundary, idempotency, pagination schema |
+
+### What is intentionally not covered
+
+- No integration test for the full `HTTP → engine → Kafka publish → persist` path. Kafka publish is fire-and-forget with async error logging (circuit-broken at Redis, not Kafka); end-to-end Kafka path is covered by the running stack and the transaction-service consumer flow.
+- No contract tests between `transaction-service` and `fraud-service`. This is listed under "What I Would Add With More Time".
 
 ---
 
