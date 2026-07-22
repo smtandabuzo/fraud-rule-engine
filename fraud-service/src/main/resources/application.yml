@@ -91,6 +91,12 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: ${OTEL_SAMPLING_PROBABILITY:0.05}
+  otlp:
+    tracing:
+      endpoint: http://${OTEL_COLLECTOR_HOST:localhost}:4318/v1/traces
 
 springdoc:
   api-docs:
@@ -100,7 +106,7 @@ springdoc:
 
 logging:
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level clientName=%X{clientName} transactionId=%X{transactionId} customerId=%X{customerId} %logger{36} - %msg%n"
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level traceId=%X{traceId} spanId=%X{spanId} clientName=%X{clientName} transactionId=%X{transactionId} customerId=%X{customerId} %logger{36} - %msg%n"
   level:
     com.fraudengine: INFO
     org.springframework.kafka: WARN

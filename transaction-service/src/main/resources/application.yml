@@ -22,6 +22,21 @@ spring:
 transaction-service:
   publish-interval-ms: ${PUBLISH_INTERVAL_MS:2000}
 
+management:
+  tracing:
+    sampling:
+      probability: ${OTEL_SAMPLING_PROBABILITY:0.05}
+  otlp:
+    tracing:
+      endpoint: http://${OTEL_COLLECTOR_HOST:localhost}:4318/v1/traces
+
+spring:
+  kafka:
+    producer:
+      observation-enabled: true
+
 logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level traceId=%X{traceId} spanId=%X{spanId} %logger{36} - %msg%n"
   level:
     com.fraudengine: INFO
