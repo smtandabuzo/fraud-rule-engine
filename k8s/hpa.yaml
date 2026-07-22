@@ -2,6 +2,7 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: fraud-service-hpa
+  namespace: fraud-engine
 spec:
   scaleTargetRef:
     apiVersion: apps/v1

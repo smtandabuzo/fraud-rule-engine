@@ -1,0 +1,18 @@
+# Bitnami PostgreSQL — single primary, no persistence (local dev)
+# Production Rancher: set persistence.enabled=true with a StorageClass
+auth:
+  postgresPassword: "fraudpass"
+  username: "frauduser"
+  password: "fraudpass"
+  database: "frauddb"
+
+primary:
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

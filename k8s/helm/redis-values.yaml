@@ -1,0 +1,17 @@
+# Bitnami Redis — standalone, no auth (NetworkPolicy restricts access), no persistence
+# Production Rancher: enable auth + persistence with a StorageClass
+architecture: standalone
+
+auth:
+  enabled: false
+
+master:
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi

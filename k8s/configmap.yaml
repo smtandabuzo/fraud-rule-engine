@@ -2,11 +2,25 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: fraud-service-config
+  namespace: fraud-engine
 data:
-  DB_HOST: "postgres-service"
+  DB_HOST: "postgres-postgresql.fraud-engine.svc.cluster.local"
   DB_PORT: "5432"
   DB_NAME: "frauddb"
   DB_USER: "frauduser"
-  KAFKA_BOOTSTRAP_SERVERS: "kafka-service:9092"
-  REDIS_HOST: "redis-service"
+  KAFKA_BOOTSTRAP_SERVERS: "kafka.fraud-engine.svc.cluster.local:9092"
+  KAFKA_SASL_USERNAME: "fraud-service"
+  KAFKA_SSL_TRUSTSTORE_LOCATION: "/etc/kafka/certs/kafka.truststore.jks"
+  REDIS_HOST: "redis-master.fraud-engine.svc.cluster.local"
   REDIS_PORT: "6379"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: transaction-service-config
+  namespace: fraud-engine
+data:
+  KAFKA_BOOTSTRAP_SERVERS: "kafka.fraud-engine.svc.cluster.local:9092"
+  KAFKA_SASL_USERNAME: "transaction-service"
+  KAFKA_SSL_TRUSTSTORE_LOCATION: "/etc/kafka/certs/kafka.truststore.jks"
+  PUBLISH_INTERVAL_MS: "5000"
