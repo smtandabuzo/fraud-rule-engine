@@ -50,6 +50,8 @@ spec:
                 secretKeyRef:
                   name: fraud-service-secrets
                   key: kafka-ssl-truststore-password
+            - name: OTEL_COLLECTOR_HOST
+              value: jaeger
           volumeMounts:
             - name: kafka-truststore
               mountPath: /etc/kafka/certs

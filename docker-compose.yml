@@ -91,6 +91,15 @@ services:
           --entity-type users --entity-name transaction-service &&
         echo "SCRAM credentials provisioned."
 
+  jaeger:
+    image: jaegertracing/all-in-one:1.62
+    ports:
+      - "16686:16686"  # Jaeger UI
+      - "4318:4318"    # OTLP/HTTP ingest (also reachable from host for IDE runs)
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+      LOG_LEVEL: warn
+
   fraud-service:
     build:
       context: .
@@ -110,6 +119,8 @@ services:
       KAFKA_SSL_TRUSTSTORE_PASSWORD: dev-kafka-secret
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      OTEL_COLLECTOR_HOST: jaeger
+      OTEL_SAMPLING_PROBABILITY: "1.0"
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
     depends_on:
@@ -119,6 +130,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      jaeger:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O- http://localhost:8080/actuator/health || exit 1"]
       interval: 30s
@@ -137,11 +150,15 @@ services:
       KAFKA_SSL_TRUSTSTORE_LOCATION: /app/certs/client.truststore.jks
       KAFKA_SSL_TRUSTSTORE_PASSWORD: dev-kafka-secret
       PUBLISH_INTERVAL_MS: ${PUBLISH_INTERVAL_MS:-30000}
+      OTEL_COLLECTOR_HOST: jaeger
+      OTEL_SAMPLING_PROBABILITY: "1.0"
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
     depends_on:
       kafka-init:
         condition: service_completed_successfully
+      jaeger:
+        condition: service_started
 
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
