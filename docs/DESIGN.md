@@ -130,6 +130,60 @@ Noun-based names (`TransactionEvent`) are avoided because they are ambiguous —
 
 ---
 
+## Distributed Tracing
+
+### Stack
+
+OpenTelemetry traces are exported via the OTLP/HTTP protocol to Jaeger all-in-one (`jaegertracing/all-in-one:1.62`). The Spring Boot integration uses the Micrometer Tracing bridge (`micrometer-tracing-bridge-otel`) which converts Micrometer `Observation` spans to OTel SDK spans transparently. No Java agent is required.
+
+```
+transaction-service                          fraud-service
+      │                                            │
+      │  ┌─────────────────────────────────────────┴──────────────────────────┐
+      │  │                 Trace: e2e-transaction                              │
+      │  │                                                                     │
+      ▼  ▼                                                                     │
+ publish span              receive span             evaluate span              │
+(transaction.received)  → (transaction.received)  → (fraud.evaluation)        │
+                                                         │                     │
+                                                         └── publish span      │
+                                                         (fraud.evaluation     │
+                                                          .completed)          │
+      └──────────────────────────────────────────────────────────────────────┘
+                         all spans share one traceId
+```
+
+### Propagation
+
+Trace context is carried as a W3C `traceparent` header in Kafka message metadata. Spring Kafka automatically injects this header on the producer side and extracts it on the consumer side when observation is enabled.
+
+| Instrumentation point | How |
+|---|---|
+| HTTP request into `fraud-service` | Auto-instrumented by Spring MVC observation |
+| `transaction-service` → Kafka publish | Spring Kafka `KafkaTemplate.setObservationEnabled(true)` injects `traceparent` |
+| `fraud-service` Kafka consumer | `ContainerProperties.setObservationEnabled(true)` reads `traceparent`, creates child span |
+| `FraudEvaluationService.evaluate()` | `@Observed(name = "fraud.evaluation")` creates a named child span via `ObservedAspect` |
+| `fraud-service` → Kafka publish | `KafkaTemplate.setObservationEnabled(true)` on the `FraudEvaluationCompleted` producer |
+
+### Log correlation
+
+`traceId` and `spanId` are automatically injected into MDC by Micrometer Tracing and appear in every log line:
+
+```
+2026-07-22 20:00:01.123 [virtual-thread-1] INFO  traceId=4bf92f3577b34da6a3ce929d0e0e4736 spanId=00f067aa0ba902b7 ...
+```
+
+This allows correlating all log lines for a single end-to-end transaction by filtering on `traceId`.
+
+### Configuration
+
+| Property | Default | Docker Compose override | Notes |
+|---|---|---|---|
+| `management.tracing.sampling.probability` | `${OTEL_SAMPLING_PROBABILITY:0.05}` | `1.0` | **5% in production** — at 1 000 RPS, 100% sampling generates ~86 M spans/day and adds measurable overhead on every request. 5% gives a statistically representative view at a fraction of the cost. Docker Compose overrides to 100% so every local trace is visible. In production, tune based on traffic: `0.01`–`0.10` is typical. |
+| `management.otlp.tracing.endpoint` | `http://${OTEL_COLLECTOR_HOST:localhost}:4318/v1/traces` | — | `OTEL_COLLECTOR_HOST=jaeger` in Docker/K8s; defaults to `localhost` for IDE runs that port-forward Jaeger. |
+
+---
+
 ## Resilience
 
 ### Redis circuit breaker
@@ -237,7 +291,7 @@ that would not be present in a real ingress/load-balancer path.
 ## What I Would Add With More Time
 
 - **Per-client resource authorization**: associate each API key with an allowed customer scope; enforce at the repository query level. Currently any authenticated client can query any customer's evaluations.
-- **OpenTelemetry distributed tracing**: propagate trace context across HTTP requests and Kafka message headers so a single transaction can be traced end-to-end across `transaction-service` → Kafka → `fraud-service`.
+- ~~**OpenTelemetry distributed tracing**~~ — implemented: W3C `traceparent` propagation across HTTP and Kafka; see `§ Distributed Tracing`.
 - **Schema registry**: register `TransactionReceived` and `FraudEvaluationCompleted` in Confluent Schema Registry or Apicurio with Avro schemas; document the schema evolution contract.
 - **Contract tests**: Pact consumer-driven contract tests between `transaction-service` and `fraud-service` to catch schema breaking changes before they reach production.
 - **Rule weight configuration via DB**: allow operations to tune rule weights and thresholds at runtime without a deployment.
