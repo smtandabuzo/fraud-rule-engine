@@ -184,6 +184,67 @@ This allows correlating all log lines for a single end-to-end transaction by fil
 
 ---
 
+## Metrics and Monitoring
+
+### Stack
+
+Metrics are collected via **Micrometer** and scraped by **Prometheus** every 15 seconds from `/actuator/prometheus`. **Grafana** visualises them in a pre-provisioned dashboard that auto-loads on startup.
+
+```
+fraud-service                  Prometheus                  Grafana
+  :8080/actuator/prometheus  ←  scrape every 15s  →  visualise (port 3000)
+```
+
+`micrometer-registry-prometheus` is on the classpath; Spring Boot auto-configures the `/actuator/prometheus` endpoint with no additional code.
+
+### What is scraped
+
+| Metric family | Example metric | Why it matters |
+|---|---|---|
+| HTTP server | `http_server_requests_seconds_{count,sum,bucket}` | Latency percentiles (p50/p95/p99) and error rate |
+| HikariCP | `hikaricp_connections_{active,idle,pending,max}` | DB pool saturation — the bottleneck found in load testing |
+| HikariCP timeouts | `hikaricp_connections_timeout_total` | Leading indicator of connection pool exhaustion |
+| JVM heap | `jvm_memory_{used,max}_bytes{area="heap"}` | Memory leak detection over soak period |
+| JVM threads | `jvm_threads_live_threads` | Virtual thread count; should be much higher than platform threads |
+| GC | `jvm_gc_pause_seconds_{sum,count}` | Latency impact of garbage collection |
+| Resilience4j | `resilience4j_circuitbreaker_state{name="redis"}` | Redis circuit breaker state (0=CLOSED, 1=OPEN, 2=HALF_OPEN) |
+| Kafka consumer | `kafka_consumer_fetch_manager_records_lag` | Consumer lag — unprocessed events building up |
+
+### Grafana dashboard
+
+The pre-provisioned dashboard (`docker/grafana/dashboards/fraud-engine.json`) loads automatically in Grafana. It has four panel rows:
+
+1. **HTTP** — request rate by status, latency percentiles, error rate %
+2. **Database** — HikariCP active / idle / pending / max connections, connection timeouts
+3. **JVM** — heap utilisation %, live threads, GC pause time
+4. **Infrastructure** — Redis circuit breaker state, Kafka consumer lag
+
+### Running locally (Docker Compose)
+
+```bash
+docker compose up -d
+
+# Grafana (admin / admin by default, override with GRAFANA_PASSWORD env var)
+open http://localhost:3000
+
+# Prometheus
+open http://localhost:9090
+```
+
+### Running on Kubernetes
+
+```bash
+# Monitoring is deployed automatically by deploy.sh.
+# Port-forward to access from the host:
+kubectl port-forward svc/grafana    3000:3000 -n fraud-engine &
+kubectl port-forward svc/prometheus 9090:9090 -n fraud-engine &
+open http://localhost:3000
+```
+
+Prometheus uses Kubernetes endpoint service discovery in K8s — it picks up the `fraud-service` pod automatically via the `prometheus.io/scrape: "true"` annotation on `k8s/service.yaml`. No manual target configuration is required when the service scales out.
+
+---
+
 ## Event Schema Contract
 
 ### Why Avro and Schema Registry
@@ -358,11 +419,11 @@ that would not be present in a real ingress/load-balancer path.
 
 | Scenario | Users | Duration | Requests | Errors | RPS | p50 | p95 | p99 | Finding |
 |---|---|---|---|---|---|---|---|---|---|
-| Functional | 1 | 2 min | 107 | **0 (0%)** | 1.0 | 130 ms | 180 ms | 230 ms | All 10 assertion types pass |
-| Load | 50 | 5 min | 3,105 | **0 (0%)** | 10 | 3,200 ms | 6,400 ms | 7,400 ms | Single pod sustains 0% errors; latency rises under concurrency |
+| Functional | 1 | 2 min | 107 | **0 (0%)** | 0.9 | 130 ms | 180 ms | 230 ms | All 10 assertion types pass |
+| Load | 50 | 5 min | 3,105 | **0 (0%)** | 10.4 | 3,200 ms | 6,400 ms | 7,900 ms | Single pod sustains 0% errors; latency rises under concurrency |
 | Stress | 200 | 10 min | 2,669 | 2,412 **(90%)** | 5.6 | 30,000 ms | 61,000 ms | 89,000 ms | HikariCP pool exhausted (20 connections, 195 waiters) |
-| Soak | 10 | 15 min | 479 | 23 **(4.8%)** | 1.5 | 220 ms | 30,000 ms | 34,000 ms | Low-load baseline; some pool contention from concurrent spike |
-| Spike | 0→100→150 | 4 min | 755 | 165 **(22%)** | 5.6 | 1,000 ms | 34,000 ms | 40,000 ms | Recovers as load drops back to 10 users |
+| Soak | 10 | 15 min | 2,083 | 23 **(1.1%)** | 2.3 | 150 ms | 840 ms | 31,000 ms | Stable baseline; rare p99 spikes from transient DB pool contention |
+| Spike | 0→100→150 | 4 min | 755 | 165 **(22%)** | 4.0 | 1,000 ms | 34,000 ms | 40,000 ms | Recovers as load drops back to 10 users |
 
 ### Findings and production mitigations
 
@@ -372,7 +433,7 @@ that would not be present in a real ingress/load-balancer path.
 |---|---|---|
 | Latency rises steeply at 50+ concurrent users | Single pod, single HikariCP pool | HPA scales out to 10 replicas; each pod has its own pool |
 | 90% error rate at 200 users (stress) | HikariCP pool exhaustion | Scale horizontally; add read replica routed by `FraudEvaluationAnalyticsRepository` |
-| p50 stable at 220 ms (soak, 10 users) | No memory or connection leak over 15 min | Confirms no resource leak at sustainable load |
+| p50 stable at 150 ms (soak, 10 users); p95 840 ms | No memory or connection leak over 15 min | Confirms no resource leak at sustainable load |
 | Service degrades then **recovers** (spike) | DB pool released when load drops | Circuit breaker on DB (Resilience4j) would fail-fast earlier and reduce wait-queue build-up |
 
 **Load test artefacts** (HTML reports + CSV histograms) are in `load-tests/results/`.

@@ -138,10 +138,13 @@ The following ports are exposed:
 |---|---|
 | fraud-service REST API | http://localhost:8080 |
 | Swagger UI | http://localhost:8080/swagger-ui.html |
+| Prometheus metrics | http://localhost:8080/actuator/prometheus |
+| Grafana dashboards (admin / admin) | http://localhost:3000 |
+| Prometheus | http://localhost:9090 |
 | Jaeger UI (distributed traces) | http://localhost:16686 |
 | Schema Registry | http://localhost:8081 |
 | Kafka UI | http://localhost:8090 |
-| Redis Commander | http://localhost:8091 |
+| Redis Insight | http://localhost:8091 |
 | PostgreSQL | localhost:5432 (db: `frauddb`, user: `frauduser`) |
 
 ## Authentication
