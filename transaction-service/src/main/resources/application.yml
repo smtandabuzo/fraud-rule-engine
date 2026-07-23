@@ -3,14 +3,6 @@ spring:
     name: transaction-service
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
-    properties:
-      security.protocol: SASL_SSL
-      sasl.mechanism: SCRAM-SHA-512
-      sasl.jaas.config: "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"${KAFKA_SASL_USERNAME:transaction-service}\" password=\"${KAFKA_SASL_PASSWORD:txn-service-secret}\";"
-      ssl.truststore.location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:docker/kafka/certs/client.truststore.jks}
-      ssl.truststore.password: ${KAFKA_SSL_TRUSTSTORE_PASSWORD:dev-kafka-secret}
-      ssl.truststore.type: JKS
-      schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: io.confluent.kafka.serializers.KafkaAvroSerializer
@@ -19,6 +11,13 @@ spring:
         acks: all
         retries: 3
         enable.idempotence: "true"
+        security.protocol: SASL_SSL
+        sasl.mechanism: SCRAM-SHA-512
+        sasl.jaas.config: "org.apache.kafka.common.security.scram.ScramLoginModule required username=\"${KAFKA_SASL_USERNAME:transaction-service}\" password=\"${KAFKA_SASL_PASSWORD:txn-service-secret}\";"
+        ssl.truststore.location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:docker/kafka/certs/client.truststore.jks}
+        ssl.truststore.password: ${KAFKA_SSL_TRUSTSTORE_PASSWORD:dev-kafka-secret}
+        ssl.truststore.type: JKS
+        schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
 
 transaction-service:
   publish-interval-ms: ${PUBLISH_INTERVAL_MS:2000}

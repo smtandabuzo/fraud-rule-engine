@@ -54,13 +54,14 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_OPTS: "-Djava.security.auth.login.config=/etc/kafka/secrets/kafka_server_jaas.conf"
     volumes:
       - ./docker/kafka/certs:/etc/kafka/secrets:ro
     healthcheck:
-      # Uses INIT (PLAINTEXT) listener — no credentials or TLS needed
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
-      interval: 15s
-      timeout: 10s
+      # nc TCP check against the PLAINTEXT INIT listener — avoids JVM startup overhead
+      test: ["CMD-SHELL", "nc -z localhost 9092 || exit 1"]
+      interval: 10s
+      timeout: 5s
       retries: 10
       start_period: 30s
 
@@ -85,11 +86,13 @@ services:
           --alter \
           --add-config "SCRAM-SHA-512=[iterations=8192,password=$$KAFKA_FRAUD_SERVICE_PASSWORD]" \
           --entity-type users --entity-name fraud-service &&
+        sleep 1 &&
         /opt/kafka/bin/kafka-configs.sh \
           --bootstrap-server kafka:9092 \
           --alter \
           --add-config "SCRAM-SHA-512=[iterations=8192,password=$$KAFKA_TXN_SERVICE_PASSWORD]" \
           --entity-type users --entity-name transaction-service &&
+        sleep 1 &&
         /opt/kafka/bin/kafka-configs.sh \
           --bootstrap-server kafka:9092 \
           --alter \
@@ -114,6 +117,9 @@ services:
       SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_PASSWORD: dev-kafka-secret
       SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_TYPE: JKS
       SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_GROUP_SESSION_TIMEOUT_MS: "60000"
+      SCHEMA_REGISTRY_KAFKASTORE_INIT_TIMEOUT_MS: "120000"
+      SCHEMA_REGISTRY_CUB_KAFKA_TIMEOUT: "90"
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
     depends_on:
@@ -123,11 +129,11 @@ services:
       test: ["CMD-SHELL", "curl -sf http://localhost:8081/subjects || exit 1"]
       interval: 15s
       timeout: 10s
-      retries: 5
-      start_period: 30s
+      retries: 10
+      start_period: 60s
 
   jaeger:
-    image: jaegertracing/all-in-one:1.62
+    image: jaegertracing/all-in-one:1.60
     ports:
       - "16686:16686"  # Jaeger UI
       - "4318:4318"    # OTLP/HTTP ingest (also reachable from host for IDE runs)
@@ -156,7 +162,7 @@ services:
       REDIS_PORT: 6379
       OTEL_COLLECTOR_HOST: jaeger
       OTEL_SAMPLING_PROBABILITY: "1.0"
-      SCHEMA_REGISTRY_HOST: schema-registry
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
     depends_on:
@@ -190,7 +196,7 @@ services:
       PUBLISH_INTERVAL_MS: ${PUBLISH_INTERVAL_MS:-30000}
       OTEL_COLLECTOR_HOST: jaeger
       OTEL_SAMPLING_PROBABILITY: "1.0"
-      SCHEMA_REGISTRY_HOST: schema-registry
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
     depends_on:
@@ -222,15 +228,46 @@ services:
       kafka-init:
         condition: service_completed_successfully
 
-  redis-commander:
-    image: rediscommander/redis-commander:latest
+  redisinsight:
+    image: redis/redisinsight:latest
     ports:
-      - "8091:8081"
-    environment:
-      REDIS_HOSTS: local:redis:6379
+      - "8091:5540"
     depends_on:
       redis:
         condition: service_healthy
 
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--web.enable-lifecycle"
+    depends_on:
+      fraud-service:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fraud-engine.json
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
 volumes:
   postgres-data:
+  prometheus-data:
+  grafana-data:
