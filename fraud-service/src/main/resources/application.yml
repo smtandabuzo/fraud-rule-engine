@@ -14,7 +14,9 @@ spring:
       connection-timeout: 30000
   jpa:
     hibernate:
-      ddl-auto: validate
+      # validate: verify schema matches entities, fail fast if not — safe for production.
+      # Override to 'update' in dev/local only (docker-compose sets DDL_AUTO=update).
+      ddl-auto: ${DDL_AUTO:validate}
     open-in-view: false
     properties:
       hibernate:
@@ -49,10 +51,6 @@ spring:
         pool:
           max-active: 10
           max-idle: 5
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-
 fraud:
   rules:
     velocity-window-seconds: 60
