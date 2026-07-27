@@ -1,0 +1,15 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: fraud-service-pdb
+  namespace: fraud-engine
+spec:
+  # Guarantee at least one pod is always serving traffic during voluntary
+  # disruptions — node drains (cluster upgrades in Rancher), rolling deployments,
+  # or HPA scale-down events.
+  # With minReplicas=2 this means one pod can be evicted at a time; with
+  # minReplicas=3+ it allows parallel evictions while keeping one live.
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: fraud-service

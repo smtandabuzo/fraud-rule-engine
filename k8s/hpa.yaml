@@ -12,11 +12,22 @@ spec:
   maxReplicas: 10
   behavior:
     scaleUp:
+      # 120 s window prevents JVM startup CPU spikes from triggering a cascade.
+      # One pod per 60 s keeps scale-out gradual and observable.
       stabilizationWindowSeconds: 120
       policies:
         - type: Pods
           value: 1
           periodSeconds: 60
+    scaleDown:
+      # 5-minute window before scale-down starts — absorbs brief load drops
+      # (e.g., end-of-business) without prematurely removing capacity.
+      # One pod per 2 minutes prevents a sudden removal that would overload survivors.
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120
   metrics:
     - type: Resource
       resource:

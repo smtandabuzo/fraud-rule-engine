@@ -11,7 +11,12 @@ spec:
   selector:
     app: fraud-service
   ports:
-    - protocol: TCP
+    - name: http
+      protocol: TCP
       port: 80
       targetPort: 8080
   type: ClusterIP
+  # Stateless service — pure round-robin across all healthy pods.
+  # The NGINX ingress upstream inherits this; no sticky sessions needed because
+  # all state is in PostgreSQL and Redis, not in the pod.
+  sessionAffinity: None
