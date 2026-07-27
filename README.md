@@ -357,6 +357,30 @@ curl -s -X PATCH http://localhost:8080/api/v1/admin/keys/risk-ops/status \
 curl -s http://localhost:8080/actuator/health | jq .
 ```
 
+## Error responses
+
+All error responses share a consistent shape:
+
+```json
+{
+  "timestamp": "2026-07-27T19:00:00",
+  "status": 403,
+  "error": "Forbidden",
+  "message": "Customer CUST999 is outside the permitted scope for this API key",
+  "path": "/api/v1/evaluations"
+}
+```
+
+| Status | Scenario |
+|---|---|
+| `400 Bad Request` | Bean Validation failure (`@NotBlank`, `@Min`, `@Max`, invalid enum value, malformed JSON) |
+| `401 Unauthorized` | Missing or invalid `X-API-Key` header |
+| `403 Forbidden` | Valid key but insufficient role (`@PreAuthorize`), or customer ID outside permitted scope |
+| `404 Not Found` | Evaluation ID does not exist |
+| `405 Method Not Allowed` | Wrong HTTP verb for the path |
+| `409 Conflict` | Duplicate `transactionId` (idempotency check), or provisioning a client name that already exists |
+| `500 Internal Server Error` | Unhandled exception — message is generic; detail is logged server-side only |
+
 ## Kubernetes deployment
 
 The `k8s/` directory contains a full production deployment for AWS EKS. Prerequisites: an EKS cluster with the [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/) installed, an ACM certificate, and a WAF v2 Web ACL. A single script provisions the entire stack:

@@ -1,0 +1,118 @@
+package com.fraudengine.security;
+
+import com.fraudengine.persistence.entity.ApiKeyEntity;
+import com.fraudengine.persistence.repository.ApiKeyRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ApiKeyValidatorTest {
+
+    private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder();
+    private static final String RAW_KEY = "test-raw-key-001";
+
+    @Mock ApiKeyRepository apiKeyRepository;
+    @InjectMocks ApiKeyValidator validator;
+
+    private ApiKeyEntity activeKey;
+
+    @BeforeEach
+    void setUp() {
+        activeKey = new ApiKeyEntity();
+        activeKey.setClientName("fraud-operations");
+        activeKey.setRole("FRAUD_ANALYST");
+        activeKey.setActive(true);
+        activeKey.setKeyHash(ENCODER.encode(RAW_KEY));
+    }
+
+    @Test
+    void validate_correctKey_returnsValidatedApiKey() {
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(activeKey));
+
+        Optional<ValidatedApiKey> result = validator.validate(RAW_KEY);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().clientName()).isEqualTo("fraud-operations");
+        assertThat(result.get().role()).isEqualTo("FRAUD_ANALYST");
+    }
+
+    @Test
+    void validate_correctKey_unrestrictedClient_allowedCustomerIdsIsNull() {
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(activeKey));
+
+        Optional<ValidatedApiKey> result = validator.validate(RAW_KEY);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().allowedCustomerIds()).isNull();
+    }
+
+    @Test
+    void validate_correctKey_scopedClient_allowedCustomerIdsPopulated() {
+        activeKey.getAllowedCustomerIds().add("CUST001");
+        activeKey.getAllowedCustomerIds().add("CUST002");
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(activeKey));
+
+        Optional<ValidatedApiKey> result = validator.validate(RAW_KEY);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().allowedCustomerIds()).containsExactlyInAnyOrder("CUST001", "CUST002");
+    }
+
+    @Test
+    void validate_wrongKey_returnsEmpty() {
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(activeKey));
+
+        Optional<ValidatedApiKey> result = validator.validate("wrong-key");
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void validate_nullKey_returnsEmpty() {
+        Optional<ValidatedApiKey> result = validator.validate(null);
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void validate_blankKey_returnsEmpty() {
+        Optional<ValidatedApiKey> result = validator.validate("   ");
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void validate_noActiveKeys_returnsEmpty() {
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of());
+
+        Optional<ValidatedApiKey> result = validator.validate(RAW_KEY);
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void validate_multipleKeys_matchesCorrectOne() {
+        ApiKeyEntity other = new ApiKeyEntity();
+        other.setClientName("other-client");
+        other.setRole("AUDITOR");
+        other.setActive(true);
+        other.setKeyHash(ENCODER.encode("other-raw-key"));
+
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(other, activeKey));
+
+        Optional<ValidatedApiKey> result = validator.validate(RAW_KEY);
+
+        assertThat(result).isPresent();
+        assertThat(result.get().clientName()).isEqualTo("fraud-operations");
+    }
+}
