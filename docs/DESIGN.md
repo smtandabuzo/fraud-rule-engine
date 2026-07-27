@@ -1,8 +1,102 @@
 # Fraud Rule Engine — Design Document
 
+> See also: [README.md](../README.md) for quick-start, API examples, and running instructions.
+
+## Table of Contents
+
+- [Business Context](#business-context)
+- [System Overview](#system-overview)
+- [Module Responsibilities](#module-responsibilities)
+- [Fraud Rule Engine Design](#fraud-rule-engine-design)
+  - [Concurrent Evaluation via Virtual Threads](#concurrent-evaluation-via-virtual-threads)
+  - [Weighted Composite Scoring](#weighted-composite-scoring)
+  - [Rule Inventory](#rule-inventory)
+- [Layering (Separation of Concerns)](#layering-separation-of-concerns)
+- [Event-Driven Design](#event-driven-design)
+  - [Past-Tense Naming](#past-tense-naming)
+  - [Kafka Configuration](#kafka-configuration)
+- [Virtual Threads](#virtual-threads)
+- [Distributed Tracing](#distributed-tracing)
+  - [Stack](#stack)
+  - [Propagation](#propagation)
+  - [Log Correlation](#log-correlation)
+  - [Configuration](#configuration)
+- [Metrics and Monitoring](#metrics-and-monitoring)
+  - [Stack](#stack-1)
+  - [What Is Scraped](#what-is-scraped)
+  - [Grafana Dashboard](#grafana-dashboard)
+  - [Running Locally (Docker Compose)](#running-locally-docker-compose)
+  - [Running on Kubernetes](#running-on-kubernetes)
+- [Event Schema Contract](#event-schema-contract)
+  - [Why Avro and Schema Registry](#why-avro-and-schema-registry)
+  - [Schema Registry Wire Format](#schema-registry-wire-format)
+  - [Registered Schemas](#registered-schemas)
+  - [Schema Evolution Contract](#schema-evolution-contract)
+  - [Amount as a Decimal String](#amount-as-a-decimal-string)
+  - [Checking Registered Schemas](#checking-registered-schemas)
+- [Resilience](#resilience)
+  - [Redis Circuit Breaker](#redis-circuit-breaker)
+- [Security](#security)
+- [Scalability](#scalability)
+- [Trade-Off Table](#trade-off-table)
+- [Testing](#testing)
+  - [Test Pyramid](#test-pyramid)
+  - [What Is Intentionally Not Covered](#what-is-intentionally-not-covered)
+- [Performance Results](#performance-results)
+  - [Test Scenarios](#test-scenarios)
+  - [Findings and Production Mitigations](#findings-and-production-mitigations)
+- [What I Would Add With More Time](#what-i-would-add-with-more-time)
+
+---
+
+## Business Context
+
+The fraud engine is designed for a payment or lending platform that needs to make immediate risk decisions on incoming transactions. Its job is to protect the business from fraud, support compliance and audit requirements, and keep customer friction low by approving low-risk traffic quickly while escalating suspicious activity.
+
+The system therefore balances three goals: fast decisioning, a traceable audit trail, and flexible rule configuration. That business need drives the architecture: synchronous REST for immediate checks, Kafka for event-driven processing, PostgreSQL for durable history, Redis for short-lived state, and a rule engine that can evolve without changing the API surface when the existing transaction contract is sufficient.
+
+### Business Requirements
+
+| Requirement | Why it matters |
+|---|---|
+| Real-time decisioning | The business needs to approve, flag, or block transactions immediately. |
+| Fraud mitigation | Rules must detect risky patterns and lower fraud exposure. |
+| Audit trail | Every evaluation must be stored for investigation, reporting, and compliance. |
+| Flexible policy changes | Thresholds and rule inputs should be configurable without reworking the entire service. |
+| Low-friction UX | Safe transactions should pass quickly so legitimate customers are not delayed. |
+| Multiple ingestion paths | The platform must support both synchronous API calls and Kafka-based event processing. |
+
+### Example Scenario
+
+Consider `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`): `74,500 ZAR`, new account, country `NG`, at `02:13 SAST`. This single transaction exercises the design well because several independent rules can fire together — blocked country, amount threshold, merchant risk, new-account high value, and time-of-day — and the engine still returns one decision with a full per-rule audit trail.
+
+That makes the design robust: the same transaction can arrive through REST or Kafka, the rule engine can evaluate it concurrently, and the result is stored and published without coupling the rules to the delivery mechanism.
+
+```json
+{
+  "transactionId": "20260727-00981",
+  "externalRef": "00981",
+  "customerId": "2241",
+  "accountId": "7781",
+  "merchantId": "QUICKBET-01",
+  "merchantCategory": "7995",
+  "amount": 74500.00,
+  "currency": "ZAR",
+  "countryCode": "NG",
+  "ipAddress": "102.89.12.44",
+  "occurredAt": "2026-07-27T00:13:00Z"
+}
+```
+
 ## System Overview
 
 The Fraud Rule Engine processes financial transactions from two entry points — a synchronous REST API and an asynchronous Kafka consumer — evaluates each transaction against nine configurable fraud rules concurrently, persists the full evaluation audit trail to PostgreSQL, and publishes the result as a domain event to a downstream Kafka topic.
+
+## Why Java Fits This System
+
+Java is a strong fit for this backend because the service is enterprise-oriented, stateful, and integration-heavy. The codebase benefits from Java's strong typing, mature Spring ecosystem, stable JVM performance, and straightforward support for concurrent request handling, Kafka consumers, JPA/Hibernate persistence, security, and observability.
+
+That combination matters here because the system needs to keep the rule engine, API layer, persistence model, and asynchronous messaging consistent over time. Java gives us a clear domain model, predictable runtime behavior, and a large ecosystem of proven libraries for the exact infrastructure this service uses.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -45,7 +139,7 @@ The Fraud Rule Engine processes financial transactions from two entry points —
 |---|---|
 | `fraud-common` | Avro event schemas (`.avsc`), Avro-generated `SpecificRecord` classes (`TransactionReceived`, `FraudEvaluationCompleted`), topic constants |
 | `transaction-service` | Upstream payment processing service. Publishes `TransactionReceived` events to Kafka at a configurable rate, simulating a real payment flow with standard, suspicious, and high-risk transaction profiles |
-| `fraud-service` | Core engine — Kafka consumer, rule evaluation, persistence, REST API |
+| `fraud-service` | Core engine — Kafka consumer, rule evaluation, ORM persistence, REST API |
 
 ---
 

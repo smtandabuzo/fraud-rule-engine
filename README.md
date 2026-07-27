@@ -2,6 +2,76 @@
 
 A production-grade, real-time fraud screening service built with Java 25, Spring Boot 3.5, and a multi-module Maven layout. Transactions are evaluated synchronously via REST and asynchronously via Kafka. Nine independent fraud rules — each returning a risk score — are composed by a rule engine that aggregates scores into a final decision (`APPROVED`, `FLAGGED`, or `BLOCKED`).
 
+Java is a strong fit for this system because it combines a mature enterprise ecosystem with strong type safety, stable concurrency, and first-class support for the exact components this service needs: Spring Boot, Kafka, JPA/Hibernate, Redis, security, validation, and observability.
+
+## Business Context
+
+This service exists to help a financial platform screen transactions in real time, reduce fraud losses, and keep a complete audit trail of every decision. It supports both synchronous API checks and asynchronous event-driven screening so the business can block high-risk activity quickly without slowing down normal transaction flow.
+
+The rule engine can add or change rules without changing the public API as long as those rules can work with the existing transaction fields; if a new rule needs new inputs, the request/transaction contract must evolve too.
+
+### Business Requirements
+
+| Requirement | Description |
+|---|---|
+| Real-time screening | Assess transactions immediately so high-risk activity can be blocked or flagged before completion. |
+| Fraud reduction | Apply configurable rules to reduce false negatives and limit financial loss. |
+| Auditability | Persist every evaluation and rule result for review, reporting, and compliance. |
+| Low customer friction | Approve low-risk transactions quickly and avoid unnecessary manual review. |
+| Multi-channel ingestion | Support both synchronous REST requests and asynchronous Kafka events. |
+| Configurable controls | Allow fraud rules, thresholds, and blocked values to change without redesigning the system. |
+
+### Example Scenario
+
+A transaction like `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`) — `74,500 ZAR`, new account, country `NG`, submitted at `02:13 SAST` — is a good example of why the design is solid. It triggers multiple rules at once (blocked country, high amount, high-risk merchant category, new-account high value, and time-of-day), so the engine can produce a clear `BLOCKED` decision, persist the full rule breakdown, and publish the outcome without changing the REST or Kafka contract.
+
+```json
+{
+  "transactionId": "20260727-00981",
+  "externalRef": "00981",
+  "customerId": "2241",
+  "accountId": "7781",
+  "merchantId": "QUICKBET-01",
+  "merchantCategory": "7995",
+  "amount": 74500.00,
+  "currency": "ZAR",
+  "countryCode": "NG",
+  "ipAddress": "102.89.12.44",
+  "occurredAt": "2026-07-27T00:13:00Z"
+}
+```
+
+## Table of Contents
+
+- [Architecture](#architecture)
+  - [Modules](#modules)
+  - [Fraud Rules](#fraud-rules)
+- [Kafka Security](#kafka-security)
+  - [Docker Compose Listeners](#docker-compose-listeners)
+  - [Kubernetes Listeners](#kubernetes-listeners)
+  - [Why the INIT Listener Exists](#why-the-init-listener-exists-docker-compose)
+  - [SCRAM Principals](#scram-principals)
+  - [TLS Certificates](#tls-certificates)
+  - [Running Outside Docker](#running-outside-docker-ide--local-cli)
+- [Prerequisites](#prerequisites)
+- [Running Locally](#running-locally)
+- [Authentication](#authentication)
+- [API Examples](#api-examples)
+  - [Assess a Transaction](#assess-a-transaction-synchronous)
+  - [Retrieve a Single Evaluation](#retrieve-a-single-evaluation)
+  - [List Evaluations](#list-evaluations-paginated)
+  - [Aggregate Statistics](#aggregate-statistics)
+  - [List Active Rules](#list-active-rules)
+  - [Actuator Health](#actuator-health-no-key-required)
+- [Kubernetes Deployment](#kubernetes-deployment)
+  - [Secrets Management](#secrets-management)
+  - [Why Rancher Desktop and not AWS](#why-rancher-desktop-and-not-aws)
+  - [Teardown](#teardown)
+- [Load Testing](#load-testing)
+- [Running Tests](#running-tests)
+- [Design Document](#design)
+- [Technology Stack](#technology-stack)
+
 ## Architecture
 
 ```
@@ -18,7 +88,7 @@ transaction-service  →  Kafka (transaction.received)
 | Module | Purpose |
 |---|---|
 | `fraud-common` | Avro event schemas + generated `SpecificRecord` classes (`TransactionReceived`, `FraudEvaluationCompleted`), topic constants |
-| `fraud-service` | Rule engine, REST API, Kafka consumer, persistence |
+| `fraud-service` | Rule engine, REST API, Kafka consumer, ORM persistence |
 | `transaction-service` | Synthetic transaction publisher (load simulation) |
 
 ### Fraud rules
@@ -149,7 +219,7 @@ The following ports are exposed:
 
 ## Authentication
 
-All API endpoints require the `X-API-Key` header. A development key is seeded by Flyway migration `V3`:
+All API endpoints require the `X-API-Key` header. A development key is seeded at startup through the ORM-backed API key repository:
 
 ```
 X-API-Key: test-api-key-dev-001
@@ -353,7 +423,7 @@ See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule
 |---|---|
 | Language | Java 25 |
 | Framework | Spring Boot 3.5.3 |
-| Persistence | PostgreSQL 16 + Flyway + Spring Data JPA |
+| Persistence | PostgreSQL 16 + Spring Data JPA / Hibernate |
 | Caching / state | Redis 7 (via Spring Data Redis) |
 | Messaging | Apache Kafka 3.9 (KRaft, SASL_SSL, SCRAM-SHA-512) + Confluent Schema Registry 7.8 (Avro, BACKWARD compatibility) |
 | API docs | SpringDoc OpenAPI 3 / Swagger UI |
