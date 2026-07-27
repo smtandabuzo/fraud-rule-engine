@@ -4,59 +4,55 @@ metadata:
   name: fraud-service
   namespace: fraud-engine
   annotations:
-    # ── Ingress class ─────────────────────────────────────────────────────────
-    # Production Rancher (RKE2): rke2-ingress-nginx is pre-installed; ingressClassName
-    # below is sufficient — no annotation needed.
-    # Rancher Desktop (k3s): NGINX ingress is installed by deploy.sh;
-    # Traefik (k3s default) is replaced for parity with production.
+    # ── Controller ────────────────────────────────────────────────────────────
+    kubernetes.io/ingress.class: alb
 
-    # ── TLS ──────────────────────────────────────────────────────────────────
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    # ── Scheme ────────────────────────────────────────────────────────────────
+    # internet-facing: ALB provisioned in public subnets, reachable from the internet.
+    # Use 'internal' for VPC-only access (API consumed by internal services only).
+    alb.ingress.kubernetes.io/scheme: internet-facing
 
-    # ── Rate limiting ─────────────────────────────────────────────────────────
-    # 100 requests/second per client IP with a burst of 5× before 429 is returned.
-    # Protects the HikariCP pool from being exhausted by a single aggressive caller.
-    nginx.ingress.kubernetes.io/limit-rps: "100"
-    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+    # ── Target type ───────────────────────────────────────────────────────────
+    # ip: ALB routes directly to pod IPs via VPC CNI, bypassing kube-proxy NodePorts.
+    # Enables per-pod health checking and faster deregistration during rolling deploys
+    # than instance mode, which routes through node-level NodePorts.
+    alb.ingress.kubernetes.io/target-type: ip
 
-    # ── Timeouts ─────────────────────────────────────────────────────────────
-    # connect-timeout: how long NGINX waits to open a connection to a pod (seconds).
-    # read-timeout / send-timeout: match the longest expected fraud evaluation —
-    # 9 rules × virtual thread overhead + DB write, realistically under 2 s at p99
-    # but 60 s guards against transient DB slowness without hanging the client forever.
-    nginx.ingress.kubernetes.io/proxy-connect-timeout: "5"
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # ── TLS ───────────────────────────────────────────────────────────────────
+    # ACM manages certificate issuance and renewal — no TLS secret required in K8s.
+    # ACM_CERTIFICATE_ARN is substituted by deploy.sh (envsubst) at apply time.
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: "${ACM_CERTIFICATE_ARN}"
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
 
-    # ── Request body ─────────────────────────────────────────────────────────
-    # Reject payloads larger than 1 MB — a fraud assessment request is ~500 B.
-    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+    # ── WAF ───────────────────────────────────────────────────────────────────
+    # AWS WAF v2 provides IP-based and rule-based rate limiting at the edge, plus
+    # AWS managed rule groups (AWSManagedRulesCommonRuleSet,
+    # AWSManagedRulesKnownBadInputsRuleSet). Shield Standard DDoS protection is
+    # included automatically with all ALBs.
+    # WAF_ACL_ARN is substituted by deploy.sh (envsubst) at apply time.
+    alb.ingress.kubernetes.io/wafv2-acl-arn: "${WAF_ACL_ARN}"
 
-    # ── Load balancing algorithm ──────────────────────────────────────────────
-    # round-robin is the correct choice for a stateless service where every pod
-    # can serve every request equally. least_conn would be preferred if requests
-    # had highly variable processing time — fraud evaluation is bounded (~2–30 ms),
-    # so round-robin distributes connection count evenly.
-    nginx.ingress.kubernetes.io/load-balance: "round_robin"
+    # ── Health check ──────────────────────────────────────────────────────────
+    # ALB health checks run against the readiness probe path so requests are
+    # only routed to api-gateway pods that are fully initialised and healthy.
+    alb.ingress.kubernetes.io/healthcheck-path: /actuator/health/readiness
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
+    alb.ingress.kubernetes.io/healthcheck-timeout-seconds: "5"
+    alb.ingress.kubernetes.io/success-codes: "200"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
 
-    # ── Upstream keepalives ───────────────────────────────────────────────────
-    # Maintain 32 idle keepalive connections to the upstream pool.
-    # Eliminates TCP handshake latency on every request at high throughput.
-    nginx.ingress.kubernetes.io/upstream-keepalive-connections: "32"
-    nginx.ingress.kubernetes.io/upstream-keepalive-timeout: "60"
+    # ── Timeouts and connection management ────────────────────────────────────
+    # idle_timeout: close idle connections after 60 s to avoid resource exhaustion.
+    # deregistration_delay: allow 30 s for in-flight requests to drain when a pod
+    # is deregistered during a rolling deploy or HPA scale-down.
+    alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=60
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
 
 spec:
-  ingressClassName: nginx
-  tls:
-    - hosts:
-        - fraud-service.internal
-      # Secret provisioned by deploy.sh (self-signed for Rancher Desktop).
-      # Production Rancher: replace with a cert-manager Certificate resource
-      # referencing your internal CA ClusterIssuer or Let's Encrypt.
-      secretName: fraud-service-tls
   rules:
-    - host: fraud-service.internal
+    - host: fraud-engine.example.com
       http:
         paths:
           - path: /

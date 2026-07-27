@@ -21,6 +21,10 @@
   - [Cross-Cutting Filters](#cross-cutting-filters)
   - [Rate Limiting Strategy](#rate-limiting-strategy)
   - [Circuit Breaking](#circuit-breaking)
+- [Load Balancing](#load-balancing)
+  - [AWS ALB to api-gateway](#aws-alb-to-api-gateway)
+  - [api-gateway to fraud-service](#api-gateway-to-fraud-service)
+  - [Why Spring Cloud LoadBalancer was not added](#why-spring-cloud-loadbalancer-was-not-added)
 - [Event-Driven Design](#event-driven-design)
   - [Past-Tense Naming](#past-tense-naming)
   - [Kafka Configuration](#kafka-configuration)
@@ -204,8 +208,8 @@ This is why Java is a fit for the architecture: it provides a clear domain model
 │  └──────────────────┘                                       │               │
 │                                                             ▼               │
 │  ┌──────────────────┐    POST /api/v1/            ┌──────────────────────┐  │
-│  │  REST Client     │──▶ NGINX Ingress ──▶        │  api-gateway         │  │
-│  └──────────────────┘    (TLS, IP limit)          │  (rate limit,        │  │
+│  │  REST Client     │──▶ AWS ALB ──▶              │  api-gateway         │  │
+│  └──────────────────┘    (TLS, WAF)               │  (rate limit,        │  │
 │                                                   │   circuit breaker,   │  │
 │                                                   │   correlation ID)    │  │
 │                                                   └──────────┬───────────┘  │
@@ -283,7 +287,7 @@ Rules are injected as `List<FraudRule>` Spring beans. Adding a new rule requires
 The system has five distinct layers from outermost to innermost:
 
 ```
-NGINX Ingress      →  TLS termination, IP-level rate limiting
+AWS ALB            →  TLS termination (ACM), WAF rate limiting, DDoS protection (Shield Standard)
 api-gateway        →  Per-key rate limiting, circuit breaking, correlation ID, key presence
 api/controller     →  HTTP routing, Bean Validation, RBAC, response mapping. Zero business logic.
 domain/service     →  All business logic. Orchestrates engine, persistence, event publishing.
@@ -337,7 +341,7 @@ Rate limiting is applied at two layers with different granularities:
 
 | Layer | Scope | Limit | Backing |
 |---|---|---|---|
-| NGINX Ingress | Per client IP | 100 rps (burst 5×) | nginx rate-limit module |
+| AWS ALB / WAF | Per client IP | Configurable WAF rate-based rule | AWS WAF managed rules |
 | api-gateway `RequestRateLimiter` | Per `X-API-Key` | 200 rps (burst 500) | Redis token bucket |
 
 The API-key bucket uses the full `X-API-Key` header value as the Redis key. When no key is present (requests that somehow pass the presence filter), `X-Forwarded-For` is used so even unauthenticated probes are throttled.
@@ -369,6 +373,42 @@ When the circuit opens, requests are forwarded to `/fallback` which returns:
 ```
 
 GET requests are additionally retried up to 2 times with exponential backoff (50ms → 100ms → 500ms cap). POST is never retried because fraud evaluations are not idempotent.
+
+---
+
+## Load Balancing
+
+Load balancing operates at two distinct layers in the architecture, each serving a different scope.
+
+### AWS ALB to api-gateway
+
+The AWS Application Load Balancer is the public entry point. The ALB is provisioned by the AWS Load Balancer Controller via the `Ingress` resource annotations in `k8s/ingress.yaml`.
+
+| Property | Value | Rationale |
+|---|---|---|
+| Target type | `ip` | Routes directly to api-gateway pod IPs via VPC CNI, bypassing kube-proxy NodePorts. Enables per-pod health checking and faster deregistration during rolling deploys. |
+| Health check path | `/actuator/health/readiness` | Traffic is only routed to pods that have passed the Spring Boot readiness probe — pods still initialising are excluded. |
+| TLS | ACM-managed certificate | ACM handles issuance and automated renewal. No TLS secret exists in Kubernetes. |
+| Rate limiting | AWS WAF v2 rate-based rules + managed rule groups | IP-level rate limiting and protection (AWSManagedRulesCommonRuleSet, AWSManagedRulesKnownBadInputsRuleSet) at the edge before traffic reaches application pods. |
+| DDoS protection | Shield Standard | Included automatically with all ALBs; no additional configuration required. |
+| Deregistration delay | 30 seconds | Allows in-flight requests to drain when a pod is deregistered during a rolling deploy or HPA scale-down. |
+
+### api-gateway to fraud-service
+
+The api-gateway communicates with fraud-service via a Kubernetes `ClusterIP` service (`fraud-service.fraud-engine.svc.cluster.local:8080`). kube-proxy (running in IPVS mode on EKS) intercepts connections to the ClusterIP virtual IP and load-balances them across available fraud-service pod IPs using round-robin.
+
+| Property | Value |
+|---|---|
+| Traffic gating | Readiness probe (`/actuator/health/readiness`) — kube-proxy only routes to pods with a passing readiness check |
+| Horizontal scaling | HPA scales fraud-service between 2 and 10 replicas based on CPU (70%) and memory (80%) utilisation |
+| Availability during disruptions | `PodDisruptionBudget` (`minAvailable: 1`) ensures at least one pod is live during voluntary disruptions |
+| Zone spread | `topologySpreadConstraints` distributes pods across availability zones for fault isolation |
+
+### Why Spring Cloud LoadBalancer was not added
+
+Spring Cloud LoadBalancer was considered and deliberately not added. The api-gateway's fraud-service route uses the `fraud-service` ClusterIP service name, and kube-proxy already handles L4 load balancing across the pod replicas at the kernel level (IPVS).
+
+Adding Spring Cloud LoadBalancer would require resolving individual pod IPs and maintaining a health-check loop in the gateway process. This duplicates what kube-proxy already does more efficiently in kernel space, adds application-layer complexity, and introduces a failure mode — the Spring Cloud LoadBalancer health-check state diverging from the actual pod readiness state tracked by kube-proxy. The gateway is a thin reactive proxy; application-layer service discovery is not its responsibility.
 
 ---
 
@@ -492,15 +532,17 @@ The pre-provisioned dashboard (`docker/grafana/dashboards/fraud-engine.json`) lo
 3. **JVM** — heap utilisation %, live threads, GC pause time
 4. **Infrastructure** — Redis circuit breaker state, Kafka consumer lag
 
-### Local Validation on Rancher Desktop
+### Running on EKS
 
 ```bash
 bash k8s/deploy.sh
 
 # Grafana (admin / admin by default)
+kubectl port-forward svc/grafana    3000:3000 -n fraud-engine
 open http://localhost:3000
 
 # Prometheus
+kubectl port-forward svc/prometheus 9090:9090 -n fraud-engine
 open http://localhost:9090
 ```
 
@@ -650,7 +692,7 @@ Security is enforced at multiple layers independently:
 
 | Layer | Enforcement |
 |---|---|
-| NGINX Ingress | IP-level rate limiting; TLS termination; request size limit (1 MB) |
+| AWS ALB | TLS termination (ACM); AWS WAF rate limiting and managed rule groups; Shield Standard DDoS protection |
 | api-gateway | API key presence (structured 401 if absent); per-key rate limiting |
 | fraud-service (filter) | API key validation against BCrypt hash |
 | fraud-service (controller) | Role-based access via `@PreAuthorize` |
@@ -708,9 +750,10 @@ This keeps the entity model as the authoritative schema definition while maintai
 | Rule state | Redis | In-process cache | Redis is safe across multiple service replicas; in-process Caffeine breaks velocity/duplicate detection when horizontally scaled. |
 | Rule evaluation | Concurrent (virtual thread executor) | Sequential | Wall-clock time = slowest rule, not sum; virtual threads make this zero-cost. |
 | RBAC design | Spring `@PreAuthorize` method security | Filter-level role check | Method-level annotations express intent at the business layer and compile to clear access policies per endpoint. Role names (`FRAUD_ANALYST`, `RISK_MANAGER`, etc.) map directly to real banking stakeholders. |
-| Rate limiting location | Both NGINX (IP) and gateway (per-key) | One layer only | NGINX provides the first line of IP-level protection without touching application code. The gateway adds per-key buckets so noisy clients cannot starve others — this requires application awareness of the API key and cannot be done in NGINX without Lua. |
+| Rate limiting location | AWS WAF (IP) + gateway (per-key) | One layer only | AWS WAF provides IP-level and rule-based protection at the edge including AWS managed rule groups. The gateway adds per-key Redis token buckets so noisy clients cannot starve others — key-level limiting requires application awareness of the API key and cannot be done at the ALB layer. |
 | API authentication | API key + BCrypt | JWT | Simpler to demonstrate; JWT would be preferred in production for per-user resource scoping and token expiry without a database lookup. |
-| Deployment environment | Rancher Desktop (k3s) | AWS EKS | EKS costs $73/month for the control plane alone. Full stack (EKS + t3.large + MSK) ≈ $140/month. Rancher Desktop runs identical manifests at zero cost. |
+| Load balancing | AWS ALB (L7, target-type: ip) + kube-proxy IPVS (L4) | Spring Cloud LoadBalancer | ALB routes to api-gateway pods directly via pod IPs (bypassing kube-proxy NodePorts), giving per-pod health checking and fast deregistration. kube-proxy IPVS handles L4 load balancing from api-gateway's ClusterIP to fraud-service pods. Adding Spring Cloud LoadBalancer with static pod IPs would duplicate kube-proxy without benefit. |
+| Persistence | Amazon RDS PostgreSQL 16 (Multi-AZ) | In-cluster PostgreSQL | RDS provides automated failover, point-in-time recovery, managed patching, and Multi-AZ durability without operational overhead. In-cluster PostgreSQL requires manual HA setup and backup management. |
 | Secrets management | HashiCorp Vault + ESO | Plain K8s Secrets | Plain Secrets store credentials as base64 in etcd (not encrypted by default). Vault + ESO keeps plaintext out of git and provides rotation without pod restarts. |
 
 ---

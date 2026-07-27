@@ -2,7 +2,7 @@
 
 A production-grade, real-time fraud screening service built with Java 25, Spring Boot 3.5, and a multi-module Maven layout. Transactions are evaluated synchronously via REST and asynchronously via Kafka. Nine independent fraud rules — each returning a risk score — are composed by a rule engine that aggregates scores into a final decision (`APPROVED`, `FLAGGED`, or `BLOCKED`).
 
-This documentation presents the system as it is intended to run in production. Rancher Desktop is used only as the local validation environment for reviewing the same deployment patterns before submission.
+The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, AWS WAF) and Amazon RDS PostgreSQL 16 (Multi-AZ).
 
 ## Table of Contents
 
@@ -27,7 +27,6 @@ This documentation presents the system as it is intended to run in production. R
   - [Actuator Health](#actuator-health-no-key-required)
 - [Kubernetes Deployment](#kubernetes-deployment)
   - [Secrets Management](#secrets-management)
-  - [Why Rancher Desktop and not AWS](#why-rancher-desktop-and-not-aws)
   - [Teardown](#teardown)
 - [Load Testing](#load-testing)
 - [Running Tests](#running-tests)
@@ -50,15 +49,15 @@ All external traffic enters through the API gateway. The gateway handles rate li
 External Client
       │ HTTPS
       ▼
-NGINX Ingress  (TLS termination, 100 rps IP-level rate limit)
-      │ HTTP
+AWS ALB        (TLS via ACM, AWS WAF rate limiting, Shield Standard DDoS protection)
+      │ HTTP (target-type: ip — routes directly to pod IPs)
       ▼
 api-gateway    (per-API-key rate limit, circuit breaker, correlation ID)
-      │ HTTP
+      │ HTTP (kube-proxy IPVS → fraud-service ClusterIP)
       ▼
 fraud-service  (rule engine, REST API, Kafka consumer)
       │
-      ├── PostgreSQL  (audit trail)
+      ├── Amazon RDS  (PostgreSQL 16 Multi-AZ — audit trail)
       ├── Redis       (velocity / geo / dedup caches, gateway rate-limit buckets)
       └── Kafka       (fraud.evaluation.completed)
 
@@ -302,20 +301,24 @@ curl -s http://localhost:8080/actuator/health | jq .
 
 ## Kubernetes deployment
 
-The `k8s/` directory contains a full production-pattern deployment for Rancher Desktop (k3s). A single script provisions the entire stack:
+The `k8s/` directory contains a full production deployment for AWS EKS. Prerequisites: an EKS cluster with the [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/) installed, an ACM certificate, and a WAF v2 Web ACL. A single script provisions the entire stack:
 
 ```bash
+export RDS_ENDPOINT=fraud-db.xxxxxxxx.eu-west-1.rds.amazonaws.com
+export ACM_CERTIFICATE_ARN=arn:aws:acm:eu-west-1:123456789012:certificate/xxxx
+export WAF_ACL_ARN=arn:aws:wafv2:eu-west-1:123456789012:regional/webacl/fraud-engine/xxxx
+export POSTGRES_APP_PASSWORD=<rds-frauduser-password>
 bash k8s/deploy.sh
 ```
 
-Traffic path: `NGINX Ingress → api-gateway → fraud-service`. To access the API after deployment:
+Traffic path: `AWS ALB → api-gateway → fraud-service`. To access the API after deployment:
 
 ```bash
-# Add to /etc/hosts: 127.0.0.1 fraud-service.internal
-curl -sk -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" \
-  https://fraud-service.internal:30443/api/v1/rules | jq
+# Point a CNAME record to the ALB hostname printed at the end of deploy.sh, then:
+curl -s -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" \
+  https://fraud-engine.example.com/api/v1/rules | jq
 
-# Or port-forward directly to the api-gateway (bypasses NGINX, still through gateway):
+# Or port-forward directly to the api-gateway (bypasses ALB, still through gateway):
 kubectl port-forward svc/api-gateway 8080:80 -n fraud-engine
 curl -s -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" http://localhost:8080/api/v1/rules | jq
 ```
@@ -330,32 +333,11 @@ Vault kv (fraud-engine/postgres, kafka, redis)
                                               └─ mounted into pod as env var
 ```
 
-Override any credential at deploy time without modifying files:
+Override any Kafka or Redis credential at deploy time without modifying files:
 
 ```bash
-POSTGRES_ROOT_PASSWORD=my-pass KAFKA_FRAUD_PASSWORD=my-pass bash k8s/deploy.sh
+KAFKA_FRAUD_PASSWORD=my-pass bash k8s/deploy.sh
 ```
-
-**Vault mode:** the deploy script runs Vault in **dev mode** (`-dev`), which is appropriate for a local Rancher Desktop environment — it auto-unseals and requires no TLS configuration, so the demo stack starts in under two minutes. Dev mode is not persistent; secrets are repopulated by `deploy.sh` on every run. This is an intentional trade-off for local development: the ESO + Vault integration pattern, the SecretStore/ExternalSecret resource structure, and the no-secrets-in-source-control discipline are all identical to production.
-
-**Production upgrade path:** swap the dev-mode `vault server -dev` for a production Vault cluster (integrated Raft storage, TLS, auto-unseal via cloud KMS), change the ESO `SecretStore` authentication from static token to Kubernetes service-account auth (`kubernetes` auth method), and apply per-namespace Vault policies that restrict each service account to the secrets it owns. No changes to the application pods or ExternalSecret manifests are required.
-
-### Why Rancher Desktop and not AWS
-
-Running this stack on AWS would cost approximately **$140/month**, breaking down as:
-
-| Component | AWS option | Cost |
-|---|---|---|
-| Kubernetes control plane | EKS (mandatory) | $73/month |
-| Worker node | t3.large (8 GB RAM required) | $60/month |
-| EBS volumes | 2 × gp3 10 GB | $5/month |
-| Kafka | MSK minimum 1 broker | ~$180/month |
-
-The stack requires ~3.5 GB RAM at steady state — three times the 1 GB available on a free-tier t3.micro. EKS has a mandatory $0.10/hour control plane charge regardless of node size, and AWS has no free-tier equivalent for Kafka (MSK).
-
-**Production path if needed:** swap EKS for a single EC2 t3.large running k3s (~$60/month), replace in-cluster Kafka with Amazon SQS for the demo (~$0), and use RDS db.t3.micro + ElastiCache cache.t3.micro (both free-tier eligible). The K8s manifests and ESO configuration port over unchanged; only the Kafka client configuration changes.
-
-Rancher Desktop is the right choice for this assessment: the stack runs in full, the production deployment patterns (SASL_SSL Kafka, ESO + Vault, HPA, NetworkPolicy) are demonstrated, and the cost reasoning above is itself evidence of infrastructure awareness.
 
 ### Teardown
 
@@ -421,7 +403,7 @@ See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule
 | Language | Java 25 |
 | Framework | Spring Boot 3.5.3 |
 | API gateway | Spring Cloud Gateway 2024.0 (WebFlux, reactive) |
-| Persistence | PostgreSQL 16 + Spring Data JPA / Hibernate (`ddl-auto: update`) |
+| Persistence | Amazon RDS PostgreSQL 16 (Multi-AZ) + Spring Data JPA / Hibernate (`ddl-auto: validate`) |
 | Caching / state | Redis 7 (velocity, dedup, geo caches; gateway rate-limit token buckets) |
 | Messaging | Apache Kafka 3.9 (KRaft, SASL_SSL, SCRAM-SHA-512) + Confluent Schema Registry 7.8 (Avro, BACKWARD compatibility) |
 | Security | Spring Security — API key authentication, BCrypt hashing, role-based access control (`@PreAuthorize`) |
@@ -432,4 +414,4 @@ See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule
 | Build | Maven 3.9 multi-module (4 modules) |
 | Containerisation | Docker Compose (local) + Kubernetes manifests (`k8s/`) |
 | Secrets management | HashiCorp Vault + External Secrets Operator |
-| Load balancing | NGINX Ingress (TLS, IP rate limit), Spring Cloud Gateway (per-key rate limit, upstream keepalive), K8s HPA (2–10 replicas), PodDisruptionBudget |
+| Load balancing | AWS ALB (TLS via ACM, WAF rate limiting, DDoS protection), Spring Cloud Gateway (per-key rate limit, circuit breaker), kube-proxy IPVS (ClusterIP → fraud-service pods), K8s HPA (2–10 replicas), PodDisruptionBudget |

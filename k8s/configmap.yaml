@@ -4,7 +4,7 @@ metadata:
   name: fraud-service-config
   namespace: fraud-engine
 data:
-  DB_HOST: "postgres-postgresql.fraud-engine.svc.cluster.local"
+  DB_HOST: "${RDS_ENDPOINT}"
   DB_PORT: "5432"
   DB_NAME: "frauddb"
   DB_USER: "frauduser"

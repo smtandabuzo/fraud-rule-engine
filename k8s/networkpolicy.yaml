@@ -1,5 +1,5 @@
 # ── API Gateway ─────────────────────────────────────────────────────────────
-# Accepts traffic only from the NGINX ingress controller.
+# Accepts traffic only from AWS ALB nodes (target-type: ip — ALB routes directly to pod IPs).
 # Egress is restricted to fraud-service and Redis (rate limiting).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -15,12 +15,8 @@ spec:
     - Egress
   ingress:
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: ingress-nginx
+        - ipBlock:
+            cidr: 10.0.0.0/8  # VPC CIDR — ALB nodes route directly to pod IPs (target-type: ip)
       ports:
         - port: 8080
   egress:
@@ -49,9 +45,9 @@ spec:
           protocol: TCP
 ---
 # ── Fraud Service ────────────────────────────────────────────────────────────
-# Accepts traffic only from the api-gateway pod in the same namespace.
-# Direct access from ingress-nginx is no longer permitted — all external traffic
-# must pass through the gateway for rate limiting and circuit breaking.
+# Accepts traffic only from api-gateway pods in the same namespace.
+# Direct access from the ALB is blocked — all external traffic must pass through
+# the gateway for per-key rate limiting and circuit breaking.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -73,9 +69,8 @@ spec:
         - port: 8080
   egress:
     - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/name: postgresql
+        - ipBlock:
+            cidr: 10.0.0.0/8  # VPC CIDR — RDS is deployed in VPC-private subnets
       ports:
         - port: 5432
     - to:
