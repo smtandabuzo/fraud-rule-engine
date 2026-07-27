@@ -296,7 +296,7 @@ kafka/             →  Event translation only. Delegates to service layer.
 persistence/       →  All DB interaction. No business logic outside repositories.
 ```
 
-Violations of this contract (e.g., a controller calling a repository directly, or fraud-service implementing gateway concerns) are treated as architectural defects.
+Violations of this contract (e.g., a controller calling a repository directly, business logic in a controller instead of the service layer, database logic in the service layer instead of the repository, or fraud-service implementing gateway concerns) are treated as architectural defects.
 
 ---
 
