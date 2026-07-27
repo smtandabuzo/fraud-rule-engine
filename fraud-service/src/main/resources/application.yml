@@ -14,7 +14,7 @@ spring:
       connection-timeout: 30000
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update
     open-in-view: false
     properties:
       hibernate:
@@ -49,10 +49,6 @@ spring:
         pool:
           max-active: 10
           max-idle: 5
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-
 fraud:
   rules:
     velocity-window-seconds: 60
