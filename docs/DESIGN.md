@@ -17,7 +17,7 @@
 - [Layering (Separation of Concerns)](#layering-separation-of-concerns)
 - [API Gateway](#api-gateway)
   - [Why a Gateway](#why-a-gateway)
-  - [Gateway vs Direct NGINX](#gateway-vs-direct-nginx)
+  - [Gateway vs Direct ALB](#gateway-vs-direct-alb)
   - [Cross-Cutting Filters](#cross-cutting-filters)
   - [Rate Limiting Strategy](#rate-limiting-strategy)
   - [Circuit Breaking](#circuit-breaking)
@@ -311,12 +311,12 @@ A gateway centralises cross-cutting concerns that do not belong in individual se
 - **Circuit breaking** — failing fast at the gateway when fraud-service is unhealthy frees the connection pool from accumulating waiting threads. The client receives a structured 503 instead of a timeout.
 - **Single ingress control point** — NetworkPolicy narrows fraud-service to accept traffic only from gateway pods, so any future change to auth, logging, or rate limiting happens in one place.
 
-### Gateway vs Direct NGINX
+### Gateway vs Direct ALB
 
-| Concern | NGINX Ingress only | + Spring Cloud Gateway |
+| Concern | AWS ALB only | + Spring Cloud Gateway |
 |---|---|---|
-| TLS termination | ✅ | ✅ (handled by NGINX) |
-| IP-level rate limiting | ✅ | ✅ (NGINX first line of defence) |
+| TLS termination | ✅ (ACM) | ✅ (handled by ALB) |
+| IP-level rate limiting | ✅ (AWS WAF) | ✅ (AWS WAF first line of defence) |
 | Per-API-key rate limiting | ❌ | ✅ (Redis token bucket per key) |
 | Correlation ID propagation | ❌ | ✅ (`CorrelationIdFilter`) |
 | Programmatic circuit breaking | ❌ | ✅ (Resilience4j reactive breaker) |
@@ -325,7 +325,7 @@ A gateway centralises cross-cutting concerns that do not belong in individual se
 | API key presence enforcement | ❌ | ✅ (`ApiKeyPresenceFilter`) |
 | Future service routing | ❌ | ✅ (add a route entry) |
 
-NGINX handles network-level concerns (TLS, IP rate limiting, upstream keepalive). The gateway handles application-level concerns (key presence, per-key limiting, circuit breaking). Neither duplicates the other's job.
+The ALB handles network-level concerns (TLS termination, WAF rate limiting, DDoS protection). The gateway handles application-level concerns (key presence, per-key limiting, circuit breaking). Neither duplicates the other's job.
 
 ### Cross-Cutting Filters
 
