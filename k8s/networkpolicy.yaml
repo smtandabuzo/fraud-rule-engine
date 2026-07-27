@@ -11,7 +11,19 @@ spec:
     - Ingress
     - Egress
   ingress:
-    - ports:
+    # Accept traffic only from the NGINX ingress controller pods.
+    # On Rancher Desktop (k3s) NGINX runs in the ingress-nginx namespace.
+    # On production Rancher (RKE2) rke2-ingress-nginx runs in the same namespace
+    # but with the same controller label — adjust namespaceSelector if your cluster
+    # places the ingress controller in a different namespace.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+      ports:
         - port: 8080
   egress:
     - to:

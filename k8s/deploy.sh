@@ -26,10 +26,11 @@ echo "==> Cluster: $(kubectl config current-context)"
 
 echo ""
 echo "==> Adding Helm repos..."
-helm repo add bitnami           https://charts.bitnami.com/bitnami    2>/dev/null || true
-helm repo add hashicorp         https://helm.releases.hashicorp.com   2>/dev/null || true
-helm repo add external-secrets  https://charts.external-secrets.io    2>/dev/null || true
-helm repo update bitnami hashicorp external-secrets
+helm repo add bitnami           https://charts.bitnami.com/bitnami          2>/dev/null || true
+helm repo add hashicorp         https://helm.releases.hashicorp.com         2>/dev/null || true
+helm repo add external-secrets  https://charts.external-secrets.io          2>/dev/null || true
+helm repo add ingress-nginx     https://kubernetes.github.io/ingress-nginx  2>/dev/null || true
+helm repo update bitnami hashicorp external-secrets ingress-nginx
 
 # ─── Namespace ──────────────────────────────────────────────────────────────
 
@@ -232,6 +233,45 @@ else
   echo "  dockerd backend detected — images already visible to k3s"
 fi
 
+# ─── NGINX Ingress Controller ───────────────────────────────────────────────
+# Rancher Desktop (k3s): Traefik is the default ingress, but we install NGINX
+# for parity with production Rancher (RKE2), which ships rke2-ingress-nginx.
+# On a real RKE2 cluster this block is a no-op — rke2-ingress-nginx is
+# already running and the ingressClassName 'nginx' resolves to it automatically.
+
+echo ""
+echo "==> Installing NGINX Ingress Controller..."
+helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+  -n ingress-nginx --create-namespace \
+  --version 4.11.3 \
+  --set controller.service.type=NodePort \
+  --set controller.service.nodePorts.http=30080 \
+  --set controller.service.nodePorts.https=30443 \
+  --wait --timeout 3m
+
+# Label the ingress-nginx namespace so the NetworkPolicy namespaceSelector matches.
+kubectl label namespace ingress-nginx kubernetes.io/metadata.name=ingress-nginx --overwrite
+
+# ─── TLS secret for ingress ──────────────────────────────────────────────────
+# Self-signed certificate for Rancher Desktop — add fraud-service.internal to
+# /etc/hosts (127.0.0.1) to use the ingress URL locally.
+# Production Rancher: provision via cert-manager Certificate resource referencing
+# your internal CA ClusterIssuer or Let's Encrypt; delete this block.
+
+echo ""
+echo "==> Generating ingress TLS certificate (self-signed, Rancher Desktop only)..."
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout /tmp/fraud-service-tls.key \
+  -out    /tmp/fraud-service-tls.crt \
+  -subj   "/CN=fraud-service.internal/O=FraudEngine" \
+  -addext "subjectAltName=DNS:fraud-service.internal" 2>/dev/null
+
+kubectl create secret tls fraud-service-tls \
+  -n "${NAMESPACE}" \
+  --cert=/tmp/fraud-service-tls.crt \
+  --key=/tmp/fraud-service-tls.key \
+  --dry-run=client -o yaml | kubectl apply -f -
+
 # ─── Infrastructure Helm charts ─────────────────────────────────────────────
 
 echo ""
@@ -274,6 +314,8 @@ kubectl apply -f "$SCRIPT_DIR/schema-registry.yaml"
 kubectl apply -f "$SCRIPT_DIR/deployment.yaml"
 kubectl apply -f "$SCRIPT_DIR/service.yaml"
 kubectl apply -f "$SCRIPT_DIR/hpa.yaml"
+kubectl apply -f "$SCRIPT_DIR/pdb.yaml"
+kubectl apply -f "$SCRIPT_DIR/ingress.yaml"
 kubectl apply -f "$SCRIPT_DIR/networkpolicy.yaml"
 kubectl apply -f "$SCRIPT_DIR/transaction-service-deployment.yaml"
 kubectl apply -f "$SCRIPT_DIR/monitoring.yaml"
@@ -296,10 +338,16 @@ echo "============================================================"
 echo ""
 kubectl get pods -n "${NAMESPACE}"
 echo ""
-echo "Access fraud-service locally:"
+echo "Access fraud-service via NGINX Ingress (add to /etc/hosts: 127.0.0.1 fraud-service.internal):"
+echo "  https://fraud-service.internal:30443/api/v1/rules"
+echo ""
+echo "Or via port-forward (bypasses ingress, useful for debugging):"
 echo "  kubectl port-forward svc/fraud-service 8080:80 -n ${NAMESPACE}"
 echo ""
-echo "Then test:"
+echo "Test via ingress:"
+echo "  curl -sk -H 'X-API-Key: test-api-key-dev-001' https://fraud-service.internal:30443/api/v1/rules | jq"
+echo ""
+echo "Test via port-forward:"
 echo "  curl -s -H 'X-API-Key: test-api-key-dev-001' http://localhost:8080/api/v1/rules | jq"
 echo ""
 echo "View distributed traces in Jaeger UI:"

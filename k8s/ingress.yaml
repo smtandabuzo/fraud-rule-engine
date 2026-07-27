@@ -1,0 +1,68 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: fraud-service
+  namespace: fraud-engine
+  annotations:
+    # ── Ingress class ─────────────────────────────────────────────────────────
+    # Production Rancher (RKE2): rke2-ingress-nginx is pre-installed; ingressClassName
+    # below is sufficient — no annotation needed.
+    # Rancher Desktop (k3s): NGINX ingress is installed by deploy.sh;
+    # Traefik (k3s default) is replaced for parity with production.
+
+    # ── TLS ──────────────────────────────────────────────────────────────────
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+
+    # ── Rate limiting ─────────────────────────────────────────────────────────
+    # 100 requests/second per client IP with a burst of 5× before 429 is returned.
+    # Protects the HikariCP pool from being exhausted by a single aggressive caller.
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "5"
+
+    # ── Timeouts ─────────────────────────────────────────────────────────────
+    # connect-timeout: how long NGINX waits to open a connection to a pod (seconds).
+    # read-timeout / send-timeout: match the longest expected fraud evaluation —
+    # 9 rules × virtual thread overhead + DB write, realistically under 2 s at p99
+    # but 60 s guards against transient DB slowness without hanging the client forever.
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "5"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+
+    # ── Request body ─────────────────────────────────────────────────────────
+    # Reject payloads larger than 1 MB — a fraud assessment request is ~500 B.
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+
+    # ── Load balancing algorithm ──────────────────────────────────────────────
+    # round-robin is the correct choice for a stateless service where every pod
+    # can serve every request equally. least_conn would be preferred if requests
+    # had highly variable processing time — fraud evaluation is bounded (~2–30 ms),
+    # so round-robin distributes connection count evenly.
+    nginx.ingress.kubernetes.io/load-balance: "round_robin"
+
+    # ── Upstream keepalives ───────────────────────────────────────────────────
+    # Maintain 32 idle keepalive connections to the upstream pool.
+    # Eliminates TCP handshake latency on every request at high throughput.
+    nginx.ingress.kubernetes.io/upstream-keepalive-connections: "32"
+    nginx.ingress.kubernetes.io/upstream-keepalive-timeout: "60"
+
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - fraud-service.internal
+      # Secret provisioned by deploy.sh (self-signed for Rancher Desktop).
+      # Production Rancher: replace with a cert-manager Certificate resource
+      # referencing your internal CA ClusterIssuer or Let's Encrypt.
+      secretName: fraud-service-tls
+  rules:
+    - host: fraud-service.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: fraud-service
+                port:
+                  number: 80

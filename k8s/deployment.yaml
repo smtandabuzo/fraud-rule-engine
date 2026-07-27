@@ -6,7 +6,7 @@ metadata:
   labels:
     app: fraud-service
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
       app: fraud-service
@@ -15,6 +15,23 @@ spec:
       labels:
         app: fraud-service
     spec:
+      # Soft anti-affinity: spread across nodes and zones so a single node or
+      # zone failure does not take both replicas offline at once.
+      # ScheduleAnyway is intentional — it degrades to co-location rather than
+      # blocking scheduling when only one node is available (Rancher Desktop).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: fraud-service
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: fraud-service
       containers:
         - name: fraud-service
           image: sebackend-fraud-service:latest
