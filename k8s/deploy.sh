@@ -26,10 +26,11 @@ echo "==> Cluster: $(kubectl config current-context)"
 
 echo ""
 echo "==> Adding Helm repos..."
-helm repo add bitnami           https://charts.bitnami.com/bitnami    2>/dev/null || true
-helm repo add hashicorp         https://helm.releases.hashicorp.com   2>/dev/null || true
-helm repo add external-secrets  https://charts.external-secrets.io    2>/dev/null || true
-helm repo update bitnami hashicorp external-secrets
+helm repo add bitnami           https://charts.bitnami.com/bitnami          2>/dev/null || true
+helm repo add hashicorp         https://helm.releases.hashicorp.com         2>/dev/null || true
+helm repo add external-secrets  https://charts.external-secrets.io          2>/dev/null || true
+helm repo add ingress-nginx     https://kubernetes.github.io/ingress-nginx  2>/dev/null || true
+helm repo update bitnami hashicorp external-secrets ingress-nginx
 
 # ─── Namespace ──────────────────────────────────────────────────────────────
 
@@ -225,12 +226,52 @@ K3S_SOCK=/run/k3s/containerd/containerd.sock
 
 if [ -S "$K3S_SOCK" ] && command -v nerdctl &>/dev/null; then
   echo "  containerd backend detected — importing images..."
+  docker save sebackend-api-gateway:latest         | nerdctl --namespace k8s.io load
   docker save sebackend-fraud-service:latest       | nerdctl --namespace k8s.io load
   docker save sebackend-transaction-service:latest | nerdctl --namespace k8s.io load
   echo "  Images imported"
 else
   echo "  dockerd backend detected — images already visible to k3s"
 fi
+
+# ─── NGINX Ingress Controller ───────────────────────────────────────────────
+# Rancher Desktop (k3s): Traefik is the default ingress, but we install NGINX
+# for parity with production Rancher (RKE2), which ships rke2-ingress-nginx.
+# On a real RKE2 cluster this block is a no-op — rke2-ingress-nginx is
+# already running and the ingressClassName 'nginx' resolves to it automatically.
+
+echo ""
+echo "==> Installing NGINX Ingress Controller..."
+helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+  -n ingress-nginx --create-namespace \
+  --version 4.11.3 \
+  --set controller.service.type=NodePort \
+  --set controller.service.nodePorts.http=30080 \
+  --set controller.service.nodePorts.https=30443 \
+  --wait --timeout 3m
+
+# Label the ingress-nginx namespace so the NetworkPolicy namespaceSelector matches.
+kubectl label namespace ingress-nginx kubernetes.io/metadata.name=ingress-nginx --overwrite
+
+# ─── TLS secret for ingress ──────────────────────────────────────────────────
+# Self-signed certificate for Rancher Desktop — add fraud-service.internal to
+# /etc/hosts (127.0.0.1) to use the ingress URL locally.
+# Production Rancher: provision via cert-manager Certificate resource referencing
+# your internal CA ClusterIssuer or Let's Encrypt; delete this block.
+
+echo ""
+echo "==> Generating ingress TLS certificate (self-signed, Rancher Desktop only)..."
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout /tmp/fraud-service-tls.key \
+  -out    /tmp/fraud-service-tls.crt \
+  -subj   "/CN=fraud-service.internal/O=FraudEngine" \
+  -addext "subjectAltName=DNS:fraud-service.internal" 2>/dev/null
+
+kubectl create secret tls fraud-service-tls \
+  -n "${NAMESPACE}" \
+  --cert=/tmp/fraud-service-tls.crt \
+  --key=/tmp/fraud-service-tls.key \
+  --dry-run=client -o yaml | kubectl apply -f -
 
 # ─── Infrastructure Helm charts ─────────────────────────────────────────────
 
@@ -271,9 +312,14 @@ echo "==> Applying application manifests..."
 kubectl apply -f "$SCRIPT_DIR/configmap.yaml"
 kubectl apply -f "$SCRIPT_DIR/jaeger.yaml"
 kubectl apply -f "$SCRIPT_DIR/schema-registry.yaml"
+# API gateway — must be deployed before fraud-service so NetworkPolicy is in place
+kubectl apply -f "$SCRIPT_DIR/gateway-deployment.yaml"
+kubectl apply -f "$SCRIPT_DIR/gateway-service.yaml"
 kubectl apply -f "$SCRIPT_DIR/deployment.yaml"
 kubectl apply -f "$SCRIPT_DIR/service.yaml"
 kubectl apply -f "$SCRIPT_DIR/hpa.yaml"
+kubectl apply -f "$SCRIPT_DIR/pdb.yaml"
+kubectl apply -f "$SCRIPT_DIR/ingress.yaml"
 kubectl apply -f "$SCRIPT_DIR/networkpolicy.yaml"
 kubectl apply -f "$SCRIPT_DIR/transaction-service-deployment.yaml"
 kubectl apply -f "$SCRIPT_DIR/monitoring.yaml"
@@ -281,6 +327,9 @@ kubectl apply -f "$SCRIPT_DIR/monitoring.yaml"
 # ─── Rollout health ─────────────────────────────────────────────────────────
 
 echo ""
+echo "==> Waiting for api-gateway rollout..."
+kubectl rollout status deployment/api-gateway -n "${NAMESPACE}" --timeout=3m
+
 echo "==> Waiting for fraud-service rollout..."
 kubectl rollout status deployment/fraud-service -n "${NAMESPACE}" --timeout=5m
 
@@ -296,11 +345,17 @@ echo "============================================================"
 echo ""
 kubectl get pods -n "${NAMESPACE}"
 echo ""
-echo "Access fraud-service locally:"
-echo "  kubectl port-forward svc/fraud-service 8080:80 -n ${NAMESPACE}"
+echo "Traffic path: NGINX Ingress → API Gateway → fraud-service"
 echo ""
-echo "Then test:"
-echo "  curl -s -H 'X-API-Key: test-api-key-dev-001' http://localhost:8080/api/v1/rules | jq"
+echo "Access via NGINX Ingress (add to /etc/hosts: 127.0.0.1 fraud-service.internal):"
+echo "  https://fraud-service.internal:30443/api/v1/rules"
+echo ""
+echo "Test via ingress (through gateway):"
+echo "  curl -sk -H 'X-API-Key: \$API_KEY_RISK_MANAGEMENT' https://fraud-service.internal:30443/api/v1/rules | jq"
+echo ""
+echo "Debug via port-forward directly to api-gateway (bypasses NGINX, still through gateway):"
+echo "  kubectl port-forward svc/api-gateway 8080:80 -n ${NAMESPACE}"
+echo "  curl -s -H 'X-API-Key: \$API_KEY_RISK_MANAGEMENT' http://localhost:8080/api/v1/rules | jq"
 echo ""
 echo "View distributed traces in Jaeger UI:"
 echo "  kubectl port-forward svc/jaeger 16686:16686 -n ${NAMESPACE}"

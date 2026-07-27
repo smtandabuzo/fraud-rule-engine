@@ -1,0 +1,107 @@
+spring:
+  application:
+    name: api-gateway
+  threads:
+    virtual:
+      enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+  cloud:
+    gateway:
+      routes:
+        # ── Fraud Service ──────────────────────────────────────────────────────
+        # All /api/** traffic is routed to fraud-service. The route is the single
+        # extension point: when transaction-service or future services gain REST APIs,
+        # add additional routes here without touching fraud-service or NGINX config.
+        - id: fraud-service
+          uri: http://${FRAUD_SERVICE_HOST:fraud-service}:${FRAUD_SERVICE_PORT:8080}
+          predicates:
+            - Path=/api/**
+          filters:
+            # Per-API-key token bucket using Redis. Each registered client (fraud-operations,
+            # risk-management, etc.) gets an independent bucket so one noisy caller cannot
+            # exhaust capacity for others. replenishRate: steady-state RPS; burstCapacity
+            # allows brief spikes. Values exceed NGINX's IP-level 100 rps ceiling because
+            # a single payment-gateway integration may legitimately fire many requests.
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 200
+                redis-rate-limiter.burstCapacity: 500
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@apiKeyResolver}"
+            # Circuit breaker: open after 50% failures in a 10-request window; forward
+            # to /fallback while open so clients get a structured 503 instead of a timeout.
+            - name: CircuitBreaker
+              args:
+                name: fraud-service
+                fallbackUri: forward:/fallback
+            # Signals to fraud-service that the request arrived through the gateway.
+            # fraud-service can reject X-Gateway-Source: missing for extra defense depth.
+            - AddRequestHeader=X-Gateway-Source, api-gateway
+
+      # Safe GET retries for transient upstream failures. POST is excluded because
+      # fraud evaluations are not idempotent.
+      default-filters:
+        - name: Retry
+          args:
+            retries: 2
+            statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+            methods: GET
+            backoff:
+              firstBackoff: 50ms
+              maxBackoff: 500ms
+              factor: 2
+
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 60s
+        pool:
+          max-connections: 500
+          acquire-timeout: 5000
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      fraud-service:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 80
+        register-health-indicator: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+  health:
+    circuitbreakers:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: ${OTEL_SAMPLING_PROBABILITY:0.05}
+  otlp:
+    tracing:
+      endpoint: http://${OTEL_COLLECTOR_HOST:localhost}:4318/v1/traces
+
+server:
+  port: 8080
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level traceId=%X{traceId} spanId=%X{spanId} %logger{36} - %msg%n"
+  level:
+    com.fraudengine: INFO
+    org.springframework.cloud.gateway: INFO
+    reactor.netty: WARN

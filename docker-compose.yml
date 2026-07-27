@@ -141,12 +141,38 @@ services:
       COLLECTOR_OTLP_ENABLED: "true"
       LOG_LEVEL: warn
 
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      FRAUD_SERVICE_HOST: fraud-service
+      FRAUD_SERVICE_PORT: "8080"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      OTEL_COLLECTOR_HOST: jaeger
+      OTEL_SAMPLING_PROBABILITY: "1.0"
+    depends_on:
+      fraud-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8080/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+
   fraud-service:
     build:
       context: .
       dockerfile: fraud-service/Dockerfile
-    ports:
-      - "8080:8080"
+    # No host port exposed — fraud-service is only reachable through the api-gateway.
+    # Use 'docker compose exec fraud-service wget -O- http://localhost:8080/actuator/health'
+    # or 'docker compose port fraud-service' for direct debug access if needed.
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -160,6 +186,9 @@ services:
       KAFKA_SSL_TRUSTSTORE_PASSWORD: dev-kafka-secret
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      # update allows Hibernate to evolve the schema automatically in local dev.
+      # Production K8s deployments use the default (validate) from application.yml.
+      DDL_AUTO: update
       OTEL_COLLECTOR_HOST: jaeger
       OTEL_SAMPLING_PROBABILITY: "1.0"
       SCHEMA_REGISTRY_URL: http://schema-registry:8081
