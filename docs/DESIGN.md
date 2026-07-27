@@ -38,7 +38,6 @@
   - [Stack](#stack-1)
   - [What Is Scraped](#what-is-scraped)
   - [Grafana Dashboard](#grafana-dashboard)
-  - [Local Validation on Rancher Desktop](#local-validation-on-rancher-desktop)
   - [Running on Kubernetes](#running-on-kubernetes)
 - [Event Schema Contract](#event-schema-contract)
   - [Why Avro and Schema Registry](#why-avro-and-schema-registry)
@@ -531,20 +530,6 @@ The pre-provisioned dashboard (`docker/grafana/dashboards/fraud-engine.json`) lo
 2. **Database** — HikariCP active / idle / pending / max connections, connection timeouts
 3. **JVM** — heap utilisation %, live threads, GC pause time
 4. **Infrastructure** — Redis circuit breaker state, Kafka consumer lag
-
-### Running on EKS
-
-```bash
-bash k8s/deploy.sh
-
-# Grafana (admin / admin by default)
-kubectl port-forward svc/grafana    3000:3000 -n fraud-engine
-open http://localhost:3000
-
-# Prometheus
-kubectl port-forward svc/prometheus 9090:9090 -n fraud-engine
-open http://localhost:9090
-```
 
 ### Running on Kubernetes
 
