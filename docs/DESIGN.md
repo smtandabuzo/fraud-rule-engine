@@ -753,6 +753,10 @@ When an entity field is added, the entity change is the change — no SQL is wri
 
 This keeps the entity model as the authoritative schema definition while maintaining the production discipline of explicit, observable schema changes before traffic-serving pods start.
 
+### Audit trail immutability
+
+`FraudEvaluationEntity` is annotated with Hibernate's `@Immutable`. This instructs Hibernate to never issue `UPDATE` statements for this entity — fraud evaluations are an append-only audit record. Any attempt to dirty and flush an existing evaluation at runtime will throw rather than silently mutate a compliance record. The API exposes no `PUT`, `PATCH`, or `DELETE` endpoints on evaluation resources; the annotation is a defence-in-depth guard against accidental writes from within the service layer.
+
 ---
 
 ## Trade-Off Table
