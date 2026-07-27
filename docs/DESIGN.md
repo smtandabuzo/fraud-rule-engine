@@ -695,7 +695,7 @@ No single layer failure bypasses all others. fraud-service's NetworkPolicy addit
 - api-gateway is also deployed with 2 replicas and `topologySpreadConstraints`. It is stateless (Redis-backed rate limits) and can scale independently of fraud-service.
 - `PodDisruptionBudget` (`minAvailable: 1`) ensures at least one fraud-service pod is live during voluntary disruptions (node drain, rolling deploy, HPA scale-down).
 - Separate `FraudEvaluationAnalyticsRepository` (ISP) isolates aggregate analytics queries from CRUD operations — analytics queries can be routed to a read replica without changing the CRUD repository.
-- The gateway's route table is the single extension point for adding new services. When `transaction-service` gains a REST API, one route entry in `api-gateway/src/main/resources/application.yml` is all that changes — NGINX, NetworkPolicy, and fraud-service are unaffected.
+- The gateway's route table is the single extension point for adding new services. When `transaction-service` gains a REST API, one route entry in `api-gateway/src/main/resources/application.yml` is all that changes — the ALB, NetworkPolicy, and fraud-service are unaffected.
 
 ---
 
@@ -729,7 +729,7 @@ This keeps the entity model as the authoritative schema definition while maintai
 | Decision | Chosen approach | Alternative | Why |
 |---|---|---|---|
 | API gateway | Spring Cloud Gateway (WebFlux) | NGINX as gateway / no gateway | Spring Cloud Gateway adds programmatic circuit breaking, per-key rate limiting, and correlation ID propagation that NGINX cannot provide without Lua scripting. It is idiomatic in the Spring ecosystem and extends naturally when new services are added. |
-| Schema management | JPA/Hibernate `ddl-auto: update` | Flyway migrations | ORM DDL keeps entity and schema in sync without hand-authored SQL. The entity is the schema definition; drift is structurally impossible. See `§ ORM and Schema Management`. |
+| Schema management | Hibernate DDL (`validate` in production, `update` in local dev) | Flyway migrations | ORM DDL keeps entity and schema in sync without hand-authored SQL. The entity is the schema definition; drift is structurally impossible. See `§ ORM and Schema Management`. |
 | Kafka mode | KRaft (no Zookeeper) | Zookeeper-based | KRaft is GA since Kafka 3.3, eliminates an operational dependency, and is the team standard. |
 | Dual entry points | REST + Kafka consumer | Kafka-only | REST enables synchronous fraud decisions (needed before payment routing); Kafka enables async post-processing and cross-system event propagation. |
 | Rule state | Redis | In-process cache | Redis is safe across multiple service replicas; in-process Caffeine breaks velocity/duplicate detection when horizontally scaled. |
