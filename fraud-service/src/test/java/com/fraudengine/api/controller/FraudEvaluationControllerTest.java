@@ -61,6 +61,7 @@ class FraudEvaluationControllerTest {
     @MockBean FraudEvaluationService fraudEvaluationService;
     @MockBean FraudRuleQueryService fraudRuleQueryService;
     @MockBean FraudEvaluationMapper fraudEvaluationMapper;
+    @MockBean com.fraudengine.domain.service.RuleConfigService ruleConfigService;
 
     private FraudEvaluationResponse sampleResponse;
     private FraudEvaluationEntity sampleEntity;

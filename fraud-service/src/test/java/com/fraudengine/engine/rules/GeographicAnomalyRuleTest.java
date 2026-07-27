@@ -1,6 +1,7 @@
 package com.fraudengine.engine.rules;
 
 import com.fraudengine.domain.model.RuleResult;
+import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.util.TransactionFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -9,22 +10,27 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Duration;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class GeographicAnomalyRuleTest {
 
     @Mock RedisCircuitBreakerFacade redis;
+    @Mock RuleConfigService ruleConfigService;
 
     private GeographicAnomalyRule rule;
 
     @BeforeEach
     void setUp() {
-        rule = new GeographicAnomalyRule(redis);
+        lenient().when(ruleConfigService.getWeight(anyString())).thenReturn(45);
+        lenient().when(ruleConfigService.getParameter(anyString(), anyString())).thenReturn(Optional.empty());
+        rule = new GeographicAnomalyRule(redis, ruleConfigService);
     }
 
     @Test

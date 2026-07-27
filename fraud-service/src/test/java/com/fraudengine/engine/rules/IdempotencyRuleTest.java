@@ -1,6 +1,7 @@
 package com.fraudengine.engine.rules;
 
 import com.fraudengine.domain.model.RuleResult;
+import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.persistence.repository.FraudEvaluationRepository;
 import com.fraudengine.util.TransactionFixtures;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,18 +11,22 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class IdempotencyRuleTest {
 
     @Mock FraudEvaluationRepository fraudEvaluationRepository;
+    @Mock RuleConfigService ruleConfigService;
 
     private IdempotencyRule rule;
 
     @BeforeEach
     void setUp() {
-        rule = new IdempotencyRule(fraudEvaluationRepository);
+        lenient().when(ruleConfigService.getWeight(anyString())).thenReturn(60);
+        rule = new IdempotencyRule(fraudEvaluationRepository, ruleConfigService);
     }
 
     @Test

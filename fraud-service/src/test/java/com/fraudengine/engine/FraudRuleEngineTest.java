@@ -2,16 +2,35 @@ package com.fraudengine.engine;
 
 import com.fraudengine.domain.model.FraudDecision;
 import com.fraudengine.domain.model.RuleResult;
+import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.exception.FraudEngineException;
 import com.fraudengine.util.TransactionFixtures;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 
+@ExtendWith(MockitoExtension.class)
 class FraudRuleEngineTest {
+
+    @Mock RuleConfigService ruleConfigService;
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(ruleConfigService.isEnabled(anyString())).thenReturn(true);
+    }
+
+    private FraudRuleEngine engine(FraudRule... rules) {
+        return new FraudRuleEngine(List.of(rules), ruleConfigService);
+    }
 
     private static FraudRule scoringRule(String name, int score) {
         return new FraudRule() {
@@ -48,9 +67,7 @@ class FraudRuleEngineTest {
 
     @Test
     void evaluate_noRulesTriggered_approvedDecision() {
-        var engine = new FraudRuleEngine(List.of(silentRule("A"), silentRule("B")));
-
-        var result = engine.evaluate(TransactionFixtures.standard());
+        var result = engine(silentRule("A"), silentRule("B")).evaluate(TransactionFixtures.standard());
 
         assertThat(result.totalScore()).isZero();
         assertThat(result.decision()).isInstanceOf(FraudDecision.Approved.class);
@@ -59,9 +76,7 @@ class FraudRuleEngineTest {
 
     @Test
     void evaluate_scoreBetween30And69_flaggedDecision() {
-        var engine = new FraudRuleEngine(List.of(scoringRule("R1", 40)));
-
-        var result = engine.evaluate(TransactionFixtures.standard());
+        var result = engine(scoringRule("R1", 40)).evaluate(TransactionFixtures.standard());
 
         assertThat(result.totalScore()).isEqualTo(40);
         assertThat(result.decision()).isInstanceOf(FraudDecision.Flagged.class);
@@ -69,9 +84,7 @@ class FraudRuleEngineTest {
 
     @Test
     void evaluate_score70OrAbove_blockedDecision() {
-        var engine = new FraudRuleEngine(List.of(scoringRule("R1", 80)));
-
-        var result = engine.evaluate(TransactionFixtures.standard());
+        var result = engine(scoringRule("R1", 80)).evaluate(TransactionFixtures.standard());
 
         assertThat(result.totalScore()).isEqualTo(80);
         assertThat(result.decision()).isInstanceOf(FraudDecision.Blocked.class);
@@ -79,24 +92,15 @@ class FraudRuleEngineTest {
 
     @Test
     void evaluate_sumExceeds100_cappedAt100() {
-        var engine = new FraudRuleEngine(List.of(
-                scoringRule("R1", 80),
-                scoringRule("R2", 60)
-        ));
-
-        var result = engine.evaluate(TransactionFixtures.standard());
+        var result = engine(scoringRule("R1", 80), scoringRule("R2", 60)).evaluate(TransactionFixtures.standard());
 
         assertThat(result.totalScore()).isEqualTo(100);
     }
 
     @Test
     void evaluate_mixOfTriggeredAndSilent_onlySumsTriggered() {
-        var engine = new FraudRuleEngine(List.of(
-                scoringRule("TRIGGERED", 40),
-                silentRule("SILENT")
-        ));
-
-        var result = engine.evaluate(TransactionFixtures.standard());
+        var result = engine(scoringRule("TRIGGERED", 40), silentRule("SILENT"))
+                .evaluate(TransactionFixtures.standard());
 
         assertThat(result.totalScore()).isEqualTo(40);
         assertThat(result.ruleResults()).hasSize(2);
@@ -104,9 +108,7 @@ class FraudRuleEngineTest {
 
     @Test
     void evaluate_ruleThrowsException_propagatesAsFraudEngineException() {
-        var engine = new FraudRuleEngine(List.of(failingRule()));
-
-        assertThatThrownBy(() -> engine.evaluate(TransactionFixtures.standard()))
+        assertThatThrownBy(() -> engine(failingRule()).evaluate(TransactionFixtures.standard()))
                 .isInstanceOf(FraudEngineException.class)
                 .hasMessageContaining("rule explosion");
     }
@@ -114,26 +116,43 @@ class FraudRuleEngineTest {
     @Test
     void activeRules_returnsCopyOfRules() {
         var rule = silentRule("RULE_A");
-        var engine = new FraudRuleEngine(List.of(rule));
-
-        assertThat(engine.activeRules()).containsExactly(rule);
+        assertThat(engine(rule).activeRules()).containsExactly(rule);
     }
 
     @Test
     void evaluate_multipleRulesConcurrently_allResultsPresent() {
-        var rules = List.of(
-                scoringRule("R1", 10),
-                scoringRule("R2", 15),
-                silentRule("R3"),
-                silentRule("R4"),
-                scoringRule("R5", 20)
-        );
-        var engine = new FraudRuleEngine(rules);
-
-        var result = engine.evaluate(TransactionFixtures.standard());
+        var result = engine(
+                scoringRule("R1", 10), scoringRule("R2", 15),
+                silentRule("R3"), silentRule("R4"), scoringRule("R5", 20))
+                .evaluate(TransactionFixtures.standard());
 
         assertThat(result.ruleResults()).hasSize(5);
         assertThat(result.totalScore()).isEqualTo(45);
         assertThat(result.decision()).isInstanceOf(FraudDecision.Flagged.class);
+    }
+
+    @Test
+    void evaluate_disabledRule_isSkippedAndNotInResults() {
+        lenient().when(ruleConfigService.isEnabled("SCORING")).thenReturn(false);
+        lenient().when(ruleConfigService.isEnabled("SILENT")).thenReturn(true);
+
+        var result = engine(scoringRule("SCORING", 80), silentRule("SILENT"))
+                .evaluate(TransactionFixtures.standard());
+
+        assertThat(result.ruleResults()).hasSize(1);
+        assertThat(result.ruleResults().get(0).ruleName()).isEqualTo("SILENT");
+        assertThat(result.totalScore()).isZero();
+        assertThat(result.decision()).isInstanceOf(FraudDecision.Approved.class);
+    }
+
+    @Test
+    void activeRules_excludesDisabledRules() {
+        lenient().when(ruleConfigService.isEnabled("DISABLED")).thenReturn(false);
+        lenient().when(ruleConfigService.isEnabled("ENABLED")).thenReturn(true);
+
+        var active = engine(scoringRule("DISABLED", 80), silentRule("ENABLED")).activeRules();
+
+        assertThat(active).hasSize(1);
+        assertThat(active.get(0).name()).isEqualTo("ENABLED");
     }
 }

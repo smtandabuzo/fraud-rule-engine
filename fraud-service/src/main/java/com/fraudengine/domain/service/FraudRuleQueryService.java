@@ -28,6 +28,7 @@ public class FraudRuleQueryService {
                 .toList();
     }
 
+
     @Transactional(readOnly = true)
     public EvaluationStatsResponse stats() {
         Map<String, Long> counts = analyticsRepository.countGroupedByDecision().stream()

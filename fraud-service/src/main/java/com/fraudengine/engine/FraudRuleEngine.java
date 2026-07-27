@@ -3,6 +3,7 @@ package com.fraudengine.engine;
 import com.fraudengine.domain.model.FraudDecision;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
+import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.exception.FraudEngineException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -18,17 +19,23 @@ import java.util.stream.Collectors;
 public class FraudRuleEngine {
 
     private final List<FraudRule> rules;
+    private final RuleConfigService ruleConfigService;
 
-    public FraudRuleEngine(List<FraudRule> rules) {
+    public FraudRuleEngine(List<FraudRule> rules, RuleConfigService ruleConfigService) {
         this.rules = rules;
+        this.ruleConfigService = ruleConfigService;
     }
 
     // StructuredTaskScope (JEP 505) is still preview in Java 25.
     // Using newVirtualThreadPerTaskExecutor() — GA since Java 21 — gives the same
     // concurrent virtual-thread execution without requiring --enable-preview.
     public EngineResult evaluate(Transaction transaction) {
+        List<FraudRule> enabledRules = rules.stream()
+                .filter(r -> ruleConfigService.isEnabled(r.name()))
+                .toList();
+
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<RuleResult>> futures = rules.stream()
+            List<Future<RuleResult>> futures = enabledRules.stream()
                     .map(rule -> executor.submit(() -> rule.evaluate(transaction)))
                     .toList();
 
@@ -66,7 +73,9 @@ public class FraudRuleEngine {
     }
 
     public List<FraudRule> activeRules() {
-        return List.copyOf(rules);
+        return rules.stream()
+                .filter(r -> ruleConfigService.isEnabled(r.name()))
+                .toList();
     }
 
     public record EngineResult(List<RuleResult> ruleResults, int totalScore, FraudDecision decision) {}

@@ -1,20 +1,33 @@
 package com.fraudengine.engine.rules;
 
 import com.fraudengine.domain.model.RuleResult;
+import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.util.TransactionFixtures;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 
+@ExtendWith(MockitoExtension.class)
 class TimeOfDayRuleTest {
+
+    @Mock RuleConfigService ruleConfigService;
 
     private TimeOfDayRule rule;
 
     @BeforeEach
     void setUp() {
-        rule = new TimeOfDayRule();
+        lenient().when(ruleConfigService.getWeight(anyString())).thenReturn(20);
+        lenient().when(ruleConfigService.getParameter(anyString(), anyString())).thenReturn(Optional.empty());
+        rule = new TimeOfDayRule(ruleConfigService);
     }
 
     @ParameterizedTest(name = "suspicious SAST hour={0}")

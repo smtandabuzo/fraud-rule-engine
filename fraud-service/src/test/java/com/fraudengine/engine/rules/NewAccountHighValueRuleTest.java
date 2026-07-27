@@ -1,62 +1,63 @@
 package com.fraudengine.engine.rules;
 
 import com.fraudengine.domain.model.RuleResult;
+import com.fraudengine.domain.model.Transaction;
+import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.util.TransactionFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 
+@ExtendWith(MockitoExtension.class)
 class NewAccountHighValueRuleTest {
+
+    @Mock RuleConfigService ruleConfigService;
 
     private NewAccountHighValueRule rule;
 
     @BeforeEach
     void setUp() {
-        rule = new NewAccountHighValueRule(new BigDecimal("10000"));
+        lenient().when(ruleConfigService.getWeight(anyString())).thenReturn(40);
+        lenient().when(ruleConfigService.getParameter(anyString(), anyString())).thenReturn(Optional.empty());
+        rule = new NewAccountHighValueRule(new BigDecimal("10000"), ruleConfigService);
     }
 
     @Test
     void evaluate_newAccountAboveThreshold_triggers() {
-        RuleResult result = rule.evaluate(
-                TransactionFixtures.withAccountId("NEW-ACC-001")
-        );
-        // standard amount is 1000, below threshold
-        assertThat(result.triggered()).isFalse();
-
-        // now with high amount
-        var txn = new com.fraudengine.domain.model.Transaction(
+        Transaction txn = new Transaction(
                 "txn-001", "EXT-001", "CUST001", "NEW-ACC-001", "MERCH001",
-                "5411", new BigDecimal("15000"), "ZAR", "ZA",
-                "10.0.0.1", java.time.Instant.now()
-        );
-        RuleResult triggered = rule.evaluate(txn);
-        assertThat(triggered.triggered()).isTrue();
-        assertThat(triggered.score()).isEqualTo(40);
+                "5411", new BigDecimal("15000"), "ZAR", "ZA", "10.0.0.1", Instant.now());
+
+        RuleResult result = rule.evaluate(txn);
+
+        assertThat(result.triggered()).isTrue();
+        assertThat(result.score()).isEqualTo(40);
     }
 
     @Test
-    void evaluate_establishedAccountHighValue_doesNotTrigger() {
-        var txn = new com.fraudengine.domain.model.Transaction(
-                "txn-001", "EXT-001", "CUST001", "ACC001", "MERCH001",
-                "5411", new BigDecimal("20000"), "ZAR", "ZA",
-                "10.0.0.1", java.time.Instant.now()
-        );
-        RuleResult result = rule.evaluate(txn);
+    void evaluate_newAccountBelowThreshold_doesNotTrigger() {
+        RuleResult result = rule.evaluate(TransactionFixtures.withAccountId("NEW-ACC-001"));
 
         assertThat(result.triggered()).isFalse();
         assertThat(result.score()).isZero();
     }
 
     @Test
-    void evaluate_newAccountBelowThreshold_doesNotTrigger() {
-        var txn = new com.fraudengine.domain.model.Transaction(
-                "txn-001", "EXT-001", "CUST001", "NEW-001", "MERCH001",
-                "5411", new BigDecimal("500"), "ZAR", "ZA",
-                "10.0.0.1", java.time.Instant.now()
-        );
+    void evaluate_establishedAccountHighValue_doesNotTrigger() {
+        Transaction txn = new Transaction(
+                "txn-001", "EXT-001", "CUST001", "ACC001", "MERCH001",
+                "5411", new BigDecimal("20000"), "ZAR", "ZA", "10.0.0.1", Instant.now());
+
         RuleResult result = rule.evaluate(txn);
 
         assertThat(result.triggered()).isFalse();
@@ -64,14 +65,11 @@ class NewAccountHighValueRuleTest {
 
     @Test
     void evaluate_newCustomerPrefixHighValue_triggers() {
-        var txn = new com.fraudengine.domain.model.Transaction(
+        Transaction txn = new Transaction(
                 "txn-001", "EXT-001", "NEW-CUST-001", "ACC-REGULAR", "MERCH001",
-                "5411", new BigDecimal("15000"), "ZAR", "ZA",
-                "10.0.0.1", java.time.Instant.now()
-        );
-        RuleResult result = rule.evaluate(txn);
+                "5411", new BigDecimal("15000"), "ZAR", "ZA", "10.0.0.1", Instant.now());
 
-        assertThat(result.triggered()).isTrue();
+        assertThat(rule.evaluate(txn).triggered()).isTrue();
     }
 
     @Test
