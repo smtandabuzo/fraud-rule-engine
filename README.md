@@ -2,23 +2,118 @@
 
 A production-grade, real-time fraud screening service built with Java 25, Spring Boot 3.5, and a multi-module Maven layout. Transactions are evaluated synchronously via REST and asynchronously via Kafka. Nine independent fraud rules — each returning a risk score — are composed by a rule engine that aggregates scores into a final decision (`APPROVED`, `FLAGGED`, or `BLOCKED`).
 
+This documentation presents the system as it is intended to run in production. Rancher Desktop is used only as the local validation environment for reviewing the same deployment patterns before submission.
+
+## Business Context
+
+This service exists to help a financial platform screen transactions in real time, reduce fraud losses, and keep a complete audit trail of every decision. It supports both synchronous API checks and asynchronous event-driven screening so the business can block high-risk activity quickly without slowing down normal transaction flow.
+
+The rule engine can add or change rules without changing the public API as long as those rules can work with the existing transaction fields; if a new rule needs new inputs, the request/transaction contract must evolve too.
+
+### Business Requirements
+
+| Requirement | Description |
+|---|---|
+| Real-time screening | Assess transactions immediately so high-risk activity can be blocked or flagged before completion. |
+| Fraud reduction | Apply configurable rules to reduce false negatives and limit financial loss. |
+| Auditability | Persist every evaluation and rule result for review, reporting, and compliance. |
+| Low customer friction | Approve low-risk transactions quickly and avoid unnecessary manual review. |
+| Multi-channel ingestion | Support both synchronous REST requests and asynchronous Kafka events. |
+| Configurable controls | Allow fraud rules, thresholds, and blocked values to change without redesigning the system. |
+
+### Example Scenario
+
+A transaction like `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`) — `74,500 ZAR`, new account, country `NG`, submitted at `02:13 SAST` — is a good example of why the design is solid. It triggers multiple rules at once (blocked country, high amount, high-risk merchant category, new-account high value, and time-of-day), so the engine can produce a clear `BLOCKED` decision, persist the full rule breakdown, and publish the outcome without changing the REST or Kafka contract.
+
+```json
+{
+  "transactionId": "20260727-00981",
+  "externalRef": "00981",
+  "customerId": "2241",
+  "accountId": "7781",
+  "merchantId": "QUICKBET-01",
+  "merchantCategory": "7995",
+  "amount": 74500.00,
+  "currency": "ZAR",
+  "countryCode": "NG",
+  "ipAddress": "102.89.12.44",
+  "occurredAt": "2026-07-27T00:13:00Z"
+}
+```
+
+### Delivery Workflow
+
+In a production team, work would start as a Jira epic or story, get refined into clear acceptance criteria, and be documented in Confluence alongside the business context, API contract, Swagger/OpenAPI docs, and rollout notes. Implementation would then move through pull requests, code review, CI checks, and release tracking, with incidents and follow-up bugs fed back into Jira and postmortems captured in Confluence.
+
+## Table of Contents
+
+- [Architecture](#architecture)
+  - [Why the API Gateway Is Required](#why-the-api-gateway-is-required)
+  - [Modules](#modules)
+  - [Fraud Rules](#fraud-rules)
+  - [Why Java Fits This Architecture](#why-java-fits-this-architecture)
+- [Kafka Security](#kafka-security)
+  - [Docker Compose Listeners](#docker-compose-listeners)
+  - [Kubernetes Listeners](#kubernetes-listeners)
+  - [Why the INIT Listener Exists](#why-the-init-listener-exists-docker-compose)
+  - [SCRAM Principals](#scram-principals)
+  - [TLS Certificates](#tls-certificates)
+  - [Running Outside Docker](#running-outside-docker-ide--local-cli)
+- [Prerequisites](#prerequisites)
+- [Running Locally](#running-locally)
+- [Authentication](#authentication)
+- [API Examples](#api-examples)
+  - [Assess a Transaction](#assess-a-transaction-synchronous)
+  - [Retrieve a Single Evaluation](#retrieve-a-single-evaluation)
+  - [List Evaluations](#list-evaluations-paginated)
+  - [Aggregate Statistics](#aggregate-statistics)
+  - [List Active Rules](#list-active-rules)
+  - [Actuator Health](#actuator-health-no-key-required)
+- [Kubernetes Deployment](#kubernetes-deployment)
+  - [Secrets Management](#secrets-management)
+  - [Why Rancher Desktop and not AWS](#why-rancher-desktop-and-not-aws)
+  - [Teardown](#teardown)
+- [Load Testing](#load-testing)
+- [Running Tests](#running-tests)
+- [Design Document](#design)
+- [Technology Stack](#technology-stack)
+
 ## Architecture
 
+All external traffic enters through the API gateway. The gateway handles rate limiting, circuit breaking, and correlation ID injection before routing requests to fraud-service. fraud-service is not directly reachable from outside the cluster.
+
 ```
-transaction-service  →  Kafka (transaction.received)
-                                   ↓
-                         fraud-service (consumer + REST API)
-                                   ↓
-                         PostgreSQL (audit trail)          Kafka (fraud.evaluation.completed)
-                         Redis      (velocity / geo / dedup caches)
+External Client
+      │ HTTPS
+      ▼
+NGINX Ingress  (TLS termination, 100 rps IP-level rate limit)
+      │ HTTP
+      ▼
+api-gateway    (per-API-key rate limit, circuit breaker, correlation ID)
+      │ HTTP
+      ▼
+fraud-service  (rule engine, REST API, Kafka consumer)
+      │
+      ├── PostgreSQL  (audit trail)
+      ├── Redis       (velocity / geo / dedup caches, gateway rate-limit buckets)
+      └── Kafka       (fraud.evaluation.completed)
+
+transaction-service  →  Kafka (transaction.received)  →  fraud-service
 ```
+
+### Why the API Gateway Is Required
+
+For this system, the gateway is a deliberate production requirement, not an optional add-on. It enforces edge concerns that must be consistent across all callers: per-API-key rate limiting, correlation ID propagation, fast failure via circuit breaking, and a single controlled ingress path to `fraud-service`.
+
+Without the gateway, those controls would either be duplicated in every service, applied inconsistently, or lost entirely at the edge. In a fraud platform, that increases operational risk and makes incident response harder.
 
 ### Modules
 
 | Module | Purpose |
 |---|---|
 | `fraud-common` | Avro event schemas + generated `SpecificRecord` classes (`TransactionReceived`, `FraudEvaluationCompleted`), topic constants |
-| `fraud-service` | Rule engine, REST API, Kafka consumer, persistence |
+| `api-gateway` | Spring Cloud Gateway — single ingress point; per-API-key Redis rate limiting, Resilience4j circuit breaker, correlation ID propagation |
+| `fraud-service` | Rule engine, REST API, Kafka consumer, ORM persistence |
 | `transaction-service` | Synthetic transaction publisher (load simulation) |
 
 ### Fraud rules
@@ -36,6 +131,16 @@ transaction-service  →  Kafka (transaction.received)
 | `IdempotencyRule` | 60 | Same `transactionId` already in DB — scores 60 in the engine; a duplicate submitted via REST also short-circuits with HTTP 409 at the service layer before the engine runs |
 
 Decision thresholds: score ≥ 70 → `BLOCKED`; score ≥ 30 → `FLAGGED`; otherwise `APPROVED`.
+
+### Why Java Fits This Architecture
+
+Java fits this architecture because the system needs a clear domain model, predictable runtime behavior, and a mature ecosystem around the exact infrastructure it uses.
+
+The domain model is explicit: `Transaction`, `FraudEvaluation`, `RuleResult`, and `FraudDecision` are modeled directly in code, which keeps the rule engine, persistence layer, and API responses aligned. Strong typing makes those boundaries safer than a looser dynamic stack.
+
+The runtime behavior is predictable because Spring Boot, virtual threads, and the repository layer provide a stable request path for both REST and Kafka. The service can keep blocking I/O isolated in Redis, PostgreSQL, and Kafka clients while the application remains easy to reason about under load.
+
+The ecosystem matters because this stack is already covered by proven Java libraries: Spring Boot for HTTP/security/lifecycle, Spring Data JPA for ORM persistence, Spring Kafka for consumers and producers, Micrometer for metrics and tracing, Resilience4j for circuit breaking, and Swagger/OpenAPI for the published contract. That means the architecture is implemented with mature building blocks instead of custom glue code.
 
 ## Kafka security
 
@@ -114,30 +219,34 @@ export KAFKA_SSL_TRUSTSTORE_PASSWORD=dev-kafka-secret
 export SCHEMA_REGISTRY_HOST=localhost             # Schema Registry exposed on port 8081 by Docker Compose
 ```
 
-`docker compose up` must be running so that Schema Registry is reachable at `http://localhost:8081` before the service starts.
+The local validation stack must be running so that Schema Registry is reachable at `http://localhost:8081` before the service starts.
 
 ## Prerequisites
 
 - Java 25 (e.g. via [SDKMAN](https://sdkman.io/): `sdk install java 25-open`)
-- Docker + Docker Compose (Rancher Desktop, Docker Desktop, or Colima)
+- Rancher Desktop (for local validation of the production deployment manifests)
 - Maven 3.9+ (or use the `./mvnw` wrapper if present)
 
 ## Running locally
 
-```bash
-# 1. Start all infrastructure and services
-docker compose up --build
+Start the full Docker Compose stack. API keys are seeded at startup from environment variables — set at least one before starting:
 
-# 2. Wait for fraud-service to be healthy (≈ 60 s)
-docker compose ps        # fraud-service should show "(healthy)"
+```bash
+# Generate a cryptographically random key and export it
+export API_KEY_RISK_MANAGEMENT=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))")
+
+# Start the full stack (api-gateway + fraud-service + infrastructure)
+docker compose up --build
 ```
+
+The seeder reads `API_KEY_FRAUD_OPERATIONS`, `API_KEY_RISK_MANAGEMENT`, `API_KEY_COMPLIANCE_AUDIT`, and `API_KEY_PAYMENT_GATEWAY` at startup and creates the corresponding records only if they do not already exist. Any variable that is absent is silently skipped. The plain-text key is never persisted — only its BCrypt hash is stored.
 
 The following ports are exposed:
 
 | Service | URL |
 |---|---|
-| fraud-service REST API | http://localhost:8080 |
-| Swagger UI | http://localhost:8080/swagger-ui.html |
+| API gateway (entry point for all API traffic) | http://localhost:8080 |
+| Swagger UI (via gateway) | http://localhost:8080/swagger-ui.html |
 | Prometheus metrics | http://localhost:8080/actuator/prometheus |
 | Grafana dashboards (admin / admin) | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
@@ -147,53 +256,77 @@ The following ports are exposed:
 | Redis Insight | http://localhost:8091 |
 | PostgreSQL | localhost:5432 (db: `frauddb`, user: `frauduser`) |
 
+fraud-service is not exposed directly on any host port. All API traffic flows through the api-gateway.
+
 ## Authentication
 
-All API endpoints require the `X-API-Key` header. A development key is seeded by Flyway migration `V3`:
+All `/api/**` endpoints require the `X-API-Key` header. The gateway enforces header presence and applies per-key rate limiting; fraud-service validates the key against its BCrypt-hashed store and enforces role-based access.
 
-```
-X-API-Key: test-api-key-dev-001
-```
+### Roles
+
+| Role | Holder | Endpoint access |
+|---|---|---|
+| `FRAUD_ANALYST` | `fraud-operations` | POST /assess, GET evaluations, GET rules |
+| `RISK_MANAGER` | `risk-management` | All analyst access + GET /stats |
+| `AUDITOR` | `compliance-audit` | Read-only evaluation access |
+| `SYSTEM` | `payment-gateway` | POST /assess only |
+| `ADMIN` | — | Full access |
+
+### Seeding keys
+
+Set one or more of the following environment variables before starting the service. Each variable maps to a pre-configured client name and role:
+
+| Environment variable | Client name | Role |
+|---|---|---|
+| `API_KEY_FRAUD_OPERATIONS` | `fraud-operations` | `FRAUD_ANALYST` |
+| `API_KEY_RISK_MANAGEMENT` | `risk-management` | `RISK_MANAGER` |
+| `API_KEY_COMPLIANCE_AUDIT` | `compliance-audit` | `AUDITOR` |
+| `API_KEY_PAYMENT_GATEWAY` | `payment-gateway` | `SYSTEM` |
+
+In Kubernetes, these are populated by the External Secrets Operator from Vault secrets. The plain-text key is never written to the database — only its BCrypt hash is persisted.
 
 ## API examples
+
+The examples below use `$API_KEY_RISK_MANAGEMENT`. Replace with whichever key you seeded, ensuring its role has the required access for the endpoint.
 
 ### Assess a transaction (synchronous)
 
 ```bash
 curl -s -X POST http://localhost:8080/api/v1/evaluations/assess \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: test-api-key-dev-001" \
+  -H "X-API-Key: $API_KEY_FRAUD_OPERATIONS" \
   -d '{
-    "transactionId": "txn-demo-001",
-    "externalRef":   "EXT-001",
-    "customerId":    "CUST001",
-    "accountId":     "ACC001",
-    "merchantId":    "MERCH001",
+    "transactionId":    "txn-demo-001",
+    "externalRef":      "EXT-001",
+    "customerId":       "CUST001",
+    "accountId":        "ACC001",
+    "merchantId":       "MERCH001",
     "merchantCategory": "5411",
-    "amount":        1000.00,
-    "currency":      "ZAR",
-    "countryCode":   "ZA",
-    "occurredAt":    "2024-01-15T10:00:00Z"
+    "amount":           1000.00,
+    "currency":         "ZAR",
+    "countryCode":      "ZA",
+    "occurredAt":       "2026-07-27T08:00:00Z"
   }' | jq .
 ```
 
-High-risk example (triggers amount threshold + high-risk merchant):
+High-risk example (blocked country + amount threshold + high-risk merchant + time-of-day):
 
 ```bash
 curl -s -X POST http://localhost:8080/api/v1/evaluations/assess \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: test-api-key-dev-001" \
+  -H "X-API-Key: $API_KEY_FRAUD_OPERATIONS" \
   -d '{
-    "transactionId":    "txn-demo-002",
-    "externalRef":      "EXT-002",
-    "customerId":       "CUST999",
-    "accountId":        "ACC999",
-    "merchantId":       "GAMBLING-CO",
+    "transactionId":    "20260727-00981",
+    "externalRef":      "00981",
+    "customerId":       "2241",
+    "accountId":        "7781",
+    "merchantId":       "QUICKBET-01",
     "merchantCategory": "7995",
-    "amount":           75000.00,
+    "amount":           74500.00,
     "currency":         "ZAR",
-    "countryCode":      "ZA",
-    "occurredAt":       "2024-01-15T03:00:00Z"
+    "countryCode":      "NG",
+    "ipAddress":        "102.89.12.44",
+    "occurredAt":       "2026-07-27T00:13:00Z"
   }' | jq .
 ```
 
@@ -201,7 +334,7 @@ curl -s -X POST http://localhost:8080/api/v1/evaluations/assess \
 
 ```bash
 curl -s http://localhost:8080/api/v1/evaluations/{evaluationId} \
-  -H "X-API-Key: test-api-key-dev-001" | jq .
+  -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" | jq .
 ```
 
 ### List evaluations (paginated)
@@ -209,29 +342,31 @@ curl -s http://localhost:8080/api/v1/evaluations/{evaluationId} \
 ```bash
 # All evaluations
 curl -s "http://localhost:8080/api/v1/evaluations?page=0&size=10" \
-  -H "X-API-Key: test-api-key-dev-001" | jq .
+  -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" | jq .
 
 # Filter by decision
 curl -s "http://localhost:8080/api/v1/evaluations?decision=BLOCKED" \
-  -H "X-API-Key: test-api-key-dev-001" | jq .
+  -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" | jq .
 
 # Filter by customer
 curl -s "http://localhost:8080/api/v1/evaluations?customerId=CUST001" \
-  -H "X-API-Key: test-api-key-dev-001" | jq .
+  -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" | jq .
 ```
 
 ### Aggregate statistics
 
+Requires `RISK_MANAGER` or `ADMIN` role:
+
 ```bash
 curl -s http://localhost:8080/api/v1/evaluations/stats \
-  -H "X-API-Key: test-api-key-dev-001" | jq .
+  -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" | jq .
 ```
 
 ### List active rules
 
 ```bash
 curl -s http://localhost:8080/api/v1/rules \
-  -H "X-API-Key: test-api-key-dev-001" | jq .
+  -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" | jq .
 ```
 
 ### Actuator health (no key required)
@@ -248,11 +383,16 @@ The `k8s/` directory contains a full production-pattern deployment for Rancher D
 bash k8s/deploy.sh
 ```
 
-Then access the API:
+Traffic path: `NGINX Ingress → api-gateway → fraud-service`. To access the API after deployment:
 
 ```bash
-kubectl port-forward svc/fraud-service 8080:80 -n fraud-engine
-curl -s -H 'X-API-Key: test-api-key-dev-001' http://localhost:8080/api/v1/rules | jq
+# Add to /etc/hosts: 127.0.0.1 fraud-service.internal
+curl -sk -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" \
+  https://fraud-service.internal:30443/api/v1/rules | jq
+
+# Or port-forward directly to the api-gateway (bypasses NGINX, still through gateway):
+kubectl port-forward svc/api-gateway 8080:80 -n fraud-engine
+curl -s -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" http://localhost:8080/api/v1/rules | jq
 ```
 
 ### Secrets management
@@ -313,7 +453,9 @@ The `load-tests/` directory contains a Locust test suite covering five scenarios
 ```bash
 # Prerequisites
 pip install locust
-kubectl port-forward svc/fraud-service 8080:80 -n fraud-engine &
+
+# Port-forward to api-gateway (traffic path matches production)
+kubectl port-forward svc/api-gateway 8080:80 -n fraud-engine &
 
 # Run functional (from load-tests/)
 cd load-tests
@@ -332,10 +474,10 @@ HTML reports and CSV histograms from the last test run are in `load-tests/result
 mvn generate-sources -pl fraud-common
 
 # Unit and slice tests only (no Docker required)
-mvn -pl fraud-service test -B
+mvn -pl fraud-common,fraud-service test -am -B
 
 # Full build with coverage report
-mvn -pl fraud-service verify -Djacoco.skip=false
+mvn -pl fraud-common,fraud-service verify -am -Djacoco.skip=false
 
 # Repository integration tests require Docker (Testcontainers + PostgreSQL)
 # They skip automatically when Docker is unavailable
@@ -345,7 +487,7 @@ Coverage report is generated at `fraud-service/target/site/jacoco/index.html`.
 
 ## Design
 
-See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule design rationale, concurrency model (Java 25 virtual threads via `Executors.newVirtualThreadPerTaskExecutor()`), and resilience patterns.
+See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule design rationale, concurrency model (Java 25 virtual threads via `Executors.newVirtualThreadPerTaskExecutor()`), API gateway design, security model, and resilience patterns.
 
 ## Technology stack
 
@@ -353,12 +495,16 @@ See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule
 |---|---|
 | Language | Java 25 |
 | Framework | Spring Boot 3.5.3 |
-| Persistence | PostgreSQL 16 + Flyway + Spring Data JPA |
-| Caching / state | Redis 7 (via Spring Data Redis) |
+| API gateway | Spring Cloud Gateway 2024.0 (WebFlux, reactive) |
+| Persistence | PostgreSQL 16 + Spring Data JPA / Hibernate (`ddl-auto: update`) |
+| Caching / state | Redis 7 (velocity, dedup, geo caches; gateway rate-limit token buckets) |
 | Messaging | Apache Kafka 3.9 (KRaft, SASL_SSL, SCRAM-SHA-512) + Confluent Schema Registry 7.8 (Avro, BACKWARD compatibility) |
+| Security | Spring Security — API key authentication, BCrypt hashing, role-based access control (`@PreAuthorize`) |
+| Input validation | Jakarta Bean Validation — `@NotBlank`, `@Pattern`, `@DecimalMin/Max`, `@Digits`, `@PastOrPresent`, custom `@ValidIpAddress` |
 | API docs | SpringDoc OpenAPI 3 / Swagger UI |
-| Observability | Micrometer + Prometheus (`/actuator/prometheus`), OpenTelemetry tracing (OTLP → Jaeger) |
-| Resilience | Resilience4j circuit breaker on Redis calls |
-| Build | Maven 3.9 multi-module |
+| Observability | Micrometer + Prometheus (`/actuator/prometheus`), OpenTelemetry tracing (OTLP → Jaeger), `X-Correlation-ID` propagation |
+| Resilience | Resilience4j — circuit breaker on Redis (fraud-service), circuit breaker on fraud-service route (api-gateway) |
+| Build | Maven 3.9 multi-module (4 modules) |
 | Containerisation | Docker Compose (local) + Kubernetes manifests (`k8s/`) |
 | Secrets management | HashiCorp Vault + External Secrets Operator |
+| Load balancing | NGINX Ingress (TLS, IP rate limit), Spring Cloud Gateway (per-key rate limit, upstream keepalive), K8s HPA (2–10 replicas), PodDisruptionBudget |
