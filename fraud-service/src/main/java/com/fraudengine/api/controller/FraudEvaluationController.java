@@ -10,15 +10,20 @@ import com.fraudengine.persistence.mapper.FraudEvaluationMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
 
+@Validated
 @RestController
 @RequestMapping("/api/v1/evaluations")
 @Tag(name = "Fraud Evaluations", description = "Submit and retrieve fraud evaluation results")
@@ -40,6 +45,7 @@ public class FraudEvaluationController {
     @PostMapping("/assess")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Synchronously evaluate a transaction for fraud")
+    @PreAuthorize("hasAnyRole('FRAUD_ANALYST', 'RISK_MANAGER', 'ADMIN', 'SYSTEM')")
     public FraudEvaluationResponse assess(@Valid @RequestBody TransactionAssessmentRequest request) {
         Transaction transaction = new Transaction(
                 request.transactionId(), request.externalRef(), request.customerId(),
@@ -54,15 +60,21 @@ public class FraudEvaluationController {
 
     @GetMapping("/{evaluationId}")
     @Operation(summary = "Retrieve a single evaluation with full rule breakdown")
+    @PreAuthorize("hasAnyRole('FRAUD_ANALYST', 'RISK_MANAGER', 'ADMIN', 'AUDITOR')")
     public FraudEvaluationResponse findById(@PathVariable UUID evaluationId) {
         return fraudEvaluationMapper.toResponse(fraudEvaluationService.findById(evaluationId));
     }
 
     @GetMapping
     @Operation(summary = "Paginated list of evaluations, optionally filtered by decision or customerId")
+    @PreAuthorize("hasAnyRole('FRAUD_ANALYST', 'RISK_MANAGER', 'ADMIN', 'AUDITOR')")
     public Page<FraudEvaluationResponse> findAll(
-            @RequestParam(required = false) String decision,
-            @RequestParam(required = false) String customerId,
+            @RequestParam(required = false)
+            @Pattern(regexp = "APPROVED|FLAGGED|BLOCKED", message = "decision must be APPROVED, FLAGGED, or BLOCKED")
+            String decision,
+            @RequestParam(required = false)
+            @Size(max = 64, message = "customerId must not exceed 64 characters")
+            String customerId,
             @PageableDefault(size = 20, sort = "evaluatedAt") Pageable pageable) {
         return fraudEvaluationService.findAll(decision, customerId, pageable)
                 .map(fraudEvaluationMapper::toResponse);
@@ -70,6 +82,7 @@ public class FraudEvaluationController {
 
     @GetMapping("/stats")
     @Operation(summary = "Aggregate statistics: counts by decision and average risk score")
+    @PreAuthorize("hasAnyRole('RISK_MANAGER', 'ADMIN')")
     public ResponseEntity<EvaluationStatsResponse> stats() {
         return ResponseEntity.ok(fraudRuleQueryService.stats());
     }
