@@ -22,6 +22,12 @@ public class TransactionEventConsumer {
         this.fraudEvaluationService = fraudEvaluationService;
     }
 
+    // POPIA: customer IDs are PII — log only masked form for correlation
+    private static String mask(String id) {
+        if (id == null || id.length() <= 4) return "***";
+        return id.substring(0, 2) + "***" + id.substring(id.length() - 2);
+    }
+
     @KafkaListener(topics = Topics.TRANSACTION_RECEIVED, groupId = "${spring.kafka.consumer.group-id}")
     public void onTransactionReceived(
             TransactionReceived event,
@@ -29,7 +35,7 @@ public class TransactionEventConsumer {
             @Header(KafkaHeaders.OFFSET) long offset) {
 
         MDC.put("transactionId", event.getTransactionId());
-        MDC.put("customerId", event.getCustomerId());
+        MDC.put("customerId", mask(event.getCustomerId()));
         try {
             log.info("Received transactionId={} partition={} offset={}", event.getTransactionId(), partition, offset);
             fraudEvaluationService.evaluate(Transaction.from(event));

@@ -46,7 +46,7 @@ public class FraudEvaluationService {
     @Transactional
     public FraudEvaluation evaluate(Transaction transaction) {
         MDC.put("transactionId", transaction.transactionId());
-        MDC.put("customerId", transaction.customerId());
+        MDC.put("customerId", maskCustomerId(transaction.customerId()));
         try {
             if (fraudEvaluationRepository.existsByTransactionId(transaction.transactionId())) {
                 throw new TransactionAlreadyProcessedException(transaction.transactionId());
@@ -122,5 +122,11 @@ public class FraudEvaluationService {
 
     private boolean isRestricted(Set<String> allowedCustomerIds) {
         return allowedCustomerIds != null && !allowedCustomerIds.isEmpty();
+    }
+
+    // POPIA: customer IDs are PII — log only a masked form for correlation, never the full value
+    private static String maskCustomerId(String id) {
+        if (id == null || id.length() <= 4) return "***";
+        return id.substring(0, 2) + "***" + id.substring(id.length() - 2);
     }
 }
