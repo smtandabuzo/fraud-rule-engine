@@ -317,6 +317,38 @@ curl -s -X PUT http://localhost:8080/api/v1/rules/AMOUNT_THRESHOLD/config \
 
 The change takes effect on the next evaluation after the Redis cache expires (5 min TTL). To disable a rule entirely, set `"enabled": false`.
 
+### API key administration
+
+All endpoints require `ADMIN` role. The plaintext key is returned only at creation or rotation time and is never retrievable afterwards — the server stores only a BCrypt hash. Transmit and store these values with the same care as passwords.
+
+```bash
+# List all keys (metadata only — no hashes)
+curl -s http://localhost:8080/api/v1/admin/keys \
+  -H "X-API-Key: $API_KEY_ADMIN" | jq .
+
+# Provision a new key
+curl -s -X POST http://localhost:8080/api/v1/admin/keys \
+  -H "X-API-Key: $API_KEY_ADMIN" \
+  -H "Content-Type: application/json" \
+  -d '{"clientName": "risk-ops", "role": "RISK_MANAGER"}' | jq .
+
+# Provision a scoped key (FRAUD_ANALYST restricted to specific customers)
+curl -s -X POST http://localhost:8080/api/v1/admin/keys \
+  -H "X-API-Key: $API_KEY_ADMIN" \
+  -H "Content-Type: application/json" \
+  -d '{"clientName": "analyst-jhb", "role": "FRAUD_ANALYST", "allowedCustomerIds": ["CUST001","CUST002"]}' | jq .
+
+# Rotate an existing key (old key is immediately invalidated)
+curl -s -X POST http://localhost:8080/api/v1/admin/keys/risk-ops/rotate \
+  -H "X-API-Key: $API_KEY_ADMIN" | jq .
+
+# Deactivate a key without deleting it
+curl -s -X PATCH http://localhost:8080/api/v1/admin/keys/risk-ops/status \
+  -H "X-API-Key: $API_KEY_ADMIN" \
+  -H "Content-Type: application/json" \
+  -d '{"active": false}' | jq .
+```
+
 ### Actuator health (no key required)
 
 ```bash

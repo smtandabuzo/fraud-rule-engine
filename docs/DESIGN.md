@@ -772,6 +772,7 @@ This keeps the entity model as the authoritative schema definition while maintai
 | Persistence | Amazon RDS PostgreSQL 16 (Multi-AZ) | In-cluster PostgreSQL | RDS provides automated failover, point-in-time recovery, managed patching, and Multi-AZ durability without operational overhead. In-cluster PostgreSQL requires manual HA setup and backup management. |
 | Secrets management | HashiCorp Vault + ESO | Plain K8s Secrets | Plain Secrets store credentials as base64 in etcd (not encrypted by default). Vault + ESO keeps plaintext out of git and provides rotation without pod restarts. |
 | Rule configuration | DB-backed (`rule_config` table, Redis cache) | `application.yml` / env vars | DB-backed config allows operations to tune weights and thresholds at runtime without a deployment or pod restart. `application.yml` values become static fallbacks; the cache ensures zero latency impact on the evaluation hot path. |
+| API key rotation | Immediate invalidation (no grace period) | Grace period / dual-key overlap | A banking fraud engine must treat a compromised key as immediately revoked. Grace periods create a window where a leaked key remains valid. Operations provision a new key for the client before rotating; the rotation is atomic. |
 
 ---
 
@@ -829,9 +830,14 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 ## What I Would Add With More Time
 
 - ~~**Per-client resource authorization**~~ — implemented: `ApiKeyEntity.allowedCustomerIds` (`@ElementCollection`); null = unrestricted (ADMIN/RISK_MANAGER), non-null = restricted; enforced in `FraudEvaluationService`; out-of-scope requests return 403; see `§ Customer Scope Enforcement`.
-- **Contract tests**: Pact consumer-driven contract tests between `transaction-service` and `fraud-service` to catch schema breaking changes before they reach production.
+- **Contract tests (planned with more time)**: implement Pact consumer-driven contract testing between `transaction-service` and `fraud-service` to prevent schema-breaking changes from reaching production.
+  - **Step 1 (day 1):** add Pact message-test dependencies and create the first consumer contract for `TransactionReceived` (payload + headers).
+  - **Step 2 (day 1-2):** add provider verification in `fraud-service` to prove it can consume the published contract.
+  - **Step 3 (day 2-3):** introduce a Pact Broker and publish/verify contracts from CI.
+  - **Step 4 (day 3-4):** enforce `can-i-deploy` as a release gate with environment/version tagging.
+  - **Expected outcome:** incompatible event changes fail in CI before deployment; producer and consumer teams can evolve independently with controlled compatibility.
 - ~~**Rule weight configuration via DB**~~ — implemented: `RuleConfigEntity` + `RuleConfigSeeder`; weights, enabled flag, and threshold parameters configurable per rule at runtime; cached in Redis; exposed via `PUT /api/v1/rules/{ruleName}/config` (RISK_MANAGER+); see `§ Rule Configuration`.
-- **API key rotation endpoint**: admin-only endpoint to rotate a key without downtime; the seeder handles initial provisioning but there is no automated rotation flow.
+- ~~**API key rotation endpoint**~~ — implemented: `ApiKeyAdminService` + `ApiKeyAdminController`; `POST /{clientName}/rotate` immediately invalidates the old key and returns the new plaintext key once; `POST /` provisions new keys; `PATCH /{clientName}/status` activates/deactivates; `GET /` lists metadata; all endpoints restricted to `ROLE_ADMIN`; new keys generated via `SecureRandom` (32 bytes, Base64 URL-safe, 43 chars) and stored as BCrypt hashes.
 - ~~**OpenTelemetry distributed tracing**~~ — implemented: W3C `traceparent` propagation across HTTP and Kafka; see `§ Distributed Tracing`.
 - ~~**Schema Registry**~~ — implemented: Confluent Schema Registry 7.8 with Avro SpecificRecord, BACKWARD compatibility; see `§ Event Schema Contract`.
 - ~~**API gateway**~~ — implemented: Spring Cloud Gateway with per-key rate limiting, circuit breaking, correlation ID propagation; see `§ API Gateway`.

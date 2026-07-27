@@ -33,6 +33,12 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of(HttpStatus.NOT_FOUND, ex.getMessage(), request.getRequestURI()));
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.of(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(TransactionAlreadyProcessedException.class)
     public ResponseEntity<ErrorResponse> handleConflict(TransactionAlreadyProcessedException ex, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
