@@ -773,6 +773,7 @@ This keeps the entity model as the authoritative schema definition while maintai
 | Secrets management | HashiCorp Vault + ESO | Plain K8s Secrets | Plain Secrets store credentials as base64 in etcd (not encrypted by default). Vault + ESO keeps plaintext out of git and provides rotation without pod restarts. |
 | Rule configuration | DB-backed (`rule_config` table, Redis cache) | `application.yml` / env vars | DB-backed config allows operations to tune weights and thresholds at runtime without a deployment or pod restart. `application.yml` values become static fallbacks; the cache ensures zero latency impact on the evaluation hot path. |
 | API key rotation | Immediate invalidation (no grace period) | Grace period / dual-key overlap | A banking fraud engine must treat a compromised key as immediately revoked. Grace periods create a window where a leaked key remains valid. Operations provision a new key for the client before rotating; the rotation is atomic. |
+| CI coverage gate | JaCoCo ≥ 80% line coverage on business logic; boilerplate excluded | 100% coverage target / no gate | 100% is unachievable for Spring wiring and leads to low-value tests. 80% on business-logic classes is a meaningful floor that fails CI on genuine regressions without creating perverse incentives to mock everything. |
 
 ---
 
@@ -789,6 +790,14 @@ This keeps the entity model as the authoritative schema definition while maintai
 | Web slice | `@WebMvcTest`, Mockito | `FraudEvaluationController` — Bean Validation (400), RBAC (403), 201/409/401 response shapes, pagination envelope |
 | Repository integration | `@DataJpaTest`, Testcontainers (PostgreSQL) | `FraudEvaluationRepository` — `@EntityGraph` eager-loads `ruleResults`, `findByDecision`, `findByCustomerId`, idempotency check |
 | Functional / E2E | Locust (`load-tests/`) | Full HTTP path through api-gateway: rule correctness assertions, auth boundary, role enforcement, idempotency, pagination schema |
+
+### Coverage gate
+
+JaCoCo is configured in `fraud-service/pom.xml` with a **≥ 80% line coverage** gate bound to the `verify` phase. Spring Boot wiring (config beans, seeders, Kafka config, DTO records, JPA entities) is excluded from measurement — only business-logic classes (rules, services, controllers, validators, engine, exception handlers) count toward the threshold. Current coverage: **86.7%**.
+
+### CI enforcement
+
+`.github/workflows/ci.yml` runs `mvn verify` on every push and pull request to `main`. The pipeline fails if any test fails or if line coverage drops below 80%. JaCoCo and Surefire reports are uploaded as GitHub Actions artifacts on every run (30-day retention). Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) execute on the Actions runner, which provides Docker natively.
 
 ### What is intentionally not covered
 

@@ -170,6 +170,24 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.13</version>
+                <configuration>
+                    <!-- Exclude Spring Boot wiring, seeders, generated DTOs and entities.
+                         Business logic (validators, services, rules, controllers) is NOT excluded. -->
+                    <excludes>
+                        <exclude>**/FraudServiceApplication.class</exclude>
+                        <exclude>**/config/ApiKeyDataSeeder.class</exclude>
+                        <exclude>**/config/RuleConfigSeeder.class</exclude>
+                        <exclude>**/config/ObservabilityConfig.class</exclude>
+                        <exclude>**/config/OpenApiConfig.class</exclude>
+                        <exclude>**/config/RedisConfig.class</exclude>
+                        <exclude>**/config/SecurityConfig.class</exclude>
+                        <exclude>**/kafka/config/KafkaConsumerConfig.class</exclude>
+                        <exclude>**/kafka/config/KafkaProducerConfig.class</exclude>
+                        <exclude>**/api/dto/**/*.class</exclude>
+                        <exclude>**/persistence/entity/**/*.class</exclude>
+                        <exclude>**/persistence/mapper/**/*.class</exclude>
+                    </excludes>
+                </configuration>
                 <executions>
                     <execution>
                         <goals><goal>prepare-agent</goal></goals>

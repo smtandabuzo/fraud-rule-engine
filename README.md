@@ -1,5 +1,7 @@
 # Fraud Rule Engine
 
+![CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml/badge.svg)
+
 A production-grade, real-time fraud screening service built with Java 25, Spring Boot 3.5, and a multi-module Maven layout. Transactions are evaluated synchronously via REST and asynchronously via Kafka. Nine independent fraud rules — each returning a risk score — are composed by a rule engine that aggregates scores into a final decision (`APPROVED`, `FLAGGED`, or `BLOCKED`).
 
 The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, AWS WAF) and Amazon RDS PostgreSQL 16 (Multi-AZ).
@@ -429,6 +431,15 @@ locust -f locustfile.py FunctionalTestUser --headless -u 1 -r 1 \
 
 HTML reports and CSV histograms from the last test run are in `load-tests/results/`. See `docs/DESIGN.md § Performance Results` for a summary table and findings.
 
+## CI
+
+The pipeline runs on every push and pull request to `main` via GitHub Actions (`.github/workflows/ci.yml`):
+
+1. **Build and test** — `mvn verify` compiles all modules, runs the full test suite, and enforces the JaCoCo coverage gate (≥ 80% line coverage on business-logic classes).
+2. **Artifacts** — JaCoCo HTML report and Surefire XML results are uploaded on every run (30-day retention).
+
+Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run automatically on the Actions runner, which has Docker available. They skip when Docker is absent (local machines without a running daemon).
+
 ## Running tests
 
 ```bash
@@ -439,8 +450,8 @@ mvn generate-sources -pl fraud-common
 # Unit and slice tests only (no Docker required)
 mvn -pl fraud-common,fraud-service test -am -B
 
-# Full build with coverage report
-mvn -pl fraud-common,fraud-service verify -am -Djacoco.skip=false
+# Full build — tests, coverage gate (≥ 80%), and JaCoCo report
+mvn -pl fraud-common,fraud-service verify -am -B
 
 # Repository integration tests require Docker (Testcontainers + PostgreSQL)
 # They skip automatically when Docker is unavailable
