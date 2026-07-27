@@ -74,6 +74,8 @@ The system therefore balances three goals: fast decisioning, a traceable audit t
 
 | Requirement | Why it matters |
 |---|---|
+| Target business profile | The system is intended for transaction-heavy businesses such as payment processors, fintech banks/wallets, lending/BNPL providers, e-commerce marketplaces, remittance platforms, and crypto payment rails. |
+| Primary operating teams | Fraud/risk operations, compliance, and platform engineering all rely on the same decision trail and controls. |
 | Real-time decisioning | The business needs to approve, flag, or block transactions immediately. |
 | Fraud mitigation | Rules must detect risky patterns and lower fraud exposure. |
 | Audit trail | Every evaluation must be stored for investigation, reporting, and compliance. |
@@ -148,23 +150,7 @@ A typical production rollout:
 
 ### Example Scenario
 
-Consider `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`): `74,500 ZAR`, new account, country `NG`, at `02:13 SAST`. This single transaction exercises the design well because several independent rules fire together — blocked country, amount threshold, merchant risk, new-account high value, and time-of-day — and the engine still returns one decision with a full per-rule audit trail.
-
-```json
-{
-  "transactionId": "20260727-00981",
-  "externalRef": "00981",
-  "customerId": "2241",
-  "accountId": "7781",
-  "merchantId": "QUICKBET-01",
-  "merchantCategory": "7995",
-  "amount": 74500.00,
-  "currency": "ZAR",
-  "countryCode": "NG",
-  "ipAddress": "102.89.12.44",
-  "occurredAt": "2026-07-27T00:13:00Z"
-}
-```
+Consider `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`): `74,500 ZAR`, new account, country `NG`, at `02:13 SAST`. This single transaction exercises the design well because several independent rules fire together — blocked country, amount threshold, merchant risk, new-account high value, and time-of-day — and the engine still returns one decision with a full per-rule audit trail. For the full request payload and curl command, see [README § High-risk example](../README.md#assess-a-transaction-synchronous).
 
 ## System Overview
 

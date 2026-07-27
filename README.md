@@ -4,54 +4,10 @@ A production-grade, real-time fraud screening service built with Java 25, Spring
 
 This documentation presents the system as it is intended to run in production. Rancher Desktop is used only as the local validation environment for reviewing the same deployment patterns before submission.
 
-## Business Context
-
-This service exists to help a financial platform screen transactions in real time, reduce fraud losses, and keep a complete audit trail of every decision. It supports both synchronous API checks and asynchronous event-driven screening so the business can block high-risk activity quickly without slowing down normal transaction flow.
-
-The rule engine can add or change rules without changing the public API as long as those rules can work with the existing transaction fields; if a new rule needs new inputs, the request/transaction contract must evolve too.
-
-### Business Requirements
-
-| Requirement | Description |
-|---|---|
-| Real-time screening | Assess transactions immediately so high-risk activity can be blocked or flagged before completion. |
-| Fraud reduction | Apply configurable rules to reduce false negatives and limit financial loss. |
-| Auditability | Persist every evaluation and rule result for review, reporting, and compliance. |
-| Low customer friction | Approve low-risk transactions quickly and avoid unnecessary manual review. |
-| Multi-channel ingestion | Support both synchronous REST requests and asynchronous Kafka events. |
-| Configurable controls | Allow fraud rules, thresholds, and blocked values to change without redesigning the system. |
-
-### Example Scenario
-
-A transaction like `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`) — `74,500 ZAR`, new account, country `NG`, submitted at `02:13 SAST` — is a good example of why the design is solid. It triggers multiple rules at once (blocked country, high amount, high-risk merchant category, new-account high value, and time-of-day), so the engine can produce a clear `BLOCKED` decision, persist the full rule breakdown, and publish the outcome without changing the REST or Kafka contract.
-
-```json
-{
-  "transactionId": "20260727-00981",
-  "externalRef": "00981",
-  "customerId": "2241",
-  "accountId": "7781",
-  "merchantId": "QUICKBET-01",
-  "merchantCategory": "7995",
-  "amount": 74500.00,
-  "currency": "ZAR",
-  "countryCode": "NG",
-  "ipAddress": "102.89.12.44",
-  "occurredAt": "2026-07-27T00:13:00Z"
-}
-```
-
-### Delivery Workflow
-
-In a production team, work would start as a Jira epic or story, get refined into clear acceptance criteria, and be documented in Confluence alongside the business context, API contract, Swagger/OpenAPI docs, and rollout notes. Implementation would then move through pull requests, code review, CI checks, and release tracking, with incidents and follow-up bugs fed back into Jira and postmortems captured in Confluence.
-
 ## Table of Contents
 
+- [Business Context](#business-context)
 - [Architecture](#architecture)
-  - [Why the API Gateway Is Required](#why-the-api-gateway-is-required)
-  - [Modules](#modules)
-  - [Fraud Rules](#fraud-rules)
-  - [Why Java Fits This Architecture](#why-java-fits-this-architecture)
 - [Kafka Security](#kafka-security)
   - [Docker Compose Listeners](#docker-compose-listeners)
   - [Kubernetes Listeners](#kubernetes-listeners)
@@ -78,6 +34,14 @@ In a production team, work would start as a Jira epic or story, get refined into
 - [Design Document](#design)
 - [Technology Stack](#technology-stack)
 
+## Business Context
+
+This service exists to help a financial platform screen transactions in real time, reduce fraud losses, and keep a complete audit trail of every decision. It supports both synchronous API checks and asynchronous event-driven screening so the business can block high-risk activity quickly without slowing down normal transaction flow.
+
+The rule engine can add or change rules without changing the public API as long as those rules can work with the existing transaction fields; if a new rule needs new inputs, the request/transaction contract must evolve too.
+
+See [docs/DESIGN.md](docs/DESIGN.md) for full business requirements, team workflow, and a worked example scenario.
+
 ## Architecture
 
 All external traffic enters through the API gateway. The gateway handles rate limiting, circuit breaking, and correlation ID injection before routing requests to fraud-service. fraud-service is not directly reachable from outside the cluster.
@@ -101,46 +65,7 @@ fraud-service  (rule engine, REST API, Kafka consumer)
 transaction-service  →  Kafka (transaction.received)  →  fraud-service
 ```
 
-### Why the API Gateway Is Required
-
-For this system, the gateway is a deliberate production requirement, not an optional add-on. It enforces edge concerns that must be consistent across all callers: per-API-key rate limiting, correlation ID propagation, fast failure via circuit breaking, and a single controlled ingress path to `fraud-service`.
-
-Without the gateway, those controls would either be duplicated in every service, applied inconsistently, or lost entirely at the edge. In a fraud platform, that increases operational risk and makes incident response harder.
-
-### Modules
-
-| Module | Purpose |
-|---|---|
-| `fraud-common` | Avro event schemas + generated `SpecificRecord` classes (`TransactionReceived`, `FraudEvaluationCompleted`), topic constants |
-| `api-gateway` | Spring Cloud Gateway — single ingress point; per-API-key Redis rate limiting, Resilience4j circuit breaker, correlation ID propagation |
-| `fraud-service` | Rule engine, REST API, Kafka consumer, ORM persistence |
-| `transaction-service` | Synthetic transaction publisher (load simulation) |
-
-### Fraud rules
-
-| Rule | Score | Trigger |
-|---|---|---|
-| `CountryBlocklistRule` | 80 | Country in blocked jurisdiction list (default: NG, KP, IR — configurable via `fraud.rules.blocked-countries`) |
-| `AmountThresholdRule` | 50 | Amount > R 50 000 |
-| `GeographicAnomalyRule` | 45 | Transaction country differs from last-seen country (Redis) |
-| `NewAccountHighValueRule` | 40 | Account or customer ID prefixed `NEW` (demo proxy for newly onboarded) with amount ≥ R 10 000 |
-| `VelocityRule` | 40 | > 5 transactions within 60 s for the same account (Redis ZSET keyed on `accountId`) |
-| `MerchantRiskRule` | 35 | High-risk MCC code (default: 7995 gambling, 6211 securities, 4829 wire — configurable via `fraud.rules.high-risk-merchant-categories`) |
-| `DuplicateDetectionRule` | 55 | Same merchant + amount + account fingerprint within 5 minutes (Redis) |
-| `TimeOfDayRule` | 20 | Transaction between 00:00 – 04:59 SAST |
-| `IdempotencyRule` | 60 | Same `transactionId` already in DB — scores 60 in the engine; a duplicate submitted via REST also short-circuits with HTTP 409 at the service layer before the engine runs |
-
-Decision thresholds: score ≥ 70 → `BLOCKED`; score ≥ 30 → `FLAGGED`; otherwise `APPROVED`.
-
-### Why Java Fits This Architecture
-
-Java fits this architecture because the system needs a clear domain model, predictable runtime behavior, and a mature ecosystem around the exact infrastructure it uses.
-
-The domain model is explicit: `Transaction`, `FraudEvaluation`, `RuleResult`, and `FraudDecision` are modeled directly in code, which keeps the rule engine, persistence layer, and API responses aligned. Strong typing makes those boundaries safer than a looser dynamic stack.
-
-The runtime behavior is predictable because Spring Boot, virtual threads, and the repository layer provide a stable request path for both REST and Kafka. The service can keep blocking I/O isolated in Redis, PostgreSQL, and Kafka clients while the application remains easy to reason about under load.
-
-The ecosystem matters because this stack is already covered by proven Java libraries: Spring Boot for HTTP/security/lifecycle, Spring Data JPA for ORM persistence, Spring Kafka for consumers and producers, Micrometer for metrics and tracing, Resilience4j for circuit breaking, and Swagger/OpenAPI for the published contract. That means the architecture is implemented with mature building blocks instead of custom glue code.
+For module responsibilities, fraud rule inventory, API gateway design, and Java platform rationale, see [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Kafka security
 
