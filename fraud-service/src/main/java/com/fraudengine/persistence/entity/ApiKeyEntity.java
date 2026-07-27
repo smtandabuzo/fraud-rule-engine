@@ -12,7 +12,10 @@ import java.util.UUID;
 @Getter
 @Setter
 @Entity
-@Table(name = "api_keys")
+@Table(name = "api_keys", indexes = {
+        @Index(name = "idx_ak_active", columnList = "active"),
+        @Index(name = "idx_ak_role",   columnList = "role")
+})
 public class ApiKeyEntity {
 
     @Id

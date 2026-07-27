@@ -6,9 +6,14 @@ import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.FraudEvaluationService;
 import com.fraudengine.domain.service.FraudRuleQueryService;
 import com.fraudengine.api.dto.response.EvaluationStatsResponse;
+import com.fraudengine.exception.ErrorResponse;
 import com.fraudengine.persistence.mapper.FraudEvaluationMapper;
 import com.fraudengine.security.ValidatedApiKey;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
@@ -47,6 +52,17 @@ public class FraudEvaluationController {
     @PostMapping("/assess")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Synchronously evaluate a transaction for fraud")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201"),
+        @ApiResponse(responseCode = "400", description = "Validation error — field constraint violated",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Missing or invalid API key",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "403", description = "Insufficient role",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "409", description = "Duplicate transactionId — already evaluated",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
     @PreAuthorize("hasAnyRole('FRAUD_ANALYST', 'RISK_MANAGER', 'ADMIN', 'SYSTEM')")
     public FraudEvaluationResponse assess(@Valid @RequestBody TransactionAssessmentRequest request) {
         Transaction transaction = new Transaction(
@@ -62,6 +78,15 @@ public class FraudEvaluationController {
 
     @GetMapping("/{evaluationId}")
     @Operation(summary = "Retrieve a single evaluation with full rule breakdown")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200"),
+        @ApiResponse(responseCode = "401", description = "Missing or invalid API key",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "403", description = "Insufficient role or evaluation outside caller's customer scope",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "404", description = "Evaluation not found",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
     @PreAuthorize("hasAnyRole('FRAUD_ANALYST', 'RISK_MANAGER', 'ADMIN', 'AUDITOR')")
     public FraudEvaluationResponse findById(@PathVariable UUID evaluationId,
             @AuthenticationPrincipal ValidatedApiKey apiKey) {

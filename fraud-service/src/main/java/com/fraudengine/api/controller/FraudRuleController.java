@@ -5,7 +5,12 @@ import com.fraudengine.api.dto.response.RuleConfigResponse;
 import com.fraudengine.api.dto.response.RuleMetadataResponse;
 import com.fraudengine.domain.service.FraudRuleQueryService;
 import com.fraudengine.domain.service.RuleConfigService;
+import com.fraudengine.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
@@ -51,6 +56,17 @@ public class FraudRuleController {
 
     @PutMapping("/{ruleName}/config")
     @Operation(summary = "Update the weight, enabled flag, and threshold parameters of a rule at runtime")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200"),
+        @ApiResponse(responseCode = "400", description = "Validation error — weight out of range or oversized parameter key/value",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "401", description = "Missing or invalid API key",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "403", description = "Insufficient role — RISK_MANAGER or ADMIN required",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "404", description = "Rule name not found",
+                content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    })
     @PreAuthorize("hasAnyRole('RISK_MANAGER', 'ADMIN')")
     public ResponseEntity<RuleConfigResponse> updateConfig(
             @PathVariable @Pattern(regexp = "[A-Z_]+", message = "ruleName must be uppercase letters and underscores") String ruleName,
