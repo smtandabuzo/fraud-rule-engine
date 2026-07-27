@@ -223,11 +223,11 @@ This is why Java is a fit for the architecture: it provides a clear domain model
 │                                                   ┌──────────┼──────────┐  │
 │                                                   ▼          ▼          ▼  │
 │                                             ┌──────────┐ ┌───────┐ ┌──────┐│
-│                                             │PostgreSQL│ │ Redis │ │Kafka ││
-│                                             │(audit   │ │(state,│ │event ││
-│                                             │ trail)  │ │rate   │ │out)  ││
-│                                             └──────────┘ │limit) │ └──────┘│
-│                                                          └───────┘         │
+│                                             │ Amazon   │ │ Redis │ │Kafka ││
+│                                             │ RDS      │ │(state,│ │event ││
+│                                             │(audit   │ │rate   │ │out)  ││
+│                                             │ trail)  │ │limit) │ └──────┘│
+│                                             └──────────┘ └───────┘         │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
