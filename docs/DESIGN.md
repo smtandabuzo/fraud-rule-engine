@@ -444,6 +444,18 @@ Noun-based names (`TransactionEvent`) are avoided because they are ambiguous —
 - **DLT consumer** (`DltConsumer`): a separate `@KafkaListener` on `transaction.received.DLT` using a `ByteArrayDeserializer` consumer factory so it can receive any payload — including messages that failed deserialization in the first place. Extracts `kafka_dlt-original-topic`, `kafka_dlt-exception-fqcn`, and `kafka_dlt-exception-message` headers and logs a structured ERROR for alerting.
 - **Idempotent consumer**: duplicate `TransactionReceived` events (Kafka at-least-once delivery) are detected at the service layer via `existsByTransactionId` and silently acknowledged without re-processing.
 
+### Ordering, Out-of-Order Delivery, and Eventual Consistency
+
+**Partition ordering guarantee.** Kafka guarantees ordering within a partition, not across partitions. `transaction-service` publishes `TransactionReceived` events with `transactionId` as the message key; Kafka routes all events for the same key to the same partition, so events for a single transaction are always consumed in publish order.
+
+**Out-of-order delivery between partitions.** If two transactions for the same customer land on different partitions, the consumer may process the higher-amount transaction before the lower-amount one. The fraud engine is stateless per-evaluation — each transaction is scored independently — so cross-partition reordering does not affect correctness. Rules that require time-windowed state (velocity check, duplicate detection) read from Redis at evaluation time, not from the event stream, so their correctness depends on Redis consistency, not Kafka ordering.
+
+**At-least-once delivery and redelivery.** Spring Kafka commits offsets only after successful processing. A pod crash between processing and offset commit causes the event to be redelivered. The idempotency check (`existsByTransactionId` with a `UNIQUE` constraint) ensures redelivered events are discarded rather than producing a duplicate evaluation record.
+
+**Eventual consistency between REST and Kafka paths.** A transaction submitted via REST is evaluated and persisted synchronously — the response carries the decision. A transaction ingested via Kafka is evaluated asynchronously; there is a window (typically < 200 ms on a healthy consumer) between the event being published and the evaluation appearing in the REST read path. Callers that need the fraud decision immediately must use the synchronous REST endpoint. The Kafka path is for post-processing, audit, and cross-system propagation where eventual consistency is acceptable.
+
+**DLT and the consistency boundary.** A message that exhausts retries and lands on the DLT is never evaluated. The transaction is not persisted. The operations team must decide whether to replay the DLT event or treat it as a missed evaluation — there is no automatic recovery. This is a deliberate design choice: silent fallback evaluation (e.g., auto-approve a failed event) would create a fraud vector.
+
 ---
 
 ## Virtual Threads

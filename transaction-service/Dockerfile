@@ -30,4 +30,6 @@ WORKDIR /app
 COPY --from=build /app/transaction-service/target/*.jar app.jar
 USER app
 EXPOSE 8081
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD wget -q -O- http://localhost:8081/actuator/health || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]
