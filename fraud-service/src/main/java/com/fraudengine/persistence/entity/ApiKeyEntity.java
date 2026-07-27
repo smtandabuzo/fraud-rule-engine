@@ -32,4 +32,14 @@ public class ApiKeyEntity {
 
     @Column(name = "last_used_at")
     private Instant lastUsedAt;
+
+    @Column(name = "role", nullable = false, length = 50)
+    private String role;
+
+    @PrePersist
+    void onCreate() {
+        if (createdAt == null) {
+            createdAt = Instant.now();
+        }
+    }
 }

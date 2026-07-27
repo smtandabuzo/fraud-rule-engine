@@ -12,6 +12,7 @@ import com.fraudengine.exception.TransactionAlreadyProcessedException;
 import com.fraudengine.persistence.entity.FraudEvaluationEntity;
 import com.fraudengine.persistence.mapper.FraudEvaluationMapper;
 import com.fraudengine.security.ApiKeyValidator;
+import com.fraudengine.security.ValidatedApiKey;
 import com.fraudengine.config.SecurityConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,8 +45,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(SecurityConfig.class)
 class FraudEvaluationControllerTest {
 
-    private static final String VALID_KEY = "test-api-key-001";
-    private static final String CLIENT_NAME = "test-client";
+    private static final String VALID_KEY    = "test-api-key-001";
+    private static final String ANALYST_KEY  = "analyst-key-001";
+    private static final String AUDITOR_KEY  = "auditor-key-001";
+    private static final String CLIENT_NAME  = "test-client";
 
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
@@ -63,7 +66,10 @@ class FraudEvaluationControllerTest {
         // Single answer handles all cases — avoids stub ordering issues with anyString()/specific combos
         doAnswer(inv -> {
             String key = inv.getArgument(0, String.class);
-            return VALID_KEY.equals(key) ? Optional.of(CLIENT_NAME) : Optional.empty();
+            if (VALID_KEY.equals(key))   return Optional.of(new ValidatedApiKey(CLIENT_NAME, "ADMIN"));
+            if (ANALYST_KEY.equals(key)) return Optional.of(new ValidatedApiKey("fraud-operations", "FRAUD_ANALYST"));
+            if (AUDITOR_KEY.equals(key)) return Optional.of(new ValidatedApiKey("compliance-audit", "AUDITOR"));
+            return Optional.empty();
         }).when(apiKeyValidator).validate(any());
 
         sampleEntity = new FraudEvaluationEntity();
@@ -143,6 +149,69 @@ class FraudEvaluationControllerTest {
                         .content(invalidBody))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void assess_nonNumericMerchantCategory_returns400() throws Exception {
+        mockMvc.perform(post("/api/v1/evaluations/assess")
+                        .with(csrf())
+                        .header("X-API-Key", VALID_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(assessBodyWith("merchantCategory", "ABCD")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void assess_lowercaseCurrency_returns400() throws Exception {
+        mockMvc.perform(post("/api/v1/evaluations/assess")
+                        .with(csrf())
+                        .header("X-API-Key", VALID_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(assessBodyWith("currency", "zar")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void assess_lowercaseCountryCode_returns400() throws Exception {
+        mockMvc.perform(post("/api/v1/evaluations/assess")
+                        .with(csrf())
+                        .header("X-API-Key", VALID_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(assessBodyWith("countryCode", "za")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void assess_zeroAmount_returns400() throws Exception {
+        mockMvc.perform(post("/api/v1/evaluations/assess")
+                        .with(csrf())
+                        .header("X-API-Key", VALID_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(assessBodyWith("amount", "0.00")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void assess_malformedJson_returns400() throws Exception {
+        mockMvc.perform(post("/api/v1/evaluations/assess")
+                        .with(csrf())
+                        .header("X-API-Key", VALID_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{not valid json}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void findAll_invalidDecisionParam_returns400() throws Exception {
+        mockMvc.perform(get("/api/v1/evaluations")
+                        .param("decision", "UNKNOWN")
+                        .header("X-API-Key", VALID_KEY))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -237,6 +306,46 @@ class FraudEvaluationControllerTest {
                 .andExpect(jsonPath("$[0].name").value("VELOCITY_CHECK"));
     }
 
+    // ── RBAC enforcement ─────────────────────────────────────────────────────
+
+    @Test
+    void assess_fraudAnalystRole_returns201() throws Exception {
+        when(fraudEvaluationService.evaluate(any())).thenReturn(null);
+        when(fraudEvaluationMapper.toEntity(any())).thenReturn(sampleEntity);
+        when(fraudEvaluationMapper.toResponse(sampleEntity)).thenReturn(sampleResponse);
+
+        mockMvc.perform(post("/api/v1/evaluations/assess")
+                        .with(csrf())
+                        .header("X-API-Key", ANALYST_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validAssessBody()))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void assess_auditorRole_returns403() throws Exception {
+        mockMvc.perform(post("/api/v1/evaluations/assess")
+                        .with(csrf())
+                        .header("X-API-Key", AUDITOR_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validAssessBody()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void stats_fraudAnalystRole_returns403() throws Exception {
+        mockMvc.perform(get("/api/v1/evaluations/stats")
+                        .header("X-API-Key", ANALYST_KEY))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rules_fraudAnalystRole_returns403() throws Exception {
+        mockMvc.perform(get("/api/v1/rules")
+                        .header("X-API-Key", ANALYST_KEY))
+                .andExpect(status().isForbidden());
+    }
+
     // ── Actuator bypass ───────────────────────────────────────────────────────
 
     @Test
@@ -253,19 +362,27 @@ class FraudEvaluationControllerTest {
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private String validAssessBody() {
-        return """
-                {
-                  "transactionId": "txn-001",
-                  "externalRef": "EXT-001",
-                  "customerId": "CUST001",
-                  "accountId": "ACC001",
-                  "merchantId": "MERCH001",
-                  "merchantCategory": "5411",
-                  "amount": 1000.00,
-                  "currency": "ZAR",
-                  "countryCode": "ZA",
-                  "occurredAt": "2024-01-15T10:00:00Z"
-                }
-                """;
+        return assessBodyWith(null, null);
+    }
+
+    private String assessBodyWith(String overrideField, String overrideValue) {
+        var fields = new java.util.LinkedHashMap<String, String>();
+        fields.put("transactionId",    "txn-001");
+        fields.put("externalRef",      "EXT-001");
+        fields.put("customerId",       "CUST001");
+        fields.put("accountId",        "ACC001");
+        fields.put("merchantId",       "MERCH001");
+        fields.put("merchantCategory", "5411");
+        fields.put("amount",           "1000.00");
+        fields.put("currency",         "ZAR");
+        fields.put("countryCode",      "ZA");
+        fields.put("occurredAt",       "2024-01-15T10:00:00Z");
+        if (overrideField != null) {
+            fields.put(overrideField, overrideValue);
+        }
+        StringBuilder sb = new StringBuilder("{");
+        fields.forEach((k, v) -> sb.append("\"").append(k).append("\":\"").append(v).append("\","));
+        sb.deleteCharAt(sb.length() - 1).append("}");
+        return sb.toString();
     }
 }

@@ -20,13 +20,13 @@ public class ApiKeyValidator {
 
     private final ApiKeyRepository apiKeyRepository;
 
-    public Optional<String> validate(String rawKey) {
+    public Optional<ValidatedApiKey> validate(String rawKey) {
         if (rawKey == null || rawKey.isBlank()) {
             return Optional.empty();
         }
         return apiKeyRepository.findByActiveTrue().stream()
                 .filter(key -> ENCODER.matches(rawKey, key.getKeyHash()))
                 .findFirst()
-                .map(ApiKeyEntity::getClientName);
+                .map(key -> new ValidatedApiKey(key.getClientName(), key.getRole()));
     }
 }

@@ -59,18 +59,20 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String rawKey = request.getHeader(API_KEY_HEADER);
-        Optional<String> clientName = apiKeyValidator.validate(rawKey);
+        Optional<ValidatedApiKey> validated = apiKeyValidator.validate(rawKey);
 
-        if (clientName.isEmpty()) {
+        if (validated.isEmpty()) {
             log.warn("Rejected request to {} — missing or invalid API key", request.getRequestURI());
             writeUnauthorized(response, request.getRequestURI());
             return;
         }
 
-        MDC.put("clientName", clientName.get());
+        ValidatedApiKey apiKey = validated.get();
+        MDC.put("clientName", apiKey.clientName());
         try {
             UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                    clientName.get(), null, List.of(new SimpleGrantedAuthority("ROLE_CLIENT")));
+                    apiKey.clientName(), null,
+                    List.of(new SimpleGrantedAuthority("ROLE_" + apiKey.role())));
             SecurityContextHolder.getContext().setAuthentication(auth);
             chain.doFilter(request, response);
         } finally {
