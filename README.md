@@ -297,6 +297,26 @@ curl -s http://localhost:8080/api/v1/rules \
   -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" | jq .
 ```
 
+### Read rule configuration
+
+Requires `RISK_MANAGER` or `ADMIN` role:
+
+```bash
+curl -s http://localhost:8080/api/v1/rules/AMOUNT_THRESHOLD/config \
+  -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" | jq .
+```
+
+### Update rule weight or threshold at runtime
+
+```bash
+curl -s -X PUT http://localhost:8080/api/v1/rules/AMOUNT_THRESHOLD/config \
+  -H "X-API-Key: $API_KEY_RISK_MANAGEMENT" \
+  -H "Content-Type: application/json" \
+  -d '{"weight": 60, "enabled": true, "parameters": {"threshold": "75000"}}' | jq .
+```
+
+The change takes effect on the next evaluation after the Redis cache expires (5 min TTL). To disable a rule entirely, set `"enabled": false`.
+
 ### Actuator health (no key required)
 
 ```bash

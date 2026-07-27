@@ -279,6 +279,20 @@ Each rule contributes an independent score when triggered. Scores are summed (ca
 
 Rules are injected as `List<FraudRule>` Spring beans. Adding a new rule requires implementing the `FraudRule` interface and annotating the class `@Component` — no changes to `FraudRuleEngine`.
 
+### Rule Configuration
+
+Rule weights and threshold parameters are stored in the `rule_config` and `rule_config_parameters` tables and loaded at runtime — no redeployment is required to change detection behaviour. `RuleConfigSeeder` populates defaults on first startup. Each rule reads its effective weight and parameters from `RuleConfigService` at evaluate time, falling back to `@Value` application properties if no DB entry exists.
+
+| Configurable field | Description | Example |
+|---|---|---|
+| `weight` | Score contribution when the rule triggers (0–100) | Lower `COUNTRY_BLOCKLIST` weight from 80 to 60 during a suspected false-positive wave |
+| `enabled` | On/off toggle without a code change | Disable `TIME_OF_DAY` for public holidays |
+| `parameters` | Rule-specific thresholds (key/value map) | Raise `AMOUNT_THRESHOLD.threshold` from 50000 to 75000 for year-end retail season |
+
+`RuleConfigService` caches the full config map in Redis (5 min TTL, key `rule-configs::all`) so rule evaluation never blocks on a DB read. The cache is evicted atomically on any `PUT /api/v1/rules/{ruleName}/config` call, ensuring the next evaluation picks up the updated values within one cache TTL.
+
+`FraudRuleEngine` filters disabled rules before dispatching virtual-thread subtasks — a disabled rule produces no `RuleResult` and contributes nothing to the total score.
+
 ---
 
 ## Layering (Separation of Concerns)
@@ -757,6 +771,7 @@ This keeps the entity model as the authoritative schema definition while maintai
 | Load balancing | AWS ALB (L7, target-type: ip) + kube-proxy IPVS (L4) | Spring Cloud LoadBalancer | ALB routes to api-gateway pods directly via pod IPs (bypassing kube-proxy NodePorts), giving per-pod health checking and fast deregistration. kube-proxy IPVS handles L4 load balancing from api-gateway's ClusterIP to fraud-service pods. Adding Spring Cloud LoadBalancer with static pod IPs would duplicate kube-proxy without benefit. |
 | Persistence | Amazon RDS PostgreSQL 16 (Multi-AZ) | In-cluster PostgreSQL | RDS provides automated failover, point-in-time recovery, managed patching, and Multi-AZ durability without operational overhead. In-cluster PostgreSQL requires manual HA setup and backup management. |
 | Secrets management | HashiCorp Vault + ESO | Plain K8s Secrets | Plain Secrets store credentials as base64 in etcd (not encrypted by default). Vault + ESO keeps plaintext out of git and provides rotation without pod restarts. |
+| Rule configuration | DB-backed (`rule_config` table, Redis cache) | `application.yml` / env vars | DB-backed config allows operations to tune weights and thresholds at runtime without a deployment or pod restart. `application.yml` values become static fallbacks; the cache ensures zero latency impact on the evaluation hot path. |
 
 ---
 
@@ -815,7 +830,7 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 
 - ~~**Per-client resource authorization**~~ — implemented: `ApiKeyEntity.allowedCustomerIds` (`@ElementCollection`); null = unrestricted (ADMIN/RISK_MANAGER), non-null = restricted; enforced in `FraudEvaluationService`; out-of-scope requests return 403; see `§ Customer Scope Enforcement`.
 - **Contract tests**: Pact consumer-driven contract tests between `transaction-service` and `fraud-service` to catch schema breaking changes before they reach production.
-- **Rule weight configuration via DB**: allow operations to tune rule weights and thresholds at runtime without a deployment.
+- ~~**Rule weight configuration via DB**~~ — implemented: `RuleConfigEntity` + `RuleConfigSeeder`; weights, enabled flag, and threshold parameters configurable per rule at runtime; cached in Redis; exposed via `PUT /api/v1/rules/{ruleName}/config` (RISK_MANAGER+); see `§ Rule Configuration`.
 - **API key rotation endpoint**: admin-only endpoint to rotate a key without downtime; the seeder handles initial provisioning but there is no automated rotation flow.
 - ~~**OpenTelemetry distributed tracing**~~ — implemented: W3C `traceparent` propagation across HTTP and Kafka; see `§ Distributed Tracing`.
 - ~~**Schema Registry**~~ — implemented: Confluent Schema Registry 7.8 with Avro SpecificRecord, BACKWARD compatibility; see `§ Event Schema Contract`.
