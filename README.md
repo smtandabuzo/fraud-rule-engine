@@ -383,7 +383,7 @@ All error responses share a consistent shape:
 
 ## Kubernetes deployment
 
-The `k8s/` directory contains a full production deployment for AWS EKS. Prerequisites: an EKS cluster with the [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/) installed, an ACM certificate, and a WAF v2 Web ACL. A single script provisions the entire stack:
+The `k8s/` directory contains a full production deployment for AWS EKS. Prerequisites: an EKS cluster with the [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/) installed, an ACM certificate, and a WAF v2 Web ACL. To provision the AWS foundation (VPC, EKS, RDS, WAF, ACM) before running the deploy script, see [`terraform/README.md`](terraform/README.md). A single script provisions the entire stack:
 
 ```bash
 export RDS_ENDPOINT=fraud-db.xxxxxxxx.eu-west-1.rds.amazonaws.com

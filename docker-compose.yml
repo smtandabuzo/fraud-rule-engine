@@ -251,11 +251,14 @@ services:
         password="${KAFKA_FRAUD_SERVICE_PASSWORD:-fraud-service-secret}";
       KAFKA_CLUSTERS_0_PROPERTIES_SSL_TRUSTSTORE_LOCATION: /app/certs/client.truststore.jks
       KAFKA_CLUSTERS_0_PROPERTIES_SSL_TRUSTSTORE_PASSWORD: dev-kafka-secret
+      KAFKA_CLUSTERS_0_SCHEMAREGISTRY_URL: http://schema-registry:8081
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
     depends_on:
       kafka-init:
         condition: service_completed_successfully
+      schema-registry:
+        condition: service_healthy
 
   redisinsight:
     image: redis/redisinsight:latest

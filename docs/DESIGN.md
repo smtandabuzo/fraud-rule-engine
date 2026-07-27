@@ -144,7 +144,7 @@ For `POST /api/v1/evaluations/assess`:
 
 ### Deployment Steps
 
-A typical production rollout:
+AWS infrastructure (VPC, EKS cluster, RDS Multi-AZ, WAF ACL, ACM certificate) is provisioned separately via Terraform — see [`terraform/README.md`](../terraform/README.md). Once the cluster exists, a typical production rollout:
 
 1. Merge the approved Jira story after code review and CI success.
 2. Build service images (`api-gateway`, `fraud-service`) and publish artifacts.
