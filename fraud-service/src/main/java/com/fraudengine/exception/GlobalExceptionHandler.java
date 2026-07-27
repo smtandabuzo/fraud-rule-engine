@@ -21,6 +21,12 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(CustomerScopeViolationException.class)
+    public ResponseEntity<ErrorResponse> handleScopeViolation(CustomerScopeViolationException ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ErrorResponse.of(HttpStatus.FORBIDDEN, ex.getMessage(), request.getRequestURI()));
+    }
+
     @ExceptionHandler(EvaluationNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(EvaluationNotFoundException ex, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)

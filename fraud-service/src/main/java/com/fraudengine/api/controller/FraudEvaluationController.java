@@ -7,6 +7,7 @@ import com.fraudengine.domain.service.FraudEvaluationService;
 import com.fraudengine.domain.service.FraudRuleQueryService;
 import com.fraudengine.api.dto.response.EvaluationStatsResponse;
 import com.fraudengine.persistence.mapper.FraudEvaluationMapper;
+import com.fraudengine.security.ValidatedApiKey;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -18,6 +19,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -61,8 +63,10 @@ public class FraudEvaluationController {
     @GetMapping("/{evaluationId}")
     @Operation(summary = "Retrieve a single evaluation with full rule breakdown")
     @PreAuthorize("hasAnyRole('FRAUD_ANALYST', 'RISK_MANAGER', 'ADMIN', 'AUDITOR')")
-    public FraudEvaluationResponse findById(@PathVariable UUID evaluationId) {
-        return fraudEvaluationMapper.toResponse(fraudEvaluationService.findById(evaluationId));
+    public FraudEvaluationResponse findById(@PathVariable UUID evaluationId,
+            @AuthenticationPrincipal ValidatedApiKey apiKey) {
+        return fraudEvaluationMapper.toResponse(
+                fraudEvaluationService.findById(evaluationId, apiKey.allowedCustomerIds()));
     }
 
     @GetMapping
@@ -75,8 +79,9 @@ public class FraudEvaluationController {
             @RequestParam(required = false)
             @Size(max = 64, message = "customerId must not exceed 64 characters")
             String customerId,
-            @PageableDefault(size = 20, sort = "evaluatedAt") Pageable pageable) {
-        return fraudEvaluationService.findAll(decision, customerId, pageable)
+            @PageableDefault(size = 20, sort = "evaluatedAt") Pageable pageable,
+            @AuthenticationPrincipal ValidatedApiKey apiKey) {
+        return fraudEvaluationService.findAll(decision, customerId, pageable, apiKey.allowedCustomerIds())
                 .map(fraudEvaluationMapper::toResponse);
     }
 

@@ -209,6 +209,10 @@ Set one or more of the following environment variables before starting the servi
 
 In Kubernetes, these are populated by the External Secrets Operator from Vault secrets. The plain-text key is never written to the database — only its BCrypt hash is persisted.
 
+### Customer scope
+
+API keys for `FRAUD_ANALYST`, `AUDITOR`, and `SYSTEM` roles can carry an optional set of permitted customer IDs (`allowedCustomerIds`). When set, the service enforces that read requests only access evaluations for customers within that scope — requests outside it return `403 Forbidden`. `ADMIN` and `RISK_MANAGER` keys are unrestricted.
+
 ## API examples
 
 The examples below use `$API_KEY_RISK_MANAGEMENT`. Replace with whichever key you seeded, ensuring its role has the required access for the endpoint.

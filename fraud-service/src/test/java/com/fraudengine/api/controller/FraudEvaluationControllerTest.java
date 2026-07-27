@@ -7,6 +7,7 @@ import com.fraudengine.api.dto.response.RuleMetadataResponse;
 import com.fraudengine.api.dto.response.RuleResultResponse;
 import com.fraudengine.domain.service.FraudEvaluationService;
 import com.fraudengine.domain.service.FraudRuleQueryService;
+import com.fraudengine.exception.CustomerScopeViolationException;
 import com.fraudengine.exception.EvaluationNotFoundException;
 import com.fraudengine.exception.TransactionAlreadyProcessedException;
 import com.fraudengine.persistence.entity.FraudEvaluationEntity;
@@ -31,7 +32,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import java.util.Set;
+
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
@@ -66,9 +70,9 @@ class FraudEvaluationControllerTest {
         // Single answer handles all cases — avoids stub ordering issues with anyString()/specific combos
         doAnswer(inv -> {
             String key = inv.getArgument(0, String.class);
-            if (VALID_KEY.equals(key))   return Optional.of(new ValidatedApiKey(CLIENT_NAME, "ADMIN"));
-            if (ANALYST_KEY.equals(key)) return Optional.of(new ValidatedApiKey("fraud-operations", "FRAUD_ANALYST"));
-            if (AUDITOR_KEY.equals(key)) return Optional.of(new ValidatedApiKey("compliance-audit", "AUDITOR"));
+            if (VALID_KEY.equals(key))   return Optional.of(new ValidatedApiKey(CLIENT_NAME, "ADMIN", null));
+            if (ANALYST_KEY.equals(key)) return Optional.of(new ValidatedApiKey("fraud-operations", "FRAUD_ANALYST", null));
+            if (AUDITOR_KEY.equals(key)) return Optional.of(new ValidatedApiKey("compliance-audit", "AUDITOR", null));
             return Optional.empty();
         }).when(apiKeyValidator).validate(any());
 
@@ -233,7 +237,7 @@ class FraudEvaluationControllerTest {
     @Test
     void findById_existingId_returns200WithEvaluation() throws Exception {
         UUID id = sampleEntity.getId();
-        when(fraudEvaluationService.findById(id)).thenReturn(sampleEntity);
+        when(fraudEvaluationService.findById(eq(id), isNull())).thenReturn(sampleEntity);
         when(fraudEvaluationMapper.toResponse(sampleEntity)).thenReturn(sampleResponse);
 
         mockMvc.perform(get("/api/v1/evaluations/{id}", id)
@@ -245,7 +249,7 @@ class FraudEvaluationControllerTest {
     @Test
     void findById_unknownId_returns404() throws Exception {
         UUID id = UUID.randomUUID();
-        when(fraudEvaluationService.findById(id))
+        when(fraudEvaluationService.findById(eq(id), isNull()))
                 .thenThrow(new EvaluationNotFoundException("Evaluation not found: " + id));
 
         mockMvc.perform(get("/api/v1/evaluations/{id}", id)
@@ -265,7 +269,7 @@ class FraudEvaluationControllerTest {
 
     @Test
     void findAll_noFilters_returns200PagedResults() throws Exception {
-        when(fraudEvaluationService.findAll(isNull(), isNull(), any(Pageable.class)))
+        when(fraudEvaluationService.findAll(isNull(), isNull(), any(Pageable.class), isNull()))
                 .thenReturn(new PageImpl<>(List.of(sampleEntity)));
         when(fraudEvaluationMapper.toResponse(sampleEntity)).thenReturn(sampleResponse);
 
@@ -357,6 +361,44 @@ class FraudEvaluationControllerTest {
                 .andExpect(result -> assertThat(result.getResponse().getStatus())
                         .as("actuator/health must not require API key authentication")
                         .isNotIn(401, 403));
+    }
+
+    // ── Customer scope enforcement ────────────────────────────────────────────
+
+    @Test
+    void findById_scopedClient_outOfScopeCustomer_returns403() throws Exception {
+        UUID id = sampleEntity.getId();
+        doAnswer(inv -> {
+            String key = inv.getArgument(0, String.class);
+            if ("scoped-key".equals(key)) return Optional.of(new ValidatedApiKey("scoped-client", "FRAUD_ANALYST", Set.of("CUST-OTHER")));
+            return Optional.empty();
+        }).when(apiKeyValidator).validate(any());
+
+        when(fraudEvaluationService.findById(eq(id), eq(Set.of("CUST-OTHER"))))
+                .thenThrow(new CustomerScopeViolationException("CUST001"));
+
+        mockMvc.perform(get("/api/v1/evaluations/{id}", id)
+                        .header("X-API-Key", "scoped-key"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    void findAll_scopedClient_outOfScopeCustomerFilter_returns403() throws Exception {
+        doAnswer(inv -> {
+            String key = inv.getArgument(0, String.class);
+            if ("scoped-key".equals(key)) return Optional.of(new ValidatedApiKey("scoped-client", "FRAUD_ANALYST", Set.of("CUST001")));
+            return Optional.empty();
+        }).when(apiKeyValidator).validate(any());
+
+        when(fraudEvaluationService.findAll(isNull(), eq("CUST-OTHER"), any(Pageable.class), eq(Set.of("CUST001"))))
+                .thenThrow(new CustomerScopeViolationException("CUST-OTHER"));
+
+        mockMvc.perform(get("/api/v1/evaluations")
+                        .param("customerId", "CUST-OTHER")
+                        .header("X-API-Key", "scoped-key"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

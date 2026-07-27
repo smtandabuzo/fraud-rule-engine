@@ -4,6 +4,7 @@ import com.fraudengine.domain.model.FraudDecision;
 import com.fraudengine.domain.model.FraudEvaluation;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.engine.FraudRuleEngine;
+import com.fraudengine.exception.CustomerScopeViolationException;
 import com.fraudengine.exception.EvaluationNotFoundException;
 import com.fraudengine.exception.TransactionAlreadyProcessedException;
 import com.fraudengine.kafka.producer.FraudEvaluationEventPublisher;
@@ -24,6 +25,7 @@ import org.springframework.data.domain.Pageable;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +54,7 @@ class FraudEvaluationServiceTest {
         sampleEntity = new FraudEvaluationEntity();
         sampleEntity.setId(UUID.randomUUID());
         sampleEntity.setTransactionId("txn-001");
+        sampleEntity.setCustomerId("CUST001");
         sampleEntity.setDecision("APPROVED");
         sampleEntity.setRiskScore(10);
         sampleEntity.setEvaluatedAt(Instant.now());
@@ -98,7 +101,7 @@ class FraudEvaluationServiceTest {
         UUID id = sampleEntity.getId();
         when(fraudEvaluationRepository.findById(id)).thenReturn(Optional.of(sampleEntity));
 
-        FraudEvaluationEntity result = service.findById(id);
+        FraudEvaluationEntity result = service.findById(id, null);
 
         assertThat(result).isSameAs(sampleEntity);
     }
@@ -108,8 +111,28 @@ class FraudEvaluationServiceTest {
         UUID id = UUID.randomUUID();
         when(fraudEvaluationRepository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.findById(id))
+        assertThatThrownBy(() -> service.findById(id, null))
                 .isInstanceOf(EvaluationNotFoundException.class);
+    }
+
+    @Test
+    void findById_scopedClient_inScopeCustomer_returnsEntity() {
+        UUID id = sampleEntity.getId();
+        when(fraudEvaluationRepository.findById(id)).thenReturn(Optional.of(sampleEntity));
+
+        FraudEvaluationEntity result = service.findById(id, Set.of("CUST001"));
+
+        assertThat(result).isSameAs(sampleEntity);
+    }
+
+    @Test
+    void findById_scopedClient_outOfScopeCustomer_throwsScopeViolation() {
+        UUID id = sampleEntity.getId();
+        when(fraudEvaluationRepository.findById(id)).thenReturn(Optional.of(sampleEntity));
+
+        assertThatThrownBy(() -> service.findById(id, Set.of("CUST-OTHER")))
+                .isInstanceOf(CustomerScopeViolationException.class)
+                .hasMessageContaining("CUST001");
     }
 
     @Test
@@ -117,7 +140,7 @@ class FraudEvaluationServiceTest {
         Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
         when(fraudEvaluationRepository.findAll(any(Pageable.class))).thenReturn(page);
 
-        Page<FraudEvaluationEntity> result = service.findAll(null, null, Pageable.unpaged());
+        Page<FraudEvaluationEntity> result = service.findAll(null, null, Pageable.unpaged(), null);
 
         assertThat(result.getTotalElements()).isEqualTo(1);
     }
@@ -127,7 +150,7 @@ class FraudEvaluationServiceTest {
         Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
         when(fraudEvaluationRepository.findByDecision(eq("BLOCKED"), any(Pageable.class))).thenReturn(page);
 
-        service.findAll("blocked", null, Pageable.unpaged());
+        service.findAll("blocked", null, Pageable.unpaged(), null);
 
         verify(fraudEvaluationRepository).findByDecision("BLOCKED", Pageable.unpaged());
     }
@@ -137,7 +160,7 @@ class FraudEvaluationServiceTest {
         Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
         when(fraudEvaluationRepository.findByCustomerId(eq("CUST001"), any(Pageable.class))).thenReturn(page);
 
-        service.findAll(null, "CUST001", Pageable.unpaged());
+        service.findAll(null, "CUST001", Pageable.unpaged(), null);
 
         verify(fraudEvaluationRepository).findByCustomerId("CUST001", Pageable.unpaged());
     }
@@ -148,8 +171,38 @@ class FraudEvaluationServiceTest {
         when(fraudEvaluationRepository.findByCustomerIdAndDecision(eq("CUST001"), eq("FLAGGED"), any(Pageable.class)))
                 .thenReturn(page);
 
-        service.findAll("flagged", "CUST001", Pageable.unpaged());
+        service.findAll("flagged", "CUST001", Pageable.unpaged(), null);
 
         verify(fraudEvaluationRepository).findByCustomerIdAndDecision("CUST001", "FLAGGED", Pageable.unpaged());
+    }
+
+    @Test
+    void findAll_scopedClient_noFilters_delegatesToFindAllInScope() {
+        Set<String> scope = Set.of("CUST001", "CUST002");
+        Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
+        when(fraudEvaluationRepository.findAllInScope(eq(scope), any(Pageable.class))).thenReturn(page);
+
+        service.findAll(null, null, Pageable.unpaged(), scope);
+
+        verify(fraudEvaluationRepository).findAllInScope(scope, Pageable.unpaged());
+    }
+
+    @Test
+    void findAll_scopedClient_decisionFilter_delegatesToFindByDecisionInScope() {
+        Set<String> scope = Set.of("CUST001");
+        Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
+        when(fraudEvaluationRepository.findByDecisionInScope(eq("BLOCKED"), eq(scope), any(Pageable.class)))
+                .thenReturn(page);
+
+        service.findAll("blocked", null, Pageable.unpaged(), scope);
+
+        verify(fraudEvaluationRepository).findByDecisionInScope("BLOCKED", scope, Pageable.unpaged());
+    }
+
+    @Test
+    void findAll_scopedClient_outOfScopeCustomerFilter_throwsScopeViolation() {
+        assertThatThrownBy(() -> service.findAll(null, "CUST-OTHER", Pageable.unpaged(), Set.of("CUST001")))
+                .isInstanceOf(CustomerScopeViolationException.class)
+                .hasMessageContaining("CUST-OTHER");
     }
 }

@@ -5,6 +5,8 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Getter
@@ -35,6 +37,14 @@ public class ApiKeyEntity {
 
     @Column(name = "role", nullable = false, length = 50)
     private String role;
+
+    // Empty set = unrestricted (ADMIN, RISK_MANAGER). Non-empty = client may only read
+    // evaluations for the listed customer IDs (FRAUD_ANALYST, AUDITOR, SYSTEM).
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "api_key_customer_scope",
+            joinColumns = @JoinColumn(name = "api_key_id"))
+    @Column(name = "customer_id", length = 64)
+    private Set<String> allowedCustomerIds = new HashSet<>();
 
     @PrePersist
     void onCreate() {

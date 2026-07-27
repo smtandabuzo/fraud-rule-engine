@@ -3,6 +3,7 @@ package com.fraudengine.domain.service;
 import com.fraudengine.domain.model.FraudEvaluation;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.engine.FraudRuleEngine;
+import com.fraudengine.exception.CustomerScopeViolationException;
 import com.fraudengine.exception.EvaluationNotFoundException;
 import com.fraudengine.exception.TransactionAlreadyProcessedException;
 import com.fraudengine.kafka.producer.FraudEvaluationEventPublisher;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -75,13 +77,37 @@ public class FraudEvaluationService {
     }
 
     @Transactional(readOnly = true)
-    public FraudEvaluationEntity findById(UUID id) {
-        return fraudEvaluationRepository.findById(id)
+    public FraudEvaluationEntity findById(UUID id, Set<String> allowedCustomerIds) {
+        FraudEvaluationEntity entity = fraudEvaluationRepository.findById(id)
                 .orElseThrow(() -> new EvaluationNotFoundException("Evaluation not found: " + id));
+        if (isRestricted(allowedCustomerIds) && !allowedCustomerIds.contains(entity.getCustomerId())) {
+            throw new CustomerScopeViolationException(entity.getCustomerId());
+        }
+        return entity;
     }
 
     @Transactional(readOnly = true)
-    public Page<FraudEvaluationEntity> findAll(String decision, String customerId, Pageable pageable) {
+    public Page<FraudEvaluationEntity> findAll(String decision, String customerId, Pageable pageable,
+                                               Set<String> allowedCustomerIds) {
+        boolean restricted = isRestricted(allowedCustomerIds);
+
+        if (restricted && customerId != null && !allowedCustomerIds.contains(customerId)) {
+            throw new CustomerScopeViolationException(customerId);
+        }
+
+        if (restricted) {
+            if (customerId != null && decision != null) {
+                return fraudEvaluationRepository.findByCustomerIdAndDecision(customerId, decision.toUpperCase(), pageable);
+            }
+            if (customerId != null) {
+                return fraudEvaluationRepository.findByCustomerId(customerId, pageable);
+            }
+            if (decision != null) {
+                return fraudEvaluationRepository.findByDecisionInScope(decision.toUpperCase(), allowedCustomerIds, pageable);
+            }
+            return fraudEvaluationRepository.findAllInScope(allowedCustomerIds, pageable);
+        }
+
         if (customerId != null && decision != null) {
             return fraudEvaluationRepository.findByCustomerIdAndDecision(customerId, decision.toUpperCase(), pageable);
         }
@@ -92,5 +118,9 @@ public class FraudEvaluationService {
             return fraudEvaluationRepository.findByDecision(decision.toUpperCase(), pageable);
         }
         return fraudEvaluationRepository.findAll(pageable);
+    }
+
+    private boolean isRestricted(Set<String> allowedCustomerIds) {
+        return allowedCustomerIds != null && !allowedCustomerIds.isEmpty();
     }
 }

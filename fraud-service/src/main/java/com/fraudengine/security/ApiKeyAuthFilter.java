@@ -71,7 +71,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         MDC.put("clientName", apiKey.clientName());
         try {
             UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
-                    apiKey.clientName(), null,
+                    apiKey, null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + apiKey.role())));
             SecurityContextHolder.getContext().setAuthentication(auth);
             chain.doFilter(request, response);

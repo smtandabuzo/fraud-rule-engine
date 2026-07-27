@@ -653,7 +653,24 @@ Five roles map to real banking stakeholders. `@EnableMethodSecurity` activates m
 | `AUDITOR` | Read-only evaluation access |
 | `SYSTEM` | `POST /assess` only |
 
-The role is stored in `ApiKeyEntity.role` and carried through the security chain as a `SimpleGrantedAuthority("ROLE_<role>")`. `ValidatedApiKey` is a dedicated record type that carries only the client name and role out of the security layer — the full entity is never exposed to controllers.
+The role is stored in `ApiKeyEntity.role` and carried through the security chain as a `SimpleGrantedAuthority("ROLE_<role>")`. `ValidatedApiKey` is a dedicated record type that carries the client name, role, and optional customer scope out of the security layer — the full entity is never exposed to controllers.
+
+### Customer Scope Enforcement
+
+API keys can optionally be restricted to a set of permitted customer IDs. This is modelled as a `Set<String> allowedCustomerIds` field on `ApiKeyEntity`, stored in the join table `api_key_customer_scope`. The semantics are:
+
+| `allowedCustomerIds` | Roles | Behaviour |
+|---|---|---|
+| `null` / empty | `ADMIN`, `RISK_MANAGER` | Unrestricted — all customer evaluations are accessible |
+| Non-empty set | `FRAUD_ANALYST`, `AUDITOR`, `SYSTEM` | Restricted — only evaluations whose `customerId` is in the set are accessible |
+
+Enforcement happens in `FraudEvaluationService`, not the controller or repository. The service receives the scope from `@AuthenticationPrincipal ValidatedApiKey`, checks it before issuing any query, and throws `CustomerScopeViolationException` when a request targets a customer ID outside the permitted set. `GlobalExceptionHandler` maps this to a structured 403 response.
+
+Two scoped JPQL queries back the restricted read paths:
+- `findAllInScope(Set<String> allowedCustomerIds, Pageable)` — returns all evaluations whose `customerId` is in the permitted set.
+- `findByDecisionInScope(String decision, Set<String> allowedCustomerIds, Pageable)` — adds a decision filter on top of the scope constraint.
+
+When a scoped client supplies a `customerId` filter that is itself within their scope, the existing `findByCustomerId` / `findByCustomerIdAndDecision` queries are reused — the service validates scope first, then delegates. This avoids redundant `IN`-clause overhead when the scope has already been confirmed.
 
 ### Request Validation
 
@@ -796,7 +813,7 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 
 ## What I Would Add With More Time
 
-- **Per-client resource authorization**: associate each API key with an allowed customer scope; enforce at the repository query level. Currently any authenticated client with read access can query any customer's evaluations.
+- ~~**Per-client resource authorization**~~ — implemented: `ApiKeyEntity.allowedCustomerIds` (`@ElementCollection`); null = unrestricted (ADMIN/RISK_MANAGER), non-null = restricted; enforced in `FraudEvaluationService`; out-of-scope requests return 403; see `§ Customer Scope Enforcement`.
 - **Contract tests**: Pact consumer-driven contract tests between `transaction-service` and `fraud-service` to catch schema breaking changes before they reach production.
 - **Rule weight configuration via DB**: allow operations to tune rule weights and thresholds at runtime without a deployment.
 - **API key rotation endpoint**: admin-only endpoint to rotate a key without downtime; the seeder handles initial provisioning but there is no automated rotation flow.

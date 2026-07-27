@@ -18,6 +18,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -122,6 +123,26 @@ class FraudEvaluationRepositoryTest {
     void analyticsRepository_countGroupedByDecision_groupsCorrectly() {
         var groups = analyticsRepository.countGroupedByDecision();
         assertThat(groups).hasSize(3);
+    }
+
+    @Test
+    void findAllInScope_returnsOnlyScopedCustomers() {
+        Page<FraudEvaluationEntity> results = repository.findAllInScope(
+                Set.of("CUST001", "CUST002"), PageRequest.of(0, 10));
+
+        assertThat(results.getTotalElements()).isEqualTo(4);
+        assertThat(results.getContent()).extracting(FraudEvaluationEntity::getCustomerId)
+                .doesNotContain("CUST003");
+    }
+
+    @Test
+    void findByDecisionInScope_filtersDecisionAndScope() {
+        Page<FraudEvaluationEntity> results = repository.findByDecisionInScope(
+                "BLOCKED", Set.of("CUST001"), PageRequest.of(0, 10));
+
+        assertThat(results.getTotalElements()).isEqualTo(1);
+        assertThat(results.getContent().get(0).getCustomerId()).isEqualTo("CUST001");
+        assertThat(results.getContent().get(0).getDecision()).isEqualTo("BLOCKED");
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
