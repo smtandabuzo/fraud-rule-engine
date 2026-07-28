@@ -36,7 +36,7 @@ terraform/
 | `keytool` | ships with JDK — required by `deploy.sh` for Kafka TLS |
 | `envsubst` | `brew install gettext` — required by `deploy.sh` |
 
-A **Route 53 public hosted zone** for your domain must exist in the same AWS account before applying — the ACM module creates DNS validation records against it.
+The ACM module creates DNS validation records in Route 53. A public hosted zone for the configured `domain_name` must exist in the target AWS account before applying.
 
 ## Remote state (recommended before first apply)
 
