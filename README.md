@@ -521,16 +521,19 @@ See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule
 |---|---|
 | Language | Java 25 |
 | Framework | Spring Boot 3.5.3 |
-| API gateway | Spring Cloud Gateway 2024.0 (WebFlux, reactive) |
-| Persistence | Amazon RDS PostgreSQL 16 (Multi-AZ) + Spring Data JPA / Hibernate (`ddl-auto: validate`) |
+| API gateway | Spring Cloud Gateway 2024.0.1 (WebFlux, reactive) |
+| Persistence | Amazon RDS PostgreSQL 16.6 (Multi-AZ, gp3, KMS-encrypted) + Spring Data JPA / Hibernate (`ddl-auto: validate`) |
 | Caching / state | Redis 7 (velocity, dedup, geo caches; gateway rate-limit token buckets) |
 | Messaging | Apache Kafka 3.9 (KRaft, SASL_SSL, SCRAM-SHA-512) + Confluent Schema Registry 7.8 (Avro, BACKWARD compatibility) |
 | Security | Spring Security — API key authentication, BCrypt hashing, role-based access control (`@PreAuthorize`) |
 | Input validation | Jakarta Bean Validation — `@NotBlank`, `@Pattern`, `@DecimalMin/Max`, `@Digits`, `@PastOrPresent`, custom `@ValidIpAddress` |
-| API docs | SpringDoc OpenAPI 3 / Swagger UI |
-| Observability | Micrometer + Prometheus (`/actuator/prometheus`), OpenTelemetry tracing (OTLP → Jaeger), `X-Correlation-ID` propagation |
+| API docs | SpringDoc OpenAPI 3 / Swagger UI (springdoc 2.8.9) |
+| Observability — metrics | Micrometer + Prometheus v2.54.1 (scrapes `/actuator/prometheus`), Grafana 11.2 (pre-provisioned Prometheus datasource + fraud-engine dashboard) |
+| Observability — tracing | Micrometer Tracing → OpenTelemetry SDK → OTLP export → Jaeger 1.60 all-in-one; `X-Correlation-ID` propagated end-to-end |
+| Logging | Logstash-Logback-Encoder 7.4 — structured JSON in all non-local profiles; MDC fields: `traceId`, `spanId`, `clientName`, `transactionId`, `customerId` |
 | Resilience | Resilience4j — circuit breaker on Redis (fraud-service), circuit breaker on fraud-service route (api-gateway) |
-| Build | Maven 3.9 multi-module (4 modules) |
-| Containerisation | Docker Compose (local) + Kubernetes manifests (`k8s/`) |
+| Build | Maven 3.9 multi-module (4 modules: common, fraud-service, transaction-service, api-gateway) |
+| Containerisation | Docker Compose (local validation) + Kubernetes manifests (`k8s/`) targeting AWS EKS 1.31 |
 | Secrets management | HashiCorp Vault + External Secrets Operator |
-| Load balancing | AWS ALB (TLS via ACM, WAF rate limiting, DDoS protection), Spring Cloud Gateway (per-key rate limit, circuit breaker), kube-proxy IPVS (ClusterIP → fraud-service pods), K8s HPA (2–10 replicas), PodDisruptionBudget |
+| Load balancing | AWS Load Balancer Controller 2.10 (IRSA) — provisions internet-facing ALB with ACM TLS 1.3 (`ELBSecurityPolicy-TLS13-1-2-2021-06`), AWS WAF v2 (Common + KnownBadInputs managed rule groups), Shield Standard; Spring Cloud Gateway (per-key rate limit, circuit breaker); K8s HPA (2–10 replicas), PodDisruptionBudget |
+| Infrastructure as code | Terraform — VPC, EKS, RDS, ACM, WAF v2, ECR; remote state via S3 + DynamoDB |
