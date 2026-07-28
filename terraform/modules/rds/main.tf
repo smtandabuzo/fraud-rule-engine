@@ -1,8 +1,9 @@
 # RDS PostgreSQL 16 — Multi-AZ
 #
 # The application user `frauduser` owns the `frauddb` database.
-# Flyway (fraud-service) runs migrations on startup using this credential.
-# The RDS superuser (postgres) is provisioned separately if needed for DBA ops.
+# Schema is managed by Hibernate DDL (ddl-auto=validate in production).
+# On first deploy to a fresh instance, set DDL_AUTO=update once to create
+# the schema, then leave validate as the default for all subsequent deploys.
 
 resource "aws_db_subnet_group" "fraud" {
   name        = "${var.cluster_name}-db-subnet-group"
