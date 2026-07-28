@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars and fill in real values.
+# NEVER commit terraform.tfvars — it is in .gitignore.
+# postgres_password must be passed via environment variable:
+#   export TF_VAR_postgres_password='your-strong-password-here'
+
+region             = "eu-west-1"
+cluster_name       = "fraud-engine"
+kubernetes_version = "1.31"
+domain_name        = "fraud-engine.example.com"   # must exist in Route 53

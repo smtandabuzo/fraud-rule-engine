@@ -1,0 +1,22 @@
+# Local state — never commit; use S3 backend (see backend.tf.example)
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# Variable files may contain sensitive values (passwords, keys)
+terraform.tfvars
+*.auto.tfvars
+
+# Generated backend config
+backend.tf
+
+# Crash dumps
+crash.log
+crash.*.log
+
+# Override files (local developer overrides, not shared)
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
