@@ -32,6 +32,7 @@
         <testcontainers.version>1.20.4</testcontainers.version>
         <avro.version>1.11.4</avro.version>
         <confluent.version>7.8.0</confluent.version>
+        <logstash-encoder.version>7.4</logstash-encoder.version>
     </properties>
 
     <repositories>
@@ -88,6 +89,11 @@
                 <groupId>com.fraudengine</groupId>
                 <artifactId>fraud-common</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.logstash.logback</groupId>
+                <artifactId>logstash-logback-encoder</artifactId>
+                <version>${logstash-encoder.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

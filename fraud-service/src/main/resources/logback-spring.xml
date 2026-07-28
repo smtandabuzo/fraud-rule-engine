@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Logging configuration for fraud-service.
+
+  Profiles:
+    local  →  human-readable text (set SPRING_PROFILES_ACTIVE=local in IDE / docker-compose)
+    *      →  structured JSON via LogstashEncoder (production default)
+
+  JSON output (all MDC fields are included automatically):
+    traceId, spanId        — from Micrometer OTel bridge
+    clientName             — set by ApiKeyAuthFilter
+    transactionId          — set by FraudEvaluationService and TransactionEventConsumer
+    customerId             — POPIA-masked (AB***XY) before MDC.put()
+    service                — hardcoded to "fraud-service" via customFields
+-->
+<configuration>
+    <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="fraud-service"/>
+
+    <!-- ── Local: human-readable text ──────────────────────────────────────── -->
+    <springProfile name="local">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level traceId=%X{traceId} spanId=%X{spanId} clientName=%X{clientName} transactionId=%X{transactionId} customerId=%X{customerId} %logger{36} - %msg%n</pattern>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <!-- ── All other profiles: structured JSON ──────────────────────────────── -->
+    <springProfile name="!local">
+        <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+                <!-- Adds "service":"fraud-service" to every log line so CloudWatch
+                     Logs Insights queries can filter across multi-service log groups. -->
+                <customFields>{"service":"${appName}"}</customFields>
+                <throwableConverter class="net.logstash.logback.stacktrace.ShortenedThrowableConverter">
+                    <maxDepthPerThrowable>30</maxDepthPerThrowable>
+                    <rootCauseFirst>true</rootCauseFirst>
+                </throwableConverter>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="JSON_CONSOLE"/>
+        </root>
+    </springProfile>
+</configuration>

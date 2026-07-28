@@ -41,6 +41,12 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Structured logging -->
+        <dependency>
+            <groupId>net.logstash.logback</groupId>
+            <artifactId>logstash-logback-encoder</artifactId>
+        </dependency>
+
         <!-- Observability — actuator enables Micrometer tracing auto-config for non-web service -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

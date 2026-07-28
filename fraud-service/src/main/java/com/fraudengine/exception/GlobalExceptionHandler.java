@@ -23,12 +23,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(CustomerScopeViolationException.class)
     public ResponseEntity<ErrorResponse> handleScopeViolation(CustomerScopeViolationException ex, HttpServletRequest request) {
+        log.warn("Scope violation path={} message={}", request.getRequestURI(), ex.getMessage());
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ErrorResponse.of(HttpStatus.FORBIDDEN, ex.getMessage(), request.getRequestURI()));
     }
 
     @ExceptionHandler(EvaluationNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(EvaluationNotFoundException ex, HttpServletRequest request) {
+        log.debug("Not found path={}", request.getRequestURI());
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ErrorResponse.of(HttpStatus.NOT_FOUND, ex.getMessage(), request.getRequestURI()));
     }
@@ -41,6 +43,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(TransactionAlreadyProcessedException.class)
     public ResponseEntity<ErrorResponse> handleConflict(TransactionAlreadyProcessedException ex, HttpServletRequest request) {
+        log.warn("Duplicate transaction path={} message={}", request.getRequestURI(), ex.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ErrorResponse.of(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI()));
     }
@@ -92,6 +95,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        log.warn("Access denied path={}", request.getRequestURI());
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ErrorResponse.of(HttpStatus.FORBIDDEN, "Access denied", request.getRequestURI()));
     }
