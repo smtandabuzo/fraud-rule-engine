@@ -31,6 +31,8 @@ The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, A
   - [Secrets Management](#secrets-management)
   - [Teardown](#teardown)
 - [Load Testing](#load-testing)
+- [CI](#ci)
+  - [Latest Verified Run](#latest-verified-run)
 - [Running Tests](#running-tests)
 - [Design Document](#design)
 - [Technology Stack](#technology-stack)
@@ -464,7 +466,7 @@ The pipeline runs on every push and pull request to `main` via GitHub Actions (`
 
 Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run automatically on the Actions runner, which has Docker available. They skip when Docker is absent (local machines without a running daemon).
 
-### Latest verified run
+### Latest Verified Run
 
 | Field | Value |
 |---|---|
