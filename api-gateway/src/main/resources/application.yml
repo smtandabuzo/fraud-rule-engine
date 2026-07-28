@@ -99,8 +99,6 @@ server:
   port: 8080
 
 logging:
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level traceId=%X{traceId} spanId=%X{spanId} %logger{36} - %msg%n"
   level:
     com.fraudengine: INFO
     org.springframework.cloud.gateway: INFO

@@ -1,5 +1,6 @@
 package com.fraudengine.gateway.filter;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
@@ -17,10 +18,12 @@ import java.nio.charset.StandardCharsets;
  * consume a route slot, rate-limit bucket, or any fraud-service capacity.
  * Actual key validation and role enforcement remain in fraud-service (defense in depth).
  */
+@Slf4j
 @Component
 public class ApiKeyPresenceFilter implements GlobalFilter, Ordered {
 
     private static final String API_KEY_HEADER = "X-API-Key";
+    private static final String CORRELATION_HEADER = "X-Correlation-ID";
     private static final byte[] MISSING_KEY_BODY =
             "{\"error\":\"UNAUTHORIZED\",\"message\":\"X-API-Key header is required\"}"
                     .getBytes(StandardCharsets.UTF_8);
@@ -35,6 +38,8 @@ public class ApiKeyPresenceFilter implements GlobalFilter, Ordered {
         if (apiKey != null && !apiKey.isBlank()) {
             return chain.filter(exchange);
         }
+        String correlationId = exchange.getRequest().getHeaders().getFirst(CORRELATION_HEADER);
+        log.warn("Rejected missing API key path={} correlationId={}", path, correlationId);
         var response = exchange.getResponse();
         response.setStatusCode(HttpStatus.UNAUTHORIZED);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);

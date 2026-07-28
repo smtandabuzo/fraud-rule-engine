@@ -109,8 +109,6 @@ springdoc:
     path: /swagger-ui.html
 
 logging:
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level traceId=%X{traceId} spanId=%X{spanId} clientName=%X{clientName} transactionId=%X{transactionId} customerId=%X{customerId} %logger{36} - %msg%n"
   level:
     com.fraudengine: INFO
     org.springframework.kafka: WARN

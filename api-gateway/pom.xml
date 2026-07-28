@@ -19,6 +19,19 @@
     </description>
 
     <dependencies>
+        <!-- Utilities -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- Structured logging -->
+        <dependency>
+            <groupId>net.logstash.logback</groupId>
+            <artifactId>logstash-logback-encoder</artifactId>
+        </dependency>
+
         <!-- Gateway runtime — pulls in Spring WebFlux; do NOT add spring-boot-starter-web -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>

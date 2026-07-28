@@ -1,5 +1,6 @@
 package com.fraudengine.gateway.filter;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -15,6 +16,7 @@ import java.util.UUID;
  * Generates a UUID if the header is absent so traces are always correlatable
  * across gateway logs, fraud-service logs, and Jaeger spans.
  */
+@Slf4j
 @Component
 public class CorrelationIdFilter implements GlobalFilter, Ordered {
 
@@ -23,8 +25,11 @@ public class CorrelationIdFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String correlationId = exchange.getRequest().getHeaders().getFirst(CORRELATION_ID_HEADER);
-        if (correlationId == null || correlationId.isBlank()) {
+        boolean generated = (correlationId == null || correlationId.isBlank());
+        if (generated) {
             correlationId = UUID.randomUUID().toString();
+            log.debug("Generated correlationId={} path={}", correlationId,
+                    exchange.getRequest().getPath().value());
         }
         final String id = correlationId;
 

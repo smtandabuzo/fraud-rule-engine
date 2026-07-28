@@ -48,7 +48,5 @@ management:
       endpoint: http://${OTEL_COLLECTOR_HOST:localhost}:4318/v1/traces
 
 logging:
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level traceId=%X{traceId} spanId=%X{spanId} %logger{36} - %msg%n"
   level:
     com.fraudengine: INFO
