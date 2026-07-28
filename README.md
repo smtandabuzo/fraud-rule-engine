@@ -464,6 +464,18 @@ The pipeline runs on every push and pull request to `main` via GitHub Actions (`
 
 Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run automatically on the Actions runner, which has Docker available. They skip when Docker is absent (local machines without a running daemon).
 
+### Latest verified run
+
+| Field | Value |
+|---|---|
+| Run | [30336557836](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/30336557836/job/90202601957) |
+| Status | ✅ Build, Test & Coverage — **succeeded** |
+| Finished | 2026-07-28T07:01:28Z |
+| Duration | 4m 40s |
+| Tests | **175 run, 0 failures, 0 errors, 0 skipped** |
+| Coverage gate | ✅ All coverage checks have been met (≥ 80% line) |
+| Modules | Fraud Rule Engine ✅ · Fraud Common ✅ · Transaction Service ✅ · Fraud Service ✅ · API Gateway ✅ |
+
 ## Running tests
 
 ```bash
