@@ -47,7 +47,10 @@ public class FraudRuleEngine {
                             Thread.currentThread().interrupt();
                             throw new FraudEngineException("Rule evaluation interrupted: " + e.getMessage());
                         } catch (ExecutionException e) {
-                            throw new FraudEngineException("Rule evaluation failed: " + e.getCause().getMessage());
+                            Throwable cause = e.getCause();
+                            throw new FraudEngineException(
+                                    "Rule evaluation failed: " + (cause != null ? cause.getMessage() : e.getMessage()),
+                                    cause != null ? cause : e);
                         }
                     })
                     .toList();

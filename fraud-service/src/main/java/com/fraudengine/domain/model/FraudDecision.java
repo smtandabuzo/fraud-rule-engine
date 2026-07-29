@@ -17,9 +17,9 @@ public sealed interface FraudDecision permits FraudDecision.Approved, FraudDecis
 
     default String decisionName() {
         return switch (this) {
-            case Approved ignored -> "APPROVED";
-            case Flagged  ignored -> "FLAGGED";
-            case Blocked  ignored -> "BLOCKED";
+            case Approved _ -> "APPROVED";
+            case Flagged  _ -> "FLAGGED";
+            case Blocked  _ -> "BLOCKED";
         };
     }
 }

@@ -7,7 +7,7 @@ import com.fraudengine.persistence.entity.ApiKeyEntity;
 import com.fraudengine.persistence.repository.ApiKeyRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,11 +23,11 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ApiKeyAdminService {
 
-    private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder();
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int KEY_BYTES = 32;
 
     private final ApiKeyRepository apiKeyRepository;
+    private final PasswordEncoder passwordEncoder;
 
     @Transactional
     public ApiKeyRotationResponse rotate(String clientName) {
@@ -35,7 +35,7 @@ public class ApiKeyAdminService {
                 .orElseThrow(() -> new EvaluationNotFoundException("API key not found for client: " + clientName));
 
         String newRawKey = generateKey();
-        entity.setKeyHash(ENCODER.encode(newRawKey));
+        entity.setKeyHash(passwordEncoder.encode(newRawKey));
         apiKeyRepository.save(entity);
 
         log.info("Rotated API key for client '{}'", clientName);
@@ -51,7 +51,7 @@ public class ApiKeyAdminService {
         String newRawKey = generateKey();
         ApiKeyEntity entity = new ApiKeyEntity();
         entity.setClientName(clientName);
-        entity.setKeyHash(ENCODER.encode(newRawKey));
+        entity.setKeyHash(passwordEncoder.encode(newRawKey));
         entity.setRole(role);
         entity.setActive(true);
         if (allowedCustomerIds != null) {

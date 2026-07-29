@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +23,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,6 +32,7 @@ import static org.mockito.Mockito.when;
 class ApiKeyAdminServiceTest {
 
     @Mock ApiKeyRepository apiKeyRepository;
+    @Mock PasswordEncoder passwordEncoder;
 
     @InjectMocks ApiKeyAdminService service;
 
@@ -41,6 +45,7 @@ class ApiKeyAdminServiceTest {
         existingKey.setKeyHash("$2a$10$oldHash");
         existingKey.setRole("FRAUD_ANALYST");
         existingKey.setActive(true);
+        lenient().when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$mockedHash");
     }
 
     // ── rotate ────────────────────────────────────────────────────────────────
