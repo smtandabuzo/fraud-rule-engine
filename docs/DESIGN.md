@@ -657,6 +657,19 @@ All three Redis operations — velocity recording, duplicate fingerprint check, 
 
 A Redis outage degrades gracefully: stateless rules continue, stateful rules become permissive. No evaluation fails with a 500 error because of Redis unavailability.
 
+#### Redis cache key lifecycle
+
+| Key prefix | TTL | Purpose |
+|---|---|---|
+| `velocity:<accountId>` | 120 s (2× velocity window) | ZSet sliding window; entries outside the window are pruned on each write |
+| `dup:<fingerprint>` | 300 s (= duplicate window) | Fingerprint presence flag; expires when the detection window closes |
+| `geo:<accountId>` | 30 days | Last known country; long TTL preserves baseline across restarts and quiet periods |
+| `rule-configs::all` | 5 min | Spring Cache entry; lazily repopulated on first evaluation after expiry |
+
+TTLs are calibrated to each rule's detection window — retaining state beyond it serves no fraud-detection purpose and wastes memory. `geo:*` carries a 30-day TTL because geographic baseline is a slow-changing attribute; expiring it on every restart would produce false positives for legitimate multi-country cardholders.
+
+**Duplicate detection scope.** `DuplicateDetectionRule` fingerprints transactions as `(accountId, merchantId, amount)`. This targets card-present replay attacks where a stolen card replicates an exact prior transaction. It does not flag split transactions (same merchant, different amount) or high-frequency spend — both handled by `VelocityRule`. The boundary is intentional: duplicate detection stops exact replays; velocity detection stops rapid fraud regardless of amount variation.
+
 ### Gateway Circuit Breaker (api-gateway)
 
 The Resilience4j reactive circuit breaker on the fraud-service route opens after 50% failures in a 10-request sliding window. While open, clients receive a structured 503 from `FallbackController` rather than waiting for a connection timeout. The circuit transitions to half-open automatically after 10 seconds and re-closes if 3 consecutive test calls succeed.
