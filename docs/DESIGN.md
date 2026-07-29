@@ -823,7 +823,6 @@ JaCoCo is configured in `fraud-service/pom.xml` with a **≥ 80% line coverage**
 
 - No integration test for the full `HTTP → engine → Kafka publish → persist` path. Kafka publish is fire-and-forget with async error logging; end-to-end Kafka path is covered by the running stack.
 - No contract tests between `transaction-service` and `fraud-service`. Listed under "What I Would Add With More Time".
-- No gateway filter unit tests. `CorrelationIdFilter` and `ApiKeyPresenceFilter` are small reactive filters with no business logic; their behaviour is validated by the functional load tests hitting the running gateway.
 
 ---
 

@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml/badge.svg)
 
-A production-grade, real-time fraud screening service built with Java 25, Spring Boot 3.5, and a multi-module Maven layout. Transactions are evaluated synchronously via REST and asynchronously via Kafka. Nine independent fraud rules — each returning a risk score — are composed by a rule engine that aggregates scores into a final decision (`APPROVED`, `FLAGGED`, or `BLOCKED`).
+A production-grade, real-time fraud screening service built with Java 25, Spring Boot 3.5 and a multi-module Maven layout. Transactions are evaluated synchronously via REST and asynchronously via Kafka. Nine independent fraud rules — each returning a risk score — are composed by a rule engine that aggregates scores into a final decision (`APPROVED`, `FLAGGED`, or `BLOCKED`).
 
 The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, AWS WAF) and Amazon RDS PostgreSQL 16 (Multi-AZ).
 
@@ -39,15 +39,15 @@ The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, A
 
 ## Business Context
 
-This service exists to help a financial platform screen transactions in real time, reduce fraud losses, and keep a complete audit trail of every decision. It supports both synchronous API checks and asynchronous event-driven screening so the business can block high-risk activity quickly without slowing down normal transaction flow.
+This service exists to help a financial platform screen transactions in real time, reduce fraud losses and keep a complete audit trail of every decision. It supports both synchronous API checks and asynchronous event-driven screening so the business can block high-risk activity quickly without slowing down normal transaction flow.
 
 The rule engine can add or change rules without changing the public API as long as those rules can work with the existing transaction fields; if a new rule needs new inputs, the request/transaction contract must evolve too.
 
-See [docs/DESIGN.md](docs/DESIGN.md) for full business requirements, team workflow, and a worked example scenario.
+See [docs/DESIGN.md](docs/DESIGN.md) for full business requirements, team workflow and a worked example scenario.
 
 ## Architecture
 
-All external traffic enters through the API gateway. The gateway handles rate limiting, circuit breaking, and correlation ID injection before routing requests to fraud-service. fraud-service is not directly reachable from outside the cluster.
+All external traffic enters through the API gateway. The gateway handles rate limiting, circuit breaking and correlation ID injection before routing requests to fraud-service. fraud-service is not directly reachable from outside the cluster.
 
 ```
 External Client
@@ -68,7 +68,7 @@ fraud-service  (rule engine, REST API, Kafka consumer)
 transaction-service  →  Kafka (transaction.received)  →  fraud-service
 ```
 
-For module responsibilities, fraud rule inventory, API gateway design, and Java platform rationale, see [docs/DESIGN.md](docs/DESIGN.md).
+For module responsibilities, fraud rule inventory, API gateway design and Java platform rationale, see [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Kafka security
 
@@ -149,7 +149,7 @@ export KAFKA_SCHEMA_REGISTRY_PASSWORD=your-strong-password
 | `kafka-server-certs` | `kafka.keystore.jks` (broker cert + key) | Kafka broker pod |
 | `kafka-client-truststore` | `kafka.truststore.jks` (CA cert only) | `fraud-service`, `transaction-service`, Schema Registry pods |
 
-For production AWS deployments, replace the self-signed CA with a certificate from AWS ACM Private CA or your corporate PKI, and store JKS passwords in Vault rather than as plain K8s Secret literals.
+For production AWS deployments, replace the self-signed CA with a certificate from AWS ACM Private CA or your corporate PKI and store JKS passwords in Vault rather than as plain K8s Secret literals.
 
 ### Running in IDE / local CLI
 
@@ -399,7 +399,7 @@ All error responses share a consistent shape:
 
 ## Kubernetes deployment
 
-The `k8s/` directory contains a full production deployment for AWS EKS. Prerequisites: an EKS cluster with the [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/) installed, an ACM certificate, and a WAF v2 Web ACL. To provision the AWS foundation (VPC, EKS, RDS, WAF, ACM) before running the deploy script, see [`terraform/README.md`](terraform/README.md). A single script provisions the entire stack:
+The `k8s/` directory contains a full production deployment for AWS EKS. Prerequisites: an EKS cluster with the [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/) installed, an ACM certificate and a WAF v2 Web ACL. To provision the AWS foundation (VPC, EKS, RDS, WAF, ACM) before running the deploy script, see [`terraform/README.md`](terraform/README.md). A single script provisions the entire stack:
 
 ```bash
 export RDS_ENDPOINT=fraud-db.xxxxxxxx.eu-west-1.rds.amazonaws.com
@@ -488,7 +488,7 @@ Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run au
 | Status | ✅ Build, Test & Coverage — **succeeded** |
 | Finished | 2026-07-28T07:01:28Z |
 | Duration | 4m 40s |
-| Tests | **175 run, 0 failures, 0 errors, 0 skipped** |
+| Tests | **200 run, 0 failures, 0 errors, 0 skipped** (175 fraud-service + 6 transaction-service + 19 api-gateway) |
 | Coverage gate | ✅ All coverage checks have been met (≥ 80% line) |
 | Modules | Fraud Rule Engine ✅ · Fraud Common ✅ · Transaction Service ✅ · Fraud Service ✅ · API Gateway ✅ |
 

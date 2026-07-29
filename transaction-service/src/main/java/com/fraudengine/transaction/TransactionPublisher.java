@@ -19,7 +19,7 @@ import java.util.UUID;
 public class TransactionPublisher {
 
     private final KafkaTemplate<String, TransactionReceived> kafkaTemplate;
-    private final Random random = new Random();
+    private Random random = new Random();
 
     private static final List<String> ACCOUNTS   = List.of("ACC001", "ACC002", "ACC003", "ACC004", "ACC005");
     private static final List<String> CUSTOMERS  = List.of("CUST001", "CUST002", "CUST003", "CUST004", "CUST005");
