@@ -31,7 +31,7 @@ import java.util.UUID;
 )
 @IgnoreNoPactsToVerify
 @EnabledIfEnvironmentVariable(named = "PACT_BROKER_VERIFY", matches = "true")
-class TransactionReceivedBrokerVerificationTest {
+public class TransactionReceivedBrokerVerificationTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final long FIXED_EPOCH_MILLIS = 1753776000000L;
@@ -50,7 +50,7 @@ class TransactionReceivedBrokerVerificationTest {
     }
 
     @PactVerifyProvider("a TransactionReceived event with an IP address")
-    String provideTransactionWithIpAddress() throws Exception {
+    public String provideTransactionWithIpAddress() throws Exception {
         return toJsonBody(
                 TransactionReceived.newBuilder()
                         .setTransactionId(UUID.randomUUID().toString())
@@ -69,7 +69,7 @@ class TransactionReceivedBrokerVerificationTest {
     }
 
     @PactVerifyProvider("a TransactionReceived event with a null IP address")
-    String provideTransactionWithNullIpAddress() throws Exception {
+    public String provideTransactionWithNullIpAddress() throws Exception {
         return toJsonBody(
                 TransactionReceived.newBuilder()
                         .setTransactionId(UUID.randomUUID().toString())
