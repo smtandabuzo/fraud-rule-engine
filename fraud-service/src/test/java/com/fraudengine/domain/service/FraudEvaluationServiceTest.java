@@ -51,14 +51,14 @@ class FraudEvaluationServiceTest {
 
     @BeforeEach
     void setUp() {
-        sampleEntity = new FraudEvaluationEntity();
-        sampleEntity.setId(UUID.randomUUID());
-        sampleEntity.setTransactionId("txn-001");
-        sampleEntity.setCustomerId("CUST001");
-        sampleEntity.setDecision("APPROVED");
-        sampleEntity.setRiskScore(10);
-        sampleEntity.setEvaluatedAt(Instant.now());
-        sampleEntity.setRuleResults(List.of());
+        sampleEntity = FraudEvaluationEntity.builder()
+                .id(UUID.randomUUID())
+                .transactionId("txn-001")
+                .customerId("CUST001")
+                .decision("APPROVED")
+                .riskScore(10)
+                .evaluatedAt(Instant.now())
+                .build();
     }
 
     @Test

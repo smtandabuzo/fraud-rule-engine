@@ -148,18 +148,19 @@ class FraudEvaluationRepositoryTest {
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private FraudEvaluationEntity entity(String txnId, String customerId, String decision, int riskScore) {
-        FraudEvaluationEntity e = new FraudEvaluationEntity();
-        e.setId(UUID.randomUUID());
-        e.setTransactionId(txnId);
-        e.setExternalRef("EXT-" + txnId);
-        e.setCustomerId(customerId);
-        e.setAccountId("ACC001");
-        e.setMerchantId("MERCH001");
-        e.setAmount(BigDecimal.valueOf(1000));
-        e.setCurrency("ZAR");
-        e.setDecision(decision);
-        e.setRiskScore(riskScore);
-        e.setEvaluatedAt(Instant.now());
+        FraudEvaluationEntity e = FraudEvaluationEntity.builder()
+                .id(UUID.randomUUID())
+                .transactionId(txnId)
+                .externalRef("EXT-" + txnId)
+                .customerId(customerId)
+                .accountId("ACC001")
+                .merchantId("MERCH001")
+                .amount(BigDecimal.valueOf(1000))
+                .currency("ZAR")
+                .decision(decision)
+                .riskScore(riskScore)
+                .evaluatedAt(Instant.now())
+                .build();
 
         RuleResultEntity rr = new RuleResultEntity();
         rr.setEvaluation(e);
@@ -168,7 +169,7 @@ class FraudEvaluationRepositoryTest {
         rr.setScore(0);
         rr.setReason("ok");
         rr.setEvaluatedAt(Instant.now());
-        e.setRuleResults(List.of(rr));
+        e.getRuleResults().add(rr);
 
         return e;
     }

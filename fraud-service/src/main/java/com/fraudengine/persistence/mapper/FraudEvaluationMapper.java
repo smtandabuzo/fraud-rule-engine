@@ -15,23 +15,24 @@ import java.util.UUID;
 public class FraudEvaluationMapper {
 
     public FraudEvaluationEntity toEntity(FraudEvaluation domain) {
-        FraudEvaluationEntity entity = new FraudEvaluationEntity();
-        entity.setId(UUID.fromString(domain.evaluationId()));
-        entity.setTransactionId(domain.transaction().transactionId());
-        entity.setExternalRef(domain.transaction().externalRef());
-        entity.setCustomerId(domain.transaction().customerId());
-        entity.setAccountId(domain.transaction().accountId());
-        entity.setMerchantId(domain.transaction().merchantId());
-        entity.setAmount(domain.transaction().amount());
-        entity.setCurrency(domain.transaction().currency());
-        entity.setDecision(domain.decision().decisionName());
-        entity.setRiskScore(domain.riskScore());
-        entity.setEvaluatedAt(domain.evaluatedAt());
+        FraudEvaluationEntity entity = FraudEvaluationEntity.builder()
+                .id(UUID.fromString(domain.evaluationId()))
+                .transactionId(domain.transaction().transactionId())
+                .externalRef(domain.transaction().externalRef())
+                .customerId(domain.transaction().customerId())
+                .accountId(domain.transaction().accountId())
+                .merchantId(domain.transaction().merchantId())
+                .amount(domain.transaction().amount())
+                .currency(domain.transaction().currency())
+                .decision(domain.decision().decisionName())
+                .riskScore(domain.riskScore())
+                .evaluatedAt(domain.evaluatedAt())
+                .build();
 
         List<RuleResultEntity> ruleResultEntities = domain.ruleResults().stream()
                 .map(r -> toRuleResultEntity(r, entity, domain))
                 .toList();
-        entity.setRuleResults(ruleResultEntities);
+        entity.getRuleResults().addAll(ruleResultEntities);
 
         return entity;
     }
@@ -56,6 +57,20 @@ public class FraudEvaluationMapper {
                 entity.getRiskScore(),
                 entity.getEvaluatedAt(),
                 entity.getRuleResults().stream().map(this::toRuleResultResponse).toList()
+        );
+    }
+
+    public FraudEvaluationResponse toResponse(FraudEvaluation domain) {
+        return new FraudEvaluationResponse(
+                domain.evaluationId(),
+                domain.transaction().transactionId(),
+                domain.transaction().customerId(),
+                domain.decision().decisionName(),
+                domain.riskScore(),
+                domain.evaluatedAt(),
+                domain.ruleResults().stream()
+                        .map(r -> new RuleResultResponse(r.ruleName(), r.triggered(), r.score(), r.reason()))
+                        .toList()
         );
     }
 

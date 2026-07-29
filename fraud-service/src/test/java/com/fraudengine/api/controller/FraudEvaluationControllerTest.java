@@ -5,6 +5,7 @@ import com.fraudengine.api.dto.response.EvaluationStatsResponse;
 import com.fraudengine.api.dto.response.FraudEvaluationResponse;
 import com.fraudengine.api.dto.response.RuleMetadataResponse;
 import com.fraudengine.api.dto.response.RuleResultResponse;
+import com.fraudengine.domain.model.FraudEvaluation;
 import com.fraudengine.domain.service.FraudEvaluationService;
 import com.fraudengine.domain.service.FraudRuleQueryService;
 import com.fraudengine.exception.CustomerScopeViolationException;
@@ -65,6 +66,7 @@ class FraudEvaluationControllerTest {
 
     private FraudEvaluationResponse sampleResponse;
     private FraudEvaluationEntity sampleEntity;
+    private FraudEvaluation sampleDomain;
 
     @BeforeEach
     void setUp() {
@@ -77,14 +79,18 @@ class FraudEvaluationControllerTest {
             return Optional.empty();
         }).when(apiKeyValidator).validate(any());
 
-        sampleEntity = new FraudEvaluationEntity();
-        sampleEntity.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
-        sampleEntity.setTransactionId("txn-001");
-        sampleEntity.setCustomerId("CUST001");
-        sampleEntity.setDecision("APPROVED");
-        sampleEntity.setRiskScore(10);
-        sampleEntity.setEvaluatedAt(Instant.now());
-        sampleEntity.setRuleResults(List.of());
+        sampleEntity = FraudEvaluationEntity.builder()
+                .id(UUID.fromString("00000000-0000-0000-0000-000000000001"))
+                .transactionId("txn-001")
+                .customerId("CUST001")
+                .decision("APPROVED")
+                .riskScore(10)
+                .evaluatedAt(Instant.now())
+                .build();
+
+        sampleDomain = new FraudEvaluation(
+                "00000000-0000-0000-0000-000000000001", null, List.of(), 10, null, Instant.now()
+        );
 
         sampleResponse = new FraudEvaluationResponse(
                 "00000000-0000-0000-0000-000000000001",
@@ -96,9 +102,8 @@ class FraudEvaluationControllerTest {
 
     @Test
     void assess_validKeyAndBody_returns201WithDecision() throws Exception {
-        when(fraudEvaluationService.evaluate(any())).thenReturn(null);
-        when(fraudEvaluationMapper.toEntity(any())).thenReturn(sampleEntity);
-        when(fraudEvaluationMapper.toResponse(sampleEntity)).thenReturn(sampleResponse);
+        when(fraudEvaluationService.evaluate(any())).thenReturn(sampleDomain);
+        when(fraudEvaluationMapper.toResponse(sampleDomain)).thenReturn(sampleResponse);
 
         mockMvc.perform(post("/api/v1/evaluations/assess")
                         .with(csrf())
@@ -315,9 +320,8 @@ class FraudEvaluationControllerTest {
 
     @Test
     void assess_fraudAnalystRole_returns201() throws Exception {
-        when(fraudEvaluationService.evaluate(any())).thenReturn(null);
-        when(fraudEvaluationMapper.toEntity(any())).thenReturn(sampleEntity);
-        when(fraudEvaluationMapper.toResponse(sampleEntity)).thenReturn(sampleResponse);
+        when(fraudEvaluationService.evaluate(any())).thenReturn(sampleDomain);
+        when(fraudEvaluationMapper.toResponse(sampleDomain)).thenReturn(sampleResponse);
 
         mockMvc.perform(post("/api/v1/evaluations/assess")
                         .with(csrf())

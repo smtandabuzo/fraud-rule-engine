@@ -71,9 +71,7 @@ public class FraudEvaluationController {
                 request.amount(), request.currency(), request.countryCode(),
                 request.ipAddress(), request.occurredAt()
         );
-        return fraudEvaluationMapper.toResponse(
-                fraudEvaluationMapper.toEntity(fraudEvaluationService.evaluate(transaction))
-        );
+        return fraudEvaluationMapper.toResponse(fraudEvaluationService.evaluate(transaction));
     }
 
     @GetMapping("/{evaluationId}")
