@@ -64,9 +64,31 @@ jobs:
             --broker-base-url="${{ env.PACT_BROKER_BASE_URL }}" \
             --broker-token="${{ env.PACT_BROKER_TOKEN }}"
 
+      - name: Publish provider verification to Pact Broker
+        if: env.PACT_BROKER_BASE_URL != ''
+        run: |
+          mvn test -pl fraud-common,transaction-service \
+            -Dtest="TransactionReceivedBrokerVerificationTest" \
+            -Dsurefire.failIfNoSpecifiedTests=false \
+            -B --no-transfer-progress
+        env:
+          PACT_BROKER_VERIFY: "true"
+          PACT_VERIFIER_PUBLISH_RESULTS: "true"
+          PACT_PROVIDER_VERSION: ${{ github.sha }}
+          PACT_PROVIDER_BRANCH: ${{ github.ref_name }}
+
+      - name: Ensure production environment exists in Pact Broker
+        if: env.PACT_BROKER_BASE_URL != ''
+        run: |
+          curl -sf -o /dev/null \
+            -X POST "${{ env.PACT_BROKER_BASE_URL }}/environments" \
+            -H "Authorization: Bearer ${{ env.PACT_BROKER_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d '{"name":"production","displayName":"Production","production":true}' \
+            || true
+
       - name: Can I deploy? (fraud-service)
         if: env.PACT_BROKER_BASE_URL != ''
-        continue-on-error: true
         run: |
           docker run --rm \
             pactfoundation/pact-cli:latest \

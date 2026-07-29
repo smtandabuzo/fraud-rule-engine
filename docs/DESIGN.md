@@ -840,7 +840,9 @@ JaCoCo is configured in `fraud-service/pom.xml` with a **≥ 80% line coverage**
 | Upload Surefire reports | ✅ | Per-class XML test results as artifact |
 | Upload pact contracts | ✅ | Generated `fraud-service-transaction-service.json` as artifact — visible proof the contract ran |
 | Publish pacts to PactFlow | When `PACT_BROKER_BASE_URL` secret is set | Pushes the contract to `https://capitec-7913e630.pactflow.io` tagged with commit SHA and branch |
-| Can I deploy? | When `PACT_BROKER_BASE_URL` secret is set | Queries PactFlow for a verified consumer-provider pair before deployment (`continue-on-error` until provider result publishing is wired) |
+| Publish provider verification to PactFlow | When `PACT_BROKER_BASE_URL` secret is set | Runs `TransactionReceivedBrokerVerificationTest` with `PACT_VERIFIER_PUBLISH_RESULTS=true` — completes the consumer → broker → provider → broker feedback loop |
+| Ensure production environment | When `PACT_BROKER_BASE_URL` secret is set | Idempotent `POST /environments` to PactFlow REST API; 409 on repeat runs is ignored |
+| Can I deploy? | When `PACT_BROKER_BASE_URL` secret is set | Hard gate: fails the build if PactFlow cannot confirm a verified consumer-provider pair for this commit SHA against the `production` environment |
 
 Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) execute on the Actions runner, which provides Docker natively. The module build order (`fraud-service` before `transaction-service`) ensures the pact file is generated before the provider verification reads it within the same `mvn verify` invocation.
 
@@ -865,15 +867,18 @@ The test reconstructs a `TransactionReceived` Avro record from the pact-provided
 
 ```
 mvn verify
-  └─ fraud-service tests  → generates fraud-service-transaction-service.json
-  └─ transaction-service tests → reads pact file, verifies both interactions
+  └─ fraud-service tests      → generates fraud-service-transaction-service.json
+  └─ transaction-service tests → reads pact file via @PactFolder, verifies both interactions
 
-Upload pact-contracts artifact  (always — visible in every Actions run)
-Publish pacts to PactFlow       (when PACT_BROKER_BASE_URL secret is set)
-Can I deploy? (fraud-service)   (when broker secret is set — informational gate)
+Upload pact-contracts artifact              (always)
+Publish pacts to PactFlow                   (when PACT_BROKER_BASE_URL set)
+Publish provider verification to PactFlow   (when PACT_BROKER_BASE_URL set)
+  └─ TransactionReceivedBrokerVerificationTest reads from broker, publishes result
+Ensure production environment               (idempotent POST /environments, 409 ignored)
+Can I deploy? (fraud-service)               (hard gate — fails build if unverified)
 ```
 
-**PactFlow.** The contract is published to `https://capitec-7913e630.pactflow.io` after every push via `pact-cli broker publish`. The `can-i-deploy` step is present and correctly structured; it runs as `continue-on-error` because provider verification results are not yet published back to PactFlow — the full round-trip would require the provider test to re-run against the broker after the pact is published and push results with `pact.verifier.publishResults=true`. For the current implementation, PactFlow shows the contract matrix and the consumer-side publication; the gate is demonstrably wired but not enforcing.
+**PactFlow.** The full round-trip is wired: the consumer pact is published tagged with the commit SHA and branch; `TransactionReceivedBrokerVerificationTest` then runs against the broker with `PACT_VERIFIER_PUBLISH_RESULTS=true` and `PACT_PROVIDER_VERSION=$SHA`, posting the provider verification result back to PactFlow. The `production` environment is created idempotently via the PactFlow REST API on each run. `can-i-deploy` is a hard gate: a schema-breaking change that fails provider verification blocks the build before any artifact is deployed.
 
 ### What is intentionally not covered
 
