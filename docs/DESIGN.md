@@ -867,6 +867,8 @@ The test reconstructs a `TransactionReceived` Avro record from the pact-provided
 
 **Pact provider = Kafka producer (`transaction-service` — `TransactionReceivedContractVerificationTest`).** Reads the generated pact file from `../fraud-service/target/pacts/` and uses `MessageTestTarget` with `@PactVerifyProvider` to confirm the Kafka producer can generate events that satisfy both interactions. The root `pom.xml` module order (`fraud-service` before `transaction-service`) ensures the pact file exists when the provider verification runs during `mvn verify`.
 
+**Broker verification (`TransactionReceivedBrokerVerificationTest`).** A second provider test class that reads from PactFlow (`@PactBroker`) and publishes verification results back. It is gated by `@EnabledIfEnvironmentVariable(named = "PACT_BROKER_VERIFY", matches = "true")` and is intentionally skipped during `mvn verify`. The pact does not exist in PactFlow yet at that point — it is only published in the CI step immediately after `mvn verify` completes. `PACT_BROKER_VERIFY=true` is set exclusively in the dedicated "Publish provider verification" CI step, which runs after publication. This sequencing is why the test reports 1 skipped in every normal build.
+
 **CI flow.**
 
 ```
