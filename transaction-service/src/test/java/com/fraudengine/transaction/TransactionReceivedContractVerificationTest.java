@@ -19,7 +19,7 @@ import java.util.UUID;
 
 @Provider("transaction-service")
 @PactFolder("../fraud-service/target/pacts")
-class TransactionReceivedContractVerificationTest {
+public class TransactionReceivedContractVerificationTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final long FIXED_EPOCH_MILLIS = 1753776000000L;
@@ -36,7 +36,7 @@ class TransactionReceivedContractVerificationTest {
     }
 
     @PactVerifyProvider("a TransactionReceived event with an IP address")
-    String provideTransactionWithIpAddress() throws Exception {
+    public String provideTransactionWithIpAddress() throws Exception {
         return toJsonBody(
                 TransactionReceived.newBuilder()
                         .setTransactionId(UUID.randomUUID().toString())
@@ -55,7 +55,7 @@ class TransactionReceivedContractVerificationTest {
     }
 
     @PactVerifyProvider("a TransactionReceived event with a null IP address")
-    String provideTransactionWithNullIpAddress() throws Exception {
+    public String provideTransactionWithNullIpAddress() throws Exception {
         return toJsonBody(
                 TransactionReceived.newBuilder()
                         .setTransactionId(UUID.randomUUID().toString())
