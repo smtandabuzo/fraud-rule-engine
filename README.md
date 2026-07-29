@@ -488,7 +488,7 @@ Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run au
 | Status | ✅ Build, Test & Coverage — **succeeded** |
 | Finished | 2026-07-28T07:01:28Z |
 | Duration | 4m 40s |
-| Tests | **204 run, 0 failures, 0 errors, 0 skipped** (177 fraud-service + 8 transaction-service + 19 api-gateway) |
+| Tests | **205 run, 0 failures, 0 errors, 12 skipped** (177 fraud-service + 9 transaction-service + 19 api-gateway) |
 | Coverage gate | ✅ All coverage checks have been met (≥ 80% line) |
 | Modules | Fraud Rule Engine ✅ · Fraud Common ✅ · Transaction Service ✅ · Fraud Service ✅ · API Gateway ✅ |
 
