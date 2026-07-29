@@ -7,6 +7,11 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
+/**
+ * Null Object facade over Redis: every method returns a safe neutral value (null / false)
+ * when Redis is unavailable or the circuit breaker is open, so callers never need to
+ * handle Redis failures explicitly — they observe the same interface whether Redis is up or down.
+ */
 @Component
 public class RedisCircuitBreakerFacade {
 

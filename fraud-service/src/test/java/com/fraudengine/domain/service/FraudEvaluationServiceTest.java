@@ -21,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.time.Instant;
 import java.util.List;
@@ -136,9 +137,9 @@ class FraudEvaluationServiceTest {
     }
 
     @Test
-    void findAll_noFilters_delegatesToFindAll() {
+    void findAll_noFilters_returnsResults() {
         Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
-        when(fraudEvaluationRepository.findAll(any(Pageable.class))).thenReturn(page);
+        when(fraudEvaluationRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
         Page<FraudEvaluationEntity> result = service.findAll(null, null, Pageable.unpaged(), null);
 
@@ -146,57 +147,56 @@ class FraudEvaluationServiceTest {
     }
 
     @Test
-    void findAll_withDecisionFilter_delegatesToFindByDecision() {
+    void findAll_withDecisionFilter_returnsResults() {
         Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
-        when(fraudEvaluationRepository.findByDecision(eq("BLOCKED"), any(Pageable.class))).thenReturn(page);
+        when(fraudEvaluationRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
-        service.findAll("blocked", null, Pageable.unpaged(), null);
+        Page<FraudEvaluationEntity> result = service.findAll("blocked", null, Pageable.unpaged(), null);
 
-        verify(fraudEvaluationRepository).findByDecision("BLOCKED", Pageable.unpaged());
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        verify(fraudEvaluationRepository).findAll(any(Specification.class), eq(Pageable.unpaged()));
     }
 
     @Test
-    void findAll_withCustomerIdFilter_delegatesToFindByCustomerId() {
+    void findAll_withCustomerIdFilter_returnsResults() {
         Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
-        when(fraudEvaluationRepository.findByCustomerId(eq("CUST001"), any(Pageable.class))).thenReturn(page);
+        when(fraudEvaluationRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
         service.findAll(null, "CUST001", Pageable.unpaged(), null);
 
-        verify(fraudEvaluationRepository).findByCustomerId("CUST001", Pageable.unpaged());
+        verify(fraudEvaluationRepository).findAll(any(Specification.class), eq(Pageable.unpaged()));
     }
 
     @Test
-    void findAll_withBothFilters_delegatesToFindByCustomerIdAndDecision() {
+    void findAll_withBothFilters_returnsResults() {
         Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
-        when(fraudEvaluationRepository.findByCustomerIdAndDecision(eq("CUST001"), eq("FLAGGED"), any(Pageable.class)))
-                .thenReturn(page);
+        when(fraudEvaluationRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
         service.findAll("flagged", "CUST001", Pageable.unpaged(), null);
 
-        verify(fraudEvaluationRepository).findByCustomerIdAndDecision("CUST001", "FLAGGED", Pageable.unpaged());
+        verify(fraudEvaluationRepository).findAll(any(Specification.class), eq(Pageable.unpaged()));
     }
 
     @Test
-    void findAll_scopedClient_noFilters_delegatesToFindAllInScope() {
+    void findAll_scopedClient_noFilters_returnsResults() {
         Set<String> scope = Set.of("CUST001", "CUST002");
         Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
-        when(fraudEvaluationRepository.findAllInScope(eq(scope), any(Pageable.class))).thenReturn(page);
+        when(fraudEvaluationRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
-        service.findAll(null, null, Pageable.unpaged(), scope);
+        Page<FraudEvaluationEntity> result = service.findAll(null, null, Pageable.unpaged(), scope);
 
-        verify(fraudEvaluationRepository).findAllInScope(scope, Pageable.unpaged());
+        assertThat(result.getTotalElements()).isEqualTo(1);
     }
 
     @Test
-    void findAll_scopedClient_decisionFilter_delegatesToFindByDecisionInScope() {
+    void findAll_scopedClient_decisionFilter_returnsResults() {
         Set<String> scope = Set.of("CUST001");
         Page<FraudEvaluationEntity> page = new PageImpl<>(List.of(sampleEntity));
-        when(fraudEvaluationRepository.findByDecisionInScope(eq("BLOCKED"), eq(scope), any(Pageable.class)))
-                .thenReturn(page);
+        when(fraudEvaluationRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
 
         service.findAll("blocked", null, Pageable.unpaged(), scope);
 
-        verify(fraudEvaluationRepository).findByDecisionInScope("BLOCKED", scope, Pageable.unpaged());
+        verify(fraudEvaluationRepository).findAll(any(Specification.class), eq(Pageable.unpaged()));
     }
 
     @Test

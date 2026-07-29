@@ -2,6 +2,7 @@ package com.fraudengine.persistence.repository;
 
 import com.fraudengine.persistence.entity.FraudEvaluationEntity;
 import com.fraudengine.persistence.entity.RuleResultEntity;
+import com.fraudengine.persistence.specification.FraudEvaluationSpecifications;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +10,7 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -71,34 +73,36 @@ class FraudEvaluationRepositoryTest {
     }
 
     @Test
-    void findByDecision_returnsOnlyMatchingDecision() {
-        Page<FraudEvaluationEntity> blocked = repository.findByDecision("BLOCKED", PageRequest.of(0, 10));
+    void findAll_withDecisionSpec_returnsOnlyMatchingDecision() {
+        Specification<FraudEvaluationEntity> spec = FraudEvaluationSpecifications.hasDecision("BLOCKED");
+        Page<FraudEvaluationEntity> blocked = repository.findAll(spec, PageRequest.of(0, 10));
 
         assertThat(blocked.getTotalElements()).isEqualTo(2);
-        assertThat(blocked.getContent()).extracting(FraudEvaluationEntity::getDecision)
-                .containsOnly("BLOCKED");
+        assertThat(blocked.getContent()).extracting(FraudEvaluationEntity::getDecision).containsOnly("BLOCKED");
     }
 
     @Test
-    void findByCustomerId_returnsOnlyMatchingCustomer() {
-        Page<FraudEvaluationEntity> results = repository.findByCustomerId("CUST001", PageRequest.of(0, 10));
+    void findAll_withCustomerIdSpec_returnsOnlyMatchingCustomer() {
+        Specification<FraudEvaluationEntity> spec = FraudEvaluationSpecifications.hasCustomerId("CUST001");
+        Page<FraudEvaluationEntity> results = repository.findAll(spec, PageRequest.of(0, 10));
 
         assertThat(results.getTotalElements()).isEqualTo(3);
     }
 
     @Test
-    void findByCustomerIdAndDecision_filtersOnBoth() {
-        Page<FraudEvaluationEntity> results = repository.findByCustomerIdAndDecision(
-                "CUST001", "APPROVED", PageRequest.of(0, 10));
+    void findAll_withComposedSpec_filtersOnBoth() {
+        Specification<FraudEvaluationEntity> spec = FraudEvaluationSpecifications.hasCustomerId("CUST001")
+                .and(FraudEvaluationSpecifications.hasDecision("APPROVED"));
+        Page<FraudEvaluationEntity> results = repository.findAll(spec, PageRequest.of(0, 10));
 
         assertThat(results.getTotalElements()).isEqualTo(2);
-        assertThat(results.getContent()).extracting(FraudEvaluationEntity::getCustomerId)
-                .containsOnly("CUST001");
+        assertThat(results.getContent()).extracting(FraudEvaluationEntity::getCustomerId).containsOnly("CUST001");
     }
 
     @Test
-    void findByDecision_paginated_respectsPageSize() {
-        Page<FraudEvaluationEntity> page = repository.findByDecision("APPROVED", PageRequest.of(0, 1));
+    void findAll_withDecisionSpec_paginated_respectsPageSize() {
+        Specification<FraudEvaluationEntity> spec = FraudEvaluationSpecifications.hasDecision("APPROVED");
+        Page<FraudEvaluationEntity> page = repository.findAll(spec, PageRequest.of(0, 1));
 
         assertThat(page.getContent()).hasSize(1);
         assertThat(page.getTotalElements()).isEqualTo(2);
@@ -126,19 +130,19 @@ class FraudEvaluationRepositoryTest {
     }
 
     @Test
-    void findAllInScope_returnsOnlyScopedCustomers() {
-        Page<FraudEvaluationEntity> results = repository.findAllInScope(
-                Set.of("CUST001", "CUST002"), PageRequest.of(0, 10));
+    void findAll_withScopeSpec_returnsOnlyScopedCustomers() {
+        Specification<FraudEvaluationEntity> spec = FraudEvaluationSpecifications.customerInScope(Set.of("CUST001", "CUST002"));
+        Page<FraudEvaluationEntity> results = repository.findAll(spec, PageRequest.of(0, 10));
 
         assertThat(results.getTotalElements()).isEqualTo(4);
-        assertThat(results.getContent()).extracting(FraudEvaluationEntity::getCustomerId)
-                .doesNotContain("CUST003");
+        assertThat(results.getContent()).extracting(FraudEvaluationEntity::getCustomerId).doesNotContain("CUST003");
     }
 
     @Test
-    void findByDecisionInScope_filtersDecisionAndScope() {
-        Page<FraudEvaluationEntity> results = repository.findByDecisionInScope(
-                "BLOCKED", Set.of("CUST001"), PageRequest.of(0, 10));
+    void findAll_withScopeAndDecisionSpec_filtersDecisionAndScope() {
+        Specification<FraudEvaluationEntity> spec = FraudEvaluationSpecifications.customerInScope(Set.of("CUST001"))
+                .and(FraudEvaluationSpecifications.hasDecision("BLOCKED"));
+        Page<FraudEvaluationEntity> results = repository.findAll(spec, PageRequest.of(0, 10));
 
         assertThat(results.getTotalElements()).isEqualTo(1);
         assertThat(results.getContent().get(0).getCustomerId()).isEqualTo("CUST001");

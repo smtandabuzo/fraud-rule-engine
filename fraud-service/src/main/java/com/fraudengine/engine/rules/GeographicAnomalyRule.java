@@ -3,25 +3,23 @@ package com.fraudengine.engine.rules;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
-import com.fraudengine.engine.FraudRule;
+import com.fraudengine.engine.AbstractFraudRule;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
 @Component
-public class GeographicAnomalyRule implements FraudRule {
+public class GeographicAnomalyRule extends AbstractFraudRule {
 
     private final RedisCircuitBreakerFacade redis;
-    private final RuleConfigService ruleConfigService;
 
     public GeographicAnomalyRule(RedisCircuitBreakerFacade redis, RuleConfigService ruleConfigService) {
+        super(ruleConfigService);
         this.redis = redis;
-        this.ruleConfigService = ruleConfigService;
     }
 
     @Override
-    public RuleResult evaluate(Transaction transaction) {
-        int weight = ruleConfigService.getWeight(name());
+    protected RuleResult doEvaluate(Transaction transaction, int weight) {
         String key = "geo:" + transaction.accountId();
         String lastCountry = redis.getAndSetLocation(key, transaction.countryCode(), Duration.ofDays(30));
 
@@ -30,15 +28,11 @@ public class GeographicAnomalyRule implements FraudRule {
         }
 
         boolean triggered = !lastCountry.equals(transaction.countryCode());
-        return new RuleResult(
-                name(), triggered, triggered ? weight : 0,
-                triggered
-                        ? "Country changed from " + lastCountry + " to " + transaction.countryCode()
-                        : "Transaction from known country: " + transaction.countryCode()
-        );
+        return result(triggered, weight,
+                "Country changed from " + lastCountry + " to " + transaction.countryCode(),
+                "Transaction from known country: " + transaction.countryCode());
     }
 
     @Override public String name()        { return "GEOGRAPHIC_ANOMALY"; }
     @Override public String description() { return "Flags transactions from a country inconsistent with the account's last known location"; }
-    @Override public int maxScore()       { return ruleConfigService.getWeight(name()); }
 }

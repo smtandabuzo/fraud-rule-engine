@@ -10,11 +10,13 @@ import com.fraudengine.kafka.producer.FraudEvaluationEventPublisher;
 import com.fraudengine.persistence.entity.FraudEvaluationEntity;
 import com.fraudengine.persistence.mapper.FraudEvaluationMapper;
 import com.fraudengine.persistence.repository.FraudEvaluationRepository;
+import com.fraudengine.persistence.specification.FraudEvaluationSpecifications;
 import io.micrometer.observation.annotation.Observed;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,29 +97,12 @@ public class FraudEvaluationService {
             throw new CustomerScopeViolationException(customerId);
         }
 
-        if (restricted) {
-            if (customerId != null && decision != null) {
-                return fraudEvaluationRepository.findByCustomerIdAndDecision(customerId, decision.toUpperCase(), pageable);
-            }
-            if (customerId != null) {
-                return fraudEvaluationRepository.findByCustomerId(customerId, pageable);
-            }
-            if (decision != null) {
-                return fraudEvaluationRepository.findByDecisionInScope(decision.toUpperCase(), allowedCustomerIds, pageable);
-            }
-            return fraudEvaluationRepository.findAllInScope(allowedCustomerIds, pageable);
-        }
+        Specification<FraudEvaluationEntity> spec = Specification.where(null);
+        if (restricted)         spec = spec.and(FraudEvaluationSpecifications.customerInScope(allowedCustomerIds));
+        if (customerId != null) spec = spec.and(FraudEvaluationSpecifications.hasCustomerId(customerId));
+        if (decision != null)   spec = spec.and(FraudEvaluationSpecifications.hasDecision(decision.toUpperCase()));
 
-        if (customerId != null && decision != null) {
-            return fraudEvaluationRepository.findByCustomerIdAndDecision(customerId, decision.toUpperCase(), pageable);
-        }
-        if (customerId != null) {
-            return fraudEvaluationRepository.findByCustomerId(customerId, pageable);
-        }
-        if (decision != null) {
-            return fraudEvaluationRepository.findByDecision(decision.toUpperCase(), pageable);
-        }
-        return fraudEvaluationRepository.findAll(pageable);
+        return fraudEvaluationRepository.findAll(spec, pageable);
     }
 
     private boolean isRestricted(Set<String> allowedCustomerIds) {

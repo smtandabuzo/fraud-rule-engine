@@ -60,6 +60,11 @@
   - [Audit Trail Immutability](#audit-trail-immutability)
 - [Trade-Off Table](#trade-off-table)
 - [Testing](#testing)
+- [Design Patterns](#design-patterns)
+  - [Template Method — AbstractFraudRule](#template-method--abstractfraudrule)
+  - [Specification — FraudEvaluationSpecifications](#specification--fraudevaluationspecifications)
+  - [Null Object — RedisCircuitBreakerFacade](#null-object--rediscircuitbreakerfacade)
+  - [Builder — FraudEvaluationEntity](#builder--fraudevaluationentity)
 - [Code Quality](#code-quality)
   - [Test Pyramid](#test-pyramid)
   - [Coverage Gate](#coverage-gate)
@@ -896,15 +901,73 @@ Record fraud-service deployment                   (pact-broker record-deployment
 
 ---
 
+## Design Patterns
+
+Three GoF patterns were introduced to address specific structural problems in the codebase, not for pattern coverage.
+
+### Template Method — AbstractFraudRule
+
+**Problem.** Each of the nine rule classes had an identical prologue: call `ruleConfigService.getWeight(name())`, decide, then construct a `RuleResult` with the same four-argument signature. The duplication was ~30 lines scattered across nine files — a single refactor to `RuleResult`'s signature would require touching all nine.
+
+**Solution.** `AbstractFraudRule` implements the `FraudRule` interface. Its `evaluate()` method is marked `final` and acts as the template: it fetches the weight, calls `doEvaluate(transaction, weight)`, and returns the result. Each concrete rule implements only `doEvaluate()` and uses the inherited `result(triggered, weight, triggeredReason, clearedReason)` helper. `maxScore()` also moves to the base class (delegates to `getWeight()`).
+
+**Why Template Method and not Strategy.** Strategy would move the varying part (rule logic) into a separate object, leaving the host unchanged. Here the host *is* the rule — the varying logic belongs inside the same class. Template Method keeps it that way while eliminating the boilerplate from all nine subclasses.
+
+**`GeographicAnomalyRule` exception.** This rule has an early-return guard (`"No prior location — establishing baseline"`) that must fire before `doEvaluate()` receives a weight. The guard is a domain constraint, not boilerplate, so the rule retains it as the first line of `doEvaluate()`.
+
+---
+
+### Specification — FraudEvaluationSpecifications
+
+**Problem.** `FraudEvaluationService.findAll()` contained an 8-branch if/else tree routing each filter combination to a different named repository method (`findByDecision`, `findByCustomerId`, `findByCustomerIdAndDecision`, `findAllInScope`, `findByDecisionInScope`, …). Adding a third filter would require four new repository methods and four new branches.
+
+**Solution.** `FraudEvaluationRepository` now extends `JpaSpecificationExecutor<FraudEvaluationEntity>`. `FraudEvaluationSpecifications` holds three static factory methods (`hasDecision`, `hasCustomerId`, `customerInScope`). `findAll()` builds a composed spec by chaining `.and()` — the repository call is always a single `findAll(spec, pageable)`. Adding a new filter is one static method and one line in `findAll()`.
+
+**N+1 prevention.** The `findAll(Specification, Pageable)` override on the repository carries `@EntityGraph(attributePaths = {"ruleResults"})`. Without this, paging would produce N additional SELECT queries for `ruleResults` — one per returned entity. The `@EntityGraph` on the Specification overload is the only effective place to attach it, because the named-query methods had individual `@Query` annotations that are now gone.
+
+**Why not QueryDSL.** QueryDSL provides similar composition but requires an annotation-processor-generated `Q`-class at build time. Specification is part of Spring Data's core API, does not require extra build tooling, and is sufficient for three composable predicates.
+
+---
+
+### Null Object — RedisCircuitBreakerFacade
+
+**Problem.** `GeographicAnomalyRule`, `VelocityRule`, and `DuplicateDetectionRule` all needed to handle Redis unavailability. The alternative was a try/catch in each rule, or a nullable return threaded through the rule engine — both spread error-handling across unrelated classes.
+
+**Solution.** `RedisCircuitBreakerFacade` wraps every Redis call in Resilience4j's circuit breaker and catches any exception at the facade boundary. The three method return types define a safe neutral value:
+
+| Method | Neutral value | Caller behaviour |
+|---|---|---|
+| `velocityRecord()` | `null` | treated as count = 0, no flag |
+| `isDuplicate()` | `false` | treated as not a duplicate, no block |
+| `getAndSetLocation()` | `null` | treated as no prior location, baseline |
+
+Callers — `VelocityRule`, `DuplicateDetectionRule`, `GeographicAnomalyRule` — each have existing null/zero guards that handle the degraded case without knowing Redis is absent. The `RedisCircuitBreakerFacade` class-level Javadoc names the pattern explicitly so future maintainers understand this is an intentional design choice, not missing error handling.
+
+**Why Null Object and not Optional.** `Optional<Long>` and `Optional<String>` would surface the absence to every caller and require `.orElse(0L)`/`.orElse(null)` at each call site. The Null Object encapsulates the neutral default inside the facade — the rules stay clean and the degradation policy is in one place.
+
+---
+
+### Builder — FraudEvaluationEntity
+
+**Problem.** `FraudEvaluationEntity` had both `@Setter` and `@Immutable`. `@Immutable` tells Hibernate never to issue an `UPDATE` for this table — it is an append-only audit record. `@Setter` told every reader the entity is mutable, and generated setters that would silently do nothing (Hibernate ignores dirty-checking on immutable entities). The combination was contradictory.
+
+**Why not a positional constructor.** The entity has eleven fields, several of the same type (`transactionId`, `externalRef`, `customerId`, `accountId`, `merchantId`, `currency`, `decision` are all `String`). With a positional constructor, swapping any two adjacent same-type arguments compiles cleanly. The bug would surface only at runtime, and only if the swapped fields are actually observed.
+
+**Solution.** `@Builder` with `@NoArgsConstructor(access = PROTECTED)` (for JPA) and `@AllArgsConstructor(access = PRIVATE)` (for the builder). Every construction site now uses named field assignment — passing `transactionId` where `externalRef` is expected becomes a compiler error, not a runtime mystery. `@Builder.Default` on `ruleResults = new ArrayList<>()` ensures the collection is always initialised regardless of which fields are set.
+
+**Why Builder and not a static factory method.** A static factory would hide the positional constructor behind a method name but the argument list would still be positional. Builder eliminates positional assignment entirely at the call site.
+
+---
+
 ## Code Quality
 
-A post-implementation audit identified seven Java anti-patterns. Each fix was chosen for a specific reason, not just convention.
+A post-implementation audit identified six Java anti-patterns. Each entry records the root cause and the reasoning behind the chosen fix.
 
 - **`@Lazy @Autowired` self-injection** (`RuleConfigService`) — self-injection routes internal calls through the Spring proxy to honour `@Cacheable`, but it breaks unit tests without `ReflectionTestUtils` patching and signals unclear ownership. Extracted `loadAll()` into a dedicated `RuleConfigCache` bean; Spring proxies it normally, and the dependency is testable with a plain mock.
 
 - **`List<Object[]>` JPQL result** (`FraudEvaluationAnalyticsRepository`) — positional casts `(String) r[0]`, `(Long) r[1]` are silently wrong if the column order ever changes. Replaced with a JPQL constructor expression and a typed `DecisionCount` record; access is now by name and compiler-checked.
 
-- **`@Setter` contradicting `@Immutable`** (`FraudEvaluationEntity`) — `@Immutable` tells Hibernate never to UPDATE this table; `@Setter` tells readers every field is mutable. A plain positional constructor was not used because the entity has eleven fields, several of the same type — a `transactionId`/`externalRef` transposition compiles silently. `@Builder` was chosen so every field is named at the call site, making the transposition impossible.
+- **`@Setter` contradicting `@Immutable`** (`FraudEvaluationEntity`) — `@Immutable` tells Hibernate never to UPDATE this table; `@Setter` told readers every field is mutable and generated setters that silently do nothing. Fixed with the Builder pattern — see [Design Patterns](#design-patterns) above.
 
 - **`BCryptPasswordEncoder` instantiated directly** (`ApiKeyValidator`, `ApiKeyAdminService`, `ApiKeyDataSeeder`) — three separate instances bypass the Spring lifecycle and make the work factor impossible to change in one place. A dedicated `PasswordEncoderConfig` bean puts `PasswordEncoder` under container management; it could not go in `SecurityConfig` due to a circular dependency (`SecurityConfig → ApiKeyAuthFilter → ApiKeyValidator → PasswordEncoder`).
 
