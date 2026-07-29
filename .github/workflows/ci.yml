@@ -40,3 +40,27 @@ jobs:
           name: surefire-reports
           path: '**/target/surefire-reports/*.xml'
           retention-days: 30
+
+      - name: Publish pacts to Pact Broker
+        if: ${{ secrets.PACT_BROKER_BASE_URL != '' }}
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}/fraud-service/target/pacts:/pacts:ro" \
+            pactfoundation/pact-cli:latest \
+            broker publish /pacts \
+            --consumer-app-version="${{ github.sha }}" \
+            --tag="${{ github.ref_name }}" \
+            --broker-base-url="${{ secrets.PACT_BROKER_BASE_URL }}" \
+            --broker-token="${{ secrets.PACT_BROKER_TOKEN }}"
+
+      - name: Can I deploy? (fraud-service)
+        if: ${{ secrets.PACT_BROKER_BASE_URL != '' }}
+        run: |
+          docker run --rm \
+            pactfoundation/pact-cli:latest \
+            broker can-i-deploy \
+            --pacticipant=fraud-service \
+            --version="${{ github.sha }}" \
+            --to-environment=production \
+            --broker-base-url="${{ secrets.PACT_BROKER_BASE_URL }}" \
+            --broker-token="${{ secrets.PACT_BROKER_TOKEN }}"

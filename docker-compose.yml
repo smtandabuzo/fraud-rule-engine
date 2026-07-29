@@ -260,6 +260,36 @@ services:
       schema-registry:
         condition: service_healthy
 
+  pact-broker-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pact_broker
+      POSTGRES_USER: pact_broker
+      POSTGRES_PASSWORD: pact_broker_secret
+    volumes:
+      - pact-broker-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pact_broker -d pact_broker"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pact-broker:
+    image: pactfoundation/pact-broker:latest
+    ports:
+      - "9292:9292"
+    environment:
+      PACT_BROKER_DATABASE_ADAPTER: postgres
+      PACT_BROKER_DATABASE_USERNAME: pact_broker
+      PACT_BROKER_DATABASE_PASSWORD: pact_broker_secret
+      PACT_BROKER_DATABASE_HOST: pact-broker-db
+      PACT_BROKER_DATABASE_NAME: pact_broker
+      PACT_BROKER_LOG_LEVEL: ERROR
+      PACT_BROKER_HIDE_PACTFLOW_MESSAGES: "true"
+    depends_on:
+      pact-broker-db:
+        condition: service_healthy
+
   redisinsight:
     image: redis/redisinsight:latest
     ports:
@@ -303,3 +333,4 @@ volumes:
   postgres-data:
   prometheus-data:
   grafana-data:
+  pact-broker-data:
