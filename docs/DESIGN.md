@@ -852,7 +852,9 @@ Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) execut
 
 **Approach.** Field-level message contracts using pact-jvm 4.6 (V4 spec). The contract is expressed as a JSON body with type matchers, not raw Avro bytes — this decouples the contract from the serialization format and makes it readable.
 
-**Consumer (`fraud-service` — `TransactionReceivedContractTest`).** Defines two interactions:
+In Pact's messaging model, **consumer** is the service that receives the message and **provider** is the service that produces it — these map directly to Kafka consumer and Kafka producer respectively.
+
+**Pact consumer = Kafka consumer (`fraud-service` — `TransactionReceivedContractTest`).** Defines two interactions:
 
 | Interaction | `ipAddress` | What is asserted |
 |---|---|---|
@@ -861,7 +863,7 @@ Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) execut
 
 The test reconstructs a `TransactionReceived` Avro record from the pact-provided JSON body and passes it through the actual mapping path, so any field-access breakage surfaces as a test failure.
 
-**Provider (`transaction-service` — `TransactionReceivedContractVerificationTest`).** Reads the generated pact file from `../fraud-service/target/pacts/` and uses `MessageTestTarget` with `@PactVerifyProvider` to confirm the producer can generate events that satisfy both interactions. The root `pom.xml` module order (`fraud-service` before `transaction-service`) ensures the pact file exists when the provider verification runs during `mvn verify`.
+**Pact provider = Kafka producer (`transaction-service` — `TransactionReceivedContractVerificationTest`).** Reads the generated pact file from `../fraud-service/target/pacts/` and uses `MessageTestTarget` with `@PactVerifyProvider` to confirm the Kafka producer can generate events that satisfy both interactions. The root `pom.xml` module order (`fraud-service` before `transaction-service`) ensures the pact file exists when the provider verification runs during `mvn verify`.
 
 **CI flow.**
 
