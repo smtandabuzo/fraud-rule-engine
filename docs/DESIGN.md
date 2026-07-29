@@ -837,7 +837,7 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 | Functional | 1 | 2 min | 107 | **0 (0%)** | 0.9 | 130 ms | 180 ms | 230 ms | All 10 assertion types pass |
 | Load | 50 | 5 min | 3,105 | **0 (0%)** | 10.4 | 3,200 ms | 6,400 ms | 7,900 ms | Single pod sustains 0% errors; latency rises under concurrency |
 | Stress | 200 | 10 min | 2,669 | 2,412 **(90%)** | 5.6 | 30,000 ms | 61,000 ms | 89,000 ms | HikariCP pool exhausted (20 connections, 195 waiters) |
-| Soak | 10 | 15 min | 2,083 | 23 **(1.1%)** | 2.3 | 150 ms | 840 ms | 31,000 ms | Stable baseline; rare p99 spikes from transient DB pool contention |
+| Soak | 10 | 15 min¹ | 2,083 | 23 **(1.1%)** | 2.3 | 150 ms | 840 ms | 31,000 ms | Stable baseline; rare p99 spikes from transient DB pool contention |
 | Spike | 0→100→150 | 4 min | 755 | 165 **(22%)** | 4.0 | 1,000 ms | 34,000 ms | 40,000 ms | Recovers as load drops back to 10 users |
 
 ### Findings and Production Mitigations
@@ -848,8 +848,10 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 |---|---|---|
 | Latency rises steeply at 50+ concurrent users | Single pod, single HikariCP pool | HPA scales out to 10 replicas; each pod has its own pool |
 | 90% error rate at 200 users (stress) | HikariCP pool exhaustion | Scale horizontally; add read replica routed by `FraudEvaluationAnalyticsRepository` |
-| p50 stable at 150 ms (soak, 10 users); p95 840 ms | No memory or connection leak over 15 min | Confirms no resource leak at sustainable load |
+| p50 stable at 150 ms (soak, 10 users); p95 840 ms | No memory or connection leak observed | Confirms no resource leak at sustainable load |
 | Service degrades then **recovers** (spike) | DB pool released when load drops | Gateway circuit breaker would fail-fast earlier and reduce wait-queue build-up |
+
+¹ The full soak scenario runs for 30 min (`locustfile.py SoakTestUser --run-time 30m`). This run was cut to 15 min due to local resource constraints; the results are representative of the no-leak behaviour but do not cover the full scenario duration.
 
 **Note:** with the api-gateway in the production path, the gateway circuit breaker will open before connection timeouts cascade to clients — clients will receive structured 503 responses rather than 30 s hangs. This is a material improvement over the direct port-forward path used in load testing.
 
