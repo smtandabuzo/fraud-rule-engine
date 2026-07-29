@@ -822,6 +822,7 @@ This keeps the entity model as the authoritative schema definition while maintai
 | Unit — DLT consumer | JUnit 5, AssertJ | `DltConsumer` — all DLT headers, missing headers, raw bytes scenario |
 | Web slice | `@WebMvcTest`, Mockito | `FraudEvaluationController` — Bean Validation (400), RBAC (403), 201/409/401 response shapes, pagination envelope |
 | Repository integration | `@DataJpaTest`, Testcontainers (PostgreSQL) | `FraudEvaluationRepository` — `@EntityGraph` eager-loads `ruleResults`, `findByDecision`, `findByCustomerId`, idempotency check |
+| Contract — message | Pact (pact-jvm 4.6, V4) | `TransactionReceived` field contract: two interactions (with and without `ipAddress`); consumer verifies `Transaction.from()` mapping; provider confirms published events satisfy the contract |
 | Functional / E2E | Locust (`load-tests/`) | Full HTTP path through api-gateway: rule correctness assertions, auth boundary, role enforcement, idempotency, pagination schema |
 
 ### Coverage gate
@@ -830,12 +831,53 @@ JaCoCo is configured in `fraud-service/pom.xml` with a **≥ 80% line coverage**
 
 ### CI enforcement
 
-`.github/workflows/ci.yml` runs `mvn verify` on every push and pull request to `main`. The pipeline fails if any test fails or if line coverage drops below 80%. JaCoCo and Surefire reports are uploaded as GitHub Actions artifacts on every run (30-day retention). Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) execute on the Actions runner, which provides Docker natively.
+`.github/workflows/ci.yml` runs on every push and pull request to `main`. The pipeline is structured as follows:
+
+| Step | Always runs | What it does |
+|---|---|---|
+| `mvn verify` | ✅ | Compiles, runs all tests, enforces 80% JaCoCo line coverage gate on fraud-service |
+| Upload JaCoCo report | ✅ | Coverage HTML report as GitHub Actions artifact (30-day retention) |
+| Upload Surefire reports | ✅ | Per-class XML test results as artifact |
+| Upload pact contracts | ✅ | Generated `fraud-service-transaction-service.json` as artifact — visible proof the contract ran |
+| Publish pacts to PactFlow | When `PACT_BROKER_BASE_URL` secret is set | Pushes the contract to `https://capitec-7913e630.pactflow.io` tagged with commit SHA and branch |
+| Can I deploy? | When `PACT_BROKER_BASE_URL` secret is set | Queries PactFlow for a verified consumer-provider pair before deployment (`continue-on-error` until provider result publishing is wired) |
+
+Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) execute on the Actions runner, which provides Docker natively. The module build order (`fraud-service` before `transaction-service`) ensures the pact file is generated before the provider verification reads it within the same `mvn verify` invocation.
+
+### Consumer-Driven Contract Tests
+
+`transaction-service` produces `TransactionReceived` events; `fraud-service` consumes them. A schema-breaking change in the producer — renaming a field, changing `amount` from a decimal string to a number, dropping `ipAddress` — would cause silent deserialization failures or runtime `NumberFormatException` at the consumer. Contract tests catch this at CI time without requiring both services to run together.
+
+**Approach.** Field-level message contracts using pact-jvm 4.6 (V4 spec). The contract is expressed as a JSON body with type matchers, not raw Avro bytes — this decouples the contract from the serialization format and makes it readable.
+
+**Consumer (`fraud-service` — `TransactionReceivedContractTest`).** Defines two interactions:
+
+| Interaction | `ipAddress` | What is asserted |
+|---|---|---|
+| Standard event | present (`stringType`) | `Transaction.from()` produces a valid domain object; `amount` parses to `BigDecimal`; `occurredAt` converts to `Instant` |
+| Card-not-present event | `null` | `Transaction.from()` succeeds with `null` IP; downstream rules handle it without NPE |
+
+The test reconstructs a `TransactionReceived` Avro record from the pact-provided JSON body and passes it through the actual mapping path, so any field-access breakage surfaces as a test failure.
+
+**Provider (`transaction-service` — `TransactionReceivedContractVerificationTest`).** Reads the generated pact file from `../fraud-service/target/pacts/` and uses `MessageTestTarget` with `@PactVerifyProvider` to confirm the producer can generate events that satisfy both interactions. The root `pom.xml` module order (`fraud-service` before `transaction-service`) ensures the pact file exists when the provider verification runs during `mvn verify`.
+
+**CI flow.**
+
+```
+mvn verify
+  └─ fraud-service tests  → generates fraud-service-transaction-service.json
+  └─ transaction-service tests → reads pact file, verifies both interactions
+
+Upload pact-contracts artifact  (always — visible in every Actions run)
+Publish pacts to PactFlow       (when PACT_BROKER_BASE_URL secret is set)
+Can I deploy? (fraud-service)   (when broker secret is set — informational gate)
+```
+
+**PactFlow.** The contract is published to `https://capitec-7913e630.pactflow.io` after every push via `pact-cli broker publish`. The `can-i-deploy` step is present and correctly structured; it runs as `continue-on-error` because provider verification results are not yet published back to PactFlow — the full round-trip would require the provider test to re-run against the broker after the pact is published and push results with `pact.verifier.publishResults=true`. For the current implementation, PactFlow shows the contract matrix and the consumer-side publication; the gate is demonstrably wired but not enforcing.
 
 ### What is intentionally not covered
 
 - No integration test for the full `HTTP → engine → Kafka publish → persist` path. Kafka publish is fire-and-forget with async error logging; end-to-end Kafka path is covered by the running stack.
-- No contract tests between `transaction-service` and `fraud-service`. Listed under "What I Would Add With More Time".
 
 ---
 
@@ -873,12 +915,7 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 ## What I Would Add With More Time
 
 - ~~**Per-client resource authorization**~~ — implemented: `ApiKeyEntity.allowedCustomerIds` (`@ElementCollection`); null = unrestricted (ADMIN/RISK_MANAGER), non-null = restricted; enforced in `FraudEvaluationService`; out-of-scope requests return 403; see `§ Customer Scope Enforcement`.
-- **Contract tests (planned with more time)**: implement Pact consumer-driven contract testing between `transaction-service` and `fraud-service` to prevent schema-breaking changes from reaching production.
-  - **Step 1 (day 1):** add Pact message-test dependencies and create the first consumer contract for `TransactionReceived` (payload + headers).
-  - **Step 2 (day 1-2):** add provider verification in `fraud-service` to prove it can consume the published contract.
-  - **Step 3 (day 2-3):** introduce a Pact Broker and publish/verify contracts from CI.
-  - **Step 4 (day 3-4):** enforce `can-i-deploy` as a release gate with environment/version tagging.
-  - **Expected outcome:** incompatible event changes fail in CI before deployment; producer and consumer teams can evolve independently with controlled compatibility.
+- ~~**Contract tests**~~ — implemented: pact-jvm 4.6 consumer-driven contract tests for `TransactionReceived`; two interactions (with and without `ipAddress`); published to PactFlow after every push; see `§ Consumer-Driven Contract Tests`.
 - ~~**Rule weight configuration via DB**~~ — implemented: `RuleConfigEntity` + `RuleConfigSeeder`; weights, enabled flag, and threshold parameters configurable per rule at runtime; cached in Redis; exposed via `PUT /api/v1/rules/{ruleName}/config` (RISK_MANAGER+); see `§ Rule Configuration`.
 - ~~**API key rotation endpoint**~~ — implemented: `ApiKeyAdminService` + `ApiKeyAdminController`; `POST /{clientName}/rotate` immediately invalidates the old key and returns the new plaintext key once; `POST /` provisions new keys; `PATCH /{clientName}/status` activates/deactivates; `GET /` lists metadata; all endpoints restricted to `ROLE_ADMIN`; new keys generated via `SecureRandom` (32 bytes, Base64 URL-safe, 43 chars) and stored as BCrypt hashes.
 - ~~**OpenTelemetry distributed tracing**~~ — implemented: W3C `traceparent` propagation across HTTP and Kafka; see `§ Distributed Tracing`.
