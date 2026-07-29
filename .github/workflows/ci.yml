@@ -41,8 +41,16 @@ jobs:
           path: '**/target/surefire-reports/*.xml'
           retention-days: 30
 
+      - name: Upload generated pact contracts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pact-contracts
+          path: fraud-service/target/pacts/*.json
+          retention-days: 30
+
       - name: Publish pacts to Pact Broker
-        if: ${{ secrets.PACT_BROKER_BASE_URL != '' }}
+        if: secrets.PACT_BROKER_BASE_URL != ''
         run: |
           docker run --rm \
             -v "${{ github.workspace }}/fraud-service/target/pacts:/pacts:ro" \
@@ -54,7 +62,7 @@ jobs:
             --broker-token="${{ secrets.PACT_BROKER_TOKEN }}"
 
       - name: Can I deploy? (fraud-service)
-        if: ${{ secrets.PACT_BROKER_BASE_URL != '' }}
+        if: secrets.PACT_BROKER_BASE_URL != ''
         run: |
           docker run --rm \
             pactfoundation/pact-cli:latest \
