@@ -60,6 +60,7 @@
   - [Audit Trail Immutability](#audit-trail-immutability)
 - [Trade-Off Table](#trade-off-table)
 - [Testing](#testing)
+- [Code Quality](#code-quality)
   - [Test Pyramid](#test-pyramid)
   - [Coverage Gate](#coverage-gate)
   - [CI Enforcement](#ci-enforcement)
@@ -892,6 +893,26 @@ Record fraud-service deployment                   (pact-broker record-deployment
 ### What is intentionally not covered
 
 - No integration test for the full `HTTP → engine → Kafka publish → persist` path. Kafka publish is fire-and-forget with async error logging; end-to-end Kafka path is covered by the running stack.
+
+---
+
+## Code Quality
+
+A post-implementation audit identified seven Java anti-patterns. Each fix was chosen for a specific reason, not just convention.
+
+- **`@Lazy @Autowired` self-injection** (`RuleConfigService`) — self-injection routes internal calls through the Spring proxy to honour `@Cacheable`, but it breaks unit tests without `ReflectionTestUtils` patching and signals unclear ownership. Extracted `loadAll()` into a dedicated `RuleConfigCache` bean; Spring proxies it normally, and the dependency is testable with a plain mock.
+
+- **`List<Object[]>` JPQL result** (`FraudEvaluationAnalyticsRepository`) — positional casts `(String) r[0]`, `(Long) r[1]` are silently wrong if the column order ever changes. Replaced with a JPQL constructor expression and a typed `DecisionCount` record; access is now by name and compiler-checked.
+
+- **`@Setter` contradicting `@Immutable`** (`FraudEvaluationEntity`) — `@Immutable` tells Hibernate never to UPDATE this table; `@Setter` tells readers every field is mutable. A plain positional constructor was not used because the entity has eleven fields, several of the same type — a `transactionId`/`externalRef` transposition compiles silently. `@Builder` was chosen so every field is named at the call site, making the transposition impossible.
+
+- **`BCryptPasswordEncoder` instantiated directly** (`ApiKeyValidator`, `ApiKeyAdminService`, `ApiKeyDataSeeder`) — three separate instances bypass the Spring lifecycle and make the work factor impossible to change in one place. A dedicated `PasswordEncoderConfig` bean puts `PasswordEncoder` under container management; it could not go in `SecurityConfig` due to a circular dependency (`SecurityConfig → ApiKeyAuthFilter → ApiKeyValidator → PasswordEncoder`).
+
+- **Redundant `toEntity()` in `assess()`** — the controller called `toEntity()` a second time on the domain object returned by `evaluate()` (which had already persisted the entity) purely to satisfy the mapper's method signature. Added a `toResponse(FraudEvaluation)` overload that maps directly from the domain model; the transient entity allocation is gone.
+
+- **User input echoed in 400 response** (`GlobalExceptionHandler`) — `MethodArgumentTypeMismatchException` included `ex.getValue()` in the error message. Reflecting submitted values in error responses can assist injection probing. The message now describes the expected type only.
+
+- **`Object[][]` with `@SuppressWarnings("unchecked")`** (`RuleConfigSeeder`) — a suppressed cast is a compiler telling you the type system cannot help here. Replaced with a private `record RuleDefault(String name, int weight, Map<String, String> params)`; the cast disappears and the suppression is unnecessary.
 
 ---
 
