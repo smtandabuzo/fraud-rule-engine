@@ -3,7 +3,6 @@ package com.fraudengine.domain.service;
 import com.fraudengine.api.dto.response.RuleConfigResponse;
 import com.fraudengine.persistence.entity.RuleConfigEntity;
 import com.fraudengine.persistence.repository.RuleConfigRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -12,7 +11,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -25,13 +23,12 @@ import static org.mockito.Mockito.when;
 class RuleConfigServiceTest {
 
     @Mock RuleConfigRepository ruleConfigRepository;
+    @Mock RuleConfigCache ruleConfigCache;
 
     @InjectMocks RuleConfigService service;
 
-    @BeforeEach
-    void setUp() {
-        // Route self-invocation through the service itself (no Spring proxy in unit test)
-        ReflectionTestUtils.setField(service, "self", service);
+    private RuleConfigResponse response(String name, int weight, boolean enabled, Map<String, String> params) {
+        return new RuleConfigResponse(name, weight, enabled, params, Instant.now());
     }
 
     private RuleConfigEntity entity(String name, int weight, boolean enabled, Map<String, String> params) {
@@ -41,11 +38,12 @@ class RuleConfigServiceTest {
     }
 
     @Test
-    void loadAll_returnsAllConfigsAsResponseMap() {
-        when(ruleConfigRepository.findAll()).thenReturn(List.of(
-                entity("AMOUNT_THRESHOLD", 50, true, Map.of("threshold", "50000")),
-                entity("VELOCITY_CHECK",   40, true, Map.of())
-        ));
+    void loadAll_delegatesToCache() {
+        Map<String, RuleConfigResponse> expected = Map.of(
+                "AMOUNT_THRESHOLD", response("AMOUNT_THRESHOLD", 50, true, Map.of("threshold", "50000")),
+                "VELOCITY_CHECK",   response("VELOCITY_CHECK",   40, true, Map.of())
+        );
+        when(ruleConfigCache.loadAll()).thenReturn(expected);
 
         Map<String, RuleConfigResponse> all = service.loadAll();
 
@@ -57,8 +55,8 @@ class RuleConfigServiceTest {
 
     @Test
     void getWeight_returnsConfiguredWeight() {
-        when(ruleConfigRepository.findAll()).thenReturn(List.of(
-                entity("AMOUNT_THRESHOLD", 75, true, Map.of())
+        when(ruleConfigCache.loadAll()).thenReturn(Map.of(
+                "AMOUNT_THRESHOLD", response("AMOUNT_THRESHOLD", 75, true, Map.of())
         ));
 
         assertThat(service.getWeight("AMOUNT_THRESHOLD")).isEqualTo(75);
@@ -66,15 +64,15 @@ class RuleConfigServiceTest {
 
     @Test
     void getWeight_unknownRule_returnsZero() {
-        when(ruleConfigRepository.findAll()).thenReturn(List.of());
+        when(ruleConfigCache.loadAll()).thenReturn(Map.of());
 
         assertThat(service.getWeight("UNKNOWN_RULE")).isZero();
     }
 
     @Test
     void isEnabled_enabledRule_returnsTrue() {
-        when(ruleConfigRepository.findAll()).thenReturn(List.of(
-                entity("VELOCITY_CHECK", 40, true, Map.of())
+        when(ruleConfigCache.loadAll()).thenReturn(Map.of(
+                "VELOCITY_CHECK", response("VELOCITY_CHECK", 40, true, Map.of())
         ));
 
         assertThat(service.isEnabled("VELOCITY_CHECK")).isTrue();
@@ -82,8 +80,8 @@ class RuleConfigServiceTest {
 
     @Test
     void isEnabled_disabledRule_returnsFalse() {
-        when(ruleConfigRepository.findAll()).thenReturn(List.of(
-                entity("VELOCITY_CHECK", 40, false, Map.of())
+        when(ruleConfigCache.loadAll()).thenReturn(Map.of(
+                "VELOCITY_CHECK", response("VELOCITY_CHECK", 40, false, Map.of())
         ));
 
         assertThat(service.isEnabled("VELOCITY_CHECK")).isFalse();
@@ -91,25 +89,24 @@ class RuleConfigServiceTest {
 
     @Test
     void isEnabled_unknownRule_defaultsToTrue() {
-        when(ruleConfigRepository.findAll()).thenReturn(List.of());
+        when(ruleConfigCache.loadAll()).thenReturn(Map.of());
 
         assertThat(service.isEnabled("NONEXISTENT")).isTrue();
     }
 
     @Test
     void getParameter_existingKey_returnsValue() {
-        when(ruleConfigRepository.findAll()).thenReturn(List.of(
-                entity("AMOUNT_THRESHOLD", 50, true, Map.of("threshold", "30000"))
+        when(ruleConfigCache.loadAll()).thenReturn(Map.of(
+                "AMOUNT_THRESHOLD", response("AMOUNT_THRESHOLD", 50, true, Map.of("threshold", "30000"))
         ));
 
-        assertThat(service.getParameter("AMOUNT_THRESHOLD", "threshold"))
-                .contains("30000");
+        assertThat(service.getParameter("AMOUNT_THRESHOLD", "threshold")).contains("30000");
     }
 
     @Test
     void getParameter_missingKey_returnsEmpty() {
-        when(ruleConfigRepository.findAll()).thenReturn(List.of(
-                entity("AMOUNT_THRESHOLD", 50, true, Map.of())
+        when(ruleConfigCache.loadAll()).thenReturn(Map.of(
+                "AMOUNT_THRESHOLD", response("AMOUNT_THRESHOLD", 50, true, Map.of())
         ));
 
         assertThat(service.getParameter("AMOUNT_THRESHOLD", "threshold")).isEmpty();

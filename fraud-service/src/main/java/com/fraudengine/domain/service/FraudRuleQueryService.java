@@ -32,7 +32,7 @@ public class FraudRuleQueryService {
     @Transactional(readOnly = true)
     public EvaluationStatsResponse stats() {
         Map<String, Long> counts = analyticsRepository.countGroupedByDecision().stream()
-                .collect(Collectors.toMap(r -> (String) r[0], r -> (Long) r[1]));
+                .collect(Collectors.toMap(r -> r.decision(), r -> r.count()));
 
         long total = counts.values().stream().mapToLong(Long::longValue).sum();
         Double avgScore = analyticsRepository.findAverageRiskScore();
