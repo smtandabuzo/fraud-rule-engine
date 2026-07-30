@@ -526,6 +526,17 @@ Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run au
 
 All modules expose `/actuator/prometheus`. Prometheus scrapes every 15 s; a pre-provisioned Grafana dashboard (`docker/grafana/dashboards/fraud-engine.json`) covers HTTP request rate (by URI and status), p50/p95/p99 latency, 5xx error rate, HikariCP connection pool saturation and timeout rate, JVM heap utilisation, live and peak virtual-thread counts, GC pause time, Redis circuit-breaker state, Kafka consumer lag on `transaction.received`, fraud decision rate by outcome (APPROVED / FLAGGED / BLOCKED), and risk score p50/p95/p99.
 
+### Alert rules
+
+Two Grafana unified alert rules are provisioned from `docker/grafana/provisioning/alerting/fraud-engine-alerts.yaml` and load automatically on startup alongside the dashboard — no manual configuration required:
+
+| Alert | Condition | Pending period | Severity |
+|---|---|---|---|
+| **Blocked Transaction Rate High** | `rate(fraud_decisions_total{decision="BLOCKED"}[5m]) > 0.05/s` | 2 min | warning |
+| **Risk Score p99 Elevated** | `histogram_quantile(0.99, fraud_risk_score_bucket) > 80` | 5 min | critical |
+
+Alerts appear under **Alerting → Alert rules** in Grafana (http://localhost:3000). To wire notifications, add a contact point under **Alerting → Contact points** and update the default notification policy.
+
 ### Distributed tracing
 
 `fraud-service` and `api-gateway` instrument with Micrometer Tracing backed by the OpenTelemetry SDK. Spans are exported via OTLP HTTP (port 4318) to Jaeger. The default sampling probability is **5 %** (`OTEL_SAMPLING_PROBABILITY=0.05`) — raise it to `1.0` locally when debugging. `X-Correlation-ID` is injected at the gateway edge (generated if absent), forwarded to fraud-service on the mutated request, and echoed on the response, enabling log/span correlation independent of the trace backend.
