@@ -557,15 +557,20 @@ api-gateway / fraud-service            Prometheus                  Grafana
 | Resilience4j (gateway) | `resilience4j_circuitbreaker_state{name="fraud-service"}` | Gateway circuit breaker state |
 | Resilience4j (fraud-service) | `resilience4j_circuitbreaker_state{name="redis"}` | Redis circuit breaker state |
 | Kafka consumer | `kafka_consumer_fetch_manager_records_lag` | Consumer lag — unprocessed events building up |
+| Fraud decisions | `fraud_decisions_total{decision="APPROVED\|FLAGGED\|BLOCKED"}` | Decision mix — shift in ratio is an early fraud-wave signal |
+| Fraud risk score | `fraud_risk_score_bucket` | Score distribution histogram; p95/p99 drift indicates rule weight changes |
+
+Custom meters are registered in `FraudMetrics` (`domain/service/FraudMetrics.java`). All three decision outcomes are pre-registered at startup so they appear in Prometheus before the first evaluation, avoiding gaps in dashboards and alert rules.
 
 ### Grafana Dashboard
 
-The pre-provisioned dashboard (`docker/grafana/dashboards/fraud-engine.json`) loads automatically in Grafana. It has four panel rows:
+The pre-provisioned dashboard (`docker/grafana/dashboards/fraud-engine.json`) loads automatically in Grafana. It has five panel rows:
 
 1. **HTTP** — request rate by status, latency percentiles, error rate %
 2. **Database** — HikariCP active / idle / pending / max connections, connection timeouts
 3. **JVM** — heap utilisation %, live threads, GC pause time
 4. **Infrastructure** — Redis circuit breaker state, Kafka consumer lag
+5. **Fraud domain** — decision rate by outcome (APPROVED / FLAGGED / BLOCKED), risk score p50/p95/p99
 
 ### Running on Kubernetes
 

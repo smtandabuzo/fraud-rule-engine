@@ -498,7 +498,7 @@ Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run au
 
 ### Metrics
 
-All modules expose `/actuator/prometheus`. Prometheus scrapes every 15 s; a pre-provisioned Grafana dashboard (`docker/grafana/dashboards/fraud-engine.json`) covers HTTP request rate (by URI and status), p50/p95/p99 latency, 5xx error rate, HikariCP connection pool saturation and timeout rate, JVM heap utilisation, live and peak virtual-thread counts, GC pause time, Redis circuit-breaker state, and Kafka consumer lag on `transaction.received`.
+All modules expose `/actuator/prometheus`. Prometheus scrapes every 15 s; a pre-provisioned Grafana dashboard (`docker/grafana/dashboards/fraud-engine.json`) covers HTTP request rate (by URI and status), p50/p95/p99 latency, 5xx error rate, HikariCP connection pool saturation and timeout rate, JVM heap utilisation, live and peak virtual-thread counts, GC pause time, Redis circuit-breaker state, Kafka consumer lag on `transaction.received`, fraud decision rate by outcome (APPROVED / FLAGGED / BLOCKED), and risk score p50/p95/p99.
 
 ### Distributed tracing
 
