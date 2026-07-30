@@ -839,12 +839,13 @@ This keeps the entity model as the authoritative schema definition while maintai
 
 | Layer | Technology | What is covered |
 |---|---|---|
-| Unit — rule logic | JUnit 5, AssertJ | Each of the nine `FraudRule` implementations in isolation; boundary values, circuit-breaker fallback paths |
+| Unit — rule logic | JUnit 5, AssertJ, `@ParameterizedTest` | Each of the nine `FraudRule` implementations in isolation; numeric threshold rules (`AmountThreshold`, `VelocityCheck`) use `@CsvSource` with 5 boundary values each (well-below, just-below, at-limit, just-above, well-above) to kill off-by-one PIT mutants |
 | Unit — engine | JUnit 5, Mockito | `FraudRuleEngine` concurrent evaluation, score aggregation, cap at 100, decision thresholds |
 | Unit — Kafka consumer | JUnit 5, Mockito | `TransactionEventConsumer` — happy path, `TransactionAlreadyProcessedException` silently acked, transient exceptions propagate to `DefaultErrorHandler` |
 | Unit — DLT consumer | JUnit 5, AssertJ | `DltConsumer` — all DLT headers, missing headers, raw bytes scenario |
-| Web slice | `@WebMvcTest`, Mockito | `FraudEvaluationController` — Bean Validation (400), RBAC (403), 201/409/401 response shapes, pagination envelope |
+| Web slice | `@WebMvcTest`, Mockito | `FraudEvaluationController`, `FraudRuleController`, `ApiKeyAdminController` — Bean Validation (400), RBAC (403), 200/201/401/403/404/409 response shapes, path-variable pattern constraints |
 | Repository integration | `@DataJpaTest`, Testcontainers (PostgreSQL) | `FraudEvaluationRepository` — `@EntityGraph` eager-loads `ruleResults`, `findByDecision`, `findByCustomerId`, idempotency check |
+| Full-context integration | `@SpringBootTest`, Testcontainers (PostgreSQL + Redis) | All beans wire up; `POST /assess` returns a decision end-to-end; 401 without API key; 409 on duplicate transaction ID. Kafka event publisher mocked; skips without Docker |
 | Contract — message | Pact (pact-jvm 4.6, V4) | `TransactionReceived` field contract: two interactions (with and without `ipAddress`); consumer verifies `Transaction.from()` mapping; provider confirms published events satisfy the contract |
 | Functional / E2E | Locust (`load-tests/`) | Full HTTP path through api-gateway: rule correctness assertions, auth boundary, role enforcement, idempotency, pagination schema |
 
@@ -883,7 +884,7 @@ mvn verify -pl fraud-common,fraud-service -am -DskipPitest=false
 
 | Step | Always runs | What it does |
 |---|---|---|
-| `mvn test pitest:mutationCoverage` | ✅ | Runs PIT against business-logic classes; fails if mutation score < 70% |
+| `mvn verify -pl fraud-common,fraud-service -am -DskipPitest=false` | ✅ | Runs PIT against business-logic classes; fails if mutation score < 70% |
 | Upload PIT report | ✅ | Mutation HTML report as GitHub Actions artifact (30-day retention) |
 
 **Job: `build-and-test`**
@@ -946,7 +947,7 @@ Record fraud-service deployment                   (pact-broker record-deployment
 
 ### What is intentionally not covered
 
-- No integration test for the full `HTTP → engine → Kafka publish → persist` path. Kafka publish is fire-and-forget with async error logging; end-to-end Kafka path is covered by the running stack.
+- ~~**No integration test for the full HTTP → engine → persist path**~~ — implemented: `FraudServiceIntegrationTest` (`@SpringBootTest`, Testcontainers PostgreSQL + Redis) verifies context assembly, end-to-end `POST /assess`, 401 enforcement, and 409 idempotency against a live database. Kafka publish remains mocked; end-to-end Kafka path is covered by the running stack.
 
 ---
 
