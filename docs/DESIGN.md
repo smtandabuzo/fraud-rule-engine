@@ -855,7 +855,7 @@ JaCoCo is configured in `fraud-service/pom.xml` with a **≥ 80% line coverage**
 
 ### Mutation testing
 
-Line coverage measures which lines executed, not whether the assertions would catch a defect. PIT (pitest-maven 1.17.0 + pitest-junit5-plugin 1.2.2) runs in CI to measure **mutation score** — the percentage of artificially introduced defects (negated conditionals, removed return values, swapped arithmetic operators, etc.) that are caught by at least one test.
+Line coverage measures which lines executed, not whether the assertions would catch a defect. PIT (pitest-maven 1.19.1 + pitest-junit5-plugin 1.2.2) runs in CI to measure **mutation score** — the percentage of artificially introduced defects (negated conditionals, removed return values, swapped arithmetic operators, etc.) that are caught by at least one test.
 
 **Scope.** PIT targets the same business-logic boundary as JaCoCo: rule engine, domain services, controllers, Kafka consumer/producer, security filters, exception handler, and the Specification builder. DTOs, JPA entities, MapStruct mappers, Spring config classes, and Kafka config are excluded. Pact and `@DataJpaTest` test classes are excluded from the mutation run to prevent Pact file side-effects and Docker dependencies.
 
