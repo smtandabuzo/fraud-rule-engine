@@ -7,6 +7,8 @@ import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -35,35 +37,22 @@ class VelocityRuleTest {
         rule = new VelocityRule(redis, 60, 5, ruleConfigService, ObservationRegistry.NOOP);
     }
 
-    @Test
-    void evaluate_countWithinLimit_doesNotTrigger() {
-        when(redis.velocityRecord(anyString(), anyString(), anyDouble(), anyDouble(), any(Duration.class))).thenReturn(3L);
+    @ParameterizedTest(name = "count={0} → triggered={1}, score={2}")
+    @CsvSource({
+        "1,  false, 0",    // well within limit
+        "4,  false, 0",    // one below limit
+        "5,  false, 0",    // at limit — rule fires on count > limit, not >=
+        "6,  true,  40",   // one above limit
+        "10, true,  40"    // well above limit
+    })
+    void evaluate_countBoundaries(long count, boolean expectedTriggered, int expectedScore) {
+        when(redis.velocityRecord(anyString(), anyString(), anyDouble(), anyDouble(), any(Duration.class))).thenReturn(count);
 
         RuleResult result = rule.evaluate(TransactionFixtures.standard());
 
-        assertThat(result.triggered()).isFalse();
-        assertThat(result.score()).isZero();
-        assertThat(result.ruleName()).isEqualTo("VELOCITY_CHECK");
-    }
-
-    @Test
-    void evaluate_countAtExactLimit_doesNotTrigger() {
-        when(redis.velocityRecord(anyString(), anyString(), anyDouble(), anyDouble(), any(Duration.class))).thenReturn(5L);
-
-        RuleResult result = rule.evaluate(TransactionFixtures.standard());
-
-        assertThat(result.triggered()).isFalse();
-    }
-
-    @Test
-    void evaluate_countExceedsLimit_triggers() {
-        when(redis.velocityRecord(anyString(), anyString(), anyDouble(), anyDouble(), any(Duration.class))).thenReturn(6L);
-
-        RuleResult result = rule.evaluate(TransactionFixtures.standard());
-
-        assertThat(result.triggered()).isTrue();
-        assertThat(result.score()).isEqualTo(40);
-        assertThat(result.reason()).contains("6");
+        assertThat(result.triggered()).isEqualTo(expectedTriggered);
+        assertThat(result.score()).isEqualTo(expectedScore);
+        if (expectedTriggered) assertThat(result.reason()).contains(String.valueOf(count));
     }
 
     @Test

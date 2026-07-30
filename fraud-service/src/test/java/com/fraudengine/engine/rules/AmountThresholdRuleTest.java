@@ -7,6 +7,8 @@ import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -31,29 +33,20 @@ class AmountThresholdRuleTest {
         rule = new AmountThresholdRule(new BigDecimal("50000"), ruleConfigService, ObservationRegistry.NOOP);
     }
 
-    @Test
-    void evaluate_amountAboveThreshold_triggersWithFullScore() {
-        RuleResult result = rule.evaluate(TransactionFixtures.withAmount(new BigDecimal("50001")));
+    @ParameterizedTest(name = "amount={0} → triggered={1}, score={2}")
+    @CsvSource({
+        "99999999, true,  50",   // well above threshold
+        "50001,    true,  50",   // one above threshold
+        "50000,    false, 0",    // at threshold — rule fires on amount > threshold, not >=
+        "49999,    false, 0",    // one below threshold
+        "1,        false, 0"     // well below threshold
+    })
+    void evaluate_amountBoundaries(String amountStr, boolean expectedTriggered, int expectedScore) {
+        RuleResult result = rule.evaluate(TransactionFixtures.withAmount(new BigDecimal(amountStr)));
 
-        assertThat(result.triggered()).isTrue();
-        assertThat(result.score()).isEqualTo(50);
-        assertThat(result.ruleName()).isEqualTo("AMOUNT_THRESHOLD");
-    }
-
-    @Test
-    void evaluate_amountExactlyAtThreshold_doesNotTrigger() {
-        RuleResult result = rule.evaluate(TransactionFixtures.withAmount(new BigDecimal("50000")));
-
-        assertThat(result.triggered()).isFalse();
-        assertThat(result.score()).isZero();
-    }
-
-    @Test
-    void evaluate_amountBelowThreshold_doesNotTrigger() {
-        RuleResult result = rule.evaluate(TransactionFixtures.withAmount(new BigDecimal("100")));
-
-        assertThat(result.triggered()).isFalse();
-        assertThat(result.score()).isZero();
+        assertThat(result.triggered()).isEqualTo(expectedTriggered);
+        assertThat(result.score()).isEqualTo(expectedScore);
+        if (expectedTriggered) assertThat(result.ruleName()).isEqualTo("AMOUNT_THRESHOLD");
     }
 
     @Test
