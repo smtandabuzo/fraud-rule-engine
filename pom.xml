@@ -21,6 +21,7 @@
 
     <properties>
         <java.version>25</java.version>
+        <maven.compiler.release>25</maven.compiler.release>
         <maven.compiler.source>25</maven.compiler.source>
         <maven.compiler.target>25</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -125,7 +126,7 @@
                     <artifactId>maven-compiler-plugin</artifactId>
                     <version>3.14.0</version>
                     <configuration>
-                        <release>25</release>
+                        <release>${maven.compiler.release}</release>
                         <parameters>true</parameters>
                         <annotationProcessorPaths>
                             <path>
