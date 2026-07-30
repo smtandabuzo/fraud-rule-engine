@@ -103,6 +103,8 @@ class ApiKeyAdminServiceTest {
         verify(apiKeyRepository).save(captor.capture());
         assertThat(captor.getValue().getRole()).isEqualTo("AUDITOR");
         assertThat(captor.getValue().isActive()).isTrue();
+        assertThat(captor.getValue().getClientName()).isEqualTo("new-client");
+        assertThat(captor.getValue().getKeyHash()).isNotBlank();
     }
 
     @Test

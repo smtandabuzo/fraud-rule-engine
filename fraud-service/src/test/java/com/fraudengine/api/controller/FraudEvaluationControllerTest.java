@@ -263,7 +263,8 @@ class FraudEvaluationControllerTest {
         mockMvc.perform(get("/api/v1/evaluations/{id}", id)
                         .header("X-API-Key", VALID_KEY))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404));
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").isNotEmpty());
     }
 
     @Test
@@ -406,6 +407,29 @@ class FraudEvaluationControllerTest {
                         .header("X-API-Key", "scoped-key"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    void stats_wrongHttpMethod_returns405WithBody() throws Exception {
+        mockMvc.perform(post("/api/v1/evaluations/stats")
+                        .with(csrf())
+                        .header("X-API-Key", VALID_KEY))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    void assess_unexpectedException_returns500WithBody() throws Exception {
+        when(fraudEvaluationService.evaluate(any()))
+                .thenThrow(new RuntimeException("unexpected failure"));
+
+        mockMvc.perform(post("/api/v1/evaluations/assess")
+                        .with(csrf())
+                        .header("X-API-Key", VALID_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validAssessBody()))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").isNotEmpty());
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

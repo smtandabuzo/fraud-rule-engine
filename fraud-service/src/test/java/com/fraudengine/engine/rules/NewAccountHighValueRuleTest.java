@@ -65,6 +65,17 @@ class NewAccountHighValueRuleTest {
     }
 
     @Test
+    void evaluate_newAccountAtExactThreshold_doesNotTrigger() {
+        Transaction txn = new Transaction(
+                "txn-001", "EXT-001", "CUST001", "NEW-ACC-001", "MERCH001",
+                "5411", new BigDecimal("10000"), "ZAR", "ZA", "10.0.0.1", Instant.now());
+
+        RuleResult result = rule.evaluate(txn);
+
+        assertThat(result.triggered()).isFalse();
+    }
+
+    @Test
     void evaluate_newCustomerPrefixHighValue_triggers() {
         Transaction txn = new Transaction(
                 "txn-001", "EXT-001", "NEW-CUST-001", "ACC-REGULAR", "MERCH001",

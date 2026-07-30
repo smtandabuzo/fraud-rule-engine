@@ -74,6 +74,7 @@ class FraudEvaluationServiceTest {
         assertThat(result.decision()).isInstanceOf(FraudDecision.Approved.class);
         verify(fraudEvaluationRepository).save(sampleEntity);
         verify(eventPublisher).publish(any(FraudEvaluation.class));
+        verify(fraudMetrics).record(any(FraudEvaluation.class));
     }
 
     @Test

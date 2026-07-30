@@ -134,7 +134,8 @@ class FraudRuleControllerTest {
 
         mockMvc.perform(get("/api/v1/rules/UNKNOWN_RULE/config")
                         .header("X-API-Key", ADMIN_KEY))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").isNotEmpty());
     }
 
     @Test
@@ -227,6 +228,7 @@ class FraudRuleControllerTest {
                         .content("""
                                 {"weight": 40, "enabled": true, "parameters": {}}
                                 """))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("No config found for rule: UNKNOWN_RULE"));
     }
 }

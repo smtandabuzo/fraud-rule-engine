@@ -121,8 +121,21 @@ class RuleConfigServiceTest {
         RuleConfigResponse result = service.update("AMOUNT_THRESHOLD", 60, true, Map.of("threshold", "40000"));
 
         assertThat(result.weight()).isEqualTo(60);
+        assertThat(result.enabled()).isTrue();
         assertThat(result.parameters()).containsEntry("threshold", "40000");
         verify(ruleConfigRepository).save(existing);
+    }
+
+    @Test
+    void update_existingConfig_clearsOldParametersBeforeSettingNew() {
+        RuleConfigEntity existing = entity("AMOUNT_THRESHOLD", 50, true, Map.of("old_param", "old_val"));
+        when(ruleConfigRepository.findById("AMOUNT_THRESHOLD")).thenReturn(Optional.of(existing));
+        when(ruleConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        RuleConfigResponse result = service.update("AMOUNT_THRESHOLD", 60, true, Map.of("new_param", "new_val"));
+
+        assertThat(result.parameters()).containsKey("new_param");
+        assertThat(result.parameters()).doesNotContainKey("old_param");
     }
 
     @Test
