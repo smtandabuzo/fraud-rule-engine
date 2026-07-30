@@ -88,7 +88,7 @@ class FraudServiceIntegrationTest {
                 Map.class
         );
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody()).containsKey("decision");
         assertThat((String) response.getBody().get("decision"))
                 .isIn("APPROVED", "FLAGGED", "BLOCKED");

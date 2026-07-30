@@ -86,7 +86,7 @@ class FraudRuleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].name").value("VELOCITY_CHECK"))
-                .andExpect(jsonPath("$[1].weight").value(50));
+                .andExpect(jsonPath("$[1].maxScore").value(50));
     }
 
     @Test
