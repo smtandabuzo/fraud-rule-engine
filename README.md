@@ -17,6 +17,7 @@ The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, A
   - [SCRAM Principals](#scram-principals)
   - [TLS Certificates](#tls-certificates)
   - [Running in IDE / Local CLI](#running-in-ide--local-cli)
+- [Event Schema](#event-schema)
 - [Prerequisites](#prerequisites)
 - [Running Locally](#running-locally)
 - [Authentication](#authentication)
@@ -164,6 +165,30 @@ export KAFKA_SSL_TRUSTSTORE_LOCATION=/absolute/path/to/docker/kafka/certs/client
 export KAFKA_SSL_TRUSTSTORE_PASSWORD=dev-kafka-secret
 export SCHEMA_REGISTRY_HOST=localhost             # Schema Registry on port 8081
 ```
+
+## Event Schema
+
+Both Kafka events are encoded as **Apache Avro** with schemas registered in **Confluent Schema Registry** (port 8081, BACKWARD compatibility). The `.avsc` files in `fraud-common/src/main/avro/` are the authoritative contract; Java classes are generated from them at build time.
+
+| Topic | Event | Direction |
+|---|---|---|
+| `transaction.received` | `TransactionReceived` | transaction-service → fraud-service |
+| `fraud.evaluation.completed` | `FraudEvaluationCompleted` | fraud-service → downstream consumers |
+
+Avro classes are generated automatically during any Maven build. To generate without running the full build — for example, to make IDE imports resolve after a schema change:
+
+```bash
+mvn generate-sources -pl fraud-common
+```
+
+To inspect registered schemas against a running stack:
+
+```bash
+curl -s http://localhost:8081/subjects | jq
+curl -s http://localhost:8081/subjects/transaction.received-value/versions/latest | jq .schema | python3 -m json.tool
+```
+
+See [docs/DESIGN.md § Event Schema Contract](docs/DESIGN.md#event-schema-contract) for the full field tables, wire format, schema evolution compatibility matrix, and the rationale for encoding `amount` as a decimal string.
 
 ## Prerequisites
 
@@ -513,10 +538,6 @@ See [docs/DESIGN.md § Distributed Tracing](docs/DESIGN.md#distributed-tracing) 
 ## Running tests
 
 ```bash
-# Avro event classes are generated automatically during any Maven build phase (generate-sources).
-# To regenerate manually after schema changes, or to make IDE imports work before a full build:
-mvn generate-sources -pl fraud-common
-
 # Unit and slice tests only (no Docker required)
 mvn -pl fraud-common,fraud-service test -am -B
 
