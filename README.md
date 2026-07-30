@@ -523,10 +523,6 @@ CI #52 — [`c8bb41a`](https://github.com/smtandabuzo/fraud-rule-engine/actions/
 
 Artifacts produced: PIT mutation report · JaCoCo coverage report · Surefire test results · generated Pact contracts (4 total, 30-day retention).
 
-![All workflows — 52 runs, latest green](docs/images/ci-run-52-all-workflows.png)
-
-![CI #52 — all three jobs passed](docs/images/ci-run-52-summary.png)
-
 ## Observability
 
 ### Metrics
@@ -625,24 +621,6 @@ All three pacticipants pass `can-i-deploy`:
 | `analytics-service` | Consumer | ✅ | — (simulated; no `record-deployment` step) |
 
 `analytics-service` has no Production environment recorded because its pact is a **producer-defined contract**: the fraud-service team authored the `analytics-service` consumer expectations inside `FraudEvaluationCompletedContractTest` to document the guaranteed event shape before any real consumer exists. This is a deliberate pattern — it pins the `fraud.evaluation.completed` schema against breaking changes in CI and gives any future analytics-service team a machine-readable starting point. Because no real analytics-service pipeline calls `broker record-deployment`, PactFlow has no environment entry for it; `can-i-deploy` still passes because it only requires provider verification to exist, not that the consumer be recorded in an environment.
-
-**fraud-service** (Consumer + Provider)
-
-![fraud-service — can-i-deploy green](docs/images/pactflow-fraud-service-can-i-deploy.png)
-
-![fraud-service — integrations: analytics-service (C) and transaction-service (P)](docs/images/pactflow-fraud-service-integrations.png)
-
-**transaction-service** (Provider)
-
-![transaction-service — can-i-deploy green](docs/images/pactflow-transaction-service-can-i-deploy.png)
-
-![transaction-service — integration: fraud-service (C)](docs/images/pactflow-transaction-service-integrations.png)
-
-**analytics-service** (Consumer — producer-defined pact)
-
-![analytics-service — can-i-deploy green](docs/images/pactflow-analytics-service-can-i-deploy.png)
-
-![analytics-service — integration: fraud-service (P) verified](docs/images/pactflow-analytics-service-integrations.png)
 
 The CI pipeline publishes pacts, runs both provider verifications, records deployments for `transaction-service` and `fraud-service`, and gates `record-deployment` behind `can-i-deploy`. See [docs/DESIGN.md § Consumer-Driven Contract Tests](docs/DESIGN.md#consumer-driven-contract-tests) for the full PactFlow pipeline diagram and broker strategy.
 
