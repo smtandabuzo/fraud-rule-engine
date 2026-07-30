@@ -718,7 +718,7 @@ API keys can optionally be restricted to a set of permitted customer IDs. This i
 | `null` / empty | `ADMIN`, `RISK_MANAGER` | Unrestricted — all customer evaluations are accessible |
 | Non-empty set | `FRAUD_ANALYST`, `AUDITOR`, `SYSTEM` | Restricted — only evaluations whose `customerId` is in the set are accessible |
 
-Enforcement happens in `FraudEvaluationService`, not the controller or repository. The service receives the scope from `@AuthenticationPrincipal ValidatedApiKey`, checks it before issuing any query, and throws `CustomerScopeViolationException` when a request targets a customer ID outside the permitted set. `GlobalExceptionHandler` maps this to a structured 403 response.
+Enforcement happens in `FraudEvaluationQueryService`, not the controller or repository. The service receives the scope from `@AuthenticationPrincipal ValidatedApiKey`, checks it before issuing any query, and throws `CustomerScopeViolationException` when a request targets a customer ID outside the permitted set. `GlobalExceptionHandler` maps this to a structured 403 response.
 
 Two scoped JPQL queries back the restricted read paths:
 - `findAllInScope(Set<String> allowedCustomerIds, Pageable)` — returns all evaluations whose `customerId` is in the permitted set.
@@ -924,7 +924,7 @@ Three GoF patterns were introduced to address specific structural problems in th
 
 ### Specification — FraudEvaluationSpecifications
 
-**Problem.** `FraudEvaluationService.findAll()` contained an 8-branch if/else tree routing each filter combination to a different named repository method (`findByDecision`, `findByCustomerId`, `findByCustomerIdAndDecision`, `findAllInScope`, `findByDecisionInScope`, …). Adding a third filter would require four new repository methods and four new branches.
+**Problem.** `FraudEvaluationQueryService.findAll()` contained an 8-branch if/else tree routing each filter combination to a different named repository method (`findByDecision`, `findByCustomerId`, `findByCustomerIdAndDecision`, `findAllInScope`, `findByDecisionInScope`, …). Adding a third filter would require four new repository methods and four new branches.
 
 **Solution.** `FraudEvaluationRepository` now extends `JpaSpecificationExecutor<FraudEvaluationEntity>`. `FraudEvaluationSpecifications` holds three static factory methods (`hasDecision`, `hasCustomerId`, `customerInScope`). `findAll()` builds a composed spec by chaining `.and()` — the repository call is always a single `findAll(spec, pageable)`. Adding a new filter is one static method and one line in `findAll()`.
 
@@ -966,7 +966,9 @@ Callers — `VelocityRule`, `DuplicateDetectionRule`, `GeographicAnomalyRule` �
 
 ## Code Quality
 
-A post-implementation audit identified six Java anti-patterns. Each entry records the root cause and the reasoning behind the chosen fix.
+A post-implementation audit identified seven Java anti-patterns. Each entry records the root cause and the reasoning behind the chosen fix.
+
+- **Command/query conflation** (`FraudEvaluationService`) — `evaluate()` (write path: run rules, persist, publish Kafka event, record metrics) shared a class with `findById()` and `findAll()` (read path: query, scope-check, paginate). Any change to the write path required pulling in `FraudEvaluationRepository`, `FraudEvaluationSpecifications`, and scope-enforcement logic as constructor dependencies, and vice versa. Extracted the read methods into `FraudEvaluationQueryService`; `FraudEvaluationService` now depends only on `FraudRuleEngine`, mapper, repository (write-only), event publisher, and `FraudMetrics`. Scope enforcement for queries lives exclusively in `FraudEvaluationQueryService`.
 
 - **`@Lazy @Autowired` self-injection** (`RuleConfigService`) — self-injection routes internal calls through the Spring proxy to honour `@Cacheable`, but it breaks unit tests without `ReflectionTestUtils` patching and signals unclear ownership. Extracted `loadAll()` into a dedicated `RuleConfigCache` bean; Spring proxies it normally, and the dependency is testable with a plain mock.
 
@@ -1017,7 +1019,7 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 
 ## What I Would Add With More Time
 
-- ~~**Per-client resource authorization**~~ — implemented: `ApiKeyEntity.allowedCustomerIds` (`@ElementCollection`); null = unrestricted (ADMIN/RISK_MANAGER), non-null = restricted; enforced in `FraudEvaluationService`; out-of-scope requests return 403; see `§ Customer Scope Enforcement`.
+- ~~**Per-client resource authorization**~~ — implemented: `ApiKeyEntity.allowedCustomerIds` (`@ElementCollection`); null = unrestricted (ADMIN/RISK_MANAGER), non-null = restricted; enforced in `FraudEvaluationQueryService`; out-of-scope requests return 403; see `§ Customer Scope Enforcement`.
 - ~~**Contract tests**~~ — implemented: pact-jvm 4.6 consumer-driven contract tests for `TransactionReceived`; two interactions (with and without `ipAddress`); full PactFlow round-trip wired (consumer publishes, provider publishes verification result, `can-i-deploy` is a hard gate); see `§ Consumer-Driven Contract Tests`.
 - ~~**Rule weight configuration via DB**~~ — implemented: `RuleConfigEntity` + `RuleConfigSeeder`; weights, enabled flag, and threshold parameters configurable per rule at runtime; cached in Redis; exposed via `PUT /api/v1/rules/{ruleName}/config` (RISK_MANAGER+); see `§ Rule Configuration`.
 - ~~**API key rotation endpoint**~~ — implemented: `ApiKeyAdminService` + `ApiKeyAdminController`; `POST /{clientName}/rotate` immediately invalidates the old key and returns the new plaintext key once; `POST /` provisions new keys; `PATCH /{clientName}/status` activates/deactivates; `GET /` lists metadata; all endpoints restricted to `ROLE_ADMIN`; new keys generated via `SecureRandom` (32 bytes, Base64 URL-safe, 43 chars) and stored as BCrypt hashes.
