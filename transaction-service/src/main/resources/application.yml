@@ -21,6 +21,14 @@ spring:
 
 transaction-service:
   publish-interval-ms: ${PUBLISH_INTERVAL_MS:2000}
+  publisher:
+    accounts: [ACC001, ACC002, ACC003, ACC004, ACC005]
+    customers: [CUST001, CUST002, CUST003, CUST004, CUST005]
+    merchants: [MERCH001, MERCH002, MERCH003, MERCH004]
+    normal-mcc: ["5411", "5812", "5912", "7011", "5944"]
+    high-risk-mcc: ["7995", "6211", "4829"]
+    normal-countries: [ZA, ZA, ZA, GB, US]
+    blocked-countries: [NG, KP, IR]
 
 management:
   endpoints:

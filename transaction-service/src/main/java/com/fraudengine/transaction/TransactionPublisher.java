@@ -19,15 +19,8 @@ import java.util.UUID;
 public class TransactionPublisher {
 
     private final KafkaTemplate<String, TransactionReceived> kafkaTemplate;
+    private final TransactionPublisherProperties props;
     private Random random = new Random();
-
-    private static final List<String> ACCOUNTS   = List.of("ACC001", "ACC002", "ACC003", "ACC004", "ACC005");
-    private static final List<String> CUSTOMERS  = List.of("CUST001", "CUST002", "CUST003", "CUST004", "CUST005");
-    private static final List<String> MERCHANTS  = List.of("MERCH001", "MERCH002", "MERCH003", "MERCH004");
-    private static final List<String> NORMAL_MCC = List.of("5411", "5812", "5912", "7011", "5944");
-    private static final List<String> HIGH_RISK_MCC     = List.of("7995", "6211", "4829");
-    private static final List<String> NORMAL_COUNTRIES  = List.of("ZA", "ZA", "ZA", "GB", "US");
-    private static final List<String> BLOCKED_COUNTRIES = List.of("NG", "KP", "IR");
 
     @Scheduled(fixedRateString = "${transaction-service.publish-interval-ms:2000}")
     public void publishTransaction() {
@@ -45,10 +38,10 @@ public class TransactionPublisher {
         return TransactionReceived.newBuilder()
                 .setTransactionId(UUID.randomUUID().toString())
                 .setExternalRef("EXT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
-                .setCustomerId(pick(CUSTOMERS))
-                .setAccountId(pick(ACCOUNTS))
-                .setMerchantId(pick(MERCHANTS))
-                .setMerchantCategory(pick(NORMAL_MCC))
+                .setCustomerId(pick(props.customers()))
+                .setAccountId(pick(props.accounts()))
+                .setMerchantId(pick(props.merchants()))
+                .setMerchantCategory(pick(props.normalMcc()))
                 .setAmount(String.valueOf(50 + random.nextInt(4950)))
                 .setCurrency("ZAR")
                 .setCountryCode("ZA")
@@ -61,13 +54,13 @@ public class TransactionPublisher {
         return TransactionReceived.newBuilder()
                 .setTransactionId(UUID.randomUUID().toString())
                 .setExternalRef("EXT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
-                .setCustomerId(pick(CUSTOMERS))
-                .setAccountId(pick(ACCOUNTS))
-                .setMerchantId(pick(MERCHANTS))
-                .setMerchantCategory(pick(HIGH_RISK_MCC))
+                .setCustomerId(pick(props.customers()))
+                .setAccountId(pick(props.accounts()))
+                .setMerchantId(pick(props.merchants()))
+                .setMerchantCategory(pick(props.highRiskMcc()))
                 .setAmount(String.valueOf(15000 + random.nextInt(35000)))
                 .setCurrency("ZAR")
-                .setCountryCode(pick(NORMAL_COUNTRIES))
+                .setCountryCode(pick(props.normalCountries()))
                 .setIpAddress("45.33." + random.nextInt(255) + "." + random.nextInt(255))
                 .setOccurredAt(Instant.now())
                 .build();
@@ -77,13 +70,13 @@ public class TransactionPublisher {
         return TransactionReceived.newBuilder()
                 .setTransactionId(UUID.randomUUID().toString())
                 .setExternalRef("EXT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
-                .setCustomerId(pick(CUSTOMERS))
-                .setAccountId(pick(ACCOUNTS))
+                .setCustomerId(pick(props.customers()))
+                .setAccountId(pick(props.accounts()))
                 .setMerchantId("MERCH-HIGHRISK-001")
-                .setMerchantCategory(pick(HIGH_RISK_MCC))
+                .setMerchantCategory(pick(props.highRiskMcc()))
                 .setAmount(String.valueOf(75000 + random.nextInt(25000)))
                 .setCurrency("ZAR")
-                .setCountryCode(pick(BLOCKED_COUNTRIES))
+                .setCountryCode(pick(props.blockedCountries()))
                 .setIpAddress("104.21." + random.nextInt(255) + "." + random.nextInt(255))
                 .setOccurredAt(Instant.now())
                 .build();

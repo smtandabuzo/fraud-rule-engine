@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
 
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 
@@ -30,6 +31,9 @@ class TransactionPublisherTest {
     @Mock
     KafkaTemplate<String, TransactionReceived> kafkaTemplate;
 
+    @Mock
+    TransactionPublisherProperties props;
+
     @InjectMocks
     TransactionPublisher publisher;
 
@@ -38,6 +42,13 @@ class TransactionPublisherTest {
     void setUp() {
         lenient().when(kafkaTemplate.send(anyString(), anyString(), any()))
                 .thenReturn(CompletableFuture.completedFuture(null));
+        lenient().when(props.accounts()).thenReturn(List.of("ACC001", "ACC002", "ACC003", "ACC004", "ACC005"));
+        lenient().when(props.customers()).thenReturn(List.of("CUST001", "CUST002", "CUST003", "CUST004", "CUST005"));
+        lenient().when(props.merchants()).thenReturn(List.of("MERCH001", "MERCH002", "MERCH003", "MERCH004"));
+        lenient().when(props.normalMcc()).thenReturn(List.of("5411", "5812", "5912", "7011", "5944"));
+        lenient().when(props.highRiskMcc()).thenReturn(List.of("7995", "6211", "4829"));
+        lenient().when(props.normalCountries()).thenReturn(List.of("ZA", "ZA", "ZA", "GB", "US"));
+        lenient().when(props.blockedCountries()).thenReturn(List.of("NG", "KP", "IR"));
     }
 
     @Test
