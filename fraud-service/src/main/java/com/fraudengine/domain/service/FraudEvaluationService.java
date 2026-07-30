@@ -32,16 +32,19 @@ public class FraudEvaluationService {
     private final FraudEvaluationRepository fraudEvaluationRepository;
     private final FraudEvaluationMapper fraudEvaluationMapper;
     private final FraudEvaluationEventPublisher eventPublisher;
+    private final FraudMetrics fraudMetrics;
 
     public FraudEvaluationService(
             FraudRuleEngine fraudRuleEngine,
             FraudEvaluationRepository fraudEvaluationRepository,
             FraudEvaluationMapper fraudEvaluationMapper,
-            FraudEvaluationEventPublisher eventPublisher) {
+            FraudEvaluationEventPublisher eventPublisher,
+            FraudMetrics fraudMetrics) {
         this.fraudRuleEngine = fraudRuleEngine;
         this.fraudEvaluationRepository = fraudEvaluationRepository;
         this.fraudEvaluationMapper = fraudEvaluationMapper;
         this.eventPublisher = eventPublisher;
+        this.fraudMetrics = fraudMetrics;
     }
 
     @Observed(name = "fraud.evaluation", contextualName = "evaluate-transaction")
@@ -67,6 +70,7 @@ public class FraudEvaluationService {
 
             fraudEvaluationRepository.save(fraudEvaluationMapper.toEntity(evaluation));
             eventPublisher.publish(evaluation);
+            fraudMetrics.record(evaluation);
 
             log.info("evaluationId={} decision={} riskScore={}", evaluation.evaluationId(),
                     evaluation.decision().decisionName(), evaluation.riskScore());

@@ -45,6 +45,7 @@ class FraudEvaluationServiceTest {
     @Mock FraudEvaluationRepository fraudEvaluationRepository;
     @Mock FraudEvaluationMapper fraudEvaluationMapper;
     @Mock FraudEvaluationEventPublisher eventPublisher;
+    @Mock FraudMetrics fraudMetrics;
 
     @InjectMocks FraudEvaluationService service;
 
