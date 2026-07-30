@@ -3,6 +3,7 @@ package com.fraudengine.engine.rules;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.util.TransactionFixtures;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,7 +31,7 @@ class GeographicAnomalyRuleTest {
     void setUp() {
         lenient().when(ruleConfigService.getWeight(anyString())).thenReturn(45);
         lenient().when(ruleConfigService.getParameter(anyString(), anyString())).thenReturn(Optional.empty());
-        rule = new GeographicAnomalyRule(redis, ruleConfigService);
+        rule = new GeographicAnomalyRule(redis, ruleConfigService, ObservationRegistry.NOOP);
     }
 
     @Test

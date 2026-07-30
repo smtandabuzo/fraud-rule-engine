@@ -3,6 +3,7 @@ package com.fraudengine.engine.rules;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.util.TransactionFixtures;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,7 +28,7 @@ class TimeOfDayRuleTest {
     void setUp() {
         lenient().when(ruleConfigService.getWeight(anyString())).thenReturn(20);
         lenient().when(ruleConfigService.getParameter(anyString(), anyString())).thenReturn(Optional.empty());
-        rule = new TimeOfDayRule(ruleConfigService);
+        rule = new TimeOfDayRule(ruleConfigService, ObservationRegistry.NOOP);
     }
 
     @ParameterizedTest(name = "suspicious SAST hour={0}")

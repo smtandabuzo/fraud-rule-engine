@@ -5,6 +5,8 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.exception.FraudEngineException;
+import io.micrometer.context.ContextSnapshot;
+import io.micrometer.observation.annotation.Observed;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -29,14 +31,20 @@ public class FraudRuleEngine {
     // StructuredTaskScope (JEP 505) is still preview in Java 25.
     // Using newVirtualThreadPerTaskExecutor() — GA since Java 21 — gives the same
     // concurrent virtual-thread execution without requiring --enable-preview.
+    @Observed(name = "fraud.rule.engine", contextualName = "evaluate-rules")
     public EngineResult evaluate(Transaction transaction) {
         List<FraudRule> enabledRules = rules.stream()
                 .filter(r -> ruleConfigService.isEnabled(r.name()))
                 .toList();
 
+        ContextSnapshot snapshot = ContextSnapshot.captureAll();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<RuleResult>> futures = enabledRules.stream()
-                    .map(rule -> executor.submit(() -> rule.evaluate(transaction)))
+                    .map(rule -> executor.submit(() -> {
+                        try (ContextSnapshot.Scope ignored = snapshot.setThreadLocals()) {
+                            return rule.evaluate(transaction);
+                        }
+                    }))
                     .toList();
 
             List<RuleResult> results = futures.stream()

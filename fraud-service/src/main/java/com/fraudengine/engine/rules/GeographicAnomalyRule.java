@@ -4,6 +4,7 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.engine.AbstractFraudRule;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -13,8 +14,9 @@ public class GeographicAnomalyRule extends AbstractFraudRule {
 
     private final RedisCircuitBreakerFacade redis;
 
-    public GeographicAnomalyRule(RedisCircuitBreakerFacade redis, RuleConfigService ruleConfigService) {
-        super(ruleConfigService);
+    public GeographicAnomalyRule(RedisCircuitBreakerFacade redis, RuleConfigService ruleConfigService,
+                                 ObservationRegistry observationRegistry) {
+        super(ruleConfigService, observationRegistry);
         this.redis = redis;
     }
 

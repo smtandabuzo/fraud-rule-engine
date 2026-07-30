@@ -4,6 +4,7 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.engine.AbstractFraudRule;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -16,8 +17,9 @@ public class CountryBlocklistRule extends AbstractFraudRule {
 
     public CountryBlocklistRule(
             @Value("${fraud.rules.blocked-countries:NG,KP,IR}") String countries,
-            RuleConfigService ruleConfigService) {
-        super(ruleConfigService);
+            RuleConfigService ruleConfigService,
+            ObservationRegistry observationRegistry) {
+        super(ruleConfigService, observationRegistry);
         this.defaultBlockedCountries = Set.of(countries.split(","));
     }
 

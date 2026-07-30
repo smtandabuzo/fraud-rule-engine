@@ -3,6 +3,7 @@ package com.fraudengine.engine.rules;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.util.TransactionFixtures;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,7 +29,7 @@ class CountryBlocklistRuleTest {
     void setUp() {
         lenient().when(ruleConfigService.getWeight(anyString())).thenReturn(80);
         lenient().when(ruleConfigService.getParameter(anyString(), anyString())).thenReturn(Optional.empty());
-        rule = new CountryBlocklistRule("NG,KP,IR", ruleConfigService);
+        rule = new CountryBlocklistRule("NG,KP,IR", ruleConfigService, ObservationRegistry.NOOP);
     }
 
     @ParameterizedTest(name = "blocked country={0}")

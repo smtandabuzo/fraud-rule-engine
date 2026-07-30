@@ -4,6 +4,7 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.engine.AbstractFraudRule;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.stereotype.Component;
 
 import java.time.ZoneId;
@@ -13,8 +14,8 @@ public class TimeOfDayRule extends AbstractFraudRule {
 
     private static final ZoneId SAST = ZoneId.of("Africa/Johannesburg");
 
-    public TimeOfDayRule(RuleConfigService ruleConfigService) {
-        super(ruleConfigService);
+    public TimeOfDayRule(RuleConfigService ruleConfigService, ObservationRegistry observationRegistry) {
+        super(ruleConfigService, observationRegistry);
     }
 
     @Override

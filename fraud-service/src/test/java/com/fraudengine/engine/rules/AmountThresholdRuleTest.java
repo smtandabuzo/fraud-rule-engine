@@ -3,6 +3,7 @@ package com.fraudengine.engine.rules;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.util.TransactionFixtures;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,7 +28,7 @@ class AmountThresholdRuleTest {
     void setUp() {
         lenient().when(ruleConfigService.getWeight(anyString())).thenReturn(50);
         lenient().when(ruleConfigService.getParameter(anyString(), anyString())).thenReturn(Optional.empty());
-        rule = new AmountThresholdRule(new BigDecimal("50000"), ruleConfigService);
+        rule = new AmountThresholdRule(new BigDecimal("50000"), ruleConfigService, ObservationRegistry.NOOP);
     }
 
     @Test

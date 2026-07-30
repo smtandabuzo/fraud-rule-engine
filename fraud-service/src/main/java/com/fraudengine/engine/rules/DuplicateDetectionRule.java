@@ -4,6 +4,7 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.engine.AbstractFraudRule;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -18,8 +19,9 @@ public class DuplicateDetectionRule extends AbstractFraudRule {
     public DuplicateDetectionRule(
             RedisCircuitBreakerFacade redis,
             @Value("${fraud.rules.duplicate-window-seconds:300}") int defaultWindowSeconds,
-            RuleConfigService ruleConfigService) {
-        super(ruleConfigService);
+            RuleConfigService ruleConfigService,
+            ObservationRegistry observationRegistry) {
+        super(ruleConfigService, observationRegistry);
         this.redis = redis;
         this.defaultWindowSeconds = defaultWindowSeconds;
     }

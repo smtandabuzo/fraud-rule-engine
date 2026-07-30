@@ -4,6 +4,7 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.engine.AbstractFraudRule;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -16,8 +17,9 @@ public class MerchantRiskRule extends AbstractFraudRule {
 
     public MerchantRiskRule(
             @Value("${fraud.rules.high-risk-merchant-categories:7995,6211,4829}") String categories,
-            RuleConfigService ruleConfigService) {
-        super(ruleConfigService);
+            RuleConfigService ruleConfigService,
+            ObservationRegistry observationRegistry) {
+        super(ruleConfigService, observationRegistry);
         this.defaultHighRiskCategories = Set.of(categories.split(","));
     }
 

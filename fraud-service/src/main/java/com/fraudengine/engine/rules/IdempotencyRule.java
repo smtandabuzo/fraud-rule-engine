@@ -5,6 +5,7 @@ import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.engine.AbstractFraudRule;
 import com.fraudengine.persistence.repository.FraudEvaluationRepository;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -12,8 +13,9 @@ public class IdempotencyRule extends AbstractFraudRule {
 
     private final FraudEvaluationRepository fraudEvaluationRepository;
 
-    public IdempotencyRule(FraudEvaluationRepository fraudEvaluationRepository, RuleConfigService ruleConfigService) {
-        super(ruleConfigService);
+    public IdempotencyRule(FraudEvaluationRepository fraudEvaluationRepository, RuleConfigService ruleConfigService,
+                          ObservationRegistry observationRegistry) {
+        super(ruleConfigService, observationRegistry);
         this.fraudEvaluationRepository = fraudEvaluationRepository;
     }
 

@@ -4,6 +4,7 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.engine.AbstractFraudRule;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -16,8 +17,9 @@ public class NewAccountHighValueRule extends AbstractFraudRule {
 
     public NewAccountHighValueRule(
             @Value("${fraud.rules.high-value-threshold:10000}") BigDecimal defaultHighValueThreshold,
-            RuleConfigService ruleConfigService) {
-        super(ruleConfigService);
+            RuleConfigService ruleConfigService,
+            ObservationRegistry observationRegistry) {
+        super(ruleConfigService, observationRegistry);
         this.defaultHighValueThreshold = defaultHighValueThreshold;
     }
 

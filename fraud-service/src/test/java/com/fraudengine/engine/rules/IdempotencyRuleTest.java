@@ -4,6 +4,7 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.persistence.repository.FraudEvaluationRepository;
 import com.fraudengine.util.TransactionFixtures;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +27,7 @@ class IdempotencyRuleTest {
     @BeforeEach
     void setUp() {
         lenient().when(ruleConfigService.getWeight(anyString())).thenReturn(60);
-        rule = new IdempotencyRule(fraudEvaluationRepository, ruleConfigService);
+        rule = new IdempotencyRule(fraudEvaluationRepository, ruleConfigService, ObservationRegistry.NOOP);
     }
 
     @Test

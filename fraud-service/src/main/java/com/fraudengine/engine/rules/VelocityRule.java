@@ -4,6 +4,7 @@ import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.engine.AbstractFraudRule;
+import io.micrometer.observation.ObservationRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -20,8 +21,9 @@ public class VelocityRule extends AbstractFraudRule {
             RedisCircuitBreakerFacade redis,
             @Value("${fraud.rules.velocity-window-seconds:60}") int defaultWindowSeconds,
             @Value("${fraud.rules.velocity-max-transactions:5}") int defaultMaxTransactions,
-            RuleConfigService ruleConfigService) {
-        super(ruleConfigService);
+            RuleConfigService ruleConfigService,
+            ObservationRegistry observationRegistry) {
+        super(ruleConfigService, observationRegistry);
         this.redis = redis;
         this.defaultWindowSeconds = defaultWindowSeconds;
         this.defaultMaxTransactions = defaultMaxTransactions;
