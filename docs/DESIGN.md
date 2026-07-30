@@ -842,14 +842,24 @@ JaCoCo is configured in `fraud-service/pom.xml` with a **≥ 80% line coverage**
 
 ### CI enforcement
 
-`.github/workflows/ci.yml` runs on every push and pull request to `main`. The pipeline is structured as follows:
+`.github/workflows/ci.yml` runs on every push and pull request to `main`. Two jobs run in parallel:
+
+**Job: `terraform-validate`**
+
+| Step | Always runs | What it does |
+|---|---|---|
+| `terraform init -backend=false` | ✅ | Downloads providers; skips S3 state backend — no AWS credentials required |
+| `terraform fmt -check -recursive` | ✅ | Fails if any `.tf` file is not canonically formatted |
+| `terraform validate` | ✅ | Validates syntax and inter-module references without making API calls |
+
+**Job: `build-and-test`**
 
 | Step | Always runs | What it does |
 |---|---|---|
 | `mvn verify` | ✅ | Compiles, runs all tests, enforces 80% JaCoCo line coverage gate on fraud-service |
 | Upload JaCoCo report | ✅ | Coverage HTML report as GitHub Actions artifact (30-day retention) |
 | Upload Surefire reports | ✅ | Per-class XML test results as artifact |
-| Upload pact contracts | ✅ | Generated `fraud-service-transaction-service.json` as artifact — visible proof the contract ran |
+| Upload pact contracts | ✅ | Generated `fraud-service-transaction-service.json` and `analytics-service-fraud-service.json` as artifacts |
 | Publish pacts to PactFlow | When `PACT_BROKER_BASE_URL` secret is set | Pushes the contract to `https://capitec-7913e630.pactflow.io` with commit SHA and branch |
 | Ensure production environment | When `PACT_BROKER_BASE_URL` secret is set | Idempotent `POST /environments` to PactFlow REST API; 409 on repeat runs is ignored |
 | Publish provider verification to PactFlow | When `PACT_BROKER_BASE_URL` secret is set | Runs `TransactionReceivedBrokerVerificationTest` via Maven `-Dpact.verifier.publishResults=true` — posts verification result against this commit SHA |

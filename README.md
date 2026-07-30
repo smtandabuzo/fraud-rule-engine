@@ -500,10 +500,11 @@ HTML reports and CSV histograms from the last test run are in `load-tests/result
 
 ## CI
 
-The pipeline runs on every push and pull request to `main` via GitHub Actions (`.github/workflows/ci.yml`):
+The pipeline runs on every push and pull request to `main` via GitHub Actions (`.github/workflows/ci.yml`). Two jobs run in parallel:
 
-1. **Build and test** — `mvn verify` compiles all modules, runs the full test suite, and enforces the JaCoCo coverage gate (≥ 80% line coverage on business-logic classes).
-2. **Artifacts** — JaCoCo HTML report and Surefire XML results are uploaded on every run (30-day retention).
+1. **Terraform validate** — `terraform init -backend=false`, `terraform fmt -check -recursive`, and `terraform validate`. No AWS credentials required; catches formatting drift and inter-module reference errors before any infrastructure change lands.
+2. **Build and test** — `mvn verify` compiles all modules, runs the full test suite, and enforces the JaCoCo coverage gate (≥ 80% line coverage on business-logic classes).
+3. **Artifacts** — JaCoCo HTML report, Surefire XML results, and generated Pact contracts are uploaded on every run (30-day retention).
 
 Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run automatically on the Actions runner, which has Docker available. They skip when Docker is absent (local machines without a running daemon).
 
