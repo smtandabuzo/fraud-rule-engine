@@ -29,7 +29,7 @@ public class FraudMetrics {
         this.scoreDistribution = DistributionSummary.builder(SCORE)
                 .description("Distribution of fraud risk scores (0-100)")
                 .baseUnit("score")
-                .minimumExpectedValue(0.0)
+                .minimumExpectedValue(1.0)
                 .maximumExpectedValue(100.0)
                 .publishPercentileHistogram()
                 .register(registry);
