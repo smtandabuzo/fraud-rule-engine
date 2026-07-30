@@ -622,6 +622,24 @@ All three pacticipants pass `can-i-deploy`:
 
 `analytics-service` has no Production environment recorded because its pact is a **producer-defined contract**: the fraud-service team authored the `analytics-service` consumer expectations inside `FraudEvaluationCompletedContractTest` to document the guaranteed event shape before any real consumer exists. This is a deliberate pattern — it pins the `fraud.evaluation.completed` schema against breaking changes in CI and gives any future analytics-service team a machine-readable starting point. Because no real analytics-service pipeline calls `broker record-deployment`, PactFlow has no environment entry for it; `can-i-deploy` still passes because it only requires provider verification to exist, not that the consumer be recorded in an environment.
 
+**fraud-service** — `can-i-deploy` green · Consumer (`transaction.received`) + Provider (`fraud.evaluation.completed`)
+
+![fraud-service can-i-deploy — all required verification results published and successful](docs/images/pactflow-fraud-service-can-i-deploy.png)
+
+![fraud-service integrations — analytics-service (Consumer) and transaction-service (Provider)](docs/images/pactflow-fraud-service-integrations.png)
+
+**transaction-service** — `can-i-deploy` green · Provider (`transaction.received`)
+
+![transaction-service can-i-deploy — all required verification results published and successful](docs/images/pactflow-transaction-service-can-i-deploy.png)
+
+![transaction-service integration — fraud-service (Consumer, production)](docs/images/pactflow-transaction-service-integrations.png)
+
+**analytics-service** — `can-i-deploy` green · Consumer (`fraud.evaluation.completed`, producer-defined pact)
+
+![analytics-service can-i-deploy — all required verification results published and successful](docs/images/pactflow-analytics-service-can-i-deploy.png)
+
+![analytics-service integration — fraud-service (Provider, verified)](docs/images/pactflow-analytics-service-integrations.png)
+
 The CI pipeline publishes pacts, runs both provider verifications, records deployments for `transaction-service` and `fraud-service`, and gates `record-deployment` behind `can-i-deploy`. See [docs/DESIGN.md § Consumer-Driven Contract Tests](docs/DESIGN.md#consumer-driven-contract-tests) for the full PactFlow pipeline diagram and broker strategy.
 
 ## Design
