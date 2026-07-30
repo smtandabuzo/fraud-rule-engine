@@ -275,6 +275,7 @@
                             file writes. Repository tests require Docker and are covered
                             by the @DataJpaTest suite.
                         -->
+                        <param>com.fraudengine.FraudServiceIntegrationTest</param>
                         <param>com.fraudengine.kafka.producer.FraudEvaluationCompletedContractTest</param>
                         <param>com.fraudengine.persistence.*</param>
                     </excludedTestClasses>
