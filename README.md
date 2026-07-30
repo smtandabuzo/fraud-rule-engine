@@ -587,6 +587,15 @@ See [docs/DESIGN.md § Consumer-Driven Contract Tests](docs/DESIGN.md#consumer-d
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) for detailed architecture decisions, rule design rationale, concurrency model (Java 25 virtual threads via `Executors.newVirtualThreadPerTaskExecutor()`), API gateway design, security model, and resilience patterns.
 
+Key decisions are recorded as Architecture Decision Records in [`docs/adr/`](docs/adr/):
+
+| ADR | Decision |
+|---|---|
+| [ADR-0001](docs/adr/0001-avro-schema-registry.md) | Avro + Confluent Schema Registry over plain JSON for Kafka event serialization |
+| [ADR-0002](docs/adr/0002-redis-rate-limiting.md) | Redis token bucket over in-memory Caffeine for multi-replica rate limiting |
+| [ADR-0003](docs/adr/0003-append-only-evaluation-entity.md) | Append-only `FraudEvaluationEntity` with `@Immutable` for audit trail integrity |
+| [ADR-0004](docs/adr/0004-command-query-separation.md) | CQS split of `FraudEvaluationService` into separate command and query services |
+
 ## Technology stack
 
 | Concern | Choice |
