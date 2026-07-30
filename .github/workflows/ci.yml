@@ -48,7 +48,13 @@ jobs:
           cache: 'maven'
 
       - name: Run mutation tests
-        run: mvn verify -pl fraud-common,fraud-service -am -B --no-transfer-progress -DskipPitest=false
+        run: |
+          # Compile to Java 21 target: PIT 1.19.1 bundles an ASM version that predates
+          # Java 25 GA and cannot parse class file major version 69. Java 21 (version 65)
+          # is fully supported. This codebase uses no Java 22+ language features.
+          mvn verify -pl fraud-common,fraud-service -am -B --no-transfer-progress \
+            -DskipPitest=false \
+            -Dmaven.compiler.release=21
 
       - name: Upload PIT mutation report
         if: always()
