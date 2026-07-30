@@ -572,6 +572,17 @@ The pre-provisioned dashboard (`docker/grafana/dashboards/fraud-engine.json`) lo
 4. **Infrastructure** — Redis circuit breaker state, Kafka consumer lag
 5. **Fraud domain** — decision rate by outcome (APPROVED / FLAGGED / BLOCKED), risk score p50/p95/p99
 
+### Grafana Alert Rules
+
+Two unified alert rules are provisioned via `docker/grafana/provisioning/alerting/fraud-engine-alerts.yaml` and load automatically on Grafana startup (no manual configuration required):
+
+| Alert | PromQL condition | For | Severity | Rationale |
+|---|---|---|---|---|
+| **Blocked Transaction Rate High** | `sum(rate(fraud_decisions_total{job="fraud-service",decision="BLOCKED"}[5m])) > 0.05` | 2 min | warning | A rate above 3 blocks/minute sustained for 2 minutes is either an active fraud wave or a miscalibrated rule. The 2-minute window prevents false positives from a single batch of flagged test transactions. |
+| **Risk Score p99 Elevated** | `histogram_quantile(0.99, sum(rate(fraud_risk_score_bucket{job="fraud-service"}[5m])) by (le)) > 80` | 5 min | critical | A p99 above 80 for 5 minutes means 1 in 100 evaluations is scoring in the extreme risk band. Isolated spikes are expected; persistence at this level indicates either a new fraud pattern or a scoring rule weight regression. |
+
+The Prometheus datasource is pinned with `uid: prometheus` in `provisioning/datasources/prometheus.yaml` so alert rule references are deterministic across restarts. Both rules use `noDataState: NoData` — a scrape gap does not auto-resolve an alert.
+
 ### Running on Kubernetes
 
 ```bash

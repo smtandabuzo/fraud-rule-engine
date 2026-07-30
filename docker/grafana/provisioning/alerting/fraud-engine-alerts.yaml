@@ -1,0 +1,131 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: Fraud Engine
+    folder: Fraud Engine Alerts
+    interval: 1m
+    rules:
+
+      # ── Alert 1: Blocked Transaction Rate High ───────────────────────────────
+      # Fires when the 5-minute blocked-decision rate exceeds 3 transactions/minute
+      # (0.05/s) for at least 2 consecutive minutes. A sustained spike indicates
+      # either an active fraud wave or overly aggressive rule thresholds.
+      - uid: fraud-blocked-rate-high
+        title: Blocked Transaction Rate High
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              expr: >-
+                sum(rate(fraud_decisions_total{job="fraud-service",decision="BLOCKED"}[5m]))
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 0.05
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
+        noDataState: NoData
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: >-
+            Blocked decision rate {{ $values.A.Value | printf "%.4f" }}/s exceeds threshold (0.05/s)
+          description: >-
+            Sustained blocked transaction rate may indicate an active fraud wave or
+            miscalibrated rule thresholds. Cross-reference with
+            fraud_decisions_total{decision="APPROVED"} to determine if total volume
+            increased or only the blocked fraction spiked.
+        labels:
+          severity: warning
+          team: fraud-engineering
+
+      # ── Alert 2: Risk Score p99 Elevated ────────────────────────────────────
+      # Fires when the 99th percentile risk score exceeds 80 for 5 consecutive
+      # minutes. A persistently high p99 suggests broad mis-scoring or a new
+      # fraud pattern affecting many customers.
+      - uid: fraud-risk-score-p99-elevated
+        title: Risk Score p99 Elevated
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              expr: >-
+                histogram_quantile(
+                  0.99,
+                  sum(rate(fraud_risk_score_bucket{job="fraud-service"}[5m])) by (le)
+                )
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 80
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - A
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: C
+              type: threshold
+        noDataState: NoData
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            p99 risk score {{ $values.A.Value | printf "%.1f" }} above 80 for 5 minutes
+          description: >-
+            The 99th-percentile fraud risk score has remained above 80 for 5 consecutive
+            minutes. This may indicate a scoring rule regression or a broad fraud
+            campaign. Review recent rule-engine weight changes and compare p50/p95
+            percentiles on the Fraud Engine dashboard.
+        labels:
+          severity: critical
+          team: fraud-engineering
