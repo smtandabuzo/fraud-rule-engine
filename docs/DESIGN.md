@@ -74,6 +74,7 @@
   - [Test Scenarios](#test-scenarios)
   - [Findings and Production Mitigations](#findings-and-production-mitigations)
 - [What I Would Add With More Time](#what-i-would-add-with-more-time)
+- [Architecture Decision Records](#architecture-decision-records)
 
 ---
 
@@ -862,7 +863,7 @@ Line coverage measures which lines executed, not whether the assertions would ca
 **Local runs are skipped by default** (`skipPitest=true` in `fraud-service/pom.xml`). To run locally:
 
 ```bash
-mvn test pitest:mutationCoverage -pl fraud-common,fraud-service -am -DskipPitest=false
+mvn verify -pl fraud-common,fraud-service -am -DskipPitest=false
 # report: fraud-service/target/pit-reports/index.html
 ```
 
@@ -1069,3 +1070,16 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 - ~~**OpenTelemetry distributed tracing**~~ — implemented: W3C `traceparent` propagation across HTTP and Kafka; see `§ Distributed Tracing`.
 - ~~**Schema Registry**~~ — implemented: Confluent Schema Registry 7.8 with Avro SpecificRecord, BACKWARD compatibility; see `§ Event Schema Contract`.
 - ~~**API gateway**~~ — implemented: Spring Cloud Gateway with per-key rate limiting, circuit breaking, correlation ID propagation; see `§ API Gateway`.
+
+---
+
+## Architecture Decision Records
+
+Key decisions are recorded as ADRs in `docs/adr/`. Each ADR documents the context at the time of the decision, the alternatives considered, and the consequences accepted.
+
+| ADR | Title | Status |
+|---|---|---|
+| [ADR-0001](adr/0001-avro-schema-registry.md) | Use Apache Avro with Confluent Schema Registry for Kafka event serialization | Accepted |
+| [ADR-0002](adr/0002-redis-rate-limiting.md) | Use Redis-backed token bucket for API rate limiting | Accepted |
+| [ADR-0003](adr/0003-append-only-evaluation-entity.md) | Append-only `FraudEvaluationEntity` with Hibernate `@Immutable` | Accepted |
+| [ADR-0004](adr/0004-command-query-separation.md) | Separate `FraudEvaluationService` (commands) from `FraudEvaluationQueryService` (queries) | Accepted |

@@ -560,7 +560,7 @@ mvn -pl fraud-common,fraud-service verify -am -B
 # They skip automatically when Docker is unavailable
 
 # Mutation testing (PIT) — skipped by default, enable explicitly
-mvn test pitest:mutationCoverage -pl fraud-common,fraud-service -am -B -DskipPitest=false
+mvn verify -pl fraud-common,fraud-service -am -B -DskipPitest=false
 ```
 
 Coverage report: `fraud-service/target/site/jacoco/index.html`  

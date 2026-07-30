@@ -48,7 +48,7 @@ jobs:
           cache: 'maven'
 
       - name: Run mutation tests
-        run: mvn test pitest:mutationCoverage -pl fraud-common,fraud-service -am -B --no-transfer-progress -DskipPitest=false
+        run: mvn verify -pl fraud-common,fraud-service -am -B --no-transfer-progress -DskipPitest=false
 
       - name: Upload PIT mutation report
         if: always()
