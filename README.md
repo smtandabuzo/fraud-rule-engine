@@ -500,11 +500,11 @@ HTML reports and CSV histograms from the last test run are in `load-tests/result
 
 ## CI
 
-The pipeline runs on every push and pull request to `main` via GitHub Actions (`.github/workflows/ci.yml`). Two jobs run in parallel:
+The pipeline runs on every push and pull request to `main` via GitHub Actions (`.github/workflows/ci.yml`). Three jobs run in parallel:
 
 1. **Terraform validate** — `terraform init -backend=false`, `terraform fmt -check -recursive`, and `terraform validate`. No AWS credentials required; catches formatting drift and inter-module reference errors before any infrastructure change lands.
-2. **Build and test** — `mvn verify` compiles all modules, runs the full test suite, and enforces the JaCoCo coverage gate (≥ 80% line coverage on business-logic classes).
-3. **Artifacts** — JaCoCo HTML report, Surefire XML results, and generated Pact contracts are uploaded on every run (30-day retention).
+2. **Build and test** — `mvn verify` compiles all modules, runs the full test suite, and enforces the JaCoCo coverage gate (≥ 80% line coverage on business-logic classes). JaCoCo HTML report, Surefire XML results, and generated Pact contracts are uploaded as artifacts (30-day retention).
+3. **Mutation testing** — PIT (pitest-maven 1.17.0) re-runs the test suite against mutated bytecode (negated conditionals, removed return values, swapped arithmetic operators, etc.) and fails if the mutation score falls below **70%**. The HTML report is uploaded as an artifact. PIT is skipped during local `mvn verify` (`skipPitest=true`) and enabled explicitly in CI (`-DskipPitest=false`).
 
 Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run automatically on the Actions runner, which has Docker available. They skip when Docker is absent (local machines without a running daemon).
 
@@ -558,9 +558,13 @@ mvn -pl fraud-common,fraud-service verify -am -B
 
 # Repository integration tests require Docker (Testcontainers + PostgreSQL)
 # They skip automatically when Docker is unavailable
+
+# Mutation testing (PIT) — skipped by default, enable explicitly
+mvn test pitest:mutationCoverage -pl fraud-common,fraud-service -am -B -DskipPitest=false
 ```
 
-Coverage report is generated at `fraud-service/target/site/jacoco/index.html`.
+Coverage report: `fraud-service/target/site/jacoco/index.html`  
+Mutation report: `fraud-service/target/pit-reports/index.html`
 
 ### Contract tests (Pact)
 

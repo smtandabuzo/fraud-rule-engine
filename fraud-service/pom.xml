@@ -155,6 +155,11 @@
         </dependency>
     </dependencies>
 
+    <properties>
+        <!-- Set to false in CI via -DskipPitest=false to enable mutation testing -->
+        <skipPitest>true</skipPitest>
+    </properties>
+
     <build>
         <plugins>
             <plugin>
@@ -226,6 +231,70 @@
                                 </rule>
                             </rules>
                         </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.pitest</groupId>
+                <artifactId>pitest-maven</artifactId>
+                <version>1.17.0</version>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-junit5-plugin</artifactId>
+                        <version>1.2.2</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <skip>${skipPitest}</skip>
+                    <!--
+                        Target only business logic. Excludes: DTOs, entities, mappers,
+                        Spring config beans, Kafka config, repositories, and pure
+                        exception marker classes that have no decision logic.
+                    -->
+                    <targetClasses>
+                        <param>com.fraudengine.api.controller.*</param>
+                        <param>com.fraudengine.api.validation.*</param>
+                        <param>com.fraudengine.domain.service.*</param>
+                        <param>com.fraudengine.domain.model.*</param>
+                        <param>com.fraudengine.engine.*</param>
+                        <param>com.fraudengine.exception.GlobalExceptionHandler</param>
+                        <param>com.fraudengine.kafka.consumer.*</param>
+                        <param>com.fraudengine.kafka.producer.*</param>
+                        <param>com.fraudengine.persistence.specification.*</param>
+                        <param>com.fraudengine.security.ApiKeyAuthFilter</param>
+                        <param>com.fraudengine.security.ApiKeyValidator</param>
+                    </targetClasses>
+                    <targetTests>
+                        <param>com.fraudengine.*</param>
+                    </targetTests>
+                    <excludedTestClasses>
+                        <!--
+                            Pact tests write to target/pacts/ on every run; executing
+                            them once per mutant would produce hundreds of duplicate
+                            file writes. Repository tests require Docker and are covered
+                            by the @DataJpaTest suite.
+                        -->
+                        <param>com.fraudengine.kafka.producer.FraudEvaluationCompletedContractTest</param>
+                        <param>com.fraudengine.persistence.*</param>
+                    </excludedTestClasses>
+                    <mutationThreshold>70</mutationThreshold>
+                    <coverageThreshold>70</coverageThreshold>
+                    <failWhenNoMutations>false</failWhenNoMutations>
+                    <outputFormats>
+                        <outputFormat>HTML</outputFormat>
+                        <outputFormat>XML</outputFormat>
+                    </outputFormats>
+                    <!-- Prevents timestamped subdirectory so the CI artifact path is stable -->
+                    <timestampedReports>false</timestampedReports>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>mutation-coverage</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>mutationCoverage</goal>
+                        </goals>
                     </execution>
                 </executions>
             </plugin>

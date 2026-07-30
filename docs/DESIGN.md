@@ -851,9 +851,24 @@ This keeps the entity model as the authoritative schema definition while maintai
 
 JaCoCo is configured in `fraud-service/pom.xml` with a **≥ 80% line coverage** gate bound to the `verify` phase. Spring Boot wiring (config beans, seeders, Kafka config, DTO records, JPA entities) is excluded from measurement — only business-logic classes (rules, services, controllers, validators, engine, exception handlers) count toward the threshold. Current coverage: **86.7%**.
 
+### Mutation testing
+
+Line coverage measures which lines executed, not whether the assertions would catch a defect. PIT (pitest-maven 1.17.0 + pitest-junit5-plugin 1.2.2) runs in CI to measure **mutation score** — the percentage of artificially introduced defects (negated conditionals, removed return values, swapped arithmetic operators, etc.) that are caught by at least one test.
+
+**Scope.** PIT targets the same business-logic boundary as JaCoCo: rule engine, domain services, controllers, Kafka consumer/producer, security filters, exception handler, and the Specification builder. DTOs, JPA entities, MapStruct mappers, Spring config classes, and Kafka config are excluded. Pact and `@DataJpaTest` test classes are excluded from the mutation run to prevent Pact file side-effects and Docker dependencies.
+
+**Threshold.** CI fails if mutation score or line coverage within the PIT run falls below **70%**. This is deliberately lower than the JaCoCo gate — a 70% mutation score against the rule engine is a much stronger signal than 80% line coverage across all classes.
+
+**Local runs are skipped by default** (`skipPitest=true` in `fraud-service/pom.xml`). To run locally:
+
+```bash
+mvn test pitest:mutationCoverage -pl fraud-common,fraud-service -am -DskipPitest=false
+# report: fraud-service/target/pit-reports/index.html
+```
+
 ### CI enforcement
 
-`.github/workflows/ci.yml` runs on every push and pull request to `main`. Two jobs run in parallel:
+`.github/workflows/ci.yml` runs on every push and pull request to `main`. Three jobs run in parallel:
 
 **Job: `terraform-validate`**
 
@@ -862,6 +877,13 @@ JaCoCo is configured in `fraud-service/pom.xml` with a **≥ 80% line coverage**
 | `terraform init -backend=false` | ✅ | Downloads providers; skips S3 state backend — no AWS credentials required |
 | `terraform fmt -check -recursive` | ✅ | Fails if any `.tf` file is not canonically formatted |
 | `terraform validate` | ✅ | Validates syntax and inter-module references without making API calls |
+
+**Job: `mutation-test`**
+
+| Step | Always runs | What it does |
+|---|---|---|
+| `mvn test pitest:mutationCoverage` | ✅ | Runs PIT against business-logic classes; fails if mutation score < 70% |
+| Upload PIT report | ✅ | Mutation HTML report as GitHub Actions artifact (30-day retention) |
 
 **Job: `build-and-test`**
 
