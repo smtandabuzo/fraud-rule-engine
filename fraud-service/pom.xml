@@ -153,6 +153,12 @@
             <version>${pact.version}</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>au.com.dius.pact.provider</groupId>
+            <artifactId>junit5</artifactId>
+            <version>${pact.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <properties>
@@ -277,6 +283,7 @@
                         -->
                         <param>com.fraudengine.FraudServiceIntegrationTest</param>
                         <param>com.fraudengine.kafka.producer.FraudEvaluationCompletedContractTest</param>
+                        <param>com.fraudengine.kafka.producer.FraudEvaluationCompletedBrokerVerificationTest</param>
                         <param>com.fraudengine.persistence.*</param>
                     </excludedTestClasses>
                     <mutationThreshold>70</mutationThreshold>

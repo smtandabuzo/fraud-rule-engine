@@ -144,6 +144,19 @@ jobs:
         env:
           PACT_BROKER_VERIFY: "true"
 
+      - name: Publish fraud-service provider verification to Pact Broker
+        if: env.PACT_BROKER_BASE_URL != ''
+        run: |
+          mvn test -pl fraud-common,fraud-service -am \
+            -Dtest="FraudEvaluationCompletedBrokerVerificationTest" \
+            -Dsurefire.failIfNoSpecifiedTests=false \
+            -Dpact.verifier.publishResults=true \
+            -Dpact.provider.version="${{ github.sha }}" \
+            -Dpact.provider.branch="${{ github.ref_name }}" \
+            -B --no-transfer-progress
+        env:
+          PACT_BROKER_VERIFY: "true"
+
       - name: Record transaction-service deployment to production
         if: env.PACT_BROKER_BASE_URL != ''
         run: |
