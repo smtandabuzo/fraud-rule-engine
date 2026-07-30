@@ -223,7 +223,8 @@ class FraudEvaluationControllerTest {
         mockMvc.perform(get("/api/v1/evaluations")
                         .param("decision", "UNKNOWN")
                         .header("X-API-Key", VALID_KEY))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").isNotEmpty());
     }
 
     @Test
@@ -271,7 +272,8 @@ class FraudEvaluationControllerTest {
     void findById_invalidUuidFormat_returns400() throws Exception {
         mockMvc.perform(get("/api/v1/evaluations/not-a-valid-uuid")
                         .header("X-API-Key", VALID_KEY))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid value for parameter 'evaluationId': expected UUID"));
     }
 
     // ── GET / (paginated list) ────────────────────────────────────────────────
