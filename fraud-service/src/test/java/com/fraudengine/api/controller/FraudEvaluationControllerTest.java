@@ -6,6 +6,7 @@ import com.fraudengine.api.dto.response.FraudEvaluationResponse;
 import com.fraudengine.api.dto.response.RuleMetadataResponse;
 import com.fraudengine.api.dto.response.RuleResultResponse;
 import com.fraudengine.domain.model.FraudEvaluation;
+import com.fraudengine.domain.service.FraudEvaluationQueryService;
 import com.fraudengine.domain.service.FraudEvaluationService;
 import com.fraudengine.domain.service.FraudRuleQueryService;
 import com.fraudengine.exception.CustomerScopeViolationException;
@@ -60,6 +61,7 @@ class FraudEvaluationControllerTest {
 
     @MockBean ApiKeyValidator apiKeyValidator;
     @MockBean FraudEvaluationService fraudEvaluationService;
+    @MockBean FraudEvaluationQueryService fraudEvaluationQueryService;
     @MockBean FraudRuleQueryService fraudRuleQueryService;
     @MockBean FraudEvaluationMapper fraudEvaluationMapper;
     @MockBean com.fraudengine.domain.service.RuleConfigService ruleConfigService;
@@ -243,7 +245,7 @@ class FraudEvaluationControllerTest {
     @Test
     void findById_existingId_returns200WithEvaluation() throws Exception {
         UUID id = sampleEntity.getId();
-        when(fraudEvaluationService.findById(eq(id), isNull())).thenReturn(sampleEntity);
+        when(fraudEvaluationQueryService.findById(eq(id), isNull())).thenReturn(sampleEntity);
         when(fraudEvaluationMapper.toResponse(sampleEntity)).thenReturn(sampleResponse);
 
         mockMvc.perform(get("/api/v1/evaluations/{id}", id)
@@ -255,7 +257,7 @@ class FraudEvaluationControllerTest {
     @Test
     void findById_unknownId_returns404() throws Exception {
         UUID id = UUID.randomUUID();
-        when(fraudEvaluationService.findById(eq(id), isNull()))
+        when(fraudEvaluationQueryService.findById(eq(id), isNull()))
                 .thenThrow(new EvaluationNotFoundException("Evaluation not found: " + id));
 
         mockMvc.perform(get("/api/v1/evaluations/{id}", id)
@@ -275,7 +277,7 @@ class FraudEvaluationControllerTest {
 
     @Test
     void findAll_noFilters_returns200PagedResults() throws Exception {
-        when(fraudEvaluationService.findAll(isNull(), isNull(), any(Pageable.class), isNull()))
+        when(fraudEvaluationQueryService.findAll(isNull(), isNull(), any(Pageable.class), isNull()))
                 .thenReturn(new PageImpl<>(List.of(sampleEntity)));
         when(fraudEvaluationMapper.toResponse(sampleEntity)).thenReturn(sampleResponse);
 
@@ -379,7 +381,7 @@ class FraudEvaluationControllerTest {
             return Optional.empty();
         }).when(apiKeyValidator).validate(any());
 
-        when(fraudEvaluationService.findById(eq(id), eq(Set.of("CUST-OTHER"))))
+        when(fraudEvaluationQueryService.findById(eq(id), eq(Set.of("CUST-OTHER"))))
                 .thenThrow(new CustomerScopeViolationException("CUST001"));
 
         mockMvc.perform(get("/api/v1/evaluations/{id}", id)
@@ -396,7 +398,7 @@ class FraudEvaluationControllerTest {
             return Optional.empty();
         }).when(apiKeyValidator).validate(any());
 
-        when(fraudEvaluationService.findAll(isNull(), eq("CUST-OTHER"), any(Pageable.class), eq(Set.of("CUST001"))))
+        when(fraudEvaluationQueryService.findAll(isNull(), eq("CUST-OTHER"), any(Pageable.class), eq(Set.of("CUST001"))))
                 .thenThrow(new CustomerScopeViolationException("CUST-OTHER"));
 
         mockMvc.perform(get("/api/v1/evaluations")

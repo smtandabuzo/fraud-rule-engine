@@ -3,6 +3,7 @@ package com.fraudengine.api.controller;
 import com.fraudengine.api.dto.request.TransactionAssessmentRequest;
 import com.fraudengine.api.dto.response.FraudEvaluationResponse;
 import com.fraudengine.domain.model.Transaction;
+import com.fraudengine.domain.service.FraudEvaluationQueryService;
 import com.fraudengine.domain.service.FraudEvaluationService;
 import com.fraudengine.domain.service.FraudRuleQueryService;
 import com.fraudengine.api.dto.response.EvaluationStatsResponse;
@@ -37,14 +38,17 @@ import java.util.UUID;
 public class FraudEvaluationController {
 
     private final FraudEvaluationService fraudEvaluationService;
+    private final FraudEvaluationQueryService fraudEvaluationQueryService;
     private final FraudRuleQueryService fraudRuleQueryService;
     private final FraudEvaluationMapper fraudEvaluationMapper;
 
     public FraudEvaluationController(
             FraudEvaluationService fraudEvaluationService,
+            FraudEvaluationQueryService fraudEvaluationQueryService,
             FraudRuleQueryService fraudRuleQueryService,
             FraudEvaluationMapper fraudEvaluationMapper) {
         this.fraudEvaluationService = fraudEvaluationService;
+        this.fraudEvaluationQueryService = fraudEvaluationQueryService;
         this.fraudRuleQueryService = fraudRuleQueryService;
         this.fraudEvaluationMapper = fraudEvaluationMapper;
     }
@@ -89,7 +93,7 @@ public class FraudEvaluationController {
     public FraudEvaluationResponse findById(@PathVariable UUID evaluationId,
             @AuthenticationPrincipal ValidatedApiKey apiKey) {
         return fraudEvaluationMapper.toResponse(
-                fraudEvaluationService.findById(evaluationId, apiKey.allowedCustomerIds()));
+                fraudEvaluationQueryService.findById(evaluationId, apiKey.allowedCustomerIds()));
     }
 
     @GetMapping
@@ -104,7 +108,7 @@ public class FraudEvaluationController {
             String customerId,
             @PageableDefault(size = 20, sort = "evaluatedAt") Pageable pageable,
             @AuthenticationPrincipal ValidatedApiKey apiKey) {
-        return fraudEvaluationService.findAll(decision, customerId, pageable, apiKey.allowedCustomerIds())
+        return fraudEvaluationQueryService.findAll(decision, customerId, pageable, apiKey.allowedCustomerIds())
                 .map(fraudEvaluationMapper::toResponse);
     }
 
