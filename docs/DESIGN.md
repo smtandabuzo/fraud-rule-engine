@@ -857,7 +857,7 @@ JaCoCo is configured in `fraud-service/pom.xml` with a **≥ 80% line coverage**
 
 Line coverage measures which lines executed, not whether the assertions would catch a defect. PIT (pitest-maven 1.19.1 + pitest-junit5-plugin 1.2.2) runs in CI to measure **mutation score** — the percentage of artificially introduced defects (negated conditionals, removed return values, swapped arithmetic operators, etc.) that are caught by at least one test.
 
-**Scope.** PIT targets the same business-logic boundary as JaCoCo: rule engine, domain services, controllers, Kafka consumer/producer, security filters, exception handler, and the Specification builder. DTOs, JPA entities, MapStruct mappers, Spring config classes, and Kafka config are excluded. Three test classes are excluded from the mutation run: the Pact contract test (prevents Pact file side-effects), the `@DataJpaTest` Testcontainers suite, and `FraudServiceIntegrationTest`. The latter two are excluded because PIT forks a JVM per mutant — Testcontainers would attempt to start PostgreSQL and Redis inside each fork, exhausting the minion timeout before any test could run.
+**Scope.** PIT targets the same business-logic boundary as JaCoCo: rule engine, domain services, controllers, Kafka consumer/producer, security filters, exception handler, and the Specification builder. DTOs, JPA entities, MapStruct mappers, Spring config classes, and Kafka config are excluded. Four test classes are excluded from the mutation run: the Pact consumer contract test (`FraudEvaluationCompletedContractTest`, prevents Pact file side-effects per mutant), the Pact broker verification test (`FraudEvaluationCompletedBrokerVerificationTest`, broker-dependent and would exhaust the minion timeout per fork), the `@DataJpaTest` Testcontainers suite, and `FraudServiceIntegrationTest`. The latter two are excluded because PIT forks a JVM per mutant — Testcontainers would attempt to start PostgreSQL and Redis inside each fork, exhausting the minion timeout before any test could run.
 
 **Threshold.** CI fails if mutation score or line coverage within the PIT run falls below **70%**. This is deliberately lower than the JaCoCo gate — a 70% mutation score against the rule engine is a much stronger signal than 80% line coverage across all classes.
 
@@ -929,21 +929,25 @@ The test reconstructs a `TransactionReceived` Avro record from the pact-provided
 
 ```
 mvn verify
-  └─ fraud-service tests      → generates fraud-service-transaction-service.json
+  └─ fraud-service tests       → generates fraud-service-transaction-service.json
+                                  and analytics-service-fraud-service.json
   └─ transaction-service tests → reads pact file via @PactFolder, verifies both interactions
 
 Upload pact-contracts artifact                    (always)
 Publish pacts to PactFlow                         (when PACT_BROKER_BASE_URL set)
 Ensure production environment                     (idempotent POST /environments, 409 ignored)
-Publish provider verification to PactFlow         (when PACT_BROKER_BASE_URL set)
+Publish transaction-service provider verification (when PACT_BROKER_BASE_URL set)
   └─ TransactionReceivedBrokerVerificationTest reads from broker
+  └─ -Dpact.verifier.publishResults=true posts result against this SHA
+Publish fraud-service provider verification       (when PACT_BROKER_BASE_URL set)
+  └─ FraudEvaluationCompletedBrokerVerificationTest reads analytics-service pact from broker
   └─ -Dpact.verifier.publishResults=true posts result against this SHA
 Record transaction-service deployment             (pact-broker record-deployment)
 Can I deploy? (fraud-service)                     (hard gate — fails build if unverified)
 Record fraud-service deployment                   (pact-broker record-deployment)
 ```
 
-**PactFlow.** The full round-trip is wired: the consumer pact is published with the commit SHA and branch; `TransactionReceivedBrokerVerificationTest` runs against the broker using `-Dpact.verifier.publishResults=true` and `-Dpact.provider.version=$SHA` as Maven system properties, posting the verification result back to PactFlow. `transaction-service` is then recorded as deployed to the `production` environment, which is what `can-i-deploy --to-environment=production` checks against. The gate is hard: a schema-breaking change in the Kafka producer that fails provider verification, or a missing deployment record, blocks the build.
+**PactFlow.** The full round-trip is wired: the consumer pacts are published with the commit SHA and branch; `TransactionReceivedBrokerVerificationTest` (transaction-service as provider) and `FraudEvaluationCompletedBrokerVerificationTest` (fraud-service as provider for the analytics-service pact) each run against the broker using `-Dpact.verifier.publishResults=true` and `-Dpact.provider.version=$SHA`, posting verification results back to PactFlow. `transaction-service` is then recorded as deployed to the `production` environment, which is what `can-i-deploy --to-environment=production` checks against. The gate is hard: a schema-breaking change in either Kafka producer that fails provider verification, or a missing deployment record, blocks the build.
 
 ### What is intentionally not covered
 

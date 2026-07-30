@@ -500,25 +500,32 @@ HTML reports and CSV histograms from the last test run are in `load-tests/result
 
 ## CI
 
-The pipeline runs on every push and pull request to `main` via GitHub Actions (`.github/workflows/ci.yml`). Three jobs run in parallel:
+The pipeline runs on every push and pull request to `main` via GitHub Actions (`.github/workflows/ci.yml`). Three jobs run **in parallel**, completing the full pipeline in under 5 minutes:
 
-1. **Terraform validate** — `terraform init -backend=false`, `terraform fmt -check -recursive`, and `terraform validate`. No AWS credentials required; catches formatting drift and inter-module reference errors before any infrastructure change lands.
-2. **Build and test** — `mvn verify` compiles all modules, runs the full test suite, and enforces the JaCoCo coverage gate (≥ 80% line coverage on business-logic classes). JaCoCo HTML report, Surefire XML results, and generated Pact contracts are uploaded as artifacts (30-day retention).
-3. **Mutation testing** — PIT (pitest-maven 1.19.1) re-runs the test suite against mutated bytecode (negated conditionals, removed return values, swapped arithmetic operators, etc.) and fails if the mutation score falls below **70%**. The HTML report is uploaded as an artifact. PIT is skipped during local `mvn verify` (`skipPitest=true`) and enabled explicitly in CI (`-DskipPitest=false`).
+| Job | What it does | Typical duration |
+|---|---|---|
+| **Terraform Format & Validate** | `terraform init -backend=false`, `fmt -check -recursive`, `validate`. No AWS credentials required; catches formatting drift and inter-module reference errors before any infrastructure change lands. | ~25s |
+| **Mutation Testing (PIT)** | PIT 1.19.1 re-runs the test suite against mutated bytecode (negated conditionals, removed return values, swapped arithmetic operators, etc.) and fails the build if the mutation score falls below **70%**. Compiled to Java 22 target for ASM compatibility. HTML + XML reports uploaded as artifacts (30-day retention). | ~4m 37s |
+| **Build, Test & Coverage** | `mvn verify` across all four modules: compiles, runs the full test suite (unit + `@DataJpaTest` + Testcontainers integration tests), enforces the JaCoCo gate (≥ 80% line coverage on business-logic classes), publishes both Kafka pacts to PactFlow, runs both provider verifications, and gates `record-deployment` behind `can-i-deploy`. JaCoCo HTML, Surefire XML, and generated Pact contracts uploaded as artifacts. | ~3m 49s |
 
 Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run automatically on the Actions runner, which has Docker available. They skip when Docker is absent (local machines without a running daemon).
 
 ### Latest Verified Run
 
-| Field | Value |
-|---|---|
-| Run | [30336557836](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/30336557836/job/90202601957) |
-| Status | ✅ Build, Test & Coverage — **succeeded** |
-| Finished | 2026-07-28T07:01:28Z |
-| Duration | 4m 40s |
-| Tests | **205 run, 0 failures, 0 errors, 1 skipped** (177 fraud-service + 9 transaction-service + 19 api-gateway) |
-| Coverage gate | ✅ All coverage checks have been met (≥ 80% line) |
-| Modules | Fraud Rule Engine ✅ · Fraud Common ✅ · Transaction Service ✅ · Fraud Service ✅ · API Gateway ✅ |
+CI #52 — [`c8bb41a`](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/30555109898) · `main` · 2026-07-30
+
+| Job | Status | Duration |
+|---|---|---|
+| Terraform Format & Validate | ✅ passed | 25s |
+| Mutation Testing (PIT) | ✅ passed (score ≥ 70%) | 4m 37s |
+| Build, Test & Coverage | ✅ passed | 3m 49s |
+| **Total** | **✅ Success** | **4m 42s** |
+
+Artifacts produced: PIT mutation report · JaCoCo coverage report · Surefire test results · generated Pact contracts (4 total, 30-day retention).
+
+![All workflows — 52 runs, latest green](docs/images/ci-run-52-all-workflows.png)
+
+![CI #52 — all three jobs passed](docs/images/ci-run-52-summary.png)
 
 ## Observability
 
@@ -568,20 +575,76 @@ Mutation report: `fraud-service/target/pit-reports/index.html`
 
 ### Contract tests (Pact)
 
-The `transaction.received` Kafka contract is verified with consumer-driven contract testing (Pact v4). `fraud-service` owns the consumer specification; `transaction-service` verifies it. The two steps must run in order:
+Consumer-driven contract tests (Pact v4) cover both Kafka contracts. `fraud-service` plays **two roles** in the broker:
+
+| Role | Pacticipant | Contract | Event |
+|---|---|---|---|
+| Consumer | `fraud-service` → `transaction-service` | `TransactionReceivedContractTest` | `transaction.received` |
+| Provider | `fraud-service` ← `analytics-service` | `FraudEvaluationCompletedContractTest` + `FraudEvaluationCompletedBrokerVerificationTest` | `fraud.evaluation.completed` |
+
+**Service dependency map**
+
+```
+transaction-service  ──(transaction.received)──▶  fraud-service  ──(fraud.evaluation.completed)──▶  analytics-service
+     Provider                                   Consumer + Provider                                        Consumer
+```
+
+- `transaction-service` publishes raw transaction events; `fraud-service` consumes them to trigger rule evaluation.
+- `fraud-service` publishes evaluation outcomes; `analytics-service` (and any future downstream) consumes them.
+- `api-gateway` routes REST traffic to `fraud-service`; it is not a Pact pacticipant.
+
+**Running the contracts locally**
 
 ```bash
-# 1. Consumer — generates the pact file
+# Contract 1 — fraud-service consumes transaction.received
+# Step 1: Consumer generates the pact file
 mvn -pl fraud-common,fraud-service test -am -B -Dtest=TransactionReceivedContractTest
 # Writes: fraud-service/target/pacts/fraud-service-transaction-service.json
 
-# 2. Provider — reads the pact file and verifies each interaction
+# Step 2: Provider verifies
 mvn -pl fraud-common,transaction-service test -am -B -Dtest=TransactionReceivedContractVerificationTest
+
+# Contract 2 — fraud-service produces fraud.evaluation.completed
+# Step 1: Consumer pact file generated by fraud-service test (simulates analytics-service expectations)
+mvn -pl fraud-common,fraud-service test -am -B -Dtest=FraudEvaluationCompletedContractTest
+# Writes: fraud-service/target/pacts/analytics-service-fraud-service.json
+
+# Step 2: Provider verification runs against PactFlow broker in CI only (PACT_BROKER_VERIFY=true)
 ```
 
-The provider test resolves the pact via `@PactFolder("../fraud-service/target/pacts")`. Both steps run automatically in CI under `mvn verify`.
+`TransactionReceivedContractVerificationTest` resolves its pact via `@PactFolder("../fraud-service/target/pacts")` and runs locally. `FraudEvaluationCompletedBrokerVerificationTest` pulls pacts from PactFlow and only runs in CI (`PACT_BROKER_VERIFY=true`).
 
-See [docs/DESIGN.md § Consumer-Driven Contract Tests](docs/DESIGN.md#consumer-driven-contract-tests) for the full strategy rationale and the PactFlow broker pipeline (`can-i-deploy` gate, deployment recording).
+**PactFlow broker state (as of 2026-07-30, commit `c8bb41a`)**
+
+All three pacticipants pass `can-i-deploy`:
+
+| Pacticipant | Role | Can Deploy? | Environment |
+|---|---|---|---|
+| `fraud-service` | Consumer + Provider | ✅ | Production |
+| `transaction-service` | Provider | ✅ | Production |
+| `analytics-service` | Consumer | ✅ | — (simulated; no `record-deployment` step) |
+
+`analytics-service` has no Production environment recorded because its pact is a **producer-defined contract**: the fraud-service team authored the `analytics-service` consumer expectations inside `FraudEvaluationCompletedContractTest` to document the guaranteed event shape before any real consumer exists. This is a deliberate pattern — it pins the `fraud.evaluation.completed` schema against breaking changes in CI and gives any future analytics-service team a machine-readable starting point. Because no real analytics-service pipeline calls `broker record-deployment`, PactFlow has no environment entry for it; `can-i-deploy` still passes because it only requires provider verification to exist, not that the consumer be recorded in an environment.
+
+**fraud-service** (Consumer + Provider)
+
+![fraud-service — can-i-deploy green](docs/images/pactflow-fraud-service-can-i-deploy.png)
+
+![fraud-service — integrations: analytics-service (C) and transaction-service (P)](docs/images/pactflow-fraud-service-integrations.png)
+
+**transaction-service** (Provider)
+
+![transaction-service — can-i-deploy green](docs/images/pactflow-transaction-service-can-i-deploy.png)
+
+![transaction-service — integration: fraud-service (C)](docs/images/pactflow-transaction-service-integrations.png)
+
+**analytics-service** (Consumer — producer-defined pact)
+
+![analytics-service — can-i-deploy green](docs/images/pactflow-analytics-service-can-i-deploy.png)
+
+![analytics-service — integration: fraud-service (P) verified](docs/images/pactflow-analytics-service-integrations.png)
+
+The CI pipeline publishes pacts, runs both provider verifications, records deployments for `transaction-service` and `fraud-service`, and gates `record-deployment` behind `can-i-deploy`. See [docs/DESIGN.md § Consumer-Driven Contract Tests](docs/DESIGN.md#consumer-driven-contract-tests) for the full PactFlow pipeline diagram and broker strategy.
 
 ## Design
 
