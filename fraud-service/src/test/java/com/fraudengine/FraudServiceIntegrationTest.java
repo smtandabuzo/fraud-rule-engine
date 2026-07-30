@@ -1,0 +1,151 @@
+package com.fraudengine;
+
+import com.fraudengine.kafka.producer.FraudEvaluationEventPublisher;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Full-context integration test.
+ *
+ * Verifies that all Spring beans wire up correctly (context loads) and that the
+ * primary REST path works end-to-end: security filter → controller → rule engine
+ * → PostgreSQL → response. Kafka event publishing is mocked so no broker is required.
+ *
+ * Skips automatically when Docker is unavailable (@Testcontainers disabledWithoutDocker).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers(disabledWithoutDocker = true)
+class FraudServiceIntegrationTest {
+
+    private static final String TEST_API_KEY = "integration-test-key-abc123xyz456";
+
+    @Container
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withDatabaseName("testdb")
+            .withUsername("testuser")
+            .withPassword("testpass");
+
+    @Container
+    static GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine")
+            .withExposedPorts(6379);
+
+    @Autowired TestRestTemplate restTemplate;
+
+    // Mocked so KafkaTemplate.send() is never called — no Kafka broker required.
+    @MockBean FraudEvaluationEventPublisher fraudEvaluationEventPublisher;
+
+    @DynamicPropertySource
+    static void configureProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url",      postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+
+        registry.add("spring.data.redis.host", redis::getHost);
+        registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
+
+        // Kafka: unreachable bootstrap + PLAINTEXT prevents SSL truststore loading.
+        // Listener containers start but immediately get connection-refused without
+        // blocking context startup.
+        registry.add("spring.kafka.bootstrap-servers",            () -> "localhost:9999");
+        registry.add("spring.kafka.properties.security.protocol", () -> "PLAINTEXT");
+
+        // Provide a raw key so ApiKeyDataSeeder creates a SYSTEM client on startup.
+        registry.add("API_KEY_PAYMENT_GATEWAY", () -> TEST_API_KEY);
+    }
+
+    @Test
+    void contextLoads() {
+        // Passes if and only if the full Spring context assembles without error:
+        // security filter chain, rule engine, all services, JPA repositories,
+        // Redis circuit breaker facade, Kafka factories, and observability config.
+    }
+
+    @Test
+    void assess_validLowRiskRequest_returns200WithDecision() {
+        ResponseEntity<Map> response = restTemplate.exchange(
+                "/api/v1/evaluations/assess",
+                HttpMethod.POST,
+                requestWithKey(assessmentBody("itg-txn-001")),
+                Map.class
+        );
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).containsKey("decision");
+        assertThat((String) response.getBody().get("decision"))
+                .isIn("APPROVED", "FLAGGED", "BLOCKED");
+        assertThat(response.getBody().get("transactionId")).isEqualTo("itg-txn-001");
+    }
+
+    @Test
+    void assess_missingApiKey_returns401() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        ResponseEntity<String> response = restTemplate.exchange(
+                "/api/v1/evaluations/assess",
+                HttpMethod.POST,
+                new HttpEntity<>(assessmentBody("itg-noauth-001"), headers),
+                String.class
+        );
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void assess_duplicateTransactionId_returns409() {
+        restTemplate.exchange("/api/v1/evaluations/assess", HttpMethod.POST,
+                requestWithKey(assessmentBody("itg-dup-001")), Map.class);
+
+        ResponseEntity<Map> second = restTemplate.exchange(
+                "/api/v1/evaluations/assess", HttpMethod.POST,
+                requestWithKey(assessmentBody("itg-dup-001")), Map.class);
+
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    // ── helpers ───────────────────────────────────────────────────────────────
+
+    private HttpEntity<String> requestWithKey(String body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-API-Key", TEST_API_KEY);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return new HttpEntity<>(body, headers);
+    }
+
+    private String assessmentBody(String transactionId) {
+        return """
+                {
+                    "transactionId":    "%s",
+                    "externalRef":      "EXT-%s",
+                    "customerId":       "9901015001234",
+                    "accountId":        "ACC-ITG-001",
+                    "merchantId":       "MERCH-ITG-001",
+                    "merchantCategory": "5411",
+                    "amount":           150.00,
+                    "currency":         "ZAR",
+                    "countryCode":      "ZA",
+                    "ipAddress":        "196.1.1.1",
+                    "occurredAt":       "2026-07-29T10:00:00Z"
+                }
+                """.formatted(transactionId, transactionId);
+    }
+}
