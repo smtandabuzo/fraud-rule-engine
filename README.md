@@ -33,7 +33,9 @@ The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, A
 - [Load Testing](#load-testing)
 - [CI](#ci)
   - [Latest Verified Run](#latest-verified-run)
+- [Observability](#observability)
 - [Running Tests](#running-tests)
+  - [Contract Tests (Pact)](#contract-tests-pact)
 - [Design Document](#design)
 - [Technology Stack](#technology-stack)
 
@@ -492,6 +494,22 @@ Repository integration tests (`@DataJpaTest` + Testcontainers PostgreSQL) run au
 | Coverage gate | ✅ All coverage checks have been met (≥ 80% line) |
 | Modules | Fraud Rule Engine ✅ · Fraud Common ✅ · Transaction Service ✅ · Fraud Service ✅ · API Gateway ✅ |
 
+## Observability
+
+### Metrics
+
+All modules expose `/actuator/prometheus`. Prometheus scrapes every 15 s; a pre-provisioned Grafana dashboard (`docker/grafana/dashboards/fraud-engine.json`) covers HTTP request rate (by URI and status), p50/p95/p99 latency, 5xx error rate, HikariCP connection pool saturation and timeout rate, JVM heap utilisation, live and peak virtual-thread counts, GC pause time, Redis circuit-breaker state, and Kafka consumer lag on `transaction.received`.
+
+### Distributed tracing
+
+`fraud-service` and `api-gateway` instrument with Micrometer Tracing backed by the OpenTelemetry SDK. Spans are exported via OTLP HTTP (port 4318) to Jaeger. The default sampling probability is **5 %** (`OTEL_SAMPLING_PROBABILITY=0.05`) — raise it to `1.0` locally when debugging. `X-Correlation-ID` is injected at the gateway edge (generated if absent), forwarded to fraud-service on the mutated request, and echoed on the response, enabling log/span correlation independent of the trace backend.
+
+### Structured logging
+
+All non-`local` profiles emit JSON (Logstash-Logback-Encoder). Every line carries MDC fields `traceId`, `spanId`, `clientName`, `transactionId`, and `customerId`, which correlate directly with Jaeger spans via `traceId`.
+
+See [docs/DESIGN.md § Distributed Tracing](docs/DESIGN.md#distributed-tracing) and [§ Metrics and Monitoring](docs/DESIGN.md#metrics-and-monitoring) for the full span instrumentation inventory, sampling rate rationale, and Grafana panel breakdown.
+
 ## Running tests
 
 ```bash
@@ -510,6 +528,23 @@ mvn -pl fraud-common,fraud-service verify -am -B
 ```
 
 Coverage report is generated at `fraud-service/target/site/jacoco/index.html`.
+
+### Contract tests (Pact)
+
+The `transaction.received` Kafka contract is verified with consumer-driven contract testing (Pact v4). `fraud-service` owns the consumer specification; `transaction-service` verifies it. The two steps must run in order:
+
+```bash
+# 1. Consumer — generates the pact file
+mvn -pl fraud-common,fraud-service test -am -B -Dtest=TransactionReceivedContractTest
+# Writes: fraud-service/target/pacts/fraud-service-transaction-service.json
+
+# 2. Provider — reads the pact file and verifies each interaction
+mvn -pl fraud-common,transaction-service test -am -B -Dtest=TransactionReceivedContractVerificationTest
+```
+
+The provider test resolves the pact via `@PactFolder("../fraud-service/target/pacts")`. Both steps run automatically in CI under `mvn verify`.
+
+See [docs/DESIGN.md § Consumer-Driven Contract Tests](docs/DESIGN.md#consumer-driven-contract-tests) for the full strategy rationale and the PactFlow broker pipeline (`can-i-deploy` gate, deployment recording).
 
 ## Design
 
