@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+
+  <!--
+    Route all Maven traffic through Capitec's Artifactory virtual repo so Docker
+    build containers never need to reach external registries directly.
+    packages.confluent.io is blocked by Zscaler inside Docker build containers;
+    capitec-libs-release proxies it (and Maven Central) transparently.
+
+    The Zscaler root CA must be imported into the JDK truststore before Maven
+    runs — this is done in each service Dockerfile before this settings.xml
+    is used, so TLS inspection is handled correctly.
+  -->
+  <mirrors>
+    <mirror>
+      <id>capitec-artifactory</id>
+      <mirrorOf>*</mirrorOf>
+      <url>https://capitecbank.jfrog.io/artifactory/capitec-libs-release</url>
+    </mirror>
+  </mirrors>
+
+</settings>

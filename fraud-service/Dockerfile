@@ -1,3 +1,9 @@
+# Provides the Confluent Maven JARs without touching packages.confluent.io.
+# The cp-schema-registry image ships kafka-avro-serializer and its Confluent
+# transitive deps; using it as a source stage works on any machine where
+# Docker Hub is reachable (Capitec or external).
+FROM confluentinc/cp-schema-registry:7.8.0 AS confluent-jars
+
 FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 
@@ -9,10 +15,27 @@ RUN keytool -importcert -noprompt -alias zscaler-root \
     -keystore "$JAVA_HOME/lib/security/cacerts" \
     -storepass changeit
 
+# Seed Confluent JARs into the local Maven repo from the schema-registry image.
+# Generated POMs are minimal; the service POMs declare all Confluent artifacts
+# explicitly so Maven puts every JAR on the compile classpath without needing
+# transitive resolution through packages.confluent.io.
+COPY --from=confluent-jars /usr/share/java/schema-registry /tmp/confluent-jars
+RUN for artifact in kafka-avro-serializer kafka-schema-serializer \
+                    kafka-schema-registry-client common-utils common-config; do \
+      jar=$(find /tmp/confluent-jars -name "${artifact}-7.8.0.jar" 2>/dev/null | head -1); \
+      if [ -n "$jar" ]; then \
+        mvn install:install-file -q \
+          -DgroupId=io.confluent -DartifactId="$artifact" \
+          -Dversion=7.8.0 -Dpackaging=jar -DgeneratePom=true \
+          -Dfile="$jar"; \
+      fi; \
+    done
+
 COPY pom.xml .
 COPY fraud-common/pom.xml fraud-common/
 COPY fraud-service/pom.xml fraud-service/
 COPY transaction-service/pom.xml transaction-service/
+COPY api-gateway/pom.xml api-gateway/
 RUN mvn dependency:go-offline -pl fraud-common,fraud-service -B
 
 COPY fraud-common/src fraud-common/src
