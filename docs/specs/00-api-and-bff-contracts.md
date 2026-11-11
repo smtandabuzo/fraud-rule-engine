@@ -2,6 +2,10 @@
 
 ## Purpose & Scope
 
+## Referenced Baseline Specs (Must Preserve)
+- `docs/specs/00-fraud-rules-and-scoring.md`
+- `docs/specs/00-api-and-bff-contracts.md`
+
 Baseline of the routes and contracts implemented by the reactive API Gateway, `fraud-service` REST/security layer, and React/Express Frontend BFF. The BFF keeps the OIDC session and backend API key server-side; the browser calls same-origin `/bff` endpoints. Kafka schemas are listed only to distinguish those asynchronous contracts from REST.
 
 ## Key Entry Points (Classes, Schemas & Routes)
