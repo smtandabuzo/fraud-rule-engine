@@ -1,0 +1,216 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App";
+
+const session = {
+  id: "local-admin",
+  name: "Local Admin",
+  email: "admin@example.test",
+  roles: ["SSO_Admin"],
+};
+
+const dashboard = {
+  evaluations: {
+    totalEvaluations: 100,
+    approved: 80,
+    flagged: 12,
+    blocked: 8,
+    averageRiskScore: 18.5,
+  },
+  rules: {
+    totalRules: 9,
+    activeRules: 8,
+    rulesByCategory: {
+      "Transaction & Amount Risk": 1,
+      "Account Risk": 1,
+    },
+    activeRulesByCategory: {
+      "Transaction & Amount Risk": 1,
+      "Account Risk": 1,
+    },
+  },
+  activeRules: [
+    { name: "AMOUNT_THRESHOLD", description: "Flags high-value transactions", category: "Transaction & Amount Risk", maxScore: 50 },
+  ],
+  recentEvaluations: [{
+    evaluationId: "e-1",
+    transactionId: "txn-100",
+    customerId: "cust-1",
+    decision: "APPROVED",
+    riskScore: 0,
+    evaluatedAt: "2026-11-10T12:00:00Z",
+  }],
+};
+
+describe("Fraud Operations dashboard", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("shows SSO sign-in when there is no authenticated session", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ message: "Unauthorized" }), { status: 401 }),
+    ));
+
+    render(<App />);
+
+    expect(await screen.findByRole("link", { name: /continue with sso/i })).toHaveAttribute("href", "/auth/login");
+  });
+
+  it("shows metrics and admin navigation for an SSO admin", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json(session))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json({ content: [{
+        eventId: "audit-1", actorId: "another-user", actorRoles: ["SSO_Editor"],
+        actionType: "RULE_PROPOSED", targetResourceId: "proposal-1",
+        beforeState: {}, afterState: {}, correlationId: "corr-1", occurredAt: "2026-11-10T12:00:00Z",
+      }] }))
+      .mockResolvedValueOnce(Response.json({ content: [
+        { proposalId: "own", ruleName: "AMOUNT_THRESHOLD", proposerId: "local-admin", proposerRoles: ["SSO_Admin"], weight: 55, enabled: true, parameters: {}, status: "PENDING", approverId: null, rejectionReason: null, createdAt: "2026-11-10T12:00:00Z", updatedAt: "2026-11-10T12:00:00Z" },
+        { proposalId: "other", ruleName: "AMOUNT_THRESHOLD", proposerId: "another-user", proposerRoles: ["SSO_Editor"], weight: 60, enabled: false, parameters: {}, status: "PENDING", approverId: null, rejectionReason: null, createdAt: "2026-11-10T12:00:00Z", updatedAt: "2026-11-10T12:00:00Z" },
+      ] }))
+      .mockResolvedValueOnce(Response.json({
+        AMOUNT_THRESHOLD: { ruleName: "AMOUNT_THRESHOLD", weight: 50, enabled: true, parameters: { threshold: "50000" }, updatedAt: "2026-11-10T12:00:00Z" },
+      })));
+
+    render(<App />);
+
+    expect(await screen.findByText("Good day, Local")).toBeInTheDocument();
+    expect(screen.getByText("Rules by category")).toBeInTheDocument();
+    expect(screen.getByText("Evaluation audit log")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Evaluations" })).toHaveAttribute("href", "#evaluations");
+    expect(screen.getByText("Configuration changes require independent approval")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Rule change proposals" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "System audit log" })).toBeInTheDocument();
+    expect(screen.getByText("RULE_PROPOSED")).toBeInTheDocument();
+    const approvalButtons = screen.getAllByRole("button", { name: "Approve" });
+    expect(approvalButtons[0]).toBeDisabled();
+    expect(approvalButtons[1]).toBeEnabled();
+    expect(screen.getByText("Independent approver required")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Submit proposal" })).toBeEnabled());
+    expect(screen.getByText("SSO_Admin")).toBeInTheDocument();
+    expect(screen.getByText("80")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("AMOUNT THRESHOLD")).toBeInTheDocument());
+    const navigationColors = [
+      ["Fraud rules", "active-rules"],
+      ["Change proposals", "active-proposals"],
+      ["System audit", "active-system-audit"],
+      ["Evaluations", "active-evaluations"],
+    ];
+    for (const [label, selectedClass] of navigationColors) {
+      const link = screen.getByRole("link", { name: label });
+      fireEvent.click(link);
+      await waitFor(() => expect(link).toHaveClass(selectedClass));
+    }
+  });
+
+  it("does not show privileged navigation to a normal user", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...session, roles: ["User"] }))
+      .mockResolvedValueOnce(Response.json(dashboard)));
+
+    render(<App />);
+
+    await screen.findByText("Good day, Local");
+    expect(screen.queryByText("SSO_Admin")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /manage rules/i })).not.toBeInTheDocument();
+  });
+
+  it("loads filtered transactions and full rule details from dashboard metrics", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...session, roles: ["User"] }))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json({
+        content: [{
+          evaluationId: "e-flagged",
+          transactionId: "txn-flagged",
+          customerId: "cust-2",
+          decision: "FLAGGED",
+          riskScore: 42,
+          evaluatedAt: "2026-11-10T12:00:00Z",
+        }],
+        totalElements: 1,
+        totalPages: 1,
+        number: 0,
+        size: 20,
+      }))
+      .mockResolvedValueOnce(Response.json({
+        evaluationId: "e-flagged",
+        transactionId: "txn-flagged",
+        customerId: "cust-2",
+        decision: "FLAGGED",
+        riskScore: 42,
+        evaluatedAt: "2026-11-10T12:00:00Z",
+        ruleResults: [{ ruleName: "VELOCITY_CHECK", triggered: true, score: 42, reason: "Unusual transaction frequency" }],
+      }))
+      .mockResolvedValueOnce(Response.json({
+        content: [{ evaluationId: "e-all", transactionId: "txn-all", customerId: "cust-3", decision: "APPROVED", riskScore: 0, evaluatedAt: "2026-11-10T12:00:00Z" }],
+        totalElements: 1,
+        totalPages: 1,
+        number: 0,
+        size: 20,
+      }))
+      .mockResolvedValueOnce(Response.json({
+        content: [{ evaluationId: "e-blocked", transactionId: "txn-blocked", customerId: "cust-4", decision: "BLOCKED", riskScore: 90, evaluatedAt: "2026-11-10T12:00:00Z" }],
+        totalElements: 1,
+        totalPages: 1,
+        number: 0,
+        size: 20,
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    const lastFetchUrl = () => {
+      const lastCall = fetchMock.mock.lastCall;
+      if (!lastCall) {
+        throw new Error("Expected fetch to have been called");
+      }
+      return new URL(lastCall[0], window.location.origin);
+    };
+
+    render(<App />);
+
+    expect(await screen.findByRole("link", { name: "Total evaluations: 100. View transactions" })).toHaveAttribute("href", "#evaluations");
+    expect(screen.getByRole("link", { name: "Blocked transactions: 8. Review blocked" })).toHaveAttribute("href", "#evaluations");
+    const activeRulesMetric = screen.getByRole("link", { name: "Active fraud rules: 8. View rules" });
+    expect(activeRulesMetric).toHaveAttribute("href", "#rules");
+    fireEvent.click(screen.getByRole("link", { name: "Flagged transactions: 12. Review flagged" }));
+
+    expect(await screen.findByText("txn-flagged")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("decision=FLAGGED"),
+      expect.objectContaining({ credentials: "same-origin" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "View details" }));
+    expect(await screen.findByText("Unusual transaction frequency")).toBeInTheDocument();
+    expect(screen.getByText("VELOCITY_CHECK")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "Total evaluations: 100. View transactions" }));
+    expect(await screen.findByText("txn-all")).toBeInTheDocument();
+    const allEvaluationsUrl = lastFetchUrl();
+    expect(allEvaluationsUrl.pathname).toBe("/bff/evaluations");
+    expect(allEvaluationsUrl.searchParams.has("decision")).toBe(false);
+
+    fireEvent.click(screen.getByRole("link", { name: "Blocked transactions: 8. Review blocked" }));
+    expect(await screen.findByText("txn-blocked")).toBeInTheDocument();
+    const blockedEvaluationsUrl = lastFetchUrl();
+    expect(blockedEvaluationsUrl.searchParams.get("decision")).toBe("BLOCKED");
+
+    fireEvent.click(activeRulesMetric);
+    await waitFor(() => expect(window.location.hash).toBe("#rules"));
+  });
+
+  it("updates the selected workspace navigation section", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...session, roles: ["User"] }))
+      .mockResolvedValueOnce(Response.json(dashboard)));
+
+    render(<App />);
+
+    const rulesLink = await screen.findByRole("link", { name: "Fraud rules" });
+    fireEvent.click(rulesLink);
+    await waitFor(() => expect(rulesLink).toHaveAttribute("aria-current", "location"));
+    expect(screen.getByRole("link", { name: "Evaluations" })).not.toHaveAttribute("aria-current", "location");
+  });
+});
