@@ -7,14 +7,6 @@ FROM confluentinc/cp-schema-registry:7.8.0 AS confluent-jars
 FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 
-# Zscaler performs SSL inspection on all HTTPS traffic; import its root CA so
-# Maven can reach Maven Central and other HTTPS repositories.
-COPY docker/zscaler-root.crt /tmp/zscaler-root.crt
-RUN keytool -importcert -noprompt -alias zscaler-root \
-    -file /tmp/zscaler-root.crt \
-    -keystore "$JAVA_HOME/lib/security/cacerts" \
-    -storepass changeit
-
 # Seed Confluent JARs into the local Maven repo from the schema-registry image.
 # Generated POMs are minimal; the service POMs declare all Confluent artifacts
 # explicitly so Maven puts every JAR on the compile classpath without needing
@@ -43,12 +35,7 @@ COPY fraud-service/src fraud-service/src
 RUN mvn -pl fraud-common,fraud-service package -DskipTests -B
 
 FROM eclipse-temurin:25-jre-alpine
-COPY docker/zscaler-root.crt /tmp/zscaler-root.crt
-RUN addgroup -S app && adduser -S app -G app && \
-    keytool -importcert -noprompt -alias zscaler-root \
-    -file /tmp/zscaler-root.crt \
-    -keystore "$JAVA_HOME/lib/security/cacerts" \
-    -storepass changeit
+RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
 COPY --from=build /app/fraud-service/target/*.jar app.jar
 USER app

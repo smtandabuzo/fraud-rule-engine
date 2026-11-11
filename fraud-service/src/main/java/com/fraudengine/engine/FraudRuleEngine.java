@@ -6,6 +6,7 @@ import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.exception.FraudEngineException;
 import io.micrometer.context.ContextSnapshot;
+import io.micrometer.context.ContextSnapshotFactory;
 import io.micrometer.observation.annotation.Observed;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -19,6 +20,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 public class FraudRuleEngine {
+
+    private static final ContextSnapshotFactory CONTEXT_SNAPSHOT_FACTORY = ContextSnapshotFactory.builder().build();
 
     private final List<FraudRule> rules;
     private final RuleConfigService ruleConfigService;
@@ -37,7 +40,7 @@ public class FraudRuleEngine {
                 .filter(r -> ruleConfigService.isEnabled(r.name()))
                 .toList();
 
-        ContextSnapshot snapshot = ContextSnapshot.captureAll();
+        ContextSnapshot snapshot = CONTEXT_SNAPSHOT_FACTORY.captureAll();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<RuleResult>> futures = enabledRules.stream()
                     .map(rule -> executor.submit(() -> {
@@ -87,6 +90,10 @@ public class FraudRuleEngine {
         return rules.stream()
                 .filter(r -> ruleConfigService.isEnabled(r.name()))
                 .toList();
+    }
+
+    public List<FraudRule> allRules() {
+        return List.copyOf(rules);
     }
 
     public record EngineResult(List<RuleResult> ruleResults, int totalScore, FraudDecision decision) {}

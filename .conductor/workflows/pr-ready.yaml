@@ -1,0 +1,65 @@
+workflow:
+  name: fraud-rule-engine-pr-ready
+  description: Full reactor verification, 80% JaCoCo coverage gate, and frontend production build check.
+  entry_point: full_java_verify
+  runtime:
+    provider: copilot
+
+agents:
+  - name: full_java_verify
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn verify -B --no-transfer-progress
+    routes:
+      - to: fix_verify_or_coverage
+        when: "exit_code != 0"
+      - to: full_frontend_verify
+
+  - name: fix_verify_or_coverage
+    model: auto
+    prompt: |
+      `JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn verify` failed (either a test failure or the `fraud-service` 80% JaCoCo line-coverage gate).
+      1. Inspect the error output below.
+      2. If JaCoCo coverage failed, check `fraud-service/target/site/jacoco/jacoco.csv` for modified classes with uncovered lines and add targeted JUnit 5 unit tests.
+      3. Use your connected IntelliJ IDEA MCP symbol lookup rather than scanning unrelated packages.
+      4. Do NOT run `mvn` yourself; the next step re-runs `JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn verify`.
+
+      MAVEN VERIFY OUTPUT:
+      {{ full_java_verify.output.stderr[-4000:] }}
+      {{ full_java_verify.output.stdout[-4000:] }}
+    routes:
+      - to: reverify_java_gate
+
+  - name: reverify_java_gate
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn verify -B --no-transfer-progress
+    routes:
+      - to: full_frontend_verify
+
+  - name: full_frontend_verify
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        cd frontend && npm test -- --run && npm run build
+    routes:
+      - to: pr_summary
+
+  - name: pr_summary
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        echo "=== PR Verification Passed ==="
+        git diff --stat main...HEAD || git status -s
+    routes:
+      - to: $end

@@ -1,0 +1,129 @@
+workflow:
+  name: fraud-rule-engine-token-optimized
+  description: Spec-driven Java & TypeScript implementation with IntelliJ MCP and zero-token verification gates.
+  entry_point: load_spec
+  runtime:
+    provider: copilot
+  input:
+    spec_file:
+      type: string
+      required: true
+      description: Path to the isolated markdown task spec (e.g., docs/specs/01-task.md)
+    target_layer:
+      type: string
+      default: "all"
+      description: "Scope filter: java, frontend, or all"
+
+agents:
+  - name: load_spec
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        if [ ! -f "{{ workflow.input.spec_file }}" ]; then
+          echo "Spec file not found: {{ workflow.input.spec_file }}" && exit 1
+        fi
+        cat "{{ workflow.input.spec_file }}"
+    routes:
+      - to: implement_changes
+
+  - name: implement_changes
+    model: auto
+    prompt: |
+      Implement the specification below for `fraud-rule-engine`.
+
+      TOKEN-SAVING RULES:
+      1. Use your connected IntelliJ IDEA MCP server tools (symbol search, usages, inspections) to locate exact classes and TypeScript interfaces. Do NOT run broad grep searches or read entire unrelated files.
+      2. Modify only files required by the spec within target_layer={{ workflow.input.target_layer }}.
+      3. Follow `.github/copilot-instructions.md` strictly (Avro `.avsc` source edits only, append-only `FraudEvaluationEntity`, reactive `api-gateway`, BFF-only secrets).
+      4. Do NOT run `mvn` or `npm` commands yourself—automated verification steps run immediately after you finish.
+      5. The user manages containers and images with Podman Desktop. `docker compose` is acceptable only when its Docker-compatible connection/context targets Podman's engine managed by Podman Desktop; never start or target a separate Docker Engine. Do not independently build, pull, remove, or otherwise manage images/containers; tell the user which services/profile to start if local services are required.
+
+      SPECIFICATION:
+      {{ load_spec.output.stdout }}
+    routes:
+      - to: verify_java
+        when: "{{ workflow.input.target_layer in ['java', 'all'] }}"
+      - to: verify_frontend
+
+  - name: verify_java
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        CHANGED_JAVA=$(git diff --name-only HEAD | grep -E '\.(java|avsc|xml)$' || true)
+        if [ -z "$CHANGED_JAVA" ]; then
+          echo "SKIPPED: No Java or Avro files modified."
+          exit 0
+        fi
+        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
+    routes:
+      - to: fix_java_failures
+        when: "exit_code != 0"
+      - to: verify_frontend
+        when: "{{ workflow.input.target_layer == 'all' }}"
+      - to: final_summary
+
+  - name: fix_java_failures
+    model: auto
+    prompt: |
+      The Java build/test verification failed. Use your connected IntelliJ IDEA MCP diagnostics and the error excerpt below to fix the exact failing class or test. Do not scan unrelated modules.
+
+      MAVEN OUTPUT:
+      {{ verify_java.output.stderr[-3000:] }}
+      {{ verify_java.output.stdout[-3000:] }}
+    routes:
+      - to: reverify_java
+
+  - name: reverify_java
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn -pl fraud-common,fraud-service test -am -B --no-transfer-progress
+    routes:
+      - to: verify_frontend
+        when: "{{ workflow.input.target_layer == 'all' }}"
+      - to: final_summary
+
+  - name: verify_frontend
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        CHANGED_FE=$(git diff --name-only HEAD | grep -E '^frontend/' || true)
+        if [ -z "$CHANGED_FE" ]; then
+          echo "SKIPPED: No frontend files modified."
+          exit 0
+        fi
+        cd frontend && npm test -- --run && npm run build
+    routes:
+      - to: fix_frontend_failures
+        when: "exit_code != 0"
+      - to: final_summary
+
+  - name: fix_frontend_failures
+    model: auto
+    prompt: |
+      The frontend Vitest/Vite verification failed. Use your connected IntelliJ IDEA MCP TypeScript diagnostics and the error excerpt below to fix the exact issue.
+
+      FRONTEND OUTPUT:
+      {{ verify_frontend.output.stderr[-3000:] }}
+      {{ verify_frontend.output.stdout[-3000:] }}
+    routes:
+      - to: final_summary
+
+  - name: final_summary
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        echo "=== Modified Files ==="
+        git status -s
+    routes:
+      - to: $end

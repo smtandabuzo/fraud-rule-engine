@@ -1,0 +1,99 @@
+{
+  "realm": "fraud-local",
+  "enabled": true,
+  "displayName": "Fraud Operations Local",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "resetPasswordAllowed": false,
+  "roles": {
+    "realm": [
+      { "name": "SSO_Admin", "description": "Privileged local fraud operations administrator" },
+      { "name": "SSO_RiskManager", "description": "Local rule-change approver and audit reader" },
+      { "name": "SSO_Auditor", "description": "Read-only local system audit reader" },
+      { "name": "SSO_Editor", "description": "Local fraud operations editor" },
+      { "name": "User", "description": "Read-only local fraud operations user" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "fraud-frontend-bff",
+      "name": "Fraud Operations BFF (local development only)",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "local-bff-client-secret",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/auth/callback",
+        "http://localhost:5173/auth/logout/callback"
+      ],
+      "webOrigins": ["http://localhost:5173"],
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:5173/auth/logout/callback"
+      },
+      "protocolMappers": [
+        {
+          "name": "realm roles in ID token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "local-admin",
+      "enabled": true,
+      "email": "local-admin@example.test",
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Admin",
+      "credentials": [{ "type": "password", "value": "local-only-password", "temporary": false }],
+      "realmRoles": ["SSO_Admin"]
+    },
+    {
+      "username": "local-approver",
+      "enabled": true,
+      "email": "local-approver@example.test",
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Approver",
+      "credentials": [{ "type": "password", "value": "local-only-password", "temporary": false }],
+      "realmRoles": ["SSO_Admin"]
+    },
+    {
+      "username": "local-editor",
+      "enabled": true,
+      "email": "local-editor@example.test",
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Editor",
+      "credentials": [{ "type": "password", "value": "local-only-password", "temporary": false }],
+      "realmRoles": ["SSO_Editor"]
+    },
+    {
+      "username": "local-user",
+      "enabled": true,
+      "email": "local-user@example.test",
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "User",
+      "credentials": [{ "type": "password", "value": "local-only-password", "temporary": false }],
+      "realmRoles": ["User"]
+    }
+  ]
+}

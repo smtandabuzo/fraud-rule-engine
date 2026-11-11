@@ -65,6 +65,7 @@ class FraudEvaluationControllerTest {
     @MockBean FraudRuleQueryService fraudRuleQueryService;
     @MockBean FraudEvaluationMapper fraudEvaluationMapper;
     @MockBean com.fraudengine.domain.service.RuleConfigService ruleConfigService;
+    @MockBean com.fraudengine.domain.service.SystemChangeProposalService systemChangeProposalService;
 
     private FraudEvaluationResponse sampleResponse;
     private FraudEvaluationEntity sampleEntity;
@@ -310,8 +311,8 @@ class FraudEvaluationControllerTest {
     @Test
     void activeRules_validKey_returnsRuleMetadata() throws Exception {
         when(fraudRuleQueryService.activeRules()).thenReturn(List.of(
-                new RuleMetadataResponse("VELOCITY_CHECK", "Velocity rule", 40),
-                new RuleMetadataResponse("AMOUNT_THRESHOLD", "Amount rule", 50)
+                new RuleMetadataResponse("VELOCITY_CHECK", "Velocity rule", "Velocity Risk", 40),
+                new RuleMetadataResponse("AMOUNT_THRESHOLD", "Amount rule", "Transaction & Amount Risk", 50)
         ));
 
         mockMvc.perform(get("/api/v1/rules")

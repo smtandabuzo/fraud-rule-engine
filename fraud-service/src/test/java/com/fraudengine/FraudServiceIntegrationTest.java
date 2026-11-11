@@ -4,7 +4,6 @@ import com.fraudengine.kafka.producer.FraudEvaluationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -14,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -51,7 +51,7 @@ class FraudServiceIntegrationTest {
     @Autowired TestRestTemplate restTemplate;
 
     // Mocked so KafkaTemplate.send() is never called — no Kafka broker required.
-    @MockBean FraudEvaluationEventPublisher fraudEvaluationEventPublisher;
+    @MockitoBean FraudEvaluationEventPublisher fraudEvaluationEventPublisher;
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {

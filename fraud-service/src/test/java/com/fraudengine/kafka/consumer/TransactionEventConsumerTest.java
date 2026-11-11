@@ -49,7 +49,7 @@ class TransactionEventConsumerTest {
     }
 
     // A transient RuntimeException propagates to DefaultErrorHandler, which retries 3×
-    // with 1 s fixed back-off before publishing to transaction.received.DLT.
+    // with 1 s, 2 s, and 4 s back-off before publishing to transaction.received.DLT.
     @Test
     void onTransactionReceived_transientRuntimeException_propagatesToErrorHandler() {
         doThrow(new RuntimeException("downstream failure"))

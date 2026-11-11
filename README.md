@@ -192,7 +192,7 @@ See [docs/DESIGN.md § Event Schema Contract](docs/DESIGN.md#event-schema-contra
 
 ## Prerequisites
 
-- Java 25 (e.g. via [SDKMAN](https://sdkman.io/): `sdk install java 25-open`)
+- Eclipse Temurin JDK 25 ([download](https://adoptium.net/temurin/releases/?version=25))
 - Rancher Desktop (for local validation of the production deployment manifests)
 - Maven 3.9+ (or use the `./mvnw` wrapper if present)
 
@@ -215,6 +215,8 @@ The following ports are exposed:
 | Service | URL |
 |---|---|
 | API gateway (entry point for all API traffic) | http://localhost:8080 |
+| Local Keycloak | http://localhost:8180 |
+| Fraud Operations frontend and BFF | http://localhost:5173 |
 | Swagger UI (via gateway) | http://localhost:8080/swagger-ui.html |
 | Prometheus metrics | http://localhost:8080/actuator/prometheus |
 | Grafana dashboards (admin / admin) | http://localhost:3000 |
@@ -226,6 +228,26 @@ The following ports are exposed:
 | PostgreSQL | localhost:5432 (db: `frauddb`, user: `frauduser`) |
 
 fraud-service is not exposed directly on any host port. All API traffic flows through the api-gateway.
+
+### Fraud Operations frontend and BFF (local Compose)
+
+Podman Desktop owns the containers and images. If using the Docker Compose CLI, its Docker-compatible context must target Podman's engine, not a separate Docker Engine. The frontend and Express BFF are built into one container and started with the rest of the stack; Keycloak is included in the default Compose configuration. The BFF connects to Redis, Keycloak, and the API gateway over the Compose network, while Keycloak advertises its browser-facing `localhost:8180` issuer. The browser receives only an HttpOnly session cookie; the API key remains in the BFF environment.
+
+Set `API_KEY_RISK_MANAGEMENT` in the repository-root `.env` file. For an existing database, use the same key already registered in that database; the seeder does not replace existing keys. Then start the full stack:
+
+```bash
+docker compose up -d --build
+```
+
+Optionally set `SESSION_SECRET` in `.env`; Compose uses a local-development fallback if it is omitted. Open http://localhost:5173 and sign in with one of the local-only Keycloak identities. All seeded passwords are `local-only-password`; do not reuse them outside this development realm. Kafka UI is at http://localhost:8090 and connects to the configured Kafka broker and Schema Registry.
+
+| Local user | SSO role | Frontend permissions |
+|---|---|---|
+| `local-admin` / `local-approver` | `SSO_Admin` | Read evaluations/rules, submit assessments, privileged approval/access permissions |
+| `local-editor` | `SSO_Editor` | Read evaluations/rules and submit assessments/rule proposals |
+| `local-user` | `User` | Read-only evaluation and rule access |
+
+The current dashboard includes evaluation/rule metrics and a read-only evaluation audit trail. The audit trail does not yet cover rule, access, or approval events; the separate immutable system-change audit and dual-control workflow remain backend work. Rule configuration writes are not exposed in the frontend.
 
 ## Authentication
 

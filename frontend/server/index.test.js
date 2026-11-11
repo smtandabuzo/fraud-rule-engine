@@ -1,0 +1,334 @@
+// @vitest-environment node
+
+import {createServer} from "node:http";
+import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from "vitest";
+import * as oidc from "openid-client";
+import {createApp, createOidcDiscoveryOptions} from "./index.js";
+
+vi.mock("openid-client", async (importOriginal) => {
+    const actual = await importOriginal();
+    return {...actual, authorizationCodeGrant: vi.fn()};
+});
+
+const apiKey = "server-only-risk-management-key";
+const csrfToken = "test-csrf-token";
+let server;
+let baseUrl;
+const fraudApiFetch = vi.fn();
+
+describe("OIDC discovery networking", () => {
+    it("uses the public issuer for browser URLs and the internal origin for server requests", async () => {
+        const fetchImpl = vi.fn().mockResolvedValue(new Response("{}"));
+        const options = createOidcDiscoveryOptions(
+            new URL("http://localhost:8180/realms/fraud-local"),
+            false,
+            new URL("http://keycloak:8080"),
+            fetchImpl,
+        );
+
+        await options[oidc.customFetch]("http://localhost:8180/realms/fraud-local/.well-known/openid-configuration");
+        await options[oidc.customFetch]("https://example.test/keys");
+
+        expect(fetchImpl.mock.calls[0][0].href)
+            .toBe("http://keycloak:8080/realms/fraud-local/.well-known/openid-configuration");
+        expect(fetchImpl.mock.calls[1][0]).toBe("https://example.test/keys");
+    });
+});
+
+function request(pathname, {role, csrf, method = "GET", body, logoutState, oidcFlow} = {}) {
+    const headers = {};
+    if (role) headers["X-Test-Role"] = role;
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+    if (logoutState) headers["X-Test-Logout-State"] = logoutState;
+    if (oidcFlow) headers["X-Test-OIDC-Flow"] = "true";
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    return fetch(`${baseUrl}${pathname}`, {
+        method,
+        redirect: "manual",
+        headers,
+        ...(body === undefined ? {} : {body: JSON.stringify(body)}),
+    });
+}
+
+describe("BFF route security and upstream contract (stub sessions; no real OIDC/Redis integration)", () => {
+    beforeAll(async () => {
+        const app = createApp({
+            settings: {
+                apiBaseUrl: new URL("http://fraud-api.test/"),
+                apiKey,
+                clientId: "fraudops-test",
+                logoutRedirectUri: "http://localhost/logout",
+                publicOrigin: new URL("http://localhost/"),
+                redirectUri: "http://localhost/callback",
+            },
+            oidcClient: {},
+            sessionMiddleware: (req, _res, next) => {
+                const role = req.get("X-Test-Role");
+                if (role) {
+                    req.session = {
+                        user: {sub: "test-user", roles: [role], idToken: "test-id-token"},
+                        csrfToken,
+                        logoutState: req.get("X-Test-Logout-State"),
+                        ...(req.get("X-Test-OIDC-Flow") ? {
+                            oidc: {state: "expected-state", nonce: "expected-nonce", codeVerifier: "verifier"},
+                        } : {}),
+                        regenerate(callback) {
+                            req.session = {
+                                save(done) {
+                                    done();
+                                },
+                            };
+                            callback();
+                        },
+                        save(callback) {
+                            callback();
+                        },
+                        destroy(callback) {
+                            callback();
+                        },
+                    };
+                }
+                next();
+            },
+            fetchImpl: fraudApiFetch,
+        });
+        server = createServer(app);
+        await new Promise((resolve, reject) => {
+            server.once("error", reject);
+            server.listen(0, "127.0.0.1", resolve);
+        });
+        baseUrl = `http://127.0.0.1:${server.address().port}`;
+    });
+
+    afterAll(async () => {
+        await new Promise((resolve, reject) => {
+            server.close((error) => error ? reject(error) : resolve());
+        });
+    });
+
+    beforeEach(() => {
+        fraudApiFetch.mockReset();
+        oidc.authorizationCodeGrant.mockReset();
+    });
+
+    it("rejects state-changing requests without a valid CSRF token", async () => {
+        const response = await request("/bff/evaluations/assess", {
+            role: "SSO_Editor",
+            method: "POST",
+            body: {transactionId: "txn-1"},
+        });
+
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({error: "CSRF_REJECTED"});
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects a non-string CSRF token without forwarding the request", async () => {
+        const response = await request("/bff/evaluations/assess", {
+            role: "SSO_Editor",
+            method: "POST",
+            body: {transactionId: "txn-1", csrf_token: {unexpected: true}},
+        });
+
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({error: "CSRF_REJECTED"});
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects sign-out without a valid CSRF token", async () => {
+        const response = await request("/auth/logout", {
+            role: "SSO_Admin",
+            method: "POST",
+        });
+
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({error: "CSRF_REJECTED"});
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("records successful SSO sign-in using the authenticated actor", async () => {
+        oidc.authorizationCodeGrant.mockResolvedValue({
+            claims: () => ({sub: "test-user", name: "Test User", realm_access: {roles: ["SSO_Admin"]}}),
+            id_token: "test-id-token",
+        });
+        fraudApiFetch.mockResolvedValue(new Response(null, {status: 204}));
+
+        const response = await request("/auth/callback?code=auth-code&state=expected-state", {
+            role: "SSO_Admin",
+            oidcFlow: true,
+        });
+
+        expect(response.status).toBe(302);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname).toBe("/api/v1/audit-events/activity");
+        expect(JSON.parse(fraudApiFetch.mock.calls[0][1].body)).toEqual({actionType: "USER_SIGNED_IN"});
+        expect(fraudApiFetch.mock.calls[0][1].headers["X-Actor-ID"]).toBe("test-user");
+        expect(fraudApiFetch.mock.calls[0][1].headers["X-Actor-Roles"]).toBe("SSO_Admin");
+    });
+
+    it("records SSO sign-out only after the logout state is verified", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(null, {status: 204}));
+
+        const response = await request("/auth/logout/callback?state=verified-state", {
+            role: "SSO_Admin",
+            logoutState: "verified-state",
+        });
+
+        expect(response.status).toBe(302);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname).toBe("/api/v1/audit-events/activity");
+        expect(JSON.parse(fraudApiFetch.mock.calls[0][1].body)).toEqual({actionType: "USER_SIGNED_OUT"});
+        expect(fraudApiFetch.mock.calls[0][1].headers["X-Actor-ID"]).toBe("test-user");
+    });
+
+    it("does not record an unverified SSO logout callback", async () => {
+        const response = await request("/auth/logout/callback?state=unexpected-state", {
+            role: "SSO_Admin",
+            logoutState: "expected-state",
+        });
+
+        expect(response.status).toBe(400);
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("enforces SSO role permissions before forwarding a validly signed request", async () => {
+        const response = await request("/bff/evaluations/assess", {
+            role: "User",
+            csrf: csrfToken,
+            method: "POST",
+            body: {transactionId: "txn-1"},
+        });
+
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({error: "FORBIDDEN"});
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("keeps the backend API key on the upstream request only", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(
+            JSON.stringify({evaluationId: "evaluation-1"}),
+            {status: 201, headers: {"Content-Type": "application/json"}},
+        ));
+
+        const response = await request("/bff/evaluations/assess", {
+            role: "SSO_Editor",
+            csrf: csrfToken,
+            method: "POST",
+            body: {transactionId: "txn-1"},
+        });
+        const browserBody = await response.text();
+        const browserResponse = `${browserBody}\n${[...response.headers].join("\n")}`;
+
+        expect(response.status).toBe(201);
+        expect(fraudApiFetch).toHaveBeenCalledTimes(1);
+        expect(fraudApiFetch.mock.calls[0][1].headers["X-API-Key"]).toBe(apiKey);
+        expect(browserResponse).not.toContain(apiKey);
+    });
+
+    it("forwards an authenticated, CSRF-protected proposal with the session actor", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(
+            JSON.stringify({proposalId: "proposal-1", status: "PENDING"}),
+            {status: 201, headers: {"Content-Type": "application/json"}},
+        ));
+
+        const response = await request("/bff/rules/AMOUNT_THRESHOLD/proposals", {
+            role: "SSO_Editor",
+            csrf: csrfToken,
+            method: "POST",
+            body: {weight: 40, enabled: true, parameters: {threshold: "50000"}},
+        });
+
+        expect(response.status).toBe(201);
+        expect(fraudApiFetch).toHaveBeenCalledTimes(1);
+        const [url, options] = fraudApiFetch.mock.calls[0];
+        expect(new URL(url).pathname).toBe("/api/v1/rules/AMOUNT_THRESHOLD/proposals");
+        expect(options.headers["X-API-Key"]).toBe(apiKey);
+        expect(options.headers["X-Actor-ID"]).toBe("test-user");
+        expect(options.headers["X-Actor-Roles"]).toBe("SSO_Editor");
+        expect(JSON.parse(options.body)).toEqual({weight: 40, enabled: true, parameters: {threshold: "50000"}});
+    });
+
+    it("protects audit events by role and forwards authorized reads", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(JSON.stringify({content: []}), {
+            status: 200,
+            headers: {"Content-Type": "application/json"},
+        }));
+
+        const denied = await request("/bff/audit-events", {role: "SSO_Editor"});
+        expect(denied.status).toBe(403);
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+
+        const allowed = await request("/bff/audit-events?page=0&size=10", {role: "SSO_Auditor"});
+        expect(allowed.status).toBe(200);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname).toBe("/api/v1/audit-events");
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).searchParams.get("size")).toBe("10");
+        expect(fraudApiFetch.mock.calls[0][1].headers["X-API-Key"]).toBe(apiKey);
+    });
+
+    it("only serves rule configuration through the authenticated BFF route", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(JSON.stringify({}), {
+            status: 200,
+            headers: {"Content-Type": "application/json"},
+        }));
+
+        const denied = await request("/bff/rule-configs", {role: "User"});
+        expect(denied.status).toBe(403);
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+
+        const allowed = await request("/bff/rule-configs", {role: "SSO_Editor"});
+        expect(allowed.status).toBe(200);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname).toBe("/api/v1/rules/configs");
+        expect(fraudApiFetch.mock.calls[0][1].headers["X-API-Key"]).toBe(apiKey);
+    });
+
+    it("requires CSRF and approval permission before forwarding a decision", async () => {
+        const missingCsrf = await request("/bff/proposals/proposal-1/approve", {
+            role: "SSO_Admin",
+            method: "POST",
+        });
+        expect(missingCsrf.status).toBe(403);
+
+        const editor = await request("/bff/proposals/proposal-1/approve", {
+            role: "SSO_Editor",
+            csrf: csrfToken,
+            method: "POST",
+        });
+        expect(editor.status).toBe(403);
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("forwards authorized approvals with the reviewer identity", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(JSON.stringify({status: "APPROVED"}), {
+            status: 200,
+            headers: {"Content-Type": "application/json"},
+        }));
+
+        const response = await request("/bff/proposals/proposal-1/approve", {
+            role: "SSO_RiskManager",
+            csrf: csrfToken,
+            method: "POST",
+        });
+
+        expect(response.status).toBe(200);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname)
+            .toBe("/api/v1/proposals/proposal-1/approve");
+        expect(fraudApiFetch.mock.calls[0][1].headers["X-Actor-ID"]).toBe("test-user");
+        expect(fraudApiFetch.mock.calls[0][1].headers["X-Actor-Roles"]).toBe("SSO_RiskManager");
+    });
+
+    it("preserves upstream HTTP errors and converts transport failures to a safe 502", async () => {
+        fraudApiFetch.mockResolvedValueOnce(new Response(
+            JSON.stringify({message: "Fraud API unavailable"}),
+            {status: 503, headers: {"Content-Type": "application/json"}},
+        ));
+        const upstreamResponse = await request("/bff/evaluations", {role: "User"});
+        expect(upstreamResponse.status).toBe(503);
+        expect(await upstreamResponse.json()).toEqual({message: "Fraud API unavailable"});
+
+        fraudApiFetch.mockRejectedValueOnce(new Error("Connection refused"));
+        const transportResponse = await request("/bff/evaluations", {role: "User"});
+        expect(transportResponse.status).toBe(502);
+        expect(await transportResponse.json()).toEqual({
+            error: "UPSTREAM_FAILURE",
+            message: "The requested service is temporarily unavailable.",
+        });
+    });
+});

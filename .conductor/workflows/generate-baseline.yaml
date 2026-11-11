@@ -1,0 +1,58 @@
+workflow:
+  name: generate-project-baseline
+  description: Audits the full repository and existing working-tree changes to produce a concise docs/specs/BASELINE.md.
+  entry_point: repo_snapshot
+  runtime:
+    provider: copilot
+
+agents:
+  - name: repo_snapshot
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        echo "=== GIT STATUS & DIFF STAT ==="
+        git status -s
+        git diff --stat
+        echo "=== TOP-LEVEL & MODULE STRUCTURE ==="
+        find . -maxdepth 3 -not -path '*/.*' -not -path './node_modules*' -not -path './frontend/node_modules*' -not -path '*/target*' | sort
+    routes:
+      - to: write_baseline
+
+  - name: write_baseline
+    model: auto
+    prompt: |
+      Assess the `fraud-rule-engine` repository and output ONLY raw Markdown (no outer code fences) for `docs/specs/BASELINE.md`.
+
+      TOKEN-SAVING RULES:
+      1. Use your connected IntelliJ IDEA MCP server tools (symbol search, usages, inspections) to inspect key entry points: Avro schemas in `fraud-common`, REST controllers/services in `fraud-service`, reactive routes in `api-gateway`, BFF/UI entry points in `frontend`, `terraform/`, and `.github/workflows/`.
+      2. Inspect the uncommitted changes in the snapshot below to identify partially completed work and gaps.
+      3. Keep the output strictly under 150 lines.
+
+      REQUIRED SECTIONS:
+      - **1. System Overview & Module Contracts** (Avro topics/schemas, REST endpoints, gateway rules, BFF boundary)
+      - **2. Infrastructure & CI/CD** (Terraform resources, Podman Desktop container/image management and Compose connection, GitHub Actions gates, Java 25 & JaCoCo 80% requirement)
+      - **3. Current In-Progress Changes & Identified Gaps** (Audit of current `git status` changes vs. architecture rules, missing tests, or incomplete wiring)
+      - **4. Recommended Task Backlog** (Ordered list of modular tasks to close gaps)
+
+      REPOSITORY SNAPSHOT:
+      {{ repo_snapshot.output }}
+    routes:
+      - to: save_and_verify_baseline
+
+  - name: save_and_verify_baseline
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        mkdir -p docs/specs
+        cat << 'INNER_EOF' > docs/specs/BASELINE.md
+        {{ write_baseline.output }}
+        INNER_EOF
+        echo "=== Line count ==="
+        wc -l docs/specs/BASELINE.md
+        head -n 30 docs/specs/BASELINE.md
+    routes:
+      - to: $end

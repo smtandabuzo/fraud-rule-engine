@@ -37,13 +37,12 @@ public class CorrelationIdFilter implements GlobalFilter, Ordered {
                 .header(CORRELATION_ID_HEADER, id)
                 .build();
 
-        return chain.filter(exchange.mutate().request(mutatedRequest).build())
-                .then(Mono.fromRunnable(() -> {
-                    var response = exchange.getResponse();
-                    if (!response.getHeaders().containsKey(CORRELATION_ID_HEADER)) {
-                        response.getHeaders().add(CORRELATION_ID_HEADER, id);
-                    }
-                }));
+        var response = exchange.getResponse();
+        if (!response.getHeaders().containsKey(CORRELATION_ID_HEADER)) {
+            response.getHeaders().add(CORRELATION_ID_HEADER, id);
+        }
+
+        return chain.filter(exchange.mutate().request(mutatedRequest).build());
     }
 
     @Override

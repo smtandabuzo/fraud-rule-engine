@@ -7,7 +7,7 @@
 
 The API gateway must enforce per-client rate limits to protect `fraud-service` from request floods, whether accidental (runaway batch job) or deliberate. The gateway will run as multiple replicas in Kubernetes. A rate limiter that holds state in the local JVM heap cannot enforce a per-client limit accurately across replicas — each pod would allow the full quota independently, multiplying the effective limit by the replica count.
 
-The SE1 benchmark submission used Caffeine (in-memory) and explicitly documented this as a known gap: "Needs Redis for multi-replica safety."
+The in-memory Caffeine design had a known multi-replica limitation: "Needs Redis for multi-replica safety." This ADR addresses that gap by using Redis-backed rate limiting.
 
 ## Decision
 

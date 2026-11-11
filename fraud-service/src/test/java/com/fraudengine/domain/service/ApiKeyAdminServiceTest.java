@@ -5,6 +5,7 @@ import com.fraudengine.api.dto.response.ApiKeyRotationResponse;
 import com.fraudengine.exception.EvaluationNotFoundException;
 import com.fraudengine.persistence.entity.ApiKeyEntity;
 import com.fraudengine.persistence.repository.ApiKeyRepository;
+import com.fraudengine.security.CurrentActorContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,27 +15,29 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ApiKeyAdminServiceTest {
 
-    @Mock ApiKeyRepository apiKeyRepository;
-    @Mock PasswordEncoder passwordEncoder;
+    @Mock
+    ApiKeyRepository apiKeyRepository;
+    @Mock
+    PasswordEncoder passwordEncoder;
+    @Mock
+    SystemAuditEventService auditEventService;
+    @Mock
+    CurrentActorContext actorContext;
 
-    @InjectMocks ApiKeyAdminService service;
+    @InjectMocks
+    ApiKeyAdminService service;
 
     private ApiKeyEntity existingKey;
 
@@ -60,6 +63,8 @@ class ApiKeyAdminServiceTest {
         assertThat(response.clientName()).isEqualTo("fraud-operations");
         assertThat(response.newKey()).isNotBlank().hasSizeGreaterThan(20);
         assertThat(response.rotatedAt()).isNotNull();
+        verify(actorContext).requireAnyRole("ADMIN");
+        verify(auditEventService).record(eq("KEY_ROTATED"), eq("fraud-operations"), anyMap(), anyMap());
 
         ArgumentCaptor<ApiKeyEntity> captor = ArgumentCaptor.forClass(ApiKeyEntity.class);
         verify(apiKeyRepository).save(captor.capture());
@@ -105,6 +110,7 @@ class ApiKeyAdminServiceTest {
         assertThat(captor.getValue().isActive()).isTrue();
         assertThat(captor.getValue().getClientName()).isEqualTo("new-client");
         assertThat(captor.getValue().getKeyHash()).isNotBlank();
+        verify(auditEventService).record(eq("KEY_PROVISIONED"), eq("new-client"), anyMap(), anyMap());
     }
 
     @Test
@@ -139,6 +145,7 @@ class ApiKeyAdminServiceTest {
         ApiKeyMetadataResponse response = service.setActive("fraud-operations", false);
 
         assertThat(response.active()).isFalse();
+        verify(auditEventService).record(eq("KEY_STATUS_CHANGED"), eq("fraud-operations"), anyMap(), anyMap());
     }
 
     @Test

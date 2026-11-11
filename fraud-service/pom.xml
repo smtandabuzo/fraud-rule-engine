@@ -88,7 +88,6 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
-
         <!-- Resilience -->
         <dependency>
             <groupId>io.github.resilience4j</groupId>
@@ -197,10 +196,11 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.3</version>
                 <configuration>
                     <environmentVariables>
                         <!-- Rancher Desktop requires Docker API >= 1.41; docker-java defaults to 1.32 -->
-                        <DOCKER_API_VERSION>1.45</DOCKER_API_VERSION>
+                        <DOCKER_API_VERSION>1.41</DOCKER_API_VERSION>
                     </environmentVariables>
                 </configuration>
             </plugin>

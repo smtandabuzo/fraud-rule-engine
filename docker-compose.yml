@@ -10,6 +10,9 @@ services:
       - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    networks:
+      default:
+        ipv4_address: 10.89.0.10
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-frauduser} -d ${DB_NAME:-frauddb}"]
       interval: 10s
@@ -20,6 +23,9 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    networks:
+      default:
+        ipv4_address: 10.89.0.11
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -28,8 +34,14 @@ services:
 
   kafka:
     image: apache/kafka:3.9.0
+    hostname: kafka
+    extra_hosts:
+      - "kafka:10.89.0.12"
     ports:
       - "29092:29092"
+    networks:
+      default:
+        ipv4_address: 10.89.0.12
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -69,6 +81,11 @@ services:
   # PLAINTEXT INIT listener before any authenticated service starts.
   kafka-init:
     image: apache/kafka:3.9.0
+    extra_hosts:
+      - "kafka:10.89.0.12"
+    networks:
+      default:
+        ipv4_address: 10.89.0.18
     depends_on:
       kafka:
         condition: service_healthy
@@ -102,8 +119,13 @@ services:
 
   schema-registry:
     image: confluentinc/cp-schema-registry:7.8.0
+    extra_hosts:
+      - "kafka:10.89.0.12"
     ports:
       - "8081:8081"
+    networks:
+      default:
+        ipv4_address: 10.89.0.13
     environment:
       SCHEMA_REGISTRY_HOST_NAME: schema-registry
       SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka:9094
@@ -137,6 +159,9 @@ services:
     ports:
       - "16686:16686"  # Jaeger UI
       - "4318:4318"    # OTLP/HTTP ingest (also reachable from host for IDE runs)
+    networks:
+      default:
+        ipv4_address: 10.89.0.14
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
       LOG_LEVEL: warn
@@ -154,6 +179,13 @@ services:
       REDIS_PORT: "6379"
       OTEL_COLLECTOR_HOST: jaeger
       OTEL_SAMPLING_PROBABILITY: "1.0"
+    extra_hosts:
+      - "fraud-service:10.89.0.16"
+      - "redis:10.89.0.11"
+      - "jaeger:10.89.0.14"
+    networks:
+      default:
+        ipv4_address: 10.89.0.15
     depends_on:
       fraud-service:
         condition: service_healthy
@@ -164,6 +196,28 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
+      start_period: 45s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    command: ["start-dev", "--import-realm"]
+    networks:
+      default:
+        ipv4_address: 10.89.0.17
+    ports:
+      - "8180:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: local-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: local-only-password
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://localhost:8180
+    volumes:
+      - ./frontend/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
       start_period: 45s
 
   fraud-service:
@@ -179,6 +233,7 @@ services:
       DB_NAME: ${DB_NAME:-frauddb}
       DB_USER: ${DB_USER:-frauduser}
       DB_PASSWORD: ${DB_PASSWORD:-fraudpass}
+      API_KEY_RISK_MANAGEMENT: ${API_KEY_RISK_MANAGEMENT:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9094
       KAFKA_SASL_USERNAME: fraud-service
       KAFKA_SASL_PASSWORD: ${KAFKA_FRAUD_SERVICE_PASSWORD:-fraud-service-secret}
@@ -192,8 +247,17 @@ services:
       OTEL_COLLECTOR_HOST: jaeger
       OTEL_SAMPLING_PROBABILITY: "1.0"
       SCHEMA_REGISTRY_URL: http://schema-registry:8081
+    extra_hosts:
+      - "postgres:10.89.0.10"
+      - "redis:10.89.0.11"
+      - "kafka:10.89.0.12"
+      - "schema-registry:10.89.0.13"
+      - "jaeger:10.89.0.14"
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
+    networks:
+      default:
+        ipv4_address: 10.89.0.16
     depends_on:
       kafka-init:
         condition: service_completed_successfully
@@ -226,6 +290,13 @@ services:
       OTEL_COLLECTOR_HOST: jaeger
       OTEL_SAMPLING_PROBABILITY: "1.0"
       SCHEMA_REGISTRY_URL: http://schema-registry:8081
+    extra_hosts:
+      - "kafka:10.89.0.12"
+      - "schema-registry:10.89.0.13"
+      - "jaeger:10.89.0.14"
+    networks:
+      default:
+        ipv4_address: 10.89.0.19
     volumes:
       - ./docker/kafka/certs/client.truststore.jks:/app/certs/client.truststore.jks:ro
     depends_on:
@@ -240,6 +311,12 @@ services:
     image: provectuslabs/kafka-ui:latest
     ports:
       - "8090:8080"
+    extra_hosts:
+      - "kafka:10.89.0.12"
+      - "schema-registry:10.89.0.13"
+    networks:
+      default:
+        ipv4_address: 10.89.0.20
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9094
@@ -261,6 +338,47 @@ services:
       schema-registry:
         condition: service_healthy
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:3001"
+    environment:
+      API_BASE_URL: http://api-gateway:8080
+      API_KEY_RISK_MANAGEMENT: ${API_KEY_RISK_MANAGEMENT:?Set API_KEY_RISK_MANAGEMENT in the root .env file}
+      OIDC_CLIENT_ID: fraud-frontend-bff
+      OIDC_CLIENT_SECRET: local-bff-client-secret
+      OIDC_ISSUER: http://localhost:8180/realms/fraud-local
+      OIDC_INTERNAL_ORIGIN: http://keycloak:8080
+      OIDC_LOGOUT_REDIRECT_URI: http://localhost:5173/auth/logout/callback
+      OIDC_REDIRECT_URI: http://localhost:5173/auth/callback
+      PORT: "3001"
+      PUBLIC_ORIGIN: http://localhost:5173
+      REDIS_URL: redis://redis:6379
+      SESSION_SECRET: ${SESSION_SECRET:-local-compose-session-secret-change-me}
+      NODE_ENV: development
+    extra_hosts:
+      - "api-gateway:10.89.0.15"
+      - "redis:10.89.0.11"
+      - "keycloak:10.89.0.17"
+    networks:
+      default:
+        ipv4_address: 10.89.0.26
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
   pact-broker-db:
     image: postgres:16-alpine
     environment:
@@ -269,6 +387,9 @@ services:
       POSTGRES_PASSWORD: pact_broker_secret
     volumes:
       - pact-broker-data:/var/lib/postgresql/data
+    networks:
+      default:
+        ipv4_address: 10.89.0.21
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U pact_broker -d pact_broker"]
       interval: 10s
@@ -279,6 +400,9 @@ services:
     image: pactfoundation/pact-broker:latest
     ports:
       - "9292:9292"
+    networks:
+      default:
+        ipv4_address: 10.89.0.22
     environment:
       PACT_BROKER_DATABASE_ADAPTER: postgres
       PACT_BROKER_DATABASE_USERNAME: pact_broker
@@ -295,6 +419,9 @@ services:
     image: redis/redisinsight:latest
     ports:
       - "8091:5540"
+    networks:
+      default:
+        ipv4_address: 10.89.0.23
     depends_on:
       redis:
         condition: service_healthy
@@ -303,6 +430,9 @@ services:
     image: prom/prometheus:v2.54.1
     ports:
       - "9090:9090"
+    networks:
+      default:
+        ipv4_address: 10.89.0.24
     volumes:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -319,6 +449,9 @@ services:
     image: grafana/grafana:11.2.0
     ports:
       - "3000:3000"
+    networks:
+      default:
+        ipv4_address: 10.89.0.25
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
@@ -335,3 +468,9 @@ volumes:
   prometheus-data:
   grafana-data:
   pact-broker-data:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.89.0.0/24

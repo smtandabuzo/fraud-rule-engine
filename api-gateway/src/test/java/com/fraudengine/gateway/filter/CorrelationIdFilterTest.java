@@ -23,7 +23,10 @@ class CorrelationIdFilterTest {
                 MockServerHttpRequest.get("/api/v1/fraud/evaluate").build());
 
         List<ServerWebExchange> captured = new ArrayList<>();
-        GatewayFilterChain chain = e -> { captured.add(e); return Mono.empty(); };
+        GatewayFilterChain chain = e -> {
+            captured.add(e);
+            return Mono.empty();
+        };
 
         filter.filter(exchange, chain).block();
 
@@ -40,7 +43,10 @@ class CorrelationIdFilterTest {
                         .build());
 
         List<ServerWebExchange> captured = new ArrayList<>();
-        GatewayFilterChain chain = e -> { captured.add(e); return Mono.empty(); };
+        GatewayFilterChain chain = e -> {
+            captured.add(e);
+            return Mono.empty();
+        };
 
         filter.filter(exchange, chain).block();
 
@@ -64,11 +70,25 @@ class CorrelationIdFilterTest {
                 MockServerHttpRequest.get("/api/v1/fraud/evaluate").build());
 
         List<ServerWebExchange> captured = new ArrayList<>();
-        filter.filter(exchange, e -> { captured.add(e); return Mono.empty(); }).block();
+        filter.filter(exchange, e -> {
+            captured.add(e);
+            return Mono.empty();
+        }).block();
 
         String requestId = captured.get(0).getRequest().getHeaders().getFirst("X-Correlation-ID");
         String responseId = exchange.getResponse().getHeaders().getFirst("X-Correlation-ID");
         assertThat(responseId).isEqualTo(requestId);
+    }
+
+    @Test
+    void setsResponseCorrelationIdBeforeResponseIsCommitted() {
+        var exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/fraud/evaluate").build());
+
+        filter.filter(exchange, e -> {
+            assertThat(e.getResponse().getHeaders().getFirst("X-Correlation-ID")).isNotNull();
+            return e.getResponse().setComplete();
+        }).block();
     }
 
     @Test
