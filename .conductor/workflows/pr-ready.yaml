@@ -4,6 +4,14 @@ workflow:
   entry_point: full_java_verify
   runtime:
     provider: copilot
+  cost:
+    pricing:
+      claude-haiku-4.5:
+        input_per_mtok: 1.00
+        output_per_mtok: 5.00
+      gpt-5-luna:
+        input_per_mtok: 1.25
+        output_per_mtok: 10.00
 
 agents:
   - name: full_java_verify
@@ -51,6 +59,31 @@ agents:
       - |
         cd frontend && npm test -- --run && npm run build
     routes:
+      - to: fix_frontend_pr
+        when: "exit_code != 0"
+      - to: pr_summary
+
+  - name: fix_frontend_pr
+    model: claude-haiku-4.5
+    prompt: |
+      The PR frontend verification (`npm test -- --run && npm run build`) failed.
+      1. Use your connected IntelliJ IDEA MCP TypeScript diagnostics and the error excerpt below to fix the exact issue.
+      2. Do NOT run `npm` yourself; the next step re-runs the verification gate.
+
+      FRONTEND OUTPUT:
+      {{ full_frontend_verify.output.stderr[-4000:] }}
+      {{ full_frontend_verify.output.stdout[-4000:] }}
+    routes:
+      - to: reverify_frontend_gate
+
+  - name: reverify_frontend_gate
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        cd frontend && npm test -- --run && npm run build
+    routes:
       - to: pr_summary
 
   - name: pr_summary
@@ -60,6 +93,9 @@ agents:
       - "-c"
       - |
         echo "=== PR Verification Passed ==="
-        git diff --stat main...HEAD || git status -s
+        echo "--- Branch Diff vs main ---"
+        git diff --stat main 2>/dev/null || true
+        echo "--- Working Tree Status ---"
+        git status -s
     routes:
       - to: $end

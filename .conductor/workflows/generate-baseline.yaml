@@ -4,6 +4,14 @@ workflow:
   entry_point: repo_snapshot
   runtime:
     provider: copilot
+  cost:
+    pricing:
+      claude-haiku-4.5:
+        input_per_mtok: 1.00
+        output_per_mtok: 5.00
+      gpt-5-luna:
+        input_per_mtok: 1.25
+        output_per_mtok: 10.00
 
 agents:
   - name: repo_snapshot
@@ -22,8 +30,12 @@ agents:
 
   - name: write_baseline
     model: auto
+    output:
+      markdown:
+        type: string
+        description: Raw Markdown content for docs/specs/BASELINE.md (under 150 lines, no outer code fences)
     prompt: |
-      Assess the `fraud-rule-engine` repository and output ONLY raw Markdown (no outer code fences) for `docs/specs/BASELINE.md`.
+      Assess the `fraud-rule-engine` repository and return raw Markdown in the `markdown` field for `docs/specs/BASELINE.md`.
 
       TOKEN-SAVING RULES:
       1. Use your connected IntelliJ IDEA MCP server tools (symbol search, usages, inspections) to inspect key entry points: Avro schemas in `fraud-common`, REST controllers/services in `fraud-service`, reactive routes in `api-gateway`, BFF/UI entry points in `frontend`, `terraform/`, and `.github/workflows/`.
@@ -37,22 +49,36 @@ agents:
       - **4. Recommended Task Backlog** (Ordered list of modular tasks to close gaps)
 
       REPOSITORY SNAPSHOT:
-      {{ repo_snapshot.output }}
+      {{ repo_snapshot.output.stdout }}
     routes:
       - to: save_and_verify_baseline
 
   - name: save_and_verify_baseline
     type: script
-    command: bash
+    command: python3
+    stdin: "{{ write_baseline.output.markdown }}"
     args:
       - "-c"
       - |
-        mkdir -p docs/specs
-        cat << 'INNER_EOF' > docs/specs/BASELINE.md
-        {{ write_baseline.output }}
-        INNER_EOF
-        echo "=== Line count ==="
-        wc -l docs/specs/BASELINE.md
-        head -n 30 docs/specs/BASELINE.md
+        import os, sys
+
+        os.makedirs("docs/specs", exist_ok=True)
+        content = sys.stdin.read().strip()
+
+        if content.startswith("```markdown"):
+            content = content[len("```markdown"):].strip()
+        elif content.startswith("```"):
+            content = content[3:].strip()
+        if content.endswith("```"):
+            content = content[:-3].strip()
+
+        with open("docs/specs/BASELINE.md", "w", encoding="utf-8") as f:
+            f.write(content + "\n")
+
+        lines = content.splitlines()
+        print(f"=== Saved docs/specs/BASELINE.md ({len(lines)} lines) ===")
+        if len(lines) > 150:
+            print("WARNING: Exceeded 150-line target!")
+        print("\n".join(lines[:30]))
     routes:
       - to: $end

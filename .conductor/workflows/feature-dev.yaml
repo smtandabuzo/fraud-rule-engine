@@ -4,6 +4,15 @@ workflow:
   entry_point: load_spec
   runtime:
     provider: copilot
+  cost:
+    pricing:
+      claude-haiku-4.5:
+        input_per_mtok: 1.00
+        output_per_mtok: 5.00
+      gpt-5-luna:
+        input_per_mtok: 1.25
+        output_per_mtok: 10.00
+
   input:
     spec_file:
       type: string
@@ -53,7 +62,7 @@ agents:
     args:
       - "-c"
       - |
-        CHANGED_JAVA=$(git diff --name-only HEAD | grep -E '\.(java|avsc|xml)$' || true)
+        CHANGED_JAVA=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E '\.(java|avsc|xml)$' || true)
         if [ -z "$CHANGED_JAVA" ]; then
           echo "SKIPPED: No Java or Avro files modified."
           exit 0
@@ -67,7 +76,7 @@ agents:
       - to: final_summary
 
   - name: fix_java_failures
-    model: auto
+    model: claude-haiku-4.5
     prompt: |
       The Java build/test verification failed. Use your connected IntelliJ IDEA MCP diagnostics and the error excerpt below to fix the exact failing class or test. Do not scan unrelated modules.
 
@@ -83,7 +92,7 @@ agents:
     args:
       - "-c"
       - |
-        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn -pl fraud-common,fraud-service test -am -B --no-transfer-progress
+        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
     routes:
       - to: verify_frontend
         when: "{{ workflow.input.target_layer == 'all' }}"
@@ -95,7 +104,7 @@ agents:
     args:
       - "-c"
       - |
-        CHANGED_FE=$(git diff --name-only HEAD | grep -E '^frontend/' || true)
+        CHANGED_FE=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E '^frontend/' || true)
         if [ -z "$CHANGED_FE" ]; then
           echo "SKIPPED: No frontend files modified."
           exit 0
@@ -107,13 +116,23 @@ agents:
       - to: final_summary
 
   - name: fix_frontend_failures
-    model: auto
+    model: claude-haiku-4.5
     prompt: |
       The frontend Vitest/Vite verification failed. Use your connected IntelliJ IDEA MCP TypeScript diagnostics and the error excerpt below to fix the exact issue.
 
       FRONTEND OUTPUT:
       {{ verify_frontend.output.stderr[-3000:] }}
       {{ verify_frontend.output.stdout[-3000:] }}
+    routes:
+      - to: reverify_frontend
+
+  - name: reverify_frontend
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        cd frontend && npm test -- --run && npm run build
     routes:
       - to: final_summary
 

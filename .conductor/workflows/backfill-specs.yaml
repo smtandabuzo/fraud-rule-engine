@@ -1,0 +1,112 @@
+workflow:
+  name: backfill-existing-specs
+  description: Reverse-engineers existing production code and tests into permanent 00- baseline specs via IntelliJ MCP.
+  entry_point: map_domain_targets
+  runtime:
+    provider: copilot
+  cost:
+    pricing:
+      claude-haiku-4.5:
+        input_per_mtok: 1.00
+        output_per_mtok: 5.00
+      gpt-5-luna:
+        input_per_mtok: 1.25
+        output_per_mtok: 10.00
+  input:
+    domain:
+      type: string
+      required: true
+      description: "Domain slice to backfill: events | rules | api-bff"
+
+agents:
+  - name: map_domain_targets
+    type: script
+    command: python3
+    args:
+      - "-c"
+      - |
+        import sys, json
+
+        domain = "{{ workflow.input.domain }}".strip().lower()
+        targets = {
+            "events": {
+                "output_file": "docs/specs/00-avro-and-events.md",
+                "title": "00: Avro Schemas, Kafka Topics & Event Idempotency",
+                "paths": "fraud-common/src/main/avro, fraud-common/src/main/java, transaction-service/src, fraud-service/src (Kafka consumers/producers/entities)"
+            },
+            "rules": {
+                "output_file": "docs/specs/00-fraud-rules-and-scoring.md",
+                "title": "00: Fraud Rules, Scoring Engine & RuleConfigService",
+                "paths": "fraud-service/src/main/java (FraudRule implementations, FraudRuleEngine, RuleConfigService, FraudEvaluationService), fraud-service/src/test/java"
+            },
+            "api-bff": {
+                "output_file": "docs/specs/00-api-and-bff-contracts.md",
+                "title": "00: API Gateway Routes, Fraud REST API & Frontend BFF",
+                "paths": "api-gateway/src, fraud-service/src (REST controllers/security), frontend/server (or BFF), frontend/src"
+            }
+        }
+
+        if domain not in targets:
+            print(f"Invalid domain '{domain}'. Use: events, rules, or api-bff", file=sys.stderr)
+            sys.exit(1)
+
+        print(json.dumps(targets[domain]))
+    routes:
+      - to: extract_contract_spec
+
+  - name: extract_contract_spec
+    model: auto
+    output:
+      markdown:
+        type: string
+        description: Raw Markdown specification content (under 180 lines, no outer code fences)
+    prompt: |
+      Reverse-engineer the EXISTING implementation and tests for the domain described below into an authoritative baseline specification.
+      Return ONLY raw Markdown in the `markdown` field (no outer code fences).
+
+      TARGET METADATA:
+      {{ map_domain_targets.output.stdout }}
+
+      TOKEN-SAVING & ACCURACY RULES:
+      1. Use your connected IntelliJ IDEA MCP server tools (symbol search, implementations, usages) to inspect the classes, `.avsc` schemas, routes, and existing `*Test.java` / `*.test.ts*` files in the target paths.
+      2. Document ONLY what actually exists in the code today—do not invent unimplemented features.
+      3. Extract exact invariants, edge cases, and error-handling behavior verified by existing unit/slice tests.
+      4. Keep the spec concise and structured (under 180 lines) using these exact headings:
+         - `# <Title>`
+         - `## Purpose & Scope`
+         - `## Key Entry Points (Classes, Schemas & Routes)`
+         - `## Existing Contracts & Business Rules`
+         - `## Non-Negotiable Invariants`
+         - `## Existing Test Coverage (Regression Anchors)`
+    routes:
+      - to: write_spec_file
+
+  - name: write_spec_file
+    type: script
+    command: python3
+    stdin: "{{ extract_contract_spec.output.markdown }}"
+    args:
+      - "-c"
+      - |
+        import os, sys, json
+
+        meta = json.loads("""{{ map_domain_targets.output.stdout }}""")
+        out_path = meta["output_file"]
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+
+        content = sys.stdin.read().strip()
+        if content.startswith("```markdown"):
+            content = content[len("```markdown"):].strip()
+        elif content.startswith("```"):
+            content = content[3:].strip()
+        if content.endswith("```"):
+            content = content[:-3].strip()
+
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(content + "\n")
+
+        lines = content.splitlines()
+        print(f"=== Generated {out_path} ({len(lines)} lines) ===")
+        print("\n".join(lines[:35]))
+    routes:
+      - to: $end
