@@ -3,7 +3,7 @@
 ## Scope
 - **Target Layer:** `all`
 - **Modules:** `frontend`, Docker Compose, local development documentation
-- **Status:** Implementation and local Podman Compose runtime verified; rebuilt frontend and fraud-service containers are healthy. User confirmed successful interactive SSO sign-in before adding activity-audit forwarding. The updated OIDC callback/Redis session lifecycle remains unverified.
+- **Status:** Implementation and local Podman Compose runtime verified; rebuilt frontend and fraud-service containers are healthy. User confirmed successful interactive SSO sign-in before adding activity-audit forwarding. Later Docker Compose V2 manual browser verification established invalid-state callback HTTP 400, authenticated refresh continuity, BFF-only restart continuity with Redis running, and logout unauthenticated response; full automated OIDC/PKCE/Redis lifecycle remains unverified.
 
 ## Key Entry Points (For IntelliJ MCP Lookup)
 - `docker-compose.yml`
@@ -40,4 +40,4 @@
 - [x] Kafka UI cluster topic API returns `200` and lists `transaction.received` and `transaction.received.DLT`.
 - [x] Existing PostgreSQL and Pact named volumes remain attached to their database containers with their original names, creation timestamps, and mountpoints; no volumes were removed or pruned.
 - [x] Interactive browser SSO sign-in completed successfully (user-confirmed before the activity-audit change).
-- [ ] Add automated verification for the OIDC callback and Redis-backed session lifecycle; the updated callback has not yet been exercised in a real browser session.
+- [ ] PARTIAL — updated callback exercised in a real browser (invalid state rejected with HTTP 400), session survived refresh and BFF-only restart, and logout invalidated browser authentication with a Redis key-count decrease. Automated end-to-end OIDC/PKCE and Redis lifecycle integration coverage remains open.
