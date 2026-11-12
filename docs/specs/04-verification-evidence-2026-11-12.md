@@ -75,6 +75,13 @@ The two API responses each returned nine per-rule results; only `AMOUNT_THRESHOL
 - **Security limitation:** local PostgreSQL `frauduser` is a superuser; tests do not establish tamper resistance against privileged database actors.
 - **Merge decision:** draft PR #1 remains open. No production-readiness claim and no merge approval are implied by these passing functional tests.
 
+
+### Redis-backed logout smoke test — developer-observed, 2026-11-12
+
+- Developer opened `http://localhost:5173/bff/session` after application logout. Screenshot showed `{"error":"UNAUTHENTICATED","message":"Sign in is required."}`. HTTP response status was not independently captured; response body confirms BFF unauthenticated handling.
+- `docker-compose exec -T redis redis-cli --scan --pattern 'fraudops:sess:*' | wc -l` returned **3** before and **2** after logout. The one-key reduction is consistent with Redis-backed session destruction, but the specific browser cookie/session ID was not correlated with the removed key, and concurrent expiry/activity cannot be ruled out.
+- **PASS — manual unauthenticated-after-logout smoke; PASS — observed Redis session count decrease.** **PARTIAL — Redis-backed lifecycle** until key-level correlation, refresh persistence and invalid OIDC state/PKCE callback coverage are verified. No secrets, cookie values or session payloads were recorded.
+
 ## Environment and provenance
 
 - Repository: `smtandabuzo/fraud-rule-engine`
