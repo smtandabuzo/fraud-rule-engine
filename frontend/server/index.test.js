@@ -180,6 +180,45 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         expect(target.searchParams.get("post_logout_redirect_uri")).toBe("http://localhost/logout");
     });
 
+    it("rejects an unsolicited OIDC callback without a login flow", async () => {
+        const response = await request("/auth/callback?code=invalid&state=invalid");
+        expect(response.status).toBe(400);
+        expect(await response.text()).toContain("sign-in session expired");
+        expect(oidc.authorizationCodeGrant).not.toHaveBeenCalled();
+    });
+
+    it("rejects a mismatched OIDC state without exchanging the code", async () => {
+        const response = await request("/auth/callback?code=invalid&state=incorrect-state", {
+            role: "SSO_Admin",
+            oidcFlow: true,
+        });
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({error: "INVALID_OIDC_CALLBACK"});
+        expect(oidc.authorizationCodeGrant).not.toHaveBeenCalled();
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects a missing authorization code before token exchange", async () => {
+        const response = await request("/auth/callback?state=expected-state", {
+            role: "SSO_Admin",
+            oidcFlow: true,
+        });
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({error: "INVALID_OIDC_CALLBACK"});
+        expect(oidc.authorizationCodeGrant).not.toHaveBeenCalled();
+    });
+
+    it("keeps a failed token exchange as an upstream error", async () => {
+        oidc.authorizationCodeGrant.mockRejectedValue(new Error("token endpoint unavailable"));
+        const response = await request("/auth/callback?code=auth-code&state=expected-state", {
+            role: "SSO_Admin",
+            oidcFlow: true,
+        });
+        expect(response.status).toBe(502);
+        expect(await response.json()).toMatchObject({error: "UPSTREAM_FAILURE"});
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
     it("records successful SSO sign-in using the authenticated actor", async () => {
         oidc.authorizationCodeGrant.mockResolvedValue({
             claims: () => ({sub: "test-user", name: "Test User", realm_access: {roles: ["SSO_Admin"]}}),
