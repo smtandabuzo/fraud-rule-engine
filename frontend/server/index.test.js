@@ -15,6 +15,7 @@ const csrfToken = "test-csrf-token";
 let server;
 let baseUrl;
 const fraudApiFetch = vi.fn();
+let logoutSaveCalls = 0;
 
 describe("OIDC discovery networking", () => {
     it("uses the public issuer for browser URLs and the internal origin for server requests", async () => {
@@ -61,7 +62,9 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
                 publicOrigin: new URL("http://localhost/"),
                 redirectUri: "http://localhost/callback",
             },
-            oidcClient: {},
+            oidcClient: {
+                serverMetadata: () => ({end_session_endpoint: "http://keycloak.test/logout"}),
+            },
             sessionMiddleware: (req, _res, next) => {
                 const role = req.get("X-Test-Role");
                 if (role) {
@@ -81,6 +84,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
                             callback();
                         },
                         save(callback) {
+                            logoutSaveCalls += 1;
                             callback();
                         },
                         destroy(callback) {
@@ -109,6 +113,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
     beforeEach(() => {
         fraudApiFetch.mockReset();
         oidc.authorizationCodeGrant.mockReset();
+        logoutSaveCalls = 0;
     });
 
     it("rejects state-changing requests without a valid CSRF token", async () => {
@@ -144,6 +149,21 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         expect(response.status).toBe(403);
         expect(await response.json()).toMatchObject({error: "CSRF_REJECTED"});
         expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("persists logout state before redirecting to the identity provider", async () => {
+        const response = await request("/auth/logout", {
+            role: "SSO_Admin",
+            csrf: csrfToken,
+            method: "POST",
+        });
+
+        expect(response.status).toBe(303);
+        expect(logoutSaveCalls).toBe(1);
+        const target = new URL(response.headers.get("location"));
+        expect(target.origin).toBe("http://keycloak.test");
+        expect(target.searchParams.get("state")).toBeTruthy();
+        expect(target.searchParams.get("post_logout_redirect_uri")).toBe("http://localhost/logout");
     });
 
     it("records successful SSO sign-in using the authenticated actor", async () => {
