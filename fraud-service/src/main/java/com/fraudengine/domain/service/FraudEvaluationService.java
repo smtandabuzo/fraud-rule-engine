@@ -4,8 +4,9 @@ import com.fraudengine.domain.model.FraudEvaluation;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.engine.FraudRuleEngine;
 import com.fraudengine.exception.TransactionAlreadyProcessedException;
-import com.fraudengine.kafka.producer.FraudEvaluationEventPublisher;
 import com.fraudengine.persistence.mapper.FraudEvaluationMapper;
+import com.fraudengine.persistence.entity.FraudEvaluationOutboxEntity;
+import com.fraudengine.persistence.repository.FraudEvaluationOutboxRepository;
 import com.fraudengine.persistence.repository.FraudEvaluationRepository;
 import io.micrometer.observation.annotation.Observed;
 import lombok.extern.slf4j.Slf4j;
@@ -23,19 +24,19 @@ public class FraudEvaluationService {
     private final FraudRuleEngine fraudRuleEngine;
     private final FraudEvaluationRepository fraudEvaluationRepository;
     private final FraudEvaluationMapper fraudEvaluationMapper;
-    private final FraudEvaluationEventPublisher eventPublisher;
+    private final FraudEvaluationOutboxRepository outboxRepository;
     private final FraudMetrics fraudMetrics;
 
     public FraudEvaluationService(
             FraudRuleEngine fraudRuleEngine,
             FraudEvaluationRepository fraudEvaluationRepository,
             FraudEvaluationMapper fraudEvaluationMapper,
-            FraudEvaluationEventPublisher eventPublisher,
+            FraudEvaluationOutboxRepository outboxRepository,
             FraudMetrics fraudMetrics) {
         this.fraudRuleEngine = fraudRuleEngine;
         this.fraudEvaluationRepository = fraudEvaluationRepository;
         this.fraudEvaluationMapper = fraudEvaluationMapper;
-        this.eventPublisher = eventPublisher;
+        this.outboxRepository = outboxRepository;
         this.fraudMetrics = fraudMetrics;
     }
 
@@ -61,7 +62,16 @@ public class FraudEvaluationService {
             );
 
             fraudEvaluationRepository.save(fraudEvaluationMapper.toEntity(evaluation));
-            eventPublisher.publish(evaluation);
+            outboxRepository.save(new FraudEvaluationOutboxEntity(
+                    UUID.randomUUID(),
+                    UUID.fromString(evaluation.evaluationId()),
+                    transaction.transactionId(),
+                    transaction.customerId(),
+                    evaluation.decision().decisionName(),
+                    evaluation.riskScore(),
+                    evaluation.evaluatedAt(),
+                    Instant.now()
+            ));
             fraudMetrics.record(evaluation);
 
             log.info("evaluationId={} decision={} riskScore={}", evaluation.evaluationId(),
