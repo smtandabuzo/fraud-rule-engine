@@ -185,6 +185,16 @@ export function createApp({
             res.status(400).send("The sign-in session expired. Start sign-in again.");
             return;
         }
+        // Reject invalid callback parameters before contacting the token endpoint.
+        // A state mismatch is a client-side authentication failure, not an upstream outage.
+        if (typeof req.query.state !== "string" || req.query.state !== flow.state
+            || typeof req.query.code !== "string" || !req.query.code) {
+            res.status(400).json({
+                error: "INVALID_OIDC_CALLBACK",
+                message: "The sign-in response could not be verified. Start sign-in again.",
+            });
+            return;
+        }
         const callbackUrl = new URL(req.originalUrl, settings.publicOrigin);
         const tokens = await oidc.authorizationCodeGrant(oidcClient, callbackUrl, {
             pkceCodeVerifier: flow.codeVerifier,
