@@ -36,6 +36,9 @@ agents:
         cat "{{ workflow.input.spec_file }}"
     routes:
       - to: implement_changes
+        when: "exit_code == 0"
+      - to: verification_failed
+        when: "exit_code != 0"
 
   - name: implement_changes
     model: auto
@@ -55,6 +58,7 @@ agents:
       - to: verify_java
         when: "{{ workflow.input.target_layer in ['java', 'all'] }}"
       - to: verify_frontend
+        when: "{{ workflow.input.target_layer == 'frontend' }}"
 
   - name: verify_java
     type: script
@@ -72,8 +76,9 @@ agents:
       - to: fix_java_failures
         when: "exit_code != 0"
       - to: verify_frontend
-        when: "{{ workflow.input.target_layer == 'all' }}"
+        when: "exit_code == 0 && {{ workflow.input.target_layer == 'all' }}"
       - to: final_summary
+        when: "exit_code == 0 && {{ workflow.input.target_layer == 'java' }}"
 
   - name: fix_java_failures
     model: claude-haiku-4.5
@@ -95,8 +100,11 @@ agents:
         JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
     routes:
       - to: verify_frontend
-        when: "{{ workflow.input.target_layer == 'all' }}"
+        when: "exit_code == 0 && {{ workflow.input.target_layer == 'all' }}"
       - to: final_summary
+        when: "exit_code == 0 && {{ workflow.input.target_layer == 'java' }}"
+      - to: verification_failed
+        when: "exit_code != 0"
 
   - name: verify_frontend
     type: script
@@ -114,6 +122,7 @@ agents:
       - to: fix_frontend_failures
         when: "exit_code != 0"
       - to: final_summary
+        when: "exit_code == 0"
 
   - name: fix_frontend_failures
     model: claude-haiku-4.5
@@ -135,6 +144,20 @@ agents:
         cd frontend && npm test -- --run && npm run build
     routes:
       - to: final_summary
+        when: "exit_code == 0"
+      - to: verification_failed
+        when: "exit_code != 0"
+
+  - name: verification_failed
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        echo "ERROR: Required Conductor verification failed; do not report success." >&2
+        exit 1
+    routes:
+      - to: $end
 
   - name: final_summary
     type: script
@@ -144,5 +167,6 @@ agents:
       - |
         echo "=== Modified Files ==="
         git status -s
+        echo "SUCCESS: Executed verification gates passed; see SKIPPED messages for unchanged layers."
     routes:
       - to: $end
