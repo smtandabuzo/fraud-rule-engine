@@ -1,7 +1,7 @@
 # Task 02: Immutable System-Change Audit & Dual-Control Proposal/Approval Workflow
 
 ## Status
-- **Phase:** Backend/UI implementation and substantial live persistence verification completed; remaining audit semantics, credential assurance, PKCE and automated lifecycle checks tracked separately
+- **Phase:** Implementation complete for the documented backend/UI scope; PostgreSQL append-only integration verification **PASSED (3/3)**. Remaining checks are explicitly identified below and do not invalidate that result.
 - **Target Layer:** `all` (`fraud-service` + `frontend`)
 
 ## Scope
@@ -17,6 +17,16 @@
 - API-key provision/rotation/status changes are audited, but API-key administration UI/BFF write routes are not required here. Never place raw API keys, key hashes, or credentials in audit snapshots.
 - Rule configuration and API-key administration are global resources; customer/tenant scoping is not applicable to these operations. Apply domain-service role checks and four-eyes enforcement (in addition to endpoint authorization); preserve customer-scope checks on customer-scoped APIs.
 - The current UI fetches the first 100 proposals and first 100 audit events; interactive pagination and API-key administration UI are not included in this task.
+
+## Verification status for assessment
+
+**Verified (PASS):** PostgreSQL Testcontainers audit append-only enforcement (UPDATE, DELETE and TRUNCATE rejected; 3/3 tests, zero failures/errors/skips); live maker-checker self-approval rejection (HTTP 403) and distinct-user approval; 27 existing audit events with complete fields under the recorded SQL predicates; all four existing governance events with before/after JSON object snapshots and expected rule fields; zero credential-related JSON key-name matches in the existing audit snapshots. Maven `verify` and the configured JaCoCo gate passed; the exact percentage has not been extracted.
+
+**Partially verified:** Audit snapshot content has been checked for structure, field presence and differences, not full business-transition semantics. The credential-key screening cannot detect secrets under innocuous names or prove future-event safety. No live API-key administration audit events were present in the sampled database.
+
+**Still outstanding:** PKCE-specific enforcement, automated end-to-end OIDC/Redis lifecycle coverage, and the exact JaCoCo percentage. These are distinct from the **completed PostgreSQL append-only integration tests**.
+
+Detailed command output, provenance and limitations: `docs/specs/04-verification-evidence-2026-11-12.md`.
 
 ## Implementation and Verification Notes
 - The current working tree contains JPA entities/repositories, proposal/audit services and controllers, the schema initializer, API-key audit calls, BFF sign-in/sign-out audit forwarding, and React proposal/audit views.
