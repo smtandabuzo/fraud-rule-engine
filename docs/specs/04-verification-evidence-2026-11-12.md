@@ -137,3 +137,9 @@ The existing PostgreSQL append-only Testcontainers tests have now passed. Next, 
 - After signing in through Keycloak, the developer refreshed the Fraud Operations dashboard in the browser.
 - Developer confirmed all three outcomes: **dashboard remained accessible**, **user remained signed in without a Keycloak redirect**, and **the same user identity remained displayed**.
 - **PASS — live authenticated session continuity across browser refresh.** This observation supports session persistence in the running stack but does not by itself prove Redis persistence across a BFF restart, key-level correlation, or end-to-end PKCE enforcement. No cookie, session ID, or credential values were recorded.
+
+### Authenticated session continuity across BFF restart — developer-observed
+
+- Before the test, `docker compose ps frontend redis` showed `fraud-rule-engine-frontend-1` healthy (33 minutes uptime) and `fraud-rule-engine_redis_1` healthy (3 hours uptime).
+- Developer was instructed to keep the authenticated browser session open, run `docker compose restart frontend` without restarting Redis, wait for frontend recovery, and refresh the existing browser tab. Developer subsequently confirmed **dashboard accessible**, **still signed in without Keycloak redirect**, and **same user identity displayed**.
+- **PASS — authenticated session continuity following the instructed frontend-only restart scenario (developer-reported).** This is strong evidence consistent with external Redis-backed session persistence, but no post-restart container-status output or Redis key-to-session correlation was captured. It does not independently prove PKCE enforcement or all OIDC lifecycle paths. No session tokens or credentials recorded.
