@@ -20,11 +20,11 @@
 
 ## Verification status for assessment
 
-**Verified (PASS):** PostgreSQL Testcontainers audit append-only enforcement (UPDATE, DELETE and TRUNCATE rejected; 3/3 tests, zero failures/errors/skips); live maker-checker self-approval rejection (HTTP 403) and distinct-user approval; 27 existing audit events with complete fields under the recorded SQL predicates; all four existing governance events with before/after JSON object snapshots and expected rule fields; zero credential-related JSON key-name matches in the existing audit snapshots. Maven `verify` and the configured JaCoCo gate passed; the exact percentage has not been extracted.
+**Verified (PASS):** PostgreSQL Testcontainers audit append-only enforcement (UPDATE, DELETE and TRUNCATE rejected; 3/3 tests, zero failures/errors/skips); live maker-checker self-approval rejection (HTTP 403) and distinct-user approval; 27 existing audit events with complete fields under the recorded SQL predicates; all four existing governance events with before/after JSON object snapshots and expected rule fields; zero credential-related JSON key-name matches in the existing audit snapshots. Maven `verify` and the configured JaCoCo gate passed; the exact JaCoCo line coverage is 90.04% (696/773 lines, developer-supplied CI #99 CSV).
 
 **Partially verified:** Audit snapshot content has been checked for structure, field presence and differences, not full business-transition semantics. The credential-key screening cannot detect secrets under innocuous names or prove future-event safety. No live API-key administration audit events were present in the sampled database.
 
-**Still outstanding:** PKCE-specific enforcement, automated end-to-end OIDC/Redis lifecycle coverage, and the exact JaCoCo percentage. These are distinct from the **completed PostgreSQL append-only integration tests**.
+**Still outstanding:** PKCE-specific enforcement, automated end-to-end OIDC/Redis lifecycle coverage, and the JaCoCo line coverage (90.04% confirmed from CI #99 CSV). These are distinct from the **completed PostgreSQL append-only integration tests**.
 
 Detailed command output, provenance and limitations: `docs/specs/04-verification-evidence-2026-11-12.md`.
 
@@ -33,7 +33,7 @@ Detailed command output, provenance and limitations: `docs/specs/04-verification
 - `POST /api/v1/audit-events/activity` accepts only `USER_SIGNED_IN` or `USER_SIGNED_OUT`, requires the BFF's risk-manager/admin API key, and derives the actor and role snapshot from trusted BFF headers. Sign-in is not established locally if recording fails; sign-out is completed, but returns an explicit 503 after clearing the local session if audit persistence fails.
 - Unit/slice tests cover proposal creation, approval/rejection, self-approval denial, endpoint authorization, and audit route contracts. PostgreSQL Testcontainers append-only tests executed successfully: 3 tests, 0 failures/errors/skips (UPDATE/DELETE/TRUNCATE rejection). The earlier Podman API mismatch was resolved for this test run.
 - The earlier Podman Compose health checks remain recorded. Later developer-run checks used Docker Compose V2: real Keycloak browser login, sign-in/out audit persistence (13 sign-ins, 10 sign-outs), invalid-state callback HTTP 400, Redis logout count decrease, authenticated refresh continuity and BFF-only restart continuity were observed. These manual results do not prove PKCE or complete automated OIDC/Redis integration.
-- Frontend route tests use mocked sessions/upstream calls. They do not prove the real Keycloak/Redis session flow. Frontend tests/build passed (latest reported 30/30 Vitest). Maven `verify` and configured JaCoCo gate passed; exact coverage percentage remains unreported.
+- Frontend route tests use mocked sessions/upstream calls. They do not prove the real Keycloak/Redis session flow. Frontend tests/build passed (latest reported 30/30 Vitest). Maven `verify` and configured JaCoCo gate passed; exact JaCoCo line coverage is 90.04% (696/773 lines, developer-supplied CI #99 CSV).
 
 ## Requirements
 1. **Append-Only System-Change Audit Log (`fraud-service`):**
