@@ -220,6 +220,11 @@ export function createApp({
         }
         const state = randomBytes(32).toString("base64url");
         req.session.logoutState = state;
+        // Persist the correlation value before the browser leaves for Keycloak.
+        // Without this, a fast redirect can reach the callback before Redis is updated.
+        await new Promise((resolve, reject) => {
+            req.session.save((error) => error ? reject(error) : resolve());
+        });
         const target = new URL(metadata.end_session_endpoint);
         target.searchParams.set("id_token_hint", req.session.user.idToken);
         target.searchParams.set("client_id", settings.clientId);
