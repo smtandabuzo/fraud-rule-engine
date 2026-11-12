@@ -66,6 +66,26 @@ class WorkflowRoutingTests(unittest.TestCase):
                 self.assertIn("exit 1", script)
                 self.assertEqual(failure["routes"], [{"to": "$end"}])
 
+    def test_baseline_writers_validate_before_replace(self):
+        for filename in (
+            ".conductor/workflows/generate-baseline.yaml",
+            ".conductor/workflows/backfill-specs.yaml",
+        ):
+            with self.subTest(filename=filename):
+                agents = self.agents(filename)
+                writer = agents["save_and_verify_baseline"] if "generate-" in filename else agents["write_spec_file"]
+                script = "\\n".join(writer["args"])
+                self.assertIn("sys.exit(1)", script)
+                self.assertIn("os.replace(tmp,", script)
+                self.assertLess(script.index("sys.exit(1)"), script.index("os.replace(tmp,"))
+
+    def test_backfill_requires_explicit_overwrite(self):
+        agents = self.agents(".conductor/workflows/backfill-specs.yaml")
+        writer = agents["write_spec_file"]
+        script = "\\n".join(writer["args"])
+        self.assertIn("overwrite_existing", script)
+        self.assertIn("os.path.exists(out_path) and not overwrite", script)
+
     def test_missing_spec_routes_to_failure(self):
         agents = self.agents(FILES[0])
         routes = agents["load_spec"]["routes"]
