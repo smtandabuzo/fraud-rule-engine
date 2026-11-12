@@ -50,6 +50,31 @@ Previous CI runs #79–#81 failed at the frontend dependency audit on the commit
 
 - Developer subsequently ran `FraudServiceIntegrationTest` against disposable PostgreSQL and Redis Testcontainers (Kafka publisher mocked). Surefire output: **Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 20.82 s**. Tests cover Spring context loading, assessment HTTP 201, missing API key HTTP 401, and duplicate transaction HTTP 409. Combined with audit tests: **7 tests executed, 0 failures/errors/skips**. This does not prove real Keycloak login or BFF session persistence.
 
+
+## Live browser and API verification — 2026-11-12 (developer-observed)
+
+These checks were performed by the developer against the **running Docker Compose stack** (not the stopped Podman containers). Docker reported nine running application containers, including healthy PostgreSQL, fraud-service, API gateway and frontend. PostgreSQL reported a normal shutdown in its logs before the Docker/Podman engine mismatch was identified. The prior environment note about no container operations refers only to the earlier evidence update, not to this subsequent manual runtime verification.
+
+| Check | Status | Evidence and limits |
+| --- | --- | --- |
+| Real Keycloak browser login/logout | PASS — manual smoke | Developer used the frontend and signed in with the proposer and a distinct approver (`local-approver`); browser audit view showed sign-in/out events. This does not independently prove PKCE/state rejection or Redis session storage. |
+| Maker-checker self-approval prevention | PASS — manual smoke | Original proposer attempting to approve their own proposal received HTTP 403; proposal remained PENDING. |
+| Independent proposal approval | PASS — manual smoke | Distinct approver approved proposals via browser; UI showed APPROVED and `RULE_APPROVED` audit entries. Original observed proposal IDs: `867ece10-de68-497e-ae73-46e7dbc690c1` and `26ba5f46-779a-4110-a346-38112d4f85b9`. These observations do not establish all database-level audit snapshot/correlation/UTC invariants. |
+| Approved rule configuration persisted | PASS — live PostgreSQL read | `docker-compose exec -T postgres ... psql` queried `rule_config` joined to `rule_config_parameters`: `AMOUNT_THRESHOLD`, `enabled=t`, `weight=50`, `param_key=threshold`, `param_value=599000`, `updated_at=2026-11-12 13:40:08.209455+00`. Developer confirmed **599000** was the latest approved proposal threshold. |
+| Runtime threshold equality | PASS — live API | `POST http://localhost:8080/api/v1/evaluations/assess` with a valid `X-API-Key`, amount **599000**: `AMOUNT_THRESHOLD.triggered=false`, score 0; overall `APPROVED`, riskScore 0. Evaluation ID `5ca9846d-903d-48b1-96cf-52cd92593571`; evaluated `2026-11-12T15:52:01.430523669Z`. |
+| Runtime threshold exceeded | PASS — live API | Same API, amount **599001**: `AMOUNT_THRESHOLD.triggered=true`, score 50, reason `Amount 599001 exceeds threshold of 599000`; overall `FLAGGED`, riskScore 50. Evaluation ID `0fea8139-ca0e-4947-b301-032ce323a7ec`; evaluated `2026-11-12T15:52:02.191141993Z`. |
+| Live Redis-backed BFF session and invalid OIDC state | NOT VERIFIED | Successful browser login/logout alone does not prove Redis session persistence, invalid-state rejection, logout invalidation in Redis, or automated callback coverage. |
+| Rule configuration persistence across fraud-service restart | NOT RUN | Runtime evaluations were performed against the currently running service; no restart verification is claimed. |
+
+The two API responses each returned nine per-rule results; only `AMOUNT_THRESHOLD` triggered in the second evaluation. The terminal printed `jq: parse error: Invalid numeric literal` **after** each valid JSON response because the command piped `curl -w 'HTTP ...'` non-JSON status text into `jq`. This is a CLI formatting error, not evidence of an API failure. The HTTP status codes for these two POST requests were not captured in the provided output.
+
+### Acceptance-criteria reconciliation (current evidence)
+
+- **Supported by evidence:** 20 workflow regression tests; PR-ready wrapper fail-closed negative probes; Java/frontend verification; CI #82; three PostgreSQL audit mutation-rejection tests; four fraud-service integration tests; live maker-checker smoke; approved-rule persistence and runtime threshold boundary.
+- **Still open or only partially supported:** installed Conductor runtime syntax and all four workflow semantics beyond tested cases; exact JaCoCo percentage/report inspection; IntelliJ inspections; full audit actor/state snapshots, correlation IDs, UTC and secret absence; real Redis-backed session persistence, PKCE/state rejection and logout invalidation; automated OIDC/Redis lifecycle; specs 01–03 checkbox-by-checkbox reconciliation; PIT mutation score.
+- **Security limitation:** local PostgreSQL `frauduser` is a superuser; tests do not establish tamper resistance against privileged database actors.
+- **Merge decision:** draft PR #1 remains open. No production-readiness claim and no merge approval are implied by these passing functional tests.
+
 ## Environment and provenance
 
 - Repository: `smtandabuzo/fraud-rule-engine`
