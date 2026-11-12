@@ -66,7 +66,7 @@ agents:
     args:
       - "-c"
       - |
-set -euo pipefail
+        set -euo pipefail
         CHANGED_FILES=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
         BASE_REF=""
         for ref in origin/main main; do
