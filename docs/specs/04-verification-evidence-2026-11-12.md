@@ -156,3 +156,9 @@ The existing PostgreSQL append-only Testcontainers tests have now passed. Next, 
 - `RULE_PROPOSED`: **2/2** valid JSON object pairs, **2/2** before-field complete, **2/2** after-field complete, **2/2** changed snapshots.
 - `RULE_APPROVED`: **2/2** valid JSON object pairs, **2/2** before-field complete, **2/2** after-field complete, **2/2** changed snapshots.
 - **PASS — structural checks for all four existing governance-event snapshot pairs.** Not proof of business-transition semantic correctness, historical immutability beyond separately tested UPDATE/DELETE/TRUNCATE rejection, or absence of secrets in JSON. Do not repeat the existing maker-checker or audit mutation tests.
+
+### Audit snapshot sensitive-field-name screening — developer-run read-only SQL
+
+- Developer ran a recursive JSONB traversal over `before_state` and `after_state` of existing `system_audit_events`, including nested objects and arrays. It counted objects containing keys matching case-insensitive patterns for password, secret, token, API key, authorization, cookie, session ID, key hash, and credential; no JSON values were printed.
+- Results: `RULE_APPROVED` **0**, `RULE_PROPOSED` **0**, `USER_SIGNED_IN` **0**, `USER_SIGNED_OUT` **0** suspicious objects. Previous query established **27 existing events** across these four types.
+- **PASS — no matching credential-related JSON key names in the inspected records.** This is a heuristic screening result, not proof that secrets cannot appear under innocuous keys, in free-text values, in other tables/logs, or in future records. No API-key administration audit events were present in this sample. Source inspection shows `ApiKeyAdminService.keyState` selects metadata rather than raw key/hash, while `SystemChangeProposalService` includes configurable rule parameters without generic sensitive-value filtering. No application behaviour changed.
