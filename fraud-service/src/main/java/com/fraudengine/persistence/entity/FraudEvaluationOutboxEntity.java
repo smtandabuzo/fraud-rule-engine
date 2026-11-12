@@ -65,6 +65,18 @@ public class FraudEvaluationOutboxEntity {
     @Column(name = "last_error", length = 500)
     private String lastError;
 
+    public void markPublished(Instant at) {
+        this.status = "PUBLISHED";
+        this.publishedAt = at;
+        this.lastError = null;
+    }
+
+    public void scheduleRetry(Instant at, String error) {
+        this.attempts++;
+        this.nextAttemptAt = at;
+        this.lastError = error == null ? "Publication failed" : error.substring(0, Math.min(error.length(), 500));
+    }
+
     public FraudEvaluationOutboxEntity(UUID id, UUID evaluationId, String transactionId,
                                        String customerId, String decision, int riskScore,
                                        Instant evaluatedAt, Instant createdAt) {
