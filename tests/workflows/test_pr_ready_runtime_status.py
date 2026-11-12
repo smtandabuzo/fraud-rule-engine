@@ -90,6 +90,22 @@ class RuntimeStatusTests(unittest.TestCase):
         events = [e for e in successful() if e["data"].get("agent_name") != "pr_summary"]
         self.check(events, False)
 
+    def test_extract_wrapped_event_log_path(self):
+        output = ("Event log written to: \n"
+                  "/tmp/conductor/conductor-fraud-rule-engine-pr-ready-20261112-124614-ec42a4be.eve\n"
+                  "nts.jsonl\n{}\n")
+        self.assertEqual(
+            module.extract_log_paths(output),
+            ["/tmp/conductor/conductor-fraud-rule-engine-pr-ready-20261112-124614-ec42a4be.events.jsonl"],
+        )
+
+    def test_extract_unwrapped_event_log_path(self):
+        path = "/tmp/conductor/conductor-fraud-rule-engine-pr-ready-20261112-123914-3a804941.events.jsonl"
+        self.assertEqual(module.extract_log_paths(f"Event log written to: {path}\n{{}}\n"), [path])
+
+    def test_extract_rejects_missing_event_log(self):
+        self.assertEqual(module.extract_log_paths("Workflow completed successfully\n"), [])
+
     def test_malformed_log(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "events.jsonl"
