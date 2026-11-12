@@ -72,13 +72,22 @@ agents:
         if content.endswith("```"):
             content = content[:-3].strip()
 
-        with open("docs/specs/BASELINE.md", "w", encoding="utf-8") as f:
-            f.write(content + "\n")
-
         lines = content.splitlines()
-        print(f"=== Saved docs/specs/BASELINE.md ({len(lines)} lines) ===")
-        if len(lines) > 150:
-            print("WARNING: Exceeded 150-line target!")
+        required = ["## 1. System Overview", "## 2. Infrastructure", "## 3. Current In-Progress", "## 4. Recommended Task Backlog"]
+        if not content.startswith("# Fraud Rule Engine Baseline") or not (0 < len(lines) <= 150) or any(heading not in content for heading in required):
+            print("ERROR: Baseline is empty, oversized, or missing required sections; original file preserved.", file=sys.stderr)
+            sys.exit(1)
+        import tempfile
+        dest = "docs/specs/BASELINE.md"
+        fd, tmp = tempfile.mkstemp(prefix=".baseline-", dir="docs/specs", text=True)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(content + "\n")
+            os.replace(tmp, dest)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        print(f"=== Saved {dest} ({len(lines)} lines) ===")
         print("\n".join(lines[:30]))
     routes:
       - to: $end
