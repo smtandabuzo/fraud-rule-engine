@@ -55,7 +55,15 @@ export function createApp({
     const app = express();
     app.disable("x-powered-by");
     app.set("trust proxy", isProduction ? 1 : false);
-    app.use(helmet());
+    // Logout is submitted as a same-origin POST, then redirected to the OIDC provider.
+    // Browsers enforce form-action across redirects, so allow only the configured issuer.
+    app.use(helmet({
+        contentSecurityPolicy: {
+            directives: {
+                formAction: ["'self'", settings.issuer.origin],
+            },
+        },
+    }));
     app.use(express.json({limit: "64kb"}));
     app.use(express.urlencoded({extended: false, limit: "8kb"}));
     app.use(sessionMiddleware);
@@ -177,6 +185,16 @@ export function createApp({
             res.status(400).send("The sign-in session expired. Start sign-in again.");
             return;
         }
+        // Reject invalid callback parameters before contacting the token endpoint.
+        // A state mismatch is a client-side authentication failure, not an upstream outage.
+        if (typeof req.query.state !== "string" || req.query.state !== flow.state
+            || typeof req.query.code !== "string" || !req.query.code) {
+            res.status(400).json({
+                error: "INVALID_OIDC_CALLBACK",
+                message: "The sign-in response could not be verified. Start sign-in again.",
+            });
+            return;
+        }
         const callbackUrl = new URL(req.originalUrl, settings.publicOrigin);
         const tokens = await oidc.authorizationCodeGrant(oidcClient, callbackUrl, {
             pkceCodeVerifier: flow.codeVerifier,
@@ -220,6 +238,11 @@ export function createApp({
         }
         const state = randomBytes(32).toString("base64url");
         req.session.logoutState = state;
+        // Persist the correlation value before the browser leaves for Keycloak.
+        // Without this, a fast redirect can reach the callback before Redis is updated.
+        await new Promise((resolve, reject) => {
+            req.session.save((error) => error ? reject(error) : resolve());
+        });
         const target = new URL(metadata.end_session_endpoint);
         target.searchParams.set("id_token_hint", req.session.user.idToken);
         target.searchParams.set("client_id", settings.clientId);

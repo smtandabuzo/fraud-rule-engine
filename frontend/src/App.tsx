@@ -216,7 +216,15 @@ export default function App() {
     try {
       const proposal = await submitRuleProposal(selectedRule, { weight, enabled, parameters });
       setProposals((current) => [proposal, ...current]);
-      setError(null);
+      // Refresh the append-only audit view without reloading the page.
+      if (canReadAudit) {
+        try {
+          const auditPage = await getSystemAuditEvents();
+          setSystemAuditEvents(auditPage.content);
+        } catch (refreshError) {
+          setError(refreshError instanceof Error ? refreshError.message : "Proposal saved, but the audit log could not be refreshed.");
+        }
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not submit the rule proposal.");
     } finally {
@@ -232,6 +240,20 @@ export default function App() {
       setProposals((current) => current.map((proposal) =>
         proposal.proposalId === proposalId ? updated : proposal));
       setError(null);
+      // Approval may activate a new configuration; both views must reflect it.
+      const refreshes = await Promise.allSettled([
+        getProposals(),
+        getRuleConfigs(),
+        ...(canReadAudit ? [getSystemAuditEvents()] : []),
+      ]);
+      if (refreshes[0].status === "fulfilled") setProposals(refreshes[0].value.content);
+      if (refreshes[1].status === "fulfilled") setRuleConfigs(refreshes[1].value);
+      if (canReadAudit && refreshes[2]?.status === "fulfilled") {
+        setSystemAuditEvents(refreshes[2].value.content);
+      }
+      if (refreshes.some((result) => result.status === "rejected")) {
+        setError("Decision saved, but some views could not be refreshed. Reload to see the latest state.");
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not ${action} the proposal.`);
     }

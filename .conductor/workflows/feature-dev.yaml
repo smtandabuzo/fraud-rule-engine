@@ -36,6 +36,9 @@ agents:
         cat "{{ workflow.input.spec_file }}"
     routes:
       - to: implement_changes
+        when: "exit_code == 0"
+      - to: verification_failed
+        when: "exit_code != 0"
 
   - name: implement_changes
     model: auto
@@ -55,6 +58,7 @@ agents:
       - to: verify_java
         when: "{{ workflow.input.target_layer in ['java', 'all'] }}"
       - to: verify_frontend
+        when: "{{ workflow.input.target_layer == 'frontend' }}"
 
   - name: verify_java
     type: script
@@ -62,18 +66,41 @@ agents:
     args:
       - "-c"
       - |
-        CHANGED_JAVA=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E '\.(java|avsc|xml)$' || true)
+        set -euo pipefail
+        CHANGED_FILES=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
+        BASE_REF=""
+        for ref in origin/main main; do
+          if git rev-parse --verify "$ref" >/dev/null 2>&1; then BASE_REF="$ref"; break; fi
+        done
+        if [ -n "$BASE_REF" ]; then
+          BASE=$(git merge-base HEAD "$BASE_REF")
+          CHANGED_FILES=$(printf '%s\n%s\n' "$CHANGED_FILES" "$(git diff --name-only "$BASE" HEAD)" | sort -u)
+        else
+          echo "WARN: Main baseline unavailable; run verification."
+          CHANGED_FILES="UNKNOWN_BASELINE"
+        fi
+        if printf '%s\n' "$CHANGED_FILES" | grep -Eq '^(\.conductor/workflows/|scripts/verify-pr-ready\.py|\.github/workflows/ci\.yml|pom\.xml)'; then
+          CHANGED_FILES="UNKNOWN_BASELINE"
+        fi
+        CHANGED_JAVA=$(printf '%s\n' "$CHANGED_FILES" | grep -E '(\.(java|avsc|xml)$|^UNKNOWN_BASELINE$)' || true)
         if [ -z "$CHANGED_JAVA" ]; then
           echo "SKIPPED: No Java or Avro files modified."
           exit 0
         fi
-        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
+        set -euo pipefail
+        if [ -n "${JAVA_HOME:-}" ]; then
+          [ -x "$JAVA_HOME/bin/java" ] || { echo "ERROR: JAVA_HOME does not contain java" >&2; exit 1; }
+          export PATH="$JAVA_HOME/bin:$PATH"
+        fi
+        java -version 2>&1 | grep -Eq 'version "25([.+" ]|$)' || { echo "ERROR: Java 25 required" >&2; exit 1; }
+        mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
     routes:
       - to: fix_java_failures
         when: "exit_code != 0"
       - to: verify_frontend
-        when: "{{ workflow.input.target_layer == 'all' }}"
+        when: "exit_code == 0 && {{ workflow.input.target_layer == 'all' }}"
       - to: final_summary
+        when: "exit_code == 0 && {{ workflow.input.target_layer == 'java' }}"
 
   - name: fix_java_failures
     model: claude-haiku-4.5
@@ -92,11 +119,20 @@ agents:
     args:
       - "-c"
       - |
-        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
+        set -euo pipefail
+        if [ -n "${JAVA_HOME:-}" ]; then
+          [ -x "$JAVA_HOME/bin/java" ] || { echo "ERROR: JAVA_HOME does not contain java" >&2; exit 1; }
+          export PATH="$JAVA_HOME/bin:$PATH"
+        fi
+        java -version 2>&1 | grep -Eq 'version "25([.+" ]|$)' || { echo "ERROR: Java 25 required" >&2; exit 1; }
+        mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
     routes:
       - to: verify_frontend
-        when: "{{ workflow.input.target_layer == 'all' }}"
+        when: "exit_code == 0 && {{ workflow.input.target_layer == 'all' }}"
       - to: final_summary
+        when: "exit_code == 0 && {{ workflow.input.target_layer == 'java' }}"
+      - to: verification_failed
+        when: "exit_code != 0"
 
   - name: verify_frontend
     type: script
@@ -104,7 +140,23 @@ agents:
     args:
       - "-c"
       - |
-        CHANGED_FE=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E '^frontend/' || true)
+        set -euo pipefail
+        CHANGED_FILES=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
+        BASE_REF=""
+        for ref in origin/main main; do
+          if git rev-parse --verify "$ref" >/dev/null 2>&1; then BASE_REF="$ref"; break; fi
+        done
+        if [ -n "$BASE_REF" ]; then
+          BASE=$(git merge-base HEAD "$BASE_REF")
+          CHANGED_FILES=$(printf '%s\n%s\n' "$CHANGED_FILES" "$(git diff --name-only "$BASE" HEAD)" | sort -u)
+        else
+          echo "WARN: Main baseline unavailable; run verification."
+          CHANGED_FILES="UNKNOWN_BASELINE"
+        fi
+        if printf '%s\n' "$CHANGED_FILES" | grep -Eq '^(\.conductor/workflows/|scripts/verify-pr-ready\.py|\.github/workflows/ci\.yml|pom\.xml)'; then
+          CHANGED_FILES="UNKNOWN_BASELINE"
+        fi
+        CHANGED_FE=$(printf '%s\n' "$CHANGED_FILES" | grep -E '(^frontend/|^UNKNOWN_BASELINE$)' || true)
         if [ -z "$CHANGED_FE" ]; then
           echo "SKIPPED: No frontend files modified."
           exit 0
@@ -114,6 +166,7 @@ agents:
       - to: fix_frontend_failures
         when: "exit_code != 0"
       - to: final_summary
+        when: "exit_code == 0"
 
   - name: fix_frontend_failures
     model: claude-haiku-4.5
@@ -135,6 +188,20 @@ agents:
         cd frontend && npm test -- --run && npm run build
     routes:
       - to: final_summary
+        when: "exit_code == 0"
+      - to: verification_failed
+        when: "exit_code != 0"
+
+  - name: verification_failed
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        echo "ERROR: Required Conductor verification failed; do not report success." >&2
+        exit 1
+    routes:
+      - to: $end
 
   - name: final_summary
     type: script
@@ -144,5 +211,6 @@ agents:
       - |
         echo "=== Modified Files ==="
         git status -s
+        echo "SUCCESS: Executed verification gates passed; see SKIPPED messages for unchanged layers."
     routes:
       - to: $end

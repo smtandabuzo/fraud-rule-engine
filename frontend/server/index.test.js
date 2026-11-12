@@ -15,6 +15,7 @@ const csrfToken = "test-csrf-token";
 let server;
 let baseUrl;
 const fraudApiFetch = vi.fn();
+let logoutSaveCalls = 0;
 
 describe("OIDC discovery networking", () => {
     it("uses the public issuer for browser URLs and the internal origin for server requests", async () => {
@@ -57,13 +58,19 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
                 apiBaseUrl: new URL("http://fraud-api.test/"),
                 apiKey,
                 clientId: "fraudops-test",
+                issuer: new URL("http://localhost:8180/realms/fraud-local"),
                 logoutRedirectUri: "http://localhost/logout",
                 publicOrigin: new URL("http://localhost/"),
                 redirectUri: "http://localhost/callback",
             },
-            oidcClient: {},
+            oidcClient: {
+                serverMetadata: () => ({end_session_endpoint: "http://keycloak.test/logout"}),
+            },
             sessionMiddleware: (req, _res, next) => {
                 const role = req.get("X-Test-Role");
+                // Even unauthenticated requests have a session object in express-session.
+                // The stub must model this for callbacks without an OIDC login flow.
+                req.session = {};
                 if (role) {
                     req.session = {
                         user: {sub: "test-user", roles: [role], idToken: "test-id-token"},
@@ -81,6 +88,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
                             callback();
                         },
                         save(callback) {
+                            logoutSaveCalls += 1;
                             callback();
                         },
                         destroy(callback) {
@@ -109,6 +117,20 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
     beforeEach(() => {
         fraudApiFetch.mockReset();
         oidc.authorizationCodeGrant.mockReset();
+        logoutSaveCalls = 0;
+    });
+
+    it("allows the configured OIDC issuer for logout form redirects without opening form-action globally", async () => {
+        const response = await request("/auth/logout", {
+            role: "SSO_Admin",
+            csrf: csrfToken,
+            method: "POST",
+        });
+
+        expect(response.status).toBe(303);
+        const policy = response.headers.get("content-security-policy");
+        expect(policy).toContain("form-action 'self' http://localhost:8180");
+        expect(policy).not.toContain("form-action *");
     });
 
     it("rejects state-changing requests without a valid CSRF token", async () => {
@@ -143,6 +165,60 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
 
         expect(response.status).toBe(403);
         expect(await response.json()).toMatchObject({error: "CSRF_REJECTED"});
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("persists logout state before redirecting to the identity provider", async () => {
+        const response = await request("/auth/logout", {
+            role: "SSO_Admin",
+            csrf: csrfToken,
+            method: "POST",
+        });
+
+        expect(response.status).toBe(303);
+        expect(logoutSaveCalls).toBe(1);
+        const target = new URL(response.headers.get("location"));
+        expect(target.origin).toBe("http://keycloak.test");
+        expect(target.searchParams.get("state")).toBeTruthy();
+        expect(target.searchParams.get("post_logout_redirect_uri")).toBe("http://localhost/logout");
+    });
+
+    it("rejects an unsolicited OIDC callback without a login flow", async () => {
+        const response = await request("/auth/callback?code=invalid&state=invalid");
+        expect(response.status).toBe(400);
+        expect(await response.text()).toContain("sign-in session expired");
+        expect(oidc.authorizationCodeGrant).not.toHaveBeenCalled();
+    });
+
+    it("rejects a mismatched OIDC state without exchanging the code", async () => {
+        const response = await request("/auth/callback?code=invalid&state=incorrect-state", {
+            role: "SSO_Admin",
+            oidcFlow: true,
+        });
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({error: "INVALID_OIDC_CALLBACK"});
+        expect(oidc.authorizationCodeGrant).not.toHaveBeenCalled();
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects a missing authorization code before token exchange", async () => {
+        const response = await request("/auth/callback?state=expected-state", {
+            role: "SSO_Admin",
+            oidcFlow: true,
+        });
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({error: "INVALID_OIDC_CALLBACK"});
+        expect(oidc.authorizationCodeGrant).not.toHaveBeenCalled();
+    });
+
+    it("keeps a failed token exchange as an upstream error", async () => {
+        oidc.authorizationCodeGrant.mockRejectedValue(new Error("token endpoint unavailable"));
+        const response = await request("/auth/callback?code=auth-code&state=expected-state", {
+            role: "SSO_Admin",
+            oidcFlow: true,
+        });
+        expect(response.status).toBe(502);
+        expect(await response.json()).toMatchObject({error: "UPSTREAM_FAILURE"});
         expect(fraudApiFetch).not.toHaveBeenCalled();
     });
 

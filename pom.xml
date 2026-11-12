@@ -119,6 +119,12 @@
     <build>
         <pluginManagement>
             <plugins>
+                <!-- Keep JUnit Platform discovery consistent across all reactor modules. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.5.3</version>
+                </plugin>
                 <plugin>
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-maven-plugin</artifactId>

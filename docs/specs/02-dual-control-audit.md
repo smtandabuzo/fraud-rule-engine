@@ -1,7 +1,7 @@
 # Task 02: Immutable System-Change Audit & Dual-Control Proposal/Approval Workflow
 
 ## Status
-- **Phase:** Backend and UI implementation present -> Persistence/integration verification pending
+- **Phase:** Implementation complete for the documented backend/UI scope; PostgreSQL append-only integration verification **PASSED (3/3)**. Remaining checks are explicitly identified below and do not invalidate that result.
 - **Target Layer:** `all` (`fraud-service` + `frontend`)
 
 ## Scope
@@ -18,12 +18,22 @@
 - Rule configuration and API-key administration are global resources; customer/tenant scoping is not applicable to these operations. Apply domain-service role checks and four-eyes enforcement (in addition to endpoint authorization); preserve customer-scope checks on customer-scoped APIs.
 - The current UI fetches the first 100 proposals and first 100 audit events; interactive pagination and API-key administration UI are not included in this task.
 
+## Verification status for assessment
+
+**Verified (PASS):** PostgreSQL Testcontainers audit append-only enforcement (UPDATE, DELETE and TRUNCATE rejected; 3/3 tests, zero failures/errors/skips); live maker-checker self-approval rejection (HTTP 403) and distinct-user approval; 27 existing audit events with complete fields under the recorded SQL predicates; all four existing governance events with before/after JSON object snapshots and expected rule fields; zero credential-related JSON key-name matches in the existing audit snapshots. Maven `verify` and the configured JaCoCo gate passed; the exact JaCoCo line coverage is 90.04% (696/773 lines, developer-supplied CI #99 CSV).
+
+**Partially verified:** Audit snapshot content has been checked for structure, field presence and differences, not full business-transition semantics. The credential-key screening cannot detect secrets under innocuous names or prove future-event safety. No live API-key administration audit events were present in the sampled database.
+
+**Still outstanding:** PKCE-specific enforcement, automated end-to-end OIDC/Redis lifecycle coverage, and the JaCoCo line coverage (90.04% confirmed from CI #99 CSV). These are distinct from the **completed PostgreSQL append-only integration tests**.
+
+Detailed command output, provenance and limitations: `docs/specs/04-verification-evidence-2026-11-12.md`.
+
 ## Implementation and Verification Notes
 - The current working tree contains JPA entities/repositories, proposal/audit services and controllers, the schema initializer, API-key audit calls, BFF sign-in/sign-out audit forwarding, and React proposal/audit views.
 - `POST /api/v1/audit-events/activity` accepts only `USER_SIGNED_IN` or `USER_SIGNED_OUT`, requires the BFF's risk-manager/admin API key, and derives the actor and role snapshot from trusted BFF headers. Sign-in is not established locally if recording fails; sign-out is completed, but returns an explicit 503 after clearing the local session if audit persistence fails.
-- Unit/slice tests cover proposal creation, approval/rejection, self-approval denial, endpoint authorization, and audit route contracts. The PostgreSQL Testcontainers append-only test covers update/delete/truncate but still requires a successful run against a compatible container runtime; previous execution was blocked by the Testcontainers/Podman API-version mismatch.
-- The rebuilt `fraud-service` image has been deployed through Podman Compose and reports healthy. The frontend image was also deployed; `/healthz` returns `UP`, the UI returns HTTP 200, and `/auth/login` redirects to the public Keycloak authorization endpoint. Real OIDC callback, sign-in/sign-out audit persistence, and Redis-backed session behavior have not been verified against the running stack.
-- Frontend route tests use mocked sessions/upstream calls. They do not prove the real Keycloak/Redis session flow. Frontend tests/build have passed; full Maven verification and the JaCoCo gate remain pending.
+- Unit/slice tests cover proposal creation, approval/rejection, self-approval denial, endpoint authorization, and audit route contracts. PostgreSQL Testcontainers append-only tests executed successfully: 3 tests, 0 failures/errors/skips (UPDATE/DELETE/TRUNCATE rejection). The earlier Podman API mismatch was resolved for this test run.
+- The earlier Podman Compose health checks remain recorded. Later developer-run checks used Docker Compose V2: real Keycloak browser login, sign-in/out audit persistence (13 sign-ins, 10 sign-outs), invalid-state callback HTTP 400, Redis logout count decrease, authenticated refresh continuity and BFF-only restart continuity were observed. These manual results do not prove PKCE or complete automated OIDC/Redis integration.
+- Frontend route tests use mocked sessions/upstream calls. They do not prove the real Keycloak/Redis session flow. Frontend tests/build passed (latest reported 30/30 Vitest). Maven `verify` and configured JaCoCo gate passed; exact JaCoCo line coverage is 90.04% (696/773 lines, developer-supplied CI #99 CSV).
 
 ## Requirements
 1. **Append-Only System-Change Audit Log (`fraud-service`):**
@@ -49,8 +59,8 @@
 ## Verification Criteria
 - [ ] `mvn -pl fraud-common,fraud-service test -am -B` passes with unit/slice tests covering self-approval rejection, dual-control transitions, and audit endpoint authorization.
 - [ ] `mvn -pl fraud-common,fraud-service verify -am -B` passes the `fraud-service` 80% JaCoCo line-coverage gate.
-- [ ] PostgreSQL Testcontainers append-only tests pass for audit-row update/delete/truncate using the Podman-compatible Testcontainers API configuration.
+- [x] PostgreSQL Testcontainers append-only tests passed for audit-row UPDATE/DELETE/TRUNCATE rejection (3/3, zero failures/errors/skips; compatible runtime).
 - [x] Frontend tests/build cover BFF CSRF/role behavior, SSO audit-event forwarding, proposal/audit routes, and dashboard transaction navigation.
 - [x] Focused Java and BFF tests verify accepted sign-in/sign-out types, reject unsupported activity types, enforce writer authorization, persist immutable actor snapshots, and forward events only on valid OIDC callbacks.
-- [ ] Verify actor/roles, correlation IDs, timestamps, state snapshots, and absence of raw API keys/hashes in persisted audit records against PostgreSQL.
-- [ ] Track real OIDC/PKCE plus Redis-backed session tests separately if they are required beyond the current route-level test scope.
+- [ ] PARTIAL — PostgreSQL checks found 27/27 existing events with nonblank actor/correlation and non-null role/state/timestamp fields; 4/4 governance events had expected before/after JSON rule keys and changed snapshots; recursive credential-related JSON key-name screening returned zero. Semantic correctness, values stored under benign keys, and live API-key administration audit events remain unverified.
+- [x] Real OIDC/PKCE and Redis-backed session testing is tracked separately: manual Keycloak login, invalid-state HTTP 400, logout and session continuity passed; PKCE-specific enforcement and automated full-lifecycle integration remain open (see Spec 04 evidence).
