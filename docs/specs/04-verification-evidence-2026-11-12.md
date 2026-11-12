@@ -131,3 +131,9 @@ The existing PostgreSQL append-only Testcontainers tests have now passed. Next, 
 - All four jobs completed successfully: **Build, Test & Coverage**; **Frontend Build & Tests**; **Terraform Format & Validate**; **Mutation Testing (PIT)**.
 - **PASS — hosted CI at this commit.** PIT job success does not establish a specific mutation score; inspect PIT reports before reporting a percentage. Subsequent commits, if any, require their own CI verification.
 - Remaining live checks include authenticated Redis-backed session persistence across browser refresh, complete OIDC/PKCE lifecycle coverage, and specification reconciliation. Draft PR #1 remains unmerged.
+
+### Authenticated browser session continuity — developer-observed
+
+- After signing in through Keycloak, the developer refreshed the Fraud Operations dashboard in the browser.
+- Developer confirmed all three outcomes: **dashboard remained accessible**, **user remained signed in without a Keycloak redirect**, and **the same user identity remained displayed**.
+- **PASS — live authenticated session continuity across browser refresh.** This observation supports session persistence in the running stack but does not by itself prove Redis persistence across a BFF restart, key-level correlation, or end-to-end PKCE enforcement. No cookie, session ID, or credential values were recorded.
