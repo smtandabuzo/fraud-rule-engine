@@ -1,14 +1,14 @@
 # Task 01: Harden In-Progress Rule Category Analytics & Frontend/BFF Delta
 
 ## Status
-- **Phase:** Implementation present -> Focused verification completed -> Full verification pending
+- **Phase:** Implementation present; Maven/CI and frontend verification passed; exact JaCoCo percentage and IntelliJ inspections remain unverified
 - **Target Layer:** `all` (`fraud-service` + `frontend`)
 
 ## Implementation and Verification Notes
 - Rule-category behavior is implemented with zero-valued entries for every category, `OTHER` fallback for unknown/null names, and distinct total versus active counts. Unit tests cover empty registries, mixed active/disabled rules, and fallback cases; controller tests cover role-gated access.
 - The BFF tests use Vitest with Node's HTTP server/fetch (no Supertest dependency), a stub session middleware, and mocked upstream fetch. They cover CSRF rejection, permission checks, upstream failures, API-key forwarding without response leakage, and proposal/audit forwarding. They do **not** run a real Keycloak authorization-code/PKCE exchange or a Redis-backed session lifecycle.
 - Dashboard total/flagged/blocked metrics navigate to paginated evaluation results; transaction rows expand into the evaluation's rule-result breakdown. The active-rules metric links to the rules table. Workspace navigation indicates the selected section with a distinct color-coded border. Vitest interaction coverage verifies filtering, detail retrieval, and navigation selection.
-- Frontend tests/build have passed. The full fraud-service Maven verify/JaCoCo gate and IntelliJ inspection of modified Java classes remain to be confirmed; the targeted test command alone does not establish the 80% coverage gate.
+- Frontend tests/build have passed. Developer-run Maven clean verify reported 274 tests (0 failures/errors; 2 skipped) and the configured JaCoCo gate passed; hosted CI #99 also passed Build, Test & Coverage. The exact line-coverage percentage and IntelliJ inspection of modified Java classes have not been supplied. The targeted test command alone would not establish the coverage gate.
 
 ## Scope
 - **Modules:** `fraud-service`, `frontend`
@@ -40,6 +40,6 @@
 
 ## Verification Criteria
 - [ ] `mvn -pl fraud-common,fraud-service test -am -B` passes and IntelliJ inspection reports no warnings on modified classes.
-- [ ] `mvn -pl fraud-common,fraud-service verify -am -B` passes the `fraud-service` 80% JaCoCo line-coverage gate.
+- [x] Maven `verify` passed the configured `fraud-service` >=80% JaCoCo line-coverage gate (developer-run PR-ready gate and hosted CI #99); exact percentage/report still needs extraction. The separately worded module-specific command was not independently evidenced.
 - [x] `cd frontend && npm test && npm run build` passes, including BFF audit-event and dashboard transaction-navigation coverage.
 - [ ] Add/track a separate integration test for actual OIDC callback/PKCE and Redis-backed session creation, persistence, and logout if those flows are release acceptance criteria.
