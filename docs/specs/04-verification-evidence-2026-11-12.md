@@ -82,6 +82,13 @@ The two API responses each returned nine per-rule results; only `AMOUNT_THRESHOL
 - `docker-compose exec -T redis redis-cli --scan --pattern 'fraudops:sess:*' | wc -l` returned **3** before and **2** after logout. The one-key reduction is consistent with Redis-backed session destruction, but the specific browser cookie/session ID was not correlated with the removed key, and concurrent expiry/activity cannot be ruled out.
 - **PASS — manual unauthenticated-after-logout smoke; PASS — observed Redis session count decrease.** **PARTIAL — Redis-backed lifecycle** until key-level correlation, refresh persistence and invalid OIDC state/PKCE callback coverage are verified. No secrets, cookie values or session payloads were recorded.
 
+
+### Unsolicited OIDC callback rejection — developer-observed, 2026-11-12
+
+- In a new incognito browser window, developer visited `http://localhost:5173/auth/callback?code=invalid&state=invalid` without first starting an OIDC login.
+- Screenshot displayed exactly: `The sign-in session expired. Start sign-in again.` This matches the BFF `/auth/callback` guard when `req.session.oidc` is absent.
+- **PASS — manual rejection of callback with no login-flow session.** The HTTP status code was not captured from the browser screenshot (source code specifies 400). This does **not** test mismatched `state` during an active login, PKCE verifier enforcement, or automated OIDC callback integration coverage.
+
 ## Environment and provenance
 
 - Repository: `smtandabuzo/fraud-rule-engine`
