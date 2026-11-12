@@ -1,7 +1,7 @@
 # Task 01: Harden In-Progress Rule Category Analytics & Frontend/BFF Delta
 
 ## Status
-- **Phase:** Implementation present; Maven/CI and frontend verification passed; exact JaCoCo percentage and IntelliJ inspections remain unverified
+- **Phase:** Implementation present; Maven/CI and frontend verification passed; IntelliJ inspections remain unverified; JaCoCo line coverage is 90.04% (696/773 lines, developer-supplied CI #99 CSV)
 - **Target Layer:** `all` (`fraud-service` + `frontend`)
 
 ## Implementation and Verification Notes
@@ -40,6 +40,6 @@
 
 ## Verification Criteria
 - [ ] `mvn -pl fraud-common,fraud-service test -am -B` passes and IntelliJ inspection reports no warnings on modified classes.
-- [x] Maven `verify` passed the configured `fraud-service` >=80% JaCoCo line-coverage gate (developer-run PR-ready gate and hosted CI #99); exact percentage/report still needs extraction. The separately worded module-specific command was not independently evidenced.
+- [x] Maven `verify` passed the configured `fraud-service` >=80% JaCoCo line-coverage gate (developer-run PR-ready gate and hosted CI #99); 90.04% line coverage confirmed (696/773 lines, developer-supplied CI #99 CSV). The separately worded module-specific command was not independently evidenced.
 - [x] `cd frontend && npm test && npm run build` passes, including BFF audit-event and dashboard transaction-navigation coverage.
 - [ ] Add/track a separate integration test for actual OIDC callback/PKCE and Redis-backed session creation, persistence, and logout if those flows are release acceptance criteria.
