@@ -149,3 +149,10 @@ The existing PostgreSQL append-only Testcontainers tests have now passed. Next, 
 - Developer queried `system_audit_events` grouped by `action_type`, counting missing/blank `actor_id` and `correlation_id`, SQL/JSON null `actor_roles` and `before_state`/`after_state`, and null `occurred_at`, with earliest/latest timestamps.
 - Results: `RULE_APPROVED` **2**, `RULE_PROPOSED` **2**, `USER_SIGNED_IN` **13**, `USER_SIGNED_OUT` **10**: **27 events total**. Every group reported **0** missing actors, correlations, roles, states and timestamps under the query's predicates. Earliest and latest event times were displayed with PostgreSQL `+00` offset.
 - **PASS — inspected audit-field completeness across 27 existing rows.** This does not validate snapshot business correctness, role array/object content, correlation propagation, secrets absent from JSON, or immutable snapshots over time. PostgreSQL `timestamptz` and `+00` display alone do not prove application UTC configuration. Previously executed append-only mutation tests and maker-checker smoke are not repeated.
+
+### Governance audit snapshot structure — developer-run read-only SQL
+
+- Developer grouped existing `RULE_PROPOSED` and `RULE_APPROVED` audit rows, checking JSON object types, presence of `ruleName`, `enabled`, `weight`, `parameters` in both `before_state` and `after_state`, and inequality of the two snapshots.
+- `RULE_PROPOSED`: **2/2** valid JSON object pairs, **2/2** before-field complete, **2/2** after-field complete, **2/2** changed snapshots.
+- `RULE_APPROVED`: **2/2** valid JSON object pairs, **2/2** before-field complete, **2/2** after-field complete, **2/2** changed snapshots.
+- **PASS — structural checks for all four existing governance-event snapshot pairs.** Not proof of business-transition semantic correctness, historical immutability beyond separately tested UPDATE/DELETE/TRUNCATE rejection, or absence of secrets in JSON. Do not repeat the existing maker-checker or audit mutation tests.
