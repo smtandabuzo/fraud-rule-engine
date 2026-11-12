@@ -25,6 +25,7 @@ agents:
       - to: fix_verify_or_coverage
         when: "exit_code != 0"
       - to: full_frontend_verify
+        when: "exit_code == 0"
 
   - name: fix_verify_or_coverage
     model: auto
@@ -50,6 +51,9 @@ agents:
         JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn verify -B --no-transfer-progress
     routes:
       - to: full_frontend_verify
+        when: "exit_code == 0"
+      - to: verification_failed
+        when: "exit_code != 0"
 
   - name: full_frontend_verify
     type: script
@@ -62,6 +66,7 @@ agents:
       - to: fix_frontend_pr
         when: "exit_code != 0"
       - to: pr_summary
+        when: "exit_code == 0"
 
   - name: fix_frontend_pr
     model: claude-haiku-4.5
@@ -85,6 +90,20 @@ agents:
         cd frontend && npm test -- --run && npm run build
     routes:
       - to: pr_summary
+        when: "exit_code == 0"
+      - to: verification_failed
+        when: "exit_code != 0"
+
+  - name: verification_failed
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        echo "ERROR: Required PR verification failed after retry." >&2
+        exit 1
+    routes:
+      - to: $end
 
   - name: pr_summary
     type: script
