@@ -81,8 +81,13 @@ def verify_events(path):
         return False, "PR summary not successful"
     if ("pr_summary", "$end") not in routes:
         return False, "PR summary did not reach terminal route"
-    allowed = {"full_java_verify", "reverify_java_gate", "full_frontend_verify",
-               "reverify_frontend_gate", "pr_summary"}
+    allowed = {"full_java_verify", "reverify_java_gate", "fix_verify_or_coverage",
+               "full_frontend_verify", "reverify_frontend_gate", "fix_frontend_pr",
+               "pr_summary"}
+    for repair in ("fix_verify_or_coverage", "fix_frontend_pr"):
+        repair_results = results(repair)
+        if len(repair_results) > 1 or any(d.get("exit_code") != 0 for d in repair_results):
+            return False, f"Repair script failed or ran more than once: {repair}"
     if any(d.get("agent_name") not in allowed for d in scripts):
         return False, "Unexpected script execution"
     return True, "Verified Java, frontend, PR summary, and successful termination"
