@@ -14,6 +14,15 @@
 - No unrelated ATM, ISO 8583, payment-context, dynamic-rule, gateway, frontend or infrastructure changes.
 - Do not merge PR #1 without explicit user approval. Do not start, prune, recreate or modify the user's Podman resources autonomously.
 
+## Business-event authenticity and Cash Devices roadmap alignment
+- This task must publish **real application-domain outcomes**, not dummy, timer-generated, hard-coded or placeholder production events. The existing `FraudEvaluationCompleted` event must originate from a successfully persisted fraud evaluation produced by the actual REST/Kafka ingestion and rule-evaluation path.
+- Use the authoritative existing Avro schema, topic and key semantics. Preserve actual evaluation/transaction identifiers, decision, risk result, correlation and event timestamp as supported by the existing contract; do not invent new fields or modify the schema under this task.
+- Synthetic inputs are acceptable in automated tests and the future ATM simulator, provided they pass through the genuine business processing path. Distinguish simulated business activity from fabricated publication.
+- Test that each published event is traceable to a committed evaluation and accurately represents its business decision. Assert no event is published for a rolled-back evaluation, and no unrelated dummy event is emitted by the outbox publisher.
+- Maintain a documented mapping between source transaction, persisted evaluation, outbox row and Kafka event for troubleshooting and auditability. Avoid exposing credentials, full card numbers or unnecessary personal data.
+- **Job-role alignment:** This task provides reliable event delivery for a Java banking integration platform. Later specifications will model ISO 8583 authorization, ATM device protocols and cash-device lifecycle events. Do not introduce proprietary Postilion SDK claims or ATM protocols in Task 05.
+- **Future event candidates (not implemented in Task 05):** payment authorization requested/responded, cash dispense requested/completed/failed, and transaction reversal requested. Define exact names/contracts when implementing their owning specifications, rather than treating these examples as existing schemas.
+
 ## Implementation plan
 1. **Inspect the actual write path.** Identify the transaction boundary around evaluation persistence, all producers of `FraudEvaluationCompleted`, and existing Kafka send/error handling. Capture the exact existing topic/key/payload semantics before changing them.
 2. **Outbox persistence.** Add a durable outbox entity/table with event ID, aggregate/evaluation ID, topic, key, schema/event type, payload or serialization inputs, status, attempts, next-attempt time, created/updated/published timestamps and last error metadata. Define uniqueness for one logical completed event per evaluation. Avoid storing credentials or unnecessary customer-sensitive fields.
@@ -28,6 +37,7 @@
 - Duplicate transaction/evaluation attempts do not create duplicate logical outbox events.
 - Kafka unavailable: evaluation/outbox commit survives and publication remains pending.
 - Kafka recovery: pending event eventually publishes with the original topic/key/Avro contract.
+- Business authenticity: committed evaluation -> outbox -> Kafka payload contains the same real transaction/evaluation identity and fraud outcome; no dummy production event publication; synthetic test inputs exercise the genuine processing path.
 - Broker acknowledgement and database status update: success only after acknowledged send; ambiguous failure may redeliver but must not lose an event.
 - Concurrent publishers: a pending row is not simultaneously claimed by multiple workers.
 - Restart/lease expiry: interrupted work becomes eligible for retry.
@@ -39,6 +49,7 @@
 - [ ] Outbox table/entity and atomic evaluation write implemented.
 - [ ] Kafka publisher, retry and recovery implemented.
 - [ ] Existing Kafka topic, key and Avro contract preserved.
+- [ ] Business-event authenticity verified: published event maps to a committed real evaluation, with no dummy production publisher and with decision/correlation fidelity.
 - [ ] Unit and PostgreSQL/Kafka integration tests executed with results recorded.
 - [ ] Full Maven verify and coverage gate passed.
 - [ ] No unverified exactly-once or production-ready claims.
