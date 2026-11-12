@@ -1,7 +1,7 @@
 # Task 04: Reliable Spec-Driven Development and Automated Quality Gates
 
 ## Status
-- Phase: Specification ready; implementation and runtime verification NOT started.
+- Phase: Implementation and substantial verification completed; acceptance reconciliation in progress. Conductor 0.1.45 terminal-status limitation requires the fail-closed PR-ready wrapper; remaining evidence gaps are documented separately.
 - Target layer: all (Conductor workflows, Java reactor, frontend, verification documentation).
 - Branch: `spec/04-conductor-verification-hardening`.
 - Objective: Make automated verification fail closed, then collect trustworthy evidence for the outstanding acceptance criteria in specs 01, 02 and 03.
@@ -72,12 +72,12 @@ A failed retry must never reach a success terminal. Avoid tests that depend on a
 - [ ] Conductor workflow syntax is validated against the actual installed/runtime-supported implementation.
 - [ ] Feature-dev and PR-ready have explicit fail-closed first-pass and retry routes, with truthful terminal states.
 - [ ] Baseline-generation and backfill workflows validate output before write, preserve existing files on failure and prevent accidental overwrite.
-- [ ] Workflow regression tests pass for all failure/success scenarios above.
+- [x] Workflow regression suite passed: 20 tests, 0 failures/errors; fail-closed Java/frontend negative probes passed through PR-ready wrapper.
 - [ ] `feature-dev` and `pr-ready` use portable Java 25 selection and correct layer routing.
-- [ ] PR-ready verification enforces Maven `verify` and the >=80% JaCoCo line gate.
-- [ ] Spec 01 pending checks have evidence or explicitly documented blockers.
-- [ ] Spec 02 pending checks have evidence or explicitly documented blockers.
-- [ ] Spec 03 updated OIDC/Redis lifecycle has evidence or explicitly documented blockers.
+- [x] PR-ready wrapper observed Java 25 Maven `verify` success and configured >=80% JaCoCo line gate; exact coverage percentage still unreported.
+- [x] Spec 01 pending checks reconciled with passing Maven/frontend evidence; IntelliJ inspection and exact JaCoCo percentage remain explicitly open.
+- [x] Spec 02 pending checks reconciled with append-only, maker-checker, audit snapshot and sensitive-field screening evidence; PKCE, full credential assurance and some audit semantics remain explicitly open.
+- [x] Spec 03 updated OIDC/Redis lifecycle has documented manual evidence (login, invalid-state rejection, refresh, BFF restart, logout); automated full-lifecycle and PKCE-specific integration remain open.
 - [ ] No independent Docker engine is started, no existing Podman volumes are removed, and no unrelated application behaviour is changed.
 - [ ] A final report separates PASS, FAIL, SKIPPED and BLOCKED; no unsupported production-ready claim.
 
