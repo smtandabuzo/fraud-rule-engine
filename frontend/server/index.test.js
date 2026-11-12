@@ -68,6 +68,9 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
             },
             sessionMiddleware: (req, _res, next) => {
                 const role = req.get("X-Test-Role");
+                // Even unauthenticated requests have a session object in express-session.
+                // The stub must model this for callbacks without an OIDC login flow.
+                req.session = {};
                 if (role) {
                     req.session = {
                         user: {sub: "test-user", roles: [role], idToken: "test-id-token"},
