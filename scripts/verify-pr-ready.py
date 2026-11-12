@@ -7,11 +7,37 @@ import re
 import subprocess
 import sys
 
-LOG_PATTERN = re.compile(r"^Event log written to:[ \t\r\n]*(/tmp/conductor/[A-Za-z0-9_.\-\r\n]+\.events\.jsonl)", re.M)
+LOG_MARKER = "Event log written to:"
+LOG_FILE_PATTERN = re.compile(r"^/tmp/conductor/[A-Za-z0-9_.-]+\.events\.jsonl$")
 
 def extract_log_paths(output):
-    """Accept terminal-wrapped event paths without selecting unrelated logs."""
-    return [re.sub(r"[\r\n]", "", match) for match in LOG_PATTERN.findall(output)]
+    """Extract only paths printed after an event-log marker in this run.
+
+    Conductor may wrap the absolute path across lines, including inside
+    the .events.jsonl suffix. Stop before the next blank line or JSON output.
+    """
+    paths = []
+    for match in re.finditer(re.escape(LOG_MARKER), output):
+        tail = output[match.end():]
+        # Terminal wrapping may insert newlines inside a filename.
+        candidate = []
+        for line in tail.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                if candidate:
+                    break
+                continue
+            if stripped.startswith("/tmp/conductor/") or candidate:
+                if stripped.startswith("{") or stripped.startswith("}"):
+                    break
+                candidate.append(stripped)
+                joined = "".join(candidate)
+                if LOG_FILE_PATTERN.fullmatch(joined):
+                    paths.append(joined)
+                    break
+            else:
+                break
+    return paths
 
 def verify_events(path):
     try:
