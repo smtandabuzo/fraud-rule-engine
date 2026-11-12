@@ -13,6 +13,10 @@ workflow:
         input_per_mtok: 1.25
         output_per_mtok: 10.00
   input:
+    overwrite_existing:
+      type: string
+      default: "false"
+      description: "Set true only when intentionally replacing an existing 00-* baseline after review."
     domain:
       type: string
       required: true
@@ -102,10 +106,24 @@ agents:
         if content.endswith("```"):
             content = content[:-3].strip()
 
-        with open(out_path, "w", encoding="utf-8") as f:
-            f.write(content + "\n")
-
         lines = content.splitlines()
+        required = ["## Purpose & Scope", "## Key Entry Points", "## Existing Contracts & Business Rules", "## Non-Negotiable Invariants", "## Existing Test Coverage"]
+        if not content.startswith("# 00:") or not (0 < len(lines) < 180) or any(h not in content for h in required):
+            print("ERROR: Invalid baseline content; existing file preserved.", file=sys.stderr)
+            sys.exit(1)
+        overwrite = "{{ workflow.input.overwrite_existing }}".strip().lower() == "true"
+        if os.path.exists(out_path) and not overwrite:
+            print(f"ERROR: {out_path} exists. Set overwrite_existing=true only after reviewing the proposed replacement.", file=sys.stderr)
+            sys.exit(1)
+        import tempfile
+        fd, tmp = tempfile.mkstemp(prefix=".backfill-", dir=os.path.dirname(out_path), text=True)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(content + "\n")
+            os.replace(tmp, out_path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
         print(f"=== Generated {out_path} ({len(lines)} lines) ===")
         print("\n".join(lines[:35]))
     routes:
