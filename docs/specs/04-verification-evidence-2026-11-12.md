@@ -48,6 +48,8 @@ Previous CI runs #79–#81 failed at the frontend dependency audit on the commit
 - Persistent development database connection uses `frauduser` with `is_superuser=on`, a separate hardening concern. The passing tests do **not** prove a superuser cannot disable or replace triggers. Restricted runtime roles and their permissions remain unverified.
 - Local Redis responded `PONG`; Keycloak `fraud-local` OIDC discovery endpoint returned HTTP 200. Neither result proves BFF login, PKCE callback, session persistence or logout.
 
+- Developer subsequently ran `FraudServiceIntegrationTest` against disposable PostgreSQL and Redis Testcontainers (Kafka publisher mocked). Surefire output: **Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 20.82 s**. Tests cover Spring context loading, assessment HTTP 201, missing API key HTTP 401, and duplicate transaction HTTP 409. Combined with audit tests: **7 tests executed, 0 failures/errors/skips**. This does not prove real Keycloak login or BFF session persistence.
+
 ## Environment and provenance
 
 - Repository: `smtandabuzo/fraud-rule-engine`
