@@ -9,7 +9,7 @@
 ## Transport and encoding (explicit project choices)
 - TCP stream with unsigned **2-byte big-endian length prefix** (length excludes prefix).
 - Message body: **4 ASCII digits MTI**, then **8-byte binary primary bitmap**, followed by data elements in ascending order.
-- No secondary bitmap in v1; reject unsupported bit 1 / DE > 64.
+- Support a secondary bitmap **only when DE90 is present**; reject other unsupported secondary data elements.
 - Data elements are ASCII numeric or ASCII alphanumeric unless specified; fixed-length fields padded/validated per field contract.
 - Variable length data elements use **2 ASCII digits length (LLVAR)**; no PAN or track data in the v1 profile.
 - Strict maximum frame size, read timeout and malformed-frame rejection; never log raw frames.
@@ -36,7 +36,7 @@
 | 41 | Terminal ID | ans8 fixed | R | R | R | R |
 | 49 | Currency numeric ISO 4217 | n3 fixed | R | R | R | R |
 
-**Reversal original-data field DE90** is part of the target reversal design, but it **requires a secondary bitmap (DE90 > 64)**. Therefore v1 must either (A) implement secondary bitmap and DE90 or (B) use a documented limited-profile correlation mechanism. **Decision: choose (A)** for the implementation target: a 16-byte bitmap (primary+secondary) whenever DE90 is present; primary bit 1 indicates secondary bitmap. The prior primary-only restriction above is superseded for DE90-bearing messages. The codec must reject all other unsupported secondary fields.
+**Reversal original-data field DE90** requires a secondary bitmap (DE90 > 64). **Profile decision:** support a 16-byte primary+secondary bitmap whenever DE90 is present; primary bit 1 indicates the secondary bitmap. Reject unsupported secondary fields.
 
 | DE | Name | Encoding | 0200 | 0210 | 0420 | 0430 |
 |---|---|---|---|---|---|---|
