@@ -21,10 +21,10 @@ agents:
       - "-c"
       - |
         set -euo pipefail
-        if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+        if [ -n "${JAVA_HOME:-}" ]; then
+          [ -x "$JAVA_HOME/bin/java" ] || { echo "ERROR: JAVA_HOME does not contain java" >&2; exit 1; }
           export PATH="$JAVA_HOME/bin:$PATH"
         fi
-        java -version
         java -version 2>&1 | grep -Eq 'version "25([.+" ]|$)' || { echo "ERROR: Java 25 required" >&2; exit 1; }
         mvn verify -B --no-transfer-progress
     routes:
@@ -36,23 +36,11 @@ agents:
   - name: fix_verify_or_coverage
     model: auto
     prompt: |
-      `set -euo pipefail
-        if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
-          export PATH="$JAVA_HOME/bin:$PATH"
-        fi
-        java -version
-        java -version 2>&1 | grep -Eq 'version "25([.+" ]|$)' || { echo "ERROR: Java 25 required" >&2; exit 1; }
-        mvn verify` failed (either a test failure or the `fraud-service` 80% JaCoCo line-coverage gate).
+      `mvn verify` failed (either a test failure or the `fraud-service` 80% JaCoCo line-coverage gate).
       1. Inspect the error output below.
       2. If JaCoCo coverage failed, check `fraud-service/target/site/jacoco/jacoco.csv` for modified classes with uncovered lines and add targeted JUnit 5 unit tests.
       3. Use your connected IntelliJ IDEA MCP symbol lookup rather than scanning unrelated packages.
-      4. Do NOT run `mvn` yourself; the next step re-runs `set -euo pipefail
-        if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
-          export PATH="$JAVA_HOME/bin:$PATH"
-        fi
-        java -version
-        java -version 2>&1 | grep -Eq 'version "25([.+" ]|$)' || { echo "ERROR: Java 25 required" >&2; exit 1; }
-        mvn verify`.
+      4. Do NOT run `mvn` yourself; the next step re-runs `mvn verify`.
 
       MAVEN VERIFY OUTPUT:
       {{ full_java_verify.output.stderr[-4000:] }}
@@ -67,10 +55,10 @@ agents:
       - "-c"
       - |
         set -euo pipefail
-        if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+        if [ -n "${JAVA_HOME:-}" ]; then
+          [ -x "$JAVA_HOME/bin/java" ] || { echo "ERROR: JAVA_HOME does not contain java" >&2; exit 1; }
           export PATH="$JAVA_HOME/bin:$PATH"
         fi
-        java -version
         java -version 2>&1 | grep -Eq 'version "25([.+" ]|$)' || { echo "ERROR: Java 25 required" >&2; exit 1; }
         mvn verify -B --no-transfer-progress
     routes:
