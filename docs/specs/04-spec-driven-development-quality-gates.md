@@ -75,7 +75,7 @@ A failed retry must never reach a success terminal. Avoid tests that depend on a
 - [x] Workflow regression suite passed: 20 tests, 0 failures/errors; fail-closed Java/frontend negative probes passed through PR-ready wrapper.
 - [ ] `feature-dev` and `pr-ready` use portable Java 25 selection and correct layer routing.
 - [x] PR-ready wrapper observed Java 25 Maven `verify` success and configured >=80% JaCoCo line gate; exact coverage percentage still unreported.
-- [x] Spec 01 pending checks reconciled with passing Maven/frontend evidence; IntelliJ inspection and exact JaCoCo percentage remain explicitly open.
+- [x] Spec 01 pending checks reconciled with passing Maven/frontend evidence; IntelliJ inspection and JaCoCo line coverage (90.04% confirmed from CI #99 CSV) remain explicitly open.
 - [x] Spec 02 pending checks reconciled with append-only, maker-checker, audit snapshot and sensitive-field screening evidence; PKCE, full credential assurance and some audit semantics remain explicitly open.
 - [x] Spec 03 updated OIDC/Redis lifecycle has documented manual evidence (login, invalid-state rejection, refresh, BFF restart, logout); automated full-lifecycle and PKCE-specific integration remain open.
 - [ ] No independent Docker engine is started, no existing Podman volumes are removed, and no unrelated application behaviour is changed.
