@@ -34,12 +34,19 @@ Previous CI runs #79–#81 failed at the frontend dependency audit on the commit
 
 | Requirement | Status | Required proof |
 | --- | --- | --- |
-| PostgreSQL append-only audit enforcement (UPDATE, DELETE, TRUNCATE) | BLOCKED — no live database evidence supplied | Real PostgreSQL integration tests with role-restricted connections and rejection assertions |
+| PostgreSQL append-only audit enforcement (UPDATE, DELETE, TRUNCATE) | PASS — runtime rejection tested in disposable PostgreSQL 16 Testcontainer | `SystemAuditEventAppendOnlyTest`: 3 run, 0 failures, 0 errors, 0 skipped, 8.829s. Does not establish resistance to privileged database-role tampering. |
 | Maker-checker and immutable audit snapshots | BLOCKED — no live database evidence supplied | End-to-end database assertions for transitions, actor/state snapshots, correlation IDs and UTC timestamps |
 | Real Keycloak OIDC authorization-code + PKCE callback | BLOCKED — no live SSO evidence supplied | Browser/BFF callback flow against running Keycloak, including rejected invalid state and successful session |
 | Redis-backed session lifecycle and logout | BLOCKED — no live Redis evidence supplied | Verify session persistence in Redis, cookie security, logout invalidation and activity/audit forwarding |
 | Specs 01–03 outstanding checkboxes | OPEN | Reconcile each checkbox against exact test, log, report or blocker; do not infer completion from CI green |
 | Mutation score | NOT ASSESSED | Inspect uploaded PIT report before claiming a percentage |
+
+## Local integration evidence added after CI #82
+
+- PostgreSQL 16 local instance: `system_audit_events` and `system_change_proposals` exist; `prevent_system_audit_event_mutation()` unconditionally raises `system_audit_events is append-only`; UPDATE/DELETE and TRUNCATE triggers are both enabled (`tgenabled = O`).
+- Developer ran existing `SystemAuditEventAppendOnlyTest` using Testcontainers against a disposable PostgreSQL instance. Surefire output: **Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.829 s**. This proves the three mutation-rejection tests ran and passed, rather than being skipped.
+- Persistent development database connection uses `frauduser` with `is_superuser=on`, a separate hardening concern. The passing tests do **not** prove a superuser cannot disable or replace triggers. Restricted runtime roles and their permissions remain unverified.
+- Local Redis responded `PONG`; Keycloak `fraud-local` OIDC discovery endpoint returned HTTP 200. Neither result proves BFF login, PKCE callback, session persistence or logout.
 
 ## Environment and provenance
 
@@ -52,4 +59,4 @@ Previous CI runs #79–#81 failed at the frontend dependency audit on the commit
 
 ## Next execution boundary
 
-Live integration verification must be run against the developer's existing Podman Desktop environment. Before choosing commands, inspect the current Compose profiles, existing test classes and database roles; do not assume containers are running or alter persistent volumes. Record exact commands and logs, then update the corresponding spec acceptance criteria only for proven results.
+The existing PostgreSQL append-only Testcontainers tests have now passed. Next, verify maker-checker/audit snapshots and live OIDC/Redis BFF flows, while retaining the explicit warning about the superuser development database role. Inspect current test coverage and configuration before executing further integration tests; do not modify persistent volumes or merge the draft PR.
