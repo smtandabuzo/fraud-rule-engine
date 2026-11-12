@@ -66,6 +66,32 @@ class RuntimeStatusTests(unittest.TestCase):
         ]
         self.check(events, True)
 
+    def test_successful_script_repair(self):
+        events = successful()
+        events[3:5] = [
+            event("script_completed", agent_name="full_frontend_verify", exit_code=42),
+            event("route_taken", from_agent="full_frontend_verify", to_agent="fix_frontend_pr"),
+            event("agent_started", agent_name="fix_frontend_pr"),
+            event("script_completed", agent_name="fix_frontend_pr", exit_code=0),
+            event("route_taken", from_agent="fix_frontend_pr", to_agent="reverify_frontend_gate"),
+            event("script_completed", agent_name="reverify_frontend_gate", exit_code=0),
+            event("route_taken", from_agent="reverify_frontend_gate", to_agent="pr_summary"),
+        ]
+        self.check(events, True)
+
+    def test_failed_script_repair(self):
+        events = successful()
+        events[3:5] = [
+            event("script_completed", agent_name="full_frontend_verify", exit_code=42),
+            event("route_taken", from_agent="full_frontend_verify", to_agent="fix_frontend_pr"),
+            event("agent_started", agent_name="fix_frontend_pr"),
+            event("script_completed", agent_name="fix_frontend_pr", exit_code=1),
+            event("route_taken", from_agent="fix_frontend_pr", to_agent="reverify_frontend_gate"),
+            event("script_completed", agent_name="reverify_frontend_gate", exit_code=0),
+            event("route_taken", from_agent="reverify_frontend_gate", to_agent="pr_summary"),
+        ]
+        self.check(events, False)
+
     def test_successful_java_retry(self):
         events = successful()
         events[1:3] = [
