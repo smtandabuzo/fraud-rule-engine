@@ -74,7 +74,7 @@ def main():
     if result.returncode != 0:
         print(f"FAIL: Conductor exited {result.returncode}", file=sys.stderr)
         return 1
-    paths = LOG_PATTERN.findall(result.stdout)
+    paths = extract_log_paths(result.stdout)
     if len(paths) != 1:
         print("FAIL: Expected exactly one event log path from this invocation", file=sys.stderr)
         return 1
