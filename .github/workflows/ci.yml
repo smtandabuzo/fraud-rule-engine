@@ -26,9 +26,13 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Audit frontend dependencies
+        working-directory: frontend
+        run: npm audit --audit-level=moderate
+
       - name: Run frontend tests
         working-directory: frontend
-        run: npm test
+        run: npm test -- --run
 
       - name: Build frontend
         working-directory: frontend
