@@ -58,6 +58,25 @@ class WorkflowRoutingTests(unittest.TestCase):
                         self.assertEqual(len(failures), 1)
                         self.assertIn("exit_code != 0", failures[0].get("when", ""))
 
+    def test_pr_frontend_gates_enforce_install_audit_tests_and_build(self):
+        agents = self.agents(".conductor/workflows/pr-ready.yaml")
+        required = [
+            "npm ci",
+            "npm audit --audit-level=moderate",
+            "npm test -- --run",
+            "npm run build",
+        ]
+        scripts = []
+        for name in ("full_frontend_verify", "reverify_frontend_gate"):
+            script = "\\n".join(agents[name]["args"])
+            with self.subTest(gate=name):
+                self.assertIn("set -e", script)
+                positions = [script.find(command) for command in required]
+                self.assertTrue(all(position >= 0 for position in positions))
+                self.assertEqual(positions, sorted(positions))
+            scripts.append(script)
+        self.assertEqual(scripts[0], scripts[1])
+
     def test_failure_terminal_exits_nonzero(self):
         for filename in FILES:
             with self.subTest(filename=filename):
