@@ -5,6 +5,7 @@ import com.fraudengine.common.kafka.Topics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -15,7 +16,9 @@ import java.util.UUID;
 
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "transaction-service.demo-publisher", name = "enabled", havingValue = "true", matchIfMissing = false)
 @RequiredArgsConstructor
+/** Synthetic demonstration traffic only. Disabled unless explicitly enabled. */
 public class TransactionPublisher {
 
     private final KafkaTemplate<String, TransactionReceived> kafkaTemplate;
