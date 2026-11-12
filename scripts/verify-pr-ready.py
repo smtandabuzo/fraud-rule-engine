@@ -7,11 +7,11 @@ import re
 import subprocess
 import sys
 
-LOG_PATTERN = re.compile(r"^Event log written to:[ \\t\\r\\n]*(/tmp/conductor/[A-Za-z0-9_.\\-\\r\\n]+\\.events\\.jsonl)", re.M)
+LOG_PATTERN = re.compile(r"^Event log written to:[ \t\r\n]*(/tmp/conductor/[A-Za-z0-9_.\-\r\n]+\.events\.jsonl)", re.M)
 
 def extract_log_paths(output):
     """Accept terminal-wrapped event paths without selecting unrelated logs."""
-    return [re.sub(r"[\\r\\n]", "", match) for match in LOG_PATTERN.findall(output)]
+    return [re.sub(r"[\r\n]", "", match) for match in LOG_PATTERN.findall(output)]
 
 def verify_events(path):
     try:
