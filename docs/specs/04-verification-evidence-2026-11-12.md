@@ -124,3 +124,10 @@ The existing PostgreSQL append-only Testcontainers tests have now passed. Next, 
 - After synchronising the feature branch, the first frontend test run produced **29/30 passing** because the unsolicited-callback test stub lacked a `req.session` object. Commit `10dca31827e64c99a14f3e4c3a0aee7a292030ce` corrected the test fixture without changing production code. The developer subsequently reported **3/3 test files and 30/30 tests passing**. **PASS — current frontend regression suite.**
 - Frontend production build and Docker image build succeeded. Docker Compose V1 failed recreating the container with a `ContainerConfig` error; Compose V2 was used for recovery and the updated BFF behavior was observed in the browser. Latest hosted CI has not been independently verified.
 - **Remaining:** latest-commit CI, full Redis/OIDC lifecycle and PKCE checks, other specification reconciliation and documented security limitations. Draft PR #1 remains open and unmerged.
+
+### Latest hosted CI verification — run #99
+
+- GitHub Actions CI run **#99**, ID `43260800202`, associated with evidence commit `62f7490a9c89286824b1803d8ba3ab291df8a5b4`, completed with **conclusion: success**.
+- All four jobs completed successfully: **Build, Test & Coverage**; **Frontend Build & Tests**; **Terraform Format & Validate**; **Mutation Testing (PIT)**.
+- **PASS — hosted CI at this commit.** PIT job success does not establish a specific mutation score; inspect PIT reports before reporting a percentage. Subsequent commits, if any, require their own CI verification.
+- Remaining live checks include authenticated Redis-backed session persistence across browser refresh, complete OIDC/PKCE lifecycle coverage, and specification reconciliation. Draft PR #1 remains unmerged.
