@@ -58,6 +58,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
                 apiBaseUrl: new URL("http://fraud-api.test/"),
                 apiKey,
                 clientId: "fraudops-test",
+                issuer: new URL("http://localhost:8180/realms/fraud-local"),
                 logoutRedirectUri: "http://localhost/logout",
                 publicOrigin: new URL("http://localhost/"),
                 redirectUri: "http://localhost/callback",
@@ -114,6 +115,19 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         fraudApiFetch.mockReset();
         oidc.authorizationCodeGrant.mockReset();
         logoutSaveCalls = 0;
+    });
+
+    it("allows the configured OIDC issuer for logout form redirects without opening form-action globally", async () => {
+        const response = await request("/auth/logout", {
+            role: "SSO_Admin",
+            csrf: csrfToken,
+            method: "POST",
+        });
+
+        expect(response.status).toBe(303);
+        const policy = response.headers.get("content-security-policy");
+        expect(policy).toContain("form-action 'self' http://localhost:8180");
+        expect(policy).not.toContain("form-action *");
     });
 
     it("rejects state-changing requests without a valid CSRF token", async () => {
