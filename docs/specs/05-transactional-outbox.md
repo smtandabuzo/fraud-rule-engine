@@ -1,7 +1,7 @@
 # Task 05: Transactional Outbox for Fraud Evaluation Events
 
 ## Status
-- Phase: Implementation pending; no tests executed for Task 05.
+- Phase: In progress; synthetic transaction generator disabled by default. Outbox persistence exists; publication/recovery and Task 05 verification remain pending.
 - Branch: `spec/05-transactional-outbox` (based on Task 04 branch while PR #1 remains open).
 - Scope: fraud-service evaluation persistence and publication of `FraudEvaluationCompleted`.
 - Objective: Eliminate the database-commit / Kafka-publication loss window without changing the existing Avro event contract or REST behaviour.
@@ -22,6 +22,13 @@
 - Maintain a documented mapping between source transaction, persisted evaluation, outbox row and Kafka event for troubleshooting and auditability. Avoid exposing credentials, full card numbers or unnecessary personal data.
 - **Job-role alignment:** This task provides reliable event delivery for a Java banking integration platform. Later specifications will model ISO 8583 authorization, ATM device protocols and cash-device lifecycle events. Do not introduce proprietary Postilion SDK claims or ATM protocols in Task 05.
 - **Future event candidates (not implemented in Task 05):** payment authorization requested/responded, cash dispense requested/completed/failed, and transaction reversal requested. Define exact names/contracts when implementing their owning specifications, rather than treating these examples as existing schemas.
+
+## Source inspection findings (2026-11-12)
+- `transaction-service/TransactionPublisher` previously generated random transactions on a schedule; it is now opt-in using `TRANSACTION_DEMO_PUBLISHER_ENABLED=true` (default false). This is a demonstration fixture, not an operational payment source.
+- The authenticated REST `POST /api/v1/evaluations/assess` and Kafka `TransactionEventConsumer` both delegate to the actual `FraudEvaluationService.evaluate` business processing path.
+- `FraudEvaluationService.evaluate` is transactional and already saves an evaluation plus `FraudEvaluationOutboxEntity`; the outbox repository currently offers only basic JPA persistence and `existsByEvaluationId`.
+- `FraudEvaluationEventPublisher` still implements direct asynchronous Kafka sending, but a durable claim/publish/ack/retry worker has not been verified. Do not claim full outbox delivery guarantees yet.
+- Existing synthetic publisher tests exercise event field construction; no Task 05 CI or integration test result has yet been recorded.
 
 ## Implementation plan
 1. **Inspect the actual write path.** Identify the transaction boundary around evaluation persistence, all producers of `FraudEvaluationCompleted`, and existing Kafka send/error handling. Capture the exact existing topic/key/payload semantics before changing them.
@@ -45,7 +52,7 @@
 - Existing fraud-service tests, Maven `verify` and >=80% JaCoCo line gate continue to pass.
 
 ## Evidence and acceptance
-- [ ] Existing persistence and publication path inspected and documented.
+- [x] Existing persistence and publication path inspected and documented (source inspection; not runtime verification).
 - [ ] Outbox table/entity and atomic evaluation write implemented.
 - [ ] Kafka publisher, retry and recovery implemented.
 - [ ] Existing Kafka topic, key and Avro contract preserved.
