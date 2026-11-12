@@ -169,3 +169,9 @@ The existing PostgreSQL append-only Testcontainers tests have now passed. Next, 
 - JaCoCo `Build, Test & Coverage` job `131331220884`: JaCoCo 0.8.13 generated the report and executed `check`; log states **`All coverage checks have been met.`** Thus the configured >=80% line gate passed. **Exact overall JaCoCo line-coverage percentage is not printed in the inspected log and remains unverified until report XML/CSV is read.**
 - PIT `Mutation Testing (PIT)` job `131331221257`: log states **287 mutations generated, 213 killed (74% mutation score), 43 with no coverage, 87% test strength, 609/723 lines covered (84%) for mutated classes only, 656 test executions**. The PIT-specific 84% must not be represented as overall JaCoCo coverage.
 - The JaCoCo ZIP artifact was downloaded via GitHub connector as `jacoco-report-run99.zip`, but report XML contents could not be parsed in the available runtime; no exact JaCoCo percentage is asserted. No build or test was rerun. These CI artifacts correspond to run #99 and do not prove checks on later documentation commits.
+
+### Exact JaCoCo line coverage — developer-supplied CI #99 CSV
+
+- Developer supplied `jacoco.csv` contents for Fraud Service (56 class rows). Summed `LINE_MISSED=77` and `LINE_COVERED=696`, giving **696 / (696 + 77) = 90.04%** line coverage (773 executable lines in the report). This exceeds the configured 80% minimum by **10.04 percentage points**.
+- Source: developer-pasted JaCoCo CSV; arithmetic computed from its class rows. This is distinct from PIT's 84% coverage of mutated classes. Existing PIT CI #99 job log: **74% mutation score (213/287 killed), 87% test strength**.
+- No tests rerun. Values apply to the existing CI #99 report, not necessarily later commits.
