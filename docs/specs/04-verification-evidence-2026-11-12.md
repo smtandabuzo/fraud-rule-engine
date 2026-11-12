@@ -97,6 +97,14 @@ The two API responses each returned nine per-rule results; only `AMOUNT_THRESHOL
 - **PASS — no authentication established by invalid callback; rejection observed.** **PARTIAL — precise invalid-state handling:** because both the authorization code and state were intentionally invalid, the generic error response does not isolate which validation failed. The screenshot does not show the HTTP status, though the current general Express error handler specifies 502.
 - **Follow-up defect:** expected client-error handling for invalid OIDC callback (e.g. 400) is masked as generic `UPSTREAM_FAILURE`/502 by the BFF error handler. A targeted regression test and narrowly scoped error mapping should be considered; do not claim this proves PKCE or exhaustive state validation.
 
+
+### Frontend regression verification after OIDC callback correction — developer-run, 2026-11-12
+
+- Following BFF callback guard commit `5490a984e629ee267b313a8b9152fc2d7a7d10f7` and regression tests commit `b676d2f144fb858bb735a55b73ddaafa60e109ee`, developer ran `cd frontend && npm test -- --run && npm run build` locally.
+- Vitest v4.1.12: **3 test files passed, 26 tests passed, 0 failed** (`server/authorization.test.js`: 4; `server/index.test.js`: 17; `src/App.test.tsx`: 5). TypeScript `tsc -b` succeeded; Vite v6.4.6 production build succeeded (30 modules transformed).
+- The stderr `Connection refused` is from the intentional upstream transport failure test; the test passed and verifies safe 502 mapping.
+- **PASS — local automated frontend tests and production build.** **NOT YET VERIFIED — live browser behavior with the updated running BFF image**; rebuilding the frontend container and rerunning the invalid-state browser callback is still required. CI for these new commits is not claimed.
+
 ## Environment and provenance
 
 - Repository: `smtandabuzo/fraud-rule-engine`
