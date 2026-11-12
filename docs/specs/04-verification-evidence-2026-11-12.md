@@ -117,3 +117,10 @@ The two API responses each returned nine per-rule results; only `AMOUNT_THRESHOL
 ## Next execution boundary
 
 The existing PostgreSQL append-only Testcontainers tests have now passed. Next, verify maker-checker/audit snapshots and live OIDC/Redis BFF flows, while retaining the explicit warning about the superuser development database role. Inspect current test coverage and configuration before executing further integration tests; do not modify persistent volumes or merge the draft PR.
+
+### OIDC callback correction — verified in browser and regression tests, 2026-11-12
+
+- During an active but unauthenticated Keycloak login flow, the developer opened `/auth/callback?code=invalid&state=incorrect-state` in the same incognito browser session. The updated BFF returned `{"error":"INVALID_OIDC_CALLBACK","message":"The sign-in response could not be verified. Start sign-in again."}`. Chrome DevTools Network showed **HTTP 400** for the callback document. **PASS — live invalid-state rejection and expected error response.** This supersedes the earlier 502 result for this specific scenario, but does not prove exhaustive OIDC or PKCE enforcement.
+- After synchronising the feature branch, the first frontend test run produced **29/30 passing** because the unsolicited-callback test stub lacked a `req.session` object. Commit `10dca31827e64c99a14f3e4c3a0aee7a292030ce` corrected the test fixture without changing production code. The developer subsequently reported **3/3 test files and 30/30 tests passing**. **PASS — current frontend regression suite.**
+- Frontend production build and Docker image build succeeded. Docker Compose V1 failed recreating the container with a `ContainerConfig` error; Compose V2 was used for recovery and the updated BFF behavior was observed in the browser. Latest hosted CI has not been independently verified.
+- **Remaining:** latest-commit CI, full Redis/OIDC lifecycle and PKCE checks, other specification reconciliation and documented security limitations. Draft PR #1 remains open and unmerged.
