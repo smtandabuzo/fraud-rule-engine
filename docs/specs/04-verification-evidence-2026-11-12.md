@@ -89,6 +89,14 @@ The two API responses each returned nine per-rule results; only `AMOUNT_THRESHOL
 - Screenshot displayed exactly: `The sign-in session expired. Start sign-in again.` This matches the BFF `/auth/callback` guard when `req.session.oidc` is absent.
 - **PASS — manual rejection of callback with no login-flow session.** The HTTP status code was not captured from the browser screenshot (source code specifies 400). This does **not** test mismatched `state` during an active login, PKCE verifier enforcement, or automated OIDC callback integration coverage.
 
+
+### Active-login invalid callback smoke test — developer-observed, 2026-11-12
+
+- Developer started OIDC login in an incognito browser, reached the Keycloak login screen, and in the same incognito session requested `http://localhost:5173/auth/callback?code=invalid&state=incorrect-state`.
+- Browser response body: `{"error":"UPSTREAM_FAILURE","message":"The requested service is temporarily unavailable."}`. Earlier `/bff/session` response in that incognito session was `{"error":"UNAUTHENTICATED","message":"Sign in is required."}`.
+- **PASS — no authentication established by invalid callback; rejection observed.** **PARTIAL — precise invalid-state handling:** because both the authorization code and state were intentionally invalid, the generic error response does not isolate which validation failed. The screenshot does not show the HTTP status, though the current general Express error handler specifies 502.
+- **Follow-up defect:** expected client-error handling for invalid OIDC callback (e.g. 400) is masked as generic `UPSTREAM_FAILURE`/502 by the BFF error handler. A targeted regression test and narrowly scoped error mapping should be considered; do not claim this proves PKCE or exhaustive state validation.
+
 ## Environment and provenance
 
 - Repository: `smtandabuzo/fraud-rule-engine`
