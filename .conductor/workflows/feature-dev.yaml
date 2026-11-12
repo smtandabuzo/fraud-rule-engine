@@ -71,7 +71,13 @@ agents:
           echo "SKIPPED: No Java or Avro files modified."
           exit 0
         fi
-        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
+        set -euo pipefail
+        if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+          export PATH="$JAVA_HOME/bin:$PATH"
+        fi
+        java -version
+        java -version 2>&1 | grep -Eq 'version "25([.+" ]|$)' || { echo "ERROR: Java 25 required" >&2; exit 1; }
+        mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
     routes:
       - to: fix_java_failures
         when: "exit_code != 0"
@@ -97,7 +103,13 @@ agents:
     args:
       - "-c"
       - |
-        JAVA_HOME=/home/sazi/.sdkman/candidates/java/25-tem mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
+        set -euo pipefail
+        if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+          export PATH="$JAVA_HOME/bin:$PATH"
+        fi
+        java -version
+        java -version 2>&1 | grep -Eq 'version "25([.+" ]|$)' || { echo "ERROR: Java 25 required" >&2; exit 1; }
+        mvn -pl fraud-common,fraud-service,transaction-service,api-gateway test -am -B --no-transfer-progress
     routes:
       - to: verify_frontend
         when: "exit_code == 0 && {{ workflow.input.target_layer == 'all' }}"
@@ -112,7 +124,79 @@ agents:
     args:
       - "-c"
       - |
-        CHANGED_FE=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -E '^frontend/' || true)
+        CHANGED_FILES=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
+        BASE_REF=""
+        for ref in origin/main main; do
+          if git rev-parse --verify "$ref" >/dev/null 2>&1; then BASE_REF="$ref"; break; fi
+        done
+        if [ -n "$BASE_REF" ]; then
+          BASE=$(git merge-base HEAD "$BASE_REF")
+          CHANGED_FILES=$(printf '%s\n%s\n' "$CHANGED_FILES" "$(git diff --name-only "$BASE" HEAD)" | sort -u)
+        else
+          echo "WARN: Cannot determine main baseline; running verification rather than skipping."
+          CHANGED_FILES="UNKNOWN_BASELINE"
+        fi
+        if printf '%s\n' "$CHANGED_FILES" | grep -Eq '^(.conductor/workflows/|scripts/verify-pr-ready.py|.github/workflows/ci.yml|pom.xml)
+        if [ -z "$CHANGED_FE" ]; then
+          echo "SKIPPED: No frontend files modified."
+          exit 0
+        fi
+        cd frontend && npm test -- --run && npm run build
+    routes:
+      - to: fix_frontend_failures
+        when: "exit_code != 0"
+      - to: final_summary
+        when: "exit_code == 0"
+
+  - name: fix_frontend_failures
+    model: claude-haiku-4.5
+    prompt: |
+      The frontend Vitest/Vite verification failed. Use your connected IntelliJ IDEA MCP TypeScript diagnostics and the error excerpt below to fix the exact issue.
+
+      FRONTEND OUTPUT:
+      {{ verify_frontend.output.stderr[-3000:] }}
+      {{ verify_frontend.output.stdout[-3000:] }}
+    routes:
+      - to: reverify_frontend
+
+  - name: reverify_frontend
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        cd frontend && npm test -- --run && npm run build
+    routes:
+      - to: final_summary
+        when: "exit_code == 0"
+      - to: verification_failed
+        when: "exit_code != 0"
+
+  - name: verification_failed
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        echo "ERROR: Required Conductor verification failed; do not report success." >&2
+        exit 1
+    routes:
+      - to: $end
+
+  - name: final_summary
+    type: script
+    command: bash
+    args:
+      - "-c"
+      - |
+        echo "=== Modified Files ==="
+        git status -s
+        echo "SUCCESS: Executed verification gates passed; see SKIPPED messages for unchanged layers."
+    routes:
+      - to: $end; then
+          CHANGED_FILES="UNKNOWN_BASELINE"
+        fi
+        CHANGED_FE=$(printf '%s\n' "$CHANGED_FILES" | grep -E '(^frontend/|^UNKNOWN_BASELINE$)' || true)
         if [ -z "$CHANGED_FE" ]; then
           echo "SKIPPED: No frontend files modified."
           exit 0
