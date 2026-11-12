@@ -55,7 +55,15 @@ export function createApp({
     const app = express();
     app.disable("x-powered-by");
     app.set("trust proxy", isProduction ? 1 : false);
-    app.use(helmet());
+    // Logout is submitted as a same-origin POST, then redirected to the OIDC provider.
+    // Browsers enforce form-action across redirects, so allow only the configured issuer.
+    app.use(helmet({
+        contentSecurityPolicy: {
+            directives: {
+                formAction: ["'self'", settings.issuer.origin],
+            },
+        },
+    }));
     app.use(express.json({limit: "64kb"}));
     app.use(express.urlencoded({extended: false, limit: "8kb"}));
     app.use(sessionMiddleware);
