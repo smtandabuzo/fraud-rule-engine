@@ -70,7 +70,7 @@ def main():
         print(result.stdout)
         print(f"CONDUCTOR_EXIT_CODE={result.returncode}")
         print(f"LOG={LOG}")
-        names = re.findall(r"Agent:\\s*([\\w-]+)", result.stdout)
+        names = re.findall(r"Agent:\s*([\w-]+)", result.stdout)
         expected = ["full_java_verify", "full_frontend_verify",
                     "fix_frontend_pr", "reverify_frontend_gate",
                     "verification_failed"]
