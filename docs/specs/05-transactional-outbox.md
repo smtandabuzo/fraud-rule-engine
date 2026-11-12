@@ -64,3 +64,13 @@
 
 ## Execution note
 Task 05 is developed on a separate branch based on Task 04, so it can proceed without merging PR #1. Before opening a Task 05 PR against `main`, account for the Task 04 dependency to avoid an unintended combined diff.
+
+
+## Accelerated delivery boundary (2–3 days / 12–20 engineering hours)
+- Prioritise a verified ATM-to-fraud-evaluation vertical slice across Specs 05–09, rather than claiming all future specifications complete.
+- Spec 05 P0: synthetic scheduled transaction publisher disabled by default; genuine REST/Kafka evaluation paths; committed evaluation/outbox fidelity; bounded retry and at-least-once Kafka delivery. Do not bypass tests for atomicity and business-event fidelity.
+- Time-box outbox hardening to 3–4 hours. If transaction-held Kafka acknowledgement creates unacceptable lock duration, use a narrow claim/lease improvement; document any remaining throughput limitation.
+- Follow-on minimal scope: ISO 8583 authorization request/response, headless ATM withdrawal simulation, fraud decision integration, duplicate detection and one failure/reversal scenario. Do not implement proprietary Postilion SDK or NDC/Diebold protocols without access to actual contracts.
+- Acceptance evidence: focused automated tests and CI, one successful withdrawal, one fraud decline, one failure/reversal, and reproducible demo instructions. Do not represent simulated payment authorization as real issuer authorization or fraud APPROVED as sufficient evidence of available funds.
+- Defer advanced rule lifecycle, broad operational dashboards, full production-hardening suites and extended portfolio polish; retain their specifications as future work.
+- No autonomous merge of PR #1 or any Spec 05 PR.
