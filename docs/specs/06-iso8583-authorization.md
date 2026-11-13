@@ -118,3 +118,13 @@
 - [CI #207](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43425635493) passed for the previous PostgreSQL replay/rollback test increment.
 - Added `simultaneousIdenticalAuthorizationsSerializeAndCreateOneEvaluation` to the existing Testcontainers-backed `FraudServiceIntegrationTest`. It starts two independent executor threads at the same latch, invokes the public transactional authorization service with identical request/context, checks equal responses, and asserts one replay snapshot, one fraud evaluation and one outbox record. The PostgreSQL advisory lock is expected to serialize the competing transactions.
 - **New concurrency test has not yet been verified by CI**; passing CI #207 predates this test. This test does not cover same-key/different-payload concurrency, process crashes or lock timeout behaviour. No claim of production readiness.
+
+## Mandatory closure compliance review — 2026-11-13
+
+Closure is governed by [SPEC-CLOSURE-GATE.md](SPEC-CLOSURE-GATE.md). **Status: OPEN / NOT COMPLIANT.** CI #209 succeeded for pre-documentation commit `5aa59ea8aa44f494e34b2ea118e2aeb4d963791c`, but a successful build does not substitute for traceability or acceptance review. Later documentation commits require fresh target-head reconciliation.
+
+- [ ] Dedicated Spec 06 test-case catalogue with stable IDs, exact test methods, expected outcomes and negative/concurrency/recovery boundaries.
+- [ ] Dedicated Spec 06 verification evidence register with run URL, commit SHA, test counts, skips and limitations; distinguish CI #209 from subsequent commits.
+- [ ] Reconcile every acceptance criterion against executable tests and the actual branch implementation, including REST contract and missing end-to-end tests.
+- [x] Known limitations recorded in this specification, including absent REST endpoint, no real funds ledger, unapplied production DDL and outstanding recovery/retention decisions.
+- [ ] Review and approve closure explicitly; PR #3 remains draft and must not be merged on the basis of CI success alone.
