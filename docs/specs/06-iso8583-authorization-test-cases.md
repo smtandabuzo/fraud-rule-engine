@@ -143,3 +143,7 @@ This section records the latest observed verification results for cases that hav
 ### TC-06-019 implementation checkpoint — CI pending
 
 Added `SimulatedAuthorizationContextRestartIntegrationTest.committedReplaySurvivesClosingAndReopeningApplicationContext`: one PostgreSQL and Redis container are retained while two independent embedded-server Spring contexts run sequentially. First context creates schema without dropping on close; second uses Hibernate `validate`, sends identical HTTP request and verifies replay/evaluation/outbox counts. The test is conditional on Docker availability. **CI PENDING**. This is a Spring application-context restart within the same JVM, not abrupt process termination.
+
+### TC-06-019 verification checkpoint — PASS
+
+[CI #263](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43453943839) **PASS**, tested commit `28341beaff9b8a6fd45a7d8d7891587724432270`. `SimulatedAuthorizationContextRestartIntegrationTest` executed 1 test with 0 failures/errors/skips; overall fraud-service suite 297 tests, 0 failures, 0 errors, 1 skipped. This supersedes the earlier CI-pending implementation note. **Boundary:** two application-context lifecycles within one JVM, not an abrupt JVM/process termination.
