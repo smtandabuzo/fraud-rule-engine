@@ -167,3 +167,28 @@ This snapshot supersedes the initial proposal/status wording and historical CI-p
 - **Observed logging privacy boundary:** `GlobalExceptionHandler` currently uses raw request URIs in multiple error bodies/log messages; some handlers include exception messages and the general handler logs a throwable/stack trace. `logback-spring.xml` includes all MDC fields in JSON and configures throwable serialization. The existing sentinel tests do not exercise all these paths or the final encoded JSON output. This is a distinct, unverified boundary; the previously verified controller and auth-filter tests are not evidence of universal log privacy.
 - **Other unresolved acceptance boundaries:** Simulated timeout/unknown outcome versus definitive decline, process-crash/restart recovery proof, replay identity retention/STAN reuse, and production migration DDL validation are not established by the cited tests. No real cardholder data, real issuer connectivity, balance reservation or cash dispense is in scope.
 - **Current closure decision:** OPEN. Historical CI successes apply to their respective source commits, not later documentation-only commits. The exact branch head, target-branch reconciliation and explicit review/merge approval remain to be checked at closure. See [test-case catalogue](06-iso8583-authorization-test-cases.md), [evidence register](06-iso8583-authorization-test-evidence.md) and [closure gate](SPEC-CLOSURE-GATE.md).
+
+## Acceptance-criterion disposition review — 2026-11-13
+
+This is a source-and-evidence reconciliation, not a new implementation or an approval to close. Earlier proposal checkboxes remain historical. The dispositions distinguish verified functionality from boundaries that still need a design decision or test.
+
+| Original acceptance criterion | Observed implementation/evidence | Current disposition |
+| --- | --- | --- |
+| Approval requires fraud and synthetic funds policy | `SimulatedAuthorizationPolicyTest` plus HTTP/PostgreSQL path, CI #238 | **Implemented / tested** in synthetic profile; no real funds authority |
+| Fraud and insufficient-funds declines distinct | Policy tests and code mapping `05` vs `51` | **Implemented / tested**; illustrative response codes |
+| Invalid MTI, fields, amount, currency and identity rejected | Model and controller tests, CI #238 | **Implemented / tested** for validated synthetic subset; no full ISO wire format |
+| Duplicate and concurrent requests do not create duplicate effects | PostgreSQL replay, rollback and concurrency integration tests, CI #216/#238 | **Implemented / tested** for defined scenarios; process termination and retention remain separate |
+| Timeout/unknown outcome distinct from decline | No verified end-to-end timeout/unknown outcome state machine or recovery policy identified | **Open**; design/acceptance decision required |
+| Output matches profile and does not imply issuer authorization | Domain correlation and controller tests, CI #238 | **Implemented / tested** for synthetic JSON subset; no wire certification |
+| Existing fraud/outbox regressions and CI green | CI #243 passed code SHA `a1c4588017a4240dba29f2d1daa589c2f5e64819`; subsequent documentation commits not covered by that run | **Verified for cited code SHA; latest-head CI check pending** |
+| Unit/integration/contract test evidence recorded | Catalogue and CI evidence register exist; historical pending labels now qualified by reconciliation | **Partially reconciled**; exact head and any remaining method-level evidence to inspect |
+| No real cardholder data, issuer connectivity or production deployment | Synthetic boundary and documented non-goals; no production deployment evidence | **Within stated simulation scope**, not an independent security certification |
+
+### Distinct closure decisions outstanding
+
+1. **Timeout/unknown-outcome semantics:** whether to implement an explicit synthetic unknown state and retry/recovery test in Spec 06, or to narrow acceptance and defer to a named later specification.
+2. **Process crash/restart and retention:** whether to require a restart-based replay test and a documented STAN/RRN reuse window now, or accept a scoped limitation with risk/owner.
+3. **Schema deployment:** whether review-only SQL must be executed and validated against production-like PostgreSQL migrations before Spec 06 closure, or remain a deferred deployment requirement.
+4. **Cross-cutting privacy:** the existing controller and auth-filter tests pass, but source review found separate raw URI/exception logging in `GlobalExceptionHandler`, and the JSON encoder includes all MDC fields. These require a separate security scope assessment rather than repeating completed controller/filter tests.
+
+No closure/merge approval has been given. The PR remains draft. See [closure gate](SPEC-CLOSURE-GATE.md).
