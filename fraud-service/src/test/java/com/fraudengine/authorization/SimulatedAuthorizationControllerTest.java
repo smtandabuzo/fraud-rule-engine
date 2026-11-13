@@ -39,6 +39,9 @@ class SimulatedAuthorizationControllerTest {
     void setup() {
         when(validator.validate(any())).thenAnswer(inv -> {
             String key = inv.getArgument(0);
+            if (key == null) {
+                return Optional.empty();
+            }
             return switch (key) {
                 case "system-key" -> Optional.of(new ValidatedApiKey("simulator", "SYSTEM", null));
                 case "analyst-key" -> Optional.of(new ValidatedApiKey("analyst", "FRAUD_ANALYST", null));
