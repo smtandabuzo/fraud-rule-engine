@@ -7,6 +7,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import com.fraudengine.persistence.repository.FraudEvaluationRepository;
 import com.fraudengine.persistence.repository.FraudEvaluationOutboxRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -193,6 +196,46 @@ class FraudServiceIntegrationTest {
                 .noneMatch(row -> transactionId.equals(row.getTransactionId()))).isTrue();
         assertThat(outboxRepository.findAll().stream()
                 .noneMatch(row -> transactionId.equals(row.getTransactionId()))).isTrue();
+    }
+
+
+    @Test
+    void concurrentOutboxClaimsSkipRowsLockedByAnotherTransaction() throws Exception {
+        String transactionId = "itg-lock-" + UUID.randomUUID();
+        ResponseEntity<Map> response = restTemplate.exchange(
+                "/api/v1/evaluations/assess", HttpMethod.POST,
+                requestWithKey(assessmentBody(transactionId)), Map.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        CountDownLatch lockAcquired = new CountDownLatch(1);
+        CountDownLatch releaseLock = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var firstClaim = executor.submit(() -> transactionTemplate.execute(status -> {
+                var claimed = outboxRepository.lockDue(Instant.now().plusSeconds(5), 100);
+                boolean containsTarget = claimed.stream()
+                        .anyMatch(row -> transactionId.equals(row.getTransactionId()));
+                lockAcquired.countDown();
+                try {
+                    if (!releaseLock.await(15, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timed out waiting to release first claim");
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
+                return containsTarget;
+            }));
+            try {
+                assertThat(lockAcquired.await(15, TimeUnit.SECONDS)).isTrue();
+                var competingClaim = executor.submit(() -> transactionTemplate.execute(status ->
+                        outboxRepository.lockDue(Instant.now().plusSeconds(5), 100).stream()
+                                .noneMatch(row -> transactionId.equals(row.getTransactionId()))));
+                assertThat(competingClaim.get(10, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                releaseLock.countDown();
+            }
+            assertThat(firstClaim.get(10, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
