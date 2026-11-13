@@ -1,13 +1,13 @@
 # Spec 06 — Simulated ISO 8583 Authorization Boundary
 
 ## Status
-- Phase: **Design and acceptance baseline; implementation not started**.
+- Phase: **Initial domain-model implementation committed; CI verification pending.** No authorization orchestration or REST endpoint implemented.
 - Branch: `spec/06-iso8583-authorization`, reconciled onto `main` after PR #1 (Spec 04) and PR #2 (Spec 05) merged. Both are the required baseline for Spec 06 and later specifications.
 - Objective: Introduce a testable, headless authorization-request/response boundary for the ATM-to-fraud-evaluation vertical slice. This is **simulation**, not issuer authorization, live banking integration, Postilion SDK use or certification.
 
 ## Scope and assumptions
 - Model a minimal ISO 8583-like authorization flow for an ATM cash-withdrawal request, with a typed domain representation and explicit request/response correlation.
-- Define a small documented field subset and validation rules **before coding**. Proposed fields for review: MTI, DE3 processing code, DE4 amount in minor units, DE7 transmission timestamp, DE11 STAN, DE37 RRN, DE39 response code, DE41 terminal ID, DE49 currency code. Presence, formatting, conditional requirements and any additional fields require a recorded decision. Do not claim this is a complete ISO 8583 profile.
+- Initial validated synthetic subset implemented: MTI 0100 request / 0110 response, DE3 six-digit processing code, DE4 twelve-digit positive minor-unit amount, DE11 six-digit STAN, DE37 twelve-character alphanumeric RRN, DE41 eight-character alphanumeric terminal ID, DE49 three-digit numeric currency. DE39 two-digit illustrative response code. DE7 and other fields are deferred until a profile decision; no complete ISO 8583 or wire-level compatibility claim.
 - Use deterministic synthetic identifiers and test data. Never persist or log PAN, PIN, track data, cryptograms or real customer details.
 - Keep fraud assessment separate from issuer-style funds authorization. An APPROVED fraud decision **does not imply sufficient funds or permission to dispense cash**.
 - Preserve existing `FraudEvaluationCompleted` Avro contract, Spec 05 outbox behaviour, authentication and existing REST/Kafka paths. No new production Kafka event schema without an explicit contract decision.
@@ -55,3 +55,9 @@
 - **Spec 05 baseline:** [CI #189](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43412889345) passed all four jobs; fraud-service 261 tests (0 failures/errors, 1 skipped), integration suite 12 tests (0 failures/errors/skips).
 - Keep Spec 06 tests, CI outcomes and assessor-facing documentation synchronized. Do not mark proposed tests as passed before inspecting logs.
 - PR #2 merged with explicit user approval (merge commit `4b1b0cd14abeeab53534cf844a9c067c20f9d2b2`); Spec 06 changes remain unmerged pending separate approval. No autonomous local Podman changes or cloud provisioning.
+
+## Implementation checkpoint — 2026-11-13
+
+- Added immutable `IsoAuthorizationRequest` and `IsoAuthorizationResponse` records with format validation, minor-unit conversion, stable synthetic replay key and response correlation. These are Java domain models only; not an API, wire codec or authorization decision engine.
+- Added `IsoAuthorizationModelTest` for valid correlation, minor-unit amount, malformed request, zero amount and invalid response code.
+- **CI not yet verified**. Next: review profile choices (especially DE7, currency validation, STAN/RRN identity and response codes), implement a separately tested simulated authorization policy and integration adapter; preserve Spec 05 guarantees.
