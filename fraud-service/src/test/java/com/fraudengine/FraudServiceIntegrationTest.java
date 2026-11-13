@@ -6,6 +6,7 @@ import com.fraudengine.common.event.TransactionReceived;
 import com.fraudengine.kafka.consumer.TransactionEventConsumer;
 import com.fraudengine.common.kafka.Topics;
 import com.fraudengine.kafka.producer.FraudEvaluationOutboxWorker;
+import com.fraudengine.kafka.producer.FraudEvaluationOutboxMetrics;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import io.confluent.kafka.serializers.KafkaAvroSerializer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -92,6 +93,7 @@ class FraudServiceIntegrationTest {
     @Autowired FraudEvaluationRepository evaluationRepository;
     @Autowired FraudEvaluationOutboxRepository outboxRepository;
     @Autowired TransactionTemplate transactionTemplate;
+    @Autowired FraudEvaluationOutboxMetrics outboxMetrics;
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -289,7 +291,7 @@ class FraudServiceIntegrationTest {
         {
             var unavailableProducer = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(unavailableProps);
             var worker = new FraudEvaluationOutboxWorker(outboxRepository,
-                    new KafkaTemplate<>(unavailableProducer), transactionTemplate);
+                    new KafkaTemplate<>(unavailableProducer), transactionTemplate, outboxMetrics);
             ReflectionTestUtils.setField(worker, "batchSize", 100);
             ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 1);
             worker.publishDue();
@@ -310,7 +312,7 @@ class FraudServiceIntegrationTest {
             {
                 var producerFactory = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(producerProps);
                 var worker = new FraudEvaluationOutboxWorker(outboxRepository,
-                        new KafkaTemplate<>(producerFactory), transactionTemplate);
+                        new KafkaTemplate<>(producerFactory), transactionTemplate, outboxMetrics);
                 ReflectionTestUtils.setField(worker, "batchSize", 100);
                 ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 10);
                 // Move the retry time forward through the entity's existing retry API;
@@ -375,7 +377,7 @@ class FraudServiceIntegrationTest {
             var factory = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(props);
             try {
                 var worker = new FraudEvaluationOutboxWorker(outboxRepository,
-                        new KafkaTemplate<>(factory), transactionTemplate);
+                        new KafkaTemplate<>(factory), transactionTemplate, outboxMetrics);
                 ReflectionTestUtils.setField(worker, "batchSize", 100);
                 ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 10);
 
