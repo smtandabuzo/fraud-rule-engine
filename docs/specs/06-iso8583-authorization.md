@@ -152,3 +152,7 @@ Added `SimulatedAuthorizationHttpIntegrationTest` for authenticated HTTP request
 ## Sensitive-data logging protection increment — CI pending
 
 The synthetic authorization controller now suppresses raw downstream `RuntimeException` details for unexpected errors, returning a generic HTTP 500 and emitting a generic controller error log without a throwable stack trace. Added an automated sentinel-based regression test that inspects the HTTP response and controller Logback events. **CI pending**. This is a narrow controller-path mitigation, not proof of comprehensive masking in other services, MDC, JSON encoders, or every exception path; closure privacy verification remains open.
+
+## Authentication-filter path and MDC privacy increment — CI pending
+
+Source review found that rejected API-key requests logged the untrusted request URI and reflected it in the error response. The filter now logs a fixed rejection message and uses a fixed `/api` error path. Added `ApiKeyAuthFilterPrivacyTest` cases for unauthorized path sentinel non-disclosure and `clientName` MDC lifecycle. **CI PENDING**. This is not evidence that every MDC value or exception path across the platform is sanitized. Spec remains OPEN.
