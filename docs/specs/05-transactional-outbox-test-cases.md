@@ -80,11 +80,13 @@
 | ID | Scenario | Required evidence | Status |
 | --- | --- | --- | --- |
 | TC-05-008 | Real Kafka broker unavailable then restored | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker`: create committed REST evaluation/outbox; fail publication against unreachable bootstrap; verify persisted PENDING and attempts; start Kafka Testcontainer; advance retry eligibility; publish and consume matching Avro event; verify PUBLISHED | PASS — CI #138, integration suite 8 tests, 0 failed, 0 skipped |
-| TC-05-009 | Crash/restart between Kafka ack and DB commit | Restart/failure-injection test showing at-least-once replay and consumer deduplication strategy | NOT IMPLEMENTED |
+| TC-05-009 | Kafka acknowledged but DB transaction rolled back | `FraudServiceIntegrationTest.acknowledgedKafkaEventIsReplayedWhenDatabaseCommitRollsBack`: publish against real Kafka inside outer transaction, roll back database status, republish pending row, consume and assert two copies with same evaluation ID | IMPLEMENTED — CI PENDING; no actual process restart or consumer deduplication |
 | TC-05-010 | Backoff bounds, jitter and operational metrics | Deterministic retry tests and verified observability outputs | NOT VERIFIED |
 | TC-05-011 | MS Conductor end-to-end flow | Reproducible local run and recorded evidence from user environment | NOT VERIFIED |
 
 **TC-05-008 limitation:** This test models broker unavailability with an unreachable bootstrap address, then starts a real broker for recovery. It does not stop/restart the same broker or restart the application process. It uses a mock Schema Registry URL with a real Kafka broker. Verified in [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438); no same-broker or application-process restart was tested.
+
+**TC-05-009 boundary:** This deliberately simulates the Kafka-acknowledged/DB-uncommitted window using transaction rollback, not a process crash. Two Kafka records are expected: the delivery guarantee is at-least-once, not exactly-once. A process-restart and downstream idempotency test remain future work.
 
 ## Execution summary
 
