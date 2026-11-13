@@ -44,3 +44,10 @@ The following methods were inspected by name on branch commit `5a45b72add77c5063
 - **Steps:** Release two executor tasks together; each calls the transactional authorization service with conflicting context; inspect both outcomes and database state.
 - **Expected:** Exactly one successful simulated response and one `IllegalStateException` collision; exactly one replay snapshot, fraud evaluation and outbox row.
 - **Status:** **PASS — CI #216**, [GitHub Actions run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43428683093), tested commit `5a73484f486d623f87ecd474a9e9d77527c4ef15`. `FraudServiceIntegrationTest` completed 16 tests with zero failures/errors/skips, including this test; the method-level Surefire XML has not been separately inspected. The test does not prove a process crash, REST contract, or realistic STAN retention.
+
+## TC-06-012 — SYSTEM-only JSON authorization boundary (CI pending)
+
+- **Automation:** `SimulatedAuthorizationControllerTest.systemRoleReturnsCorrelatedSyntheticResponse`, `missingKeyIsUnauthorized`, `analystRoleIsForbidden`, `malformedIsoFieldIsBadRequest`, `conflictingReplayIsConflict`, `unsupportedCurrencyIsBadRequest`.
+- **Preconditions:** Spring MVC slice, mock durable authorization service and API-key validator; synthetic ISO request and context.
+- **Expected:** Valid SYSTEM request returns correlated MTI 0110 response; absent credentials 401; FRAUD_ANALYST 403; invalid MTI 400; replay collision 409; invalid simulated currency profile 400. Invalid request must not invoke the service.
+- **Boundary:** Mocked controller tests; not a real PostgreSQL-backed HTTP integration test. Endpoint is JSON, not ISO 8583 wire protocol. **IMPLEMENTED; CI PENDING.**
