@@ -62,8 +62,8 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         Optional<ValidatedApiKey> validated = apiKeyValidator.validate(rawKey);
 
         if (validated.isEmpty()) {
-            log.warn("Rejected request to {} — missing or invalid API key", request.getRequestURI());
-            writeUnauthorized(response, request.getRequestURI());
+            log.warn("Rejected request — missing or invalid API key");
+            writeUnauthorized(response, "/api");
             return;
         }
 
