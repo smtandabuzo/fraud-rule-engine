@@ -31,3 +31,14 @@ Current documentation branch has advanced beyond the code SHA tested by #209. A 
 ## New negative concurrency test — awaiting verification
 
 Commit `5a73484f486d623f87ecd474a9e9d77527c4ef15` adds `simultaneousConflictingAuthorizationsRejectCollisionWithoutDuplicateEffects` against PostgreSQL Testcontainers. **Not yet CI verified**. Record the first CI run on this commit or a descendant, exact per-test result, and any failures before marking PASS. Earlier CI #209 cannot verify this test.
+
+## CI #216 — concurrency regression verified (2026-11-13)
+
+- **Source:** [CI #216](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43428683093); event: pull request; tested commit `5a73484f486d623f87ecd474a9e9d77527c4ef15`.
+- **Result:** PASS, all four jobs: Build, Test & Coverage; Mutation Testing (PIT); Frontend Build & Tests; Terraform Format & Validate.
+- **Backend job log:** fraud-service **281 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **16 tests, 0 failures, 0 errors, 0 skipped**. The integration suite includes `simultaneousConflictingAuthorizationsRejectCollisionWithoutDuplicateEffects`, which was added on the exact tested commit. The job log establishes suite-level success; per-method Surefire XML has not been independently parsed.
+- **Coverage:** JaCoCo reports `All coverage checks have been met`. The exact percentage was not extracted.
+- **Skipped test:** `FraudEvaluationCompletedBrokerVerificationTest` in the regular fraud-service suite (broker-dependent). Other Pact verification execution in CI must be evaluated separately; green workflow is not proof that the skipped test ran in that suite.
+- **Artifacts available at inspection:** `surefire-reports`, `jacoco-report`, `pact-contracts`, `pit-mutation-report`.
+- **Boundary:** Tests simulate authorization and PostgreSQL transactions; no REST endpoint, issuer authorization, cash ledger, process-crash replay, production DDL migration, or end-to-end ATM functionality is demonstrated.
+- **Head reconciliation:** Later documentation commits postdate tested SHA. Obtain fresh CI for current PR head before closure. **Closure status: OPEN**.
