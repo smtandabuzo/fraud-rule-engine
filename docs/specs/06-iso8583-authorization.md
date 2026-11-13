@@ -220,3 +220,7 @@ These entries record unresolved design and verification questions; they are not 
 | S05-L06 | Persisted outbox reconstruction lacks some proposed serialized-payload metadata | Schema/diagnostics limitation; no evidence of lost event by itself | Deferred |
 
 The Spec 05 core P0 outbox scope was verified historically; the limitations above are not reclassified as failures of that completed increment. The shared security review applies across specifications, and the existing TC-06-014/015/016 results remain valid within their tested boundaries. No merge or closure decision is implied.
+
+## S06-D03 first implementation increment — CI pending
+
+The SYSTEM-only synthetic JSON controller now distinguishes Spring database query timeout and lock-acquisition failure from definitive fraud/funds declines: HTTP **503**, generic **outcome unknown; retry identical request**. This is an HTTP API contract, **not ISO DE39**. The controller does not expose downstream exception details. Two MVC tests cover these failure categories and assert that no definitive decline is returned. **CI pending**. This does not yet establish real database timeout injection, crash-after-commit recovery, network failure handling, or a durable UNKNOWN state. S06-D03 remains partially implemented; S06-D04 remains open. Deployment DDL and SEC-X01/X02 remain separate.
