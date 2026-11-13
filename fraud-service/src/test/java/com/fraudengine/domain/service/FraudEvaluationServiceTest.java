@@ -5,7 +5,8 @@ import com.fraudengine.domain.model.FraudEvaluation;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.engine.FraudRuleEngine;
 import com.fraudengine.exception.TransactionAlreadyProcessedException;
-import com.fraudengine.kafka.producer.FraudEvaluationEventPublisher;
+import com.fraudengine.persistence.entity.FraudEvaluationOutboxEntity;
+import com.fraudengine.persistence.repository.FraudEvaluationOutboxRepository;
 import com.fraudengine.persistence.entity.FraudEvaluationEntity;
 import com.fraudengine.persistence.mapper.FraudEvaluationMapper;
 import com.fraudengine.persistence.repository.FraudEvaluationRepository;
@@ -34,7 +35,7 @@ class FraudEvaluationServiceTest {
     @Mock FraudRuleEngine fraudRuleEngine;
     @Mock FraudEvaluationRepository fraudEvaluationRepository;
     @Mock FraudEvaluationMapper fraudEvaluationMapper;
-    @Mock FraudEvaluationEventPublisher eventPublisher;
+    @Mock FraudEvaluationOutboxRepository outboxRepository;
     @Mock FraudMetrics fraudMetrics;
 
     @InjectMocks FraudEvaluationService service;
@@ -55,7 +56,7 @@ class FraudEvaluationServiceTest {
 
 
     @Test
-    void evaluate_newTransaction_persistsAndPublishesEvent() {
+    void evaluate_newTransaction_persistsEvaluationAndOutboxEvent() {
         var transaction = TransactionFixtures.standard();
         var engineResult = new FraudRuleEngine.EngineResult(
                 List.of(new RuleResult("AMOUNT_THRESHOLD", false, 0, "ok")),
@@ -73,7 +74,7 @@ class FraudEvaluationServiceTest {
         assertThat(result).isNotNull();
         assertThat(result.decision()).isInstanceOf(FraudDecision.Approved.class);
         verify(fraudEvaluationRepository).save(sampleEntity);
-        verify(eventPublisher).publish(any(FraudEvaluation.class));
+        verify(outboxRepository).save(any(FraudEvaluationOutboxEntity.class));
         verify(fraudMetrics).record(any(FraudEvaluation.class));
     }
 
@@ -87,7 +88,7 @@ class FraudEvaluationServiceTest {
                 .hasMessageContaining(transaction.transactionId());
 
         verify(fraudRuleEngine, never()).evaluate(any());
-        verify(eventPublisher, never()).publish(any());
+        verify(outboxRepository, never()).save(any());
     }
 
 }
