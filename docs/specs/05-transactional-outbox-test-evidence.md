@@ -45,4 +45,8 @@ When each new CI run completes, update the relevant row with run URL, test suite
 
 ### Consumer idempotency follow-up (pending CI)
 
-- `FraudServiceIntegrationTest.replayedTransactionReceivedCreatesOnlyOneEvaluationAndOneOutboxRow` exercises the actual incoming transaction listener method twice against PostgreSQL and checks one evaluation/outbox row. **Implemented, CI not yet verified.** Does not demonstrate a downstream `fraud.evaluation.completed` consumer or real Kafka redelivery.
+- `FraudServiceIntegrationTest.replayedTransactionReceivedCreatesOnlyOneEvaluationAndOneOutboxRow` exercises the actual incoming transaction listener method twice against PostgreSQL and checks one evaluation/outbox row. **PASS — [CI #152](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43407108391): 10 integration tests, 0 failures/errors/skips.** Does not demonstrate a downstream `fraud.evaluation.completed` consumer or real Kafka redelivery.
+
+### CI #152 verification
+
+- [CI #152](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43407108391): **PASS** for Build/Test/Coverage, PIT, frontend and Terraform. Fraud-service **257 tests, 0 failures, 0 errors, 1 skipped**. `FraudServiceIntegrationTest` **10 tests, 0 failures, 0 errors, 0 skipped**. Incoming `TransactionReceived` duplicate handling is verified against PostgreSQL via direct listener-method invocation, not a live Kafka listener redelivery.
