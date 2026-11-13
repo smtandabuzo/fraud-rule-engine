@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 @WebMvcTest(SimulatedAuthorizationController.class)
 @Import(SecurityConfig.class)
@@ -104,4 +105,32 @@ class SimulatedAuthorizationControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isBadRequest());
     }
+    @Test
+    void unexpectedExceptionSuppressesSensitiveDataInHttpResponseAndLogs() throws Exception {
+        String secret = "synthetic-sensitive-customer-987654321";
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
+                .getLogger(SimulatedAuthorizationController.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            when(service.authorize(any(), any()))
+                    .thenThrow(new RuntimeException("Downstream error for " + secret));
+            mvc.perform(post(PATH).header("X-API-Key", "system-key")
+                    .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(content().string(org.hamcrest.Matchers.not(
+                            org.hamcrest.Matchers.containsString(secret))));
+            assert appender.list.stream().noneMatch(event ->
+                    event.getFormattedMessage().contains(secret)
+                            || (event.getThrowableProxy() != null
+                                && event.getThrowableProxy().getMessage() != null
+                                && event.getThrowableProxy().getMessage().contains(secret)))
+                    : "Sensitive data leaked to authorization controller logs";
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
 }
