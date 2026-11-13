@@ -70,3 +70,7 @@ Added Micrometer counters `fraud.outbox.published` (Kafka-acknowledged send atte
 ### CI #180 — observability build verified
 
 - [CI #180](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43411022807): **PASS**, all four jobs (backend/coverage, PIT, frontend, Terraform). Fraud-service **259 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Fix `60948ac` updated unit-test constructor calls after metrics injection. Metrics implementation is build-verified, but dedicated metric value and retry/backoff assertions are not yet recorded. No full JVM restart verification.
+
+### Final Spec 05 acceptance tests — CI pending
+
+Added focused unit assertions for outbox publication/failure counters, PostgreSQL-backed pending gauge, absence of high-cardinality metric tags, and bounded exponential retry intervals (including the 300-second cap). `FraudEvaluationOutboxWorkerTest` and `FraudEvaluationOutboxMetricsTest` updated. **Implemented, not yet CI-verified.** Prior CI #180 remains the last confirmed green baseline. Existing full-JVM restart and downstream completed-event deduplication limitations remain deferred; do not mark Spec 05 closed until these new tests pass and acceptance checklist is reconciled.
