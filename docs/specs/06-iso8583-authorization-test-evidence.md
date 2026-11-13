@@ -42,3 +42,7 @@ Commit `5a73484f486d623f87ecd474a9e9d77527c4ef15` adds `simultaneousConflictingA
 - **Artifacts available at inspection:** `surefire-reports`, `jacoco-report`, `pact-contracts`, `pit-mutation-report`.
 - **Boundary:** Tests simulate authorization and PostgreSQL transactions; no REST endpoint, issuer authorization, cash ledger, process-crash replay, production DDL migration, or end-to-end ATM functionality is demonstrated.
 - **Head reconciliation:** Later documentation commits postdate tested SHA. Obtain fresh CI for current PR head before closure. **Closure status: OPEN**.
+
+## SYSTEM-only JSON controller increment — CI pending
+
+Added `SimulatedAuthorizationController` at `POST /api/v1/simulated-authorizations` with `SYSTEM` method authorization and synthetic JSON contract. Six MVC slice tests cover valid correlation, unauthenticated and unauthorized access, malformed MTI, collision and invalid currency. **No CI result yet for this increment.** It does not demonstrate a real issuer, cash dispense, live balance source, or PostgreSQL-backed HTTP end-to-end test. Existing global exception handler maps generic IllegalArgumentException to 409, so the controller deliberately converts input errors to HTTP 400; this remains subject to test verification.
