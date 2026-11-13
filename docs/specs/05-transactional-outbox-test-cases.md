@@ -1,0 +1,93 @@
+# Spec 05 — Transactional Outbox Test Case Catalogue
+
+**Scope:** Test cases currently implemented in the repository, plus explicitly identified gaps.  
+**Related:** [Specification](05-transactional-outbox.md) · [CI evidence register](05-transactional-outbox-test-evidence.md)
+
+**Conventions:** Each case has a stable TC-05 identifier. Preconditions and steps describe the actual automated test, not manual procedures. Results are marked PASS only when supported by an executed CI run. Synthetic identifiers and data are test fixtures, not production records.
+
+## TC-05-001 — Committed evaluation creates one matching pending outbox event
+
+- **Requirement:** Atomic business outcome and publication intent.
+- **Automation:** `FraudServiceIntegrationTest.assess_committedEvaluationCreatesMatchingPendingOutboxRow`.
+- **Preconditions:** Spring Boot test context, PostgreSQL and Redis Testcontainers; scheduled outbox worker disabled; valid test API key.
+- **Input:** Authenticated `POST /api/v1/evaluations/assess` with synthetic transaction ID `itg-outbox-001`.
+- **Steps:** Submit request; find evaluation by transaction ID; retrieve matching outbox rows; compare evaluation ID, transaction/customer IDs, decision, risk score and evaluation timestamp.
+- **Expected:** HTTP 201; exactly one matching outbox row; `PENDING`, attempts 0, fields equal persisted evaluation.
+- **Observed:** PASS — [CI #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865), integration suite 5 passed / 0 failed / 0 skipped.
+
+## TC-05-002 — Duplicate assessment does not create another logical outbox event
+
+- **Requirement:** Transaction idempotency and outbox uniqueness.
+- **Automation:** `FraudServiceIntegrationTest.assess_duplicateTransactionId_returns409`.
+- **Preconditions:** Same PostgreSQL integration context and valid test API key.
+- **Input:** Two authenticated assessments using `itg-dup-001`.
+- **Steps:** Submit first request; repeat same transaction ID; query matching outbox rows.
+- **Expected:** Second response HTTP 409; exactly one outbox row.
+- **Observed:** PASS — [CI #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865).
+
+## TC-05-003 — Rolled-back transaction persists neither evaluation nor outbox
+
+- **Requirement:** Transactional atomicity on rollback.
+- **Automation:** `FraudServiceIntegrationTest.rolledBackEvaluationAndOutboxAreBothAbsent`.
+- **Preconditions:** PostgreSQL Testcontainer; Spring `TransactionTemplate`; synthetic unique transaction/evaluation IDs.
+- **Steps:** Start transaction; `saveAndFlush` evaluation; `saveAndFlush` matching outbox; set rollback-only; query both repositories after transaction.
+- **Expected:** No evaluation or outbox record with the test transaction ID.
+- **Observed:** PASS — [CI #125](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43399704895), integration suite 6 passed / 0 failed / 0 skipped.
+- **Boundary:** Direct database transaction rollback; does not inject an exception into the production evaluation service.
+
+## TC-05-004 — Kafka acknowledgement marks outbox event published
+
+- **Requirement:** Status advances only after acknowledged send; event identity fidelity.
+- **Automation:** `FraudEvaluationOutboxWorkerTest.acknowledgedEventIsMarkedPublished`.
+- **Preconditions:** Mock outbox repository and KafkaTemplate; in-memory synthetic outbox entity; synchronous transaction callback stub.
+- **Steps:** Repository returns due event; Kafka send future completes successfully; invoke worker.
+- **Expected:** Row status `PUBLISHED`; Kafka send uses existing topic, transaction key and matching evaluation ID/transaction ID/risk score.
+- **Observed:** PASS — [CI #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786).
+- **Boundary:** Mock Kafka acknowledgement, not real broker integration.
+
+## TC-05-005 — Failed Kafka send retains pending row and schedules retry
+
+- **Requirement:** No lost publication intent; bounded retry metadata.
+- **Automation:** `FraudEvaluationOutboxWorkerTest.failedKafkaAcknowledgementRetainsPendingRowForRetry`.
+- **Preconditions:** Mock KafkaTemplate returns exceptionally completed future.
+- **Steps:** Invoke worker on synthetic due outbox row; inspect in-memory entity.
+- **Expected:** `PENDING`; attempts 1; published timestamp null; next attempt later than current time.
+- **Observed:** PASS — [CI #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786).
+- **Boundary:** Does not exercise a real broker outage or database commit of retry metadata.
+
+## TC-05-006 — Simulated broker recovery publishes pending event
+
+- **Requirement:** Retriable publication after transient failure.
+- **Automation:** `FraudEvaluationOutboxWorkerTest.pendingEventPublishesAfterBrokerRecovers`.
+- **Preconditions:** Mock Kafka send first fails, then succeeds; repository mock returns same row on next invocation.
+- **Steps:** Run worker twice; inspect attempts/status; verify two sends.
+- **Expected:** First attempt remains `PENDING` with attempts 1; second marks `PUBLISHED` and sets published timestamp.
+- **Observed:** PASS — [CI #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786).
+- **Boundary:** Second repository claim is simulated; does not wait for real retry time or restart Kafka.
+
+## TC-05-007 — Concurrent PostgreSQL claims skip locked row
+
+- **Requirement:** Competing publishers cannot claim the same row while locked.
+- **Automation:** `FraudServiceIntegrationTest.concurrentOutboxClaimsSkipRowsLockedByAnotherTransaction`.
+- **Preconditions:** PostgreSQL Testcontainer; pending outbox row created through authenticated REST assessment; two executor threads and separate Spring transactions.
+- **Steps:** First transaction claims due rows using `lockDue` and holds lock; second transaction invokes `lockDue` while first is open; release first transaction.
+- **Expected:** First claim contains target transaction; second claim excludes it without waiting for first to release.
+- **Observed:** PASS — [CI #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920), integration suite 7 passed / 0 failed / 0 skipped.
+- **Boundary:** Verifies repository locking, not two full publisher processes sending to Kafka.
+
+## Unverified cases (do not mark PASS)
+
+| ID | Scenario | Required evidence | Status |
+| --- | --- | --- | --- |
+| TC-05-008 | Real Kafka broker unavailable then restored | Kafka-backed integration test proving durable PENDING/retry then acknowledged PUBLISHED | NOT IMPLEMENTED |
+| TC-05-009 | Crash/restart between Kafka ack and DB commit | Restart/failure-injection test showing at-least-once replay and consumer deduplication strategy | NOT IMPLEMENTED |
+| TC-05-010 | Backoff bounds, jitter and operational metrics | Deterministic retry tests and verified observability outputs | NOT VERIFIED |
+| TC-05-011 | MS Conductor end-to-end flow | Reproducible local run and recorded evidence from user environment | NOT VERIFIED |
+
+## Execution summary
+
+- [CI #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865): four jobs passed; fraud-service 252 tests, 0 failures, 1 skipped.
+- [CI #125](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43399704895): four jobs passed; fraud-service 253 tests, 0 failures, 1 skipped.
+- [CI #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920): four jobs passed; fraud-service 254 tests, 0 failures, 1 skipped.
+- The skipped broker-verification test requires broker configuration; a green build does not prove Pact Broker verification.
+- GitHub Actions Surefire/JaCoCo/Pact artifacts currently expire after 30 days. Preserve this version-controlled summary, but consult logs/XML artifacts for full per-test execution detail while available.
