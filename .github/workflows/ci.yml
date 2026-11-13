@@ -114,6 +114,10 @@ jobs:
           cache: 'maven'
 
       - name: Build, test and enforce coverage
+        env:
+          # Testcontainers docker-java must use an API supported by the runner daemon.
+          JAVA_TOOL_OPTIONS: -Dapi.version=1.41
+          DOCKER_API_VERSION: '1.41'
         run: mvn verify -B --no-transfer-progress
 
       - name: Upload JaCoCo coverage report
