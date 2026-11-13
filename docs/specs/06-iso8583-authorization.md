@@ -134,3 +134,9 @@ Closure is governed by [SPEC-CLOSURE-GATE.md](SPEC-CLOSURE-GATE.md). **Status: O
 - Added `POST /api/v1/simulated-authorizations`, restricted by `@PreAuthorize("hasRole('SYSTEM')")` and the existing API-key security filter. It accepts the ISO-like request and explicit synthetic simulation context, calls the durable replay service, and returns a correlated simulated response. This is **not** a raw ISO 8583 endpoint or issuer API.
 - Added six MVC slice tests for response correlation, 401 missing key, 403 analyst role, 400 invalid MTI, 409 replay collision and 400 unsupported simulation profile. No full HTTP/PostgreSQL integration test yet.
 - **CI pending**; do not mark REST acceptance complete before verification. Known limitations remain: caller-supplied balance, no real funds effect, unapplied deployment DDL, incomplete process recovery and STAN retention policy.
+
+## REST controller regression verification — CI #223 (2026-11-13)
+
+- [CI #223](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43431744539) **PASS** at code SHA `3050dc9a418b72b669d505435c0caf8c5f742f66`: all four CI jobs passed. Standard fraud-service suite **287 tests, 0 failures, 0 errors, 1 skipped**; `SimulatedAuthorizationControllerTest` **6 tests, 0 failures, 0 errors, 0 skipped**; JaCoCo coverage gate passed.
+- This verifies the `null`-credential mock fix after CI #221 failed. Source-level REST interface and MVC security/validation contract are exercised with a mocked durable service; this **does not** close the outstanding PostgreSQL-backed end-to-end HTTP, timeout/unknown-outcome, process-crash recovery, production DDL and replay retention acceptance boundaries.
+- Evidence: [Spec 06 CI register](06-iso8583-authorization-test-evidence.md). **Spec status remains OPEN** under [mandatory closure gate](SPEC-CLOSURE-GATE.md). Subsequent documentation commit heads require fresh CI reconciliation.
