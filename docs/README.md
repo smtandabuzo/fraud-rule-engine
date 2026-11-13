@@ -1,0 +1,34 @@
+# Documentation Index — Fraud Rule Engine
+
+**Audience:** Technical assessor, reviewer, maintainer and engineer. **Source of truth:** committed code and CI logs; descriptions of planned infrastructure are not evidence of a deployed production system.
+
+## Assessment reading path
+
+| Document | Purpose | Evidence boundary |
+| --- | --- | --- |
+| [Project README](../README.md) | Business context, architecture overview, setup, APIs and CI | Architecture/deployment descriptions require environment-specific verification |
+| [System design](DESIGN.md) | Design rationale, components, event schemas and engineering decisions | Consult code and tests for implemented behaviour |
+| [Spec 05 — Transactional Outbox](specs/05-transactional-outbox.md) | Requirements, implementation boundaries and acceptance criteria | Some original checklist items predate recent implementation; use evidence register for current verification |
+| [Spec 05 — Test Cases](specs/05-transactional-outbox-test-cases.md) | Stable TC-05 IDs, inputs, preconditions, steps, assertions and test boundaries | Seven implemented cases verified in CI; four gaps explicitly identified |
+| [Spec 05 — Test Evidence](specs/05-transactional-outbox-test-evidence.md) | CI run links, outcomes, skip counts and known limitations | Durable summary; full XML/log artifacts have limited retention |
+| [GitHub CI workflow](../.github/workflows/ci.yml) | Build, coverage, mutation tests, frontend and Terraform validation | Green CI does not imply production deployment |
+
+## Executable evidence
+
+- [FraudServiceIntegrationTest](../fraud-service/src/test/java/com/fraudengine/FraudServiceIntegrationTest.java): authenticated REST assessment, matching persisted outbox, duplicate prevention, PostgreSQL rollback and concurrent `SKIP LOCKED` claims.
+- [FraudEvaluationOutboxWorkerTest](../fraud-service/src/test/java/com/fraudengine/kafka/producer/FraudEvaluationOutboxWorkerTest.java): Kafka acknowledgement, send failure, retry and simulated recovery with mocked Kafka.
+- [CI #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865): PostgreSQL integration suites executed; fraud-service 252 tests, 1 skipped.
+- [CI #125](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43399704895): rollback test passed; fraud-service 253 tests, 1 skipped.
+- [CI #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920): concurrent locking test passed; fraud-service 254 tests, 1 skipped.
+
+## Known verification gaps
+
+1. Kafka broker outage/recovery and replay across process restart have **not** been verified against a real broker.
+2. The Kafka worker unit tests use mocked broker acknowledgements.
+3. Local MS Conductor end-to-end verification has not been executed by the assistant.
+4. Pact Broker verification can be skipped when the broker is not configured. Inspect the individual CI steps rather than inferring it ran from the overall green status.
+5. No production deployment, exactly-once end-to-end guarantee, or production readiness is established by the tests listed here.
+
+## Maintenance rule
+
+For each engineering change: update the owning specification when behaviour changes; add/update executable tests; update the test-case catalogue; record **observed** CI evidence in the evidence register; and update this index when documents are added, moved or materially change scope. Never record a test as passed before reviewing execution logs. Do not include sensitive customer/payment data in examples or evidence.
