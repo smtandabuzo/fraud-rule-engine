@@ -14,6 +14,8 @@ import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.listener.KafkaMessageListenerContainer;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.MessageListener;
+import org.springframework.kafka.listener.AcknowledgingMessageListener;
+import org.springframework.kafka.listener.ContainerProperties.AckMode;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -519,6 +521,85 @@ class FraudServiceIntegrationTest {
                         .isEqualTo(evaluations.getFirst().getId());
             } finally {
                 listener.stop();
+                producerFactory.destroy();
+            }
+        }
+    }
+
+
+    @Test
+    void uncommittedKafkaOffsetIsRedeliveredAfterListenerContainerRestart() throws Exception {
+        String transactionId = "itg-offset-replay-" + UUID.randomUUID();
+        var event = TransactionReceived.newBuilder()
+                .setTransactionId(transactionId)
+                .setExternalRef("EXT-" + transactionId)
+                .setCustomerId("synthetic-customer")
+                .setAccountId("synthetic-account")
+                .setMerchantId("synthetic-merchant")
+                .setMerchantCategory("5411")
+                .setAmount("150.00")
+                .setCurrency("ZAR")
+                .setCountryCode("ZA")
+                .setIpAddress(null)
+                .setOccurredAt(Instant.parse("2026-07-29T10:00:00Z"))
+                .build();
+        try (var kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.7.1"))) {
+            kafka.start();
+            String registry = "mock://offset-replay-" + transactionId;
+            String groupId = "offset-replay-" + UUID.randomUUID();
+            var producerProps = new HashMap<String, Object>();
+            producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+            producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+            producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
+            producerProps.put("schema.registry.url", registry);
+            var producerFactory = new DefaultKafkaProducerFactory<String, TransactionReceived>(producerProps);
+            var consumerProps = new HashMap<String, Object>();
+            consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+            consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, groupId);
+            consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+            consumerProps.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
+            consumerProps.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+            consumerProps.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, KafkaAvroDeserializer.class);
+            consumerProps.put("schema.registry.url", registry);
+            consumerProps.put("specific.avro.reader", true);
+            var consumerFactory = new DefaultKafkaConsumerFactory<String, TransactionReceived>(consumerProps);
+            var firstDelivery = new CountDownLatch(1);
+            var firstProps = new ContainerProperties(Topics.TRANSACTION_RECEIVED);
+            firstProps.setAckMode(AckMode.MANUAL_IMMEDIATE);
+            firstProps.setMessageListener((AcknowledgingMessageListener<String, TransactionReceived>) (record, ack) -> {
+                transactionEventConsumer.onTransactionReceived(record.value(), record.partition(), record.offset());
+                // Simulate a listener stopping after DB commit, before offset acknowledgement.
+                firstDelivery.countDown();
+            });
+            var first = new KafkaMessageListenerContainer<>(consumerFactory, firstProps);
+            var secondDelivery = new CountDownLatch(1);
+            var secondProps = new ContainerProperties(Topics.TRANSACTION_RECEIVED);
+            secondProps.setAckMode(AckMode.MANUAL_IMMEDIATE);
+            secondProps.setMessageListener((AcknowledgingMessageListener<String, TransactionReceived>) (record, ack) -> {
+                transactionEventConsumer.onTransactionReceived(record.value(), record.partition(), record.offset());
+                ack.acknowledge();
+                secondDelivery.countDown();
+            });
+            var second = new KafkaMessageListenerContainer<>(consumerFactory, secondProps);
+            try {
+                first.start();
+                new KafkaTemplate<>(producerFactory)
+                        .send(new ProducerRecord<>(Topics.TRANSACTION_RECEIVED, transactionId, event))
+                        .get(15, TimeUnit.SECONDS);
+                assertThat(firstDelivery.await(25, TimeUnit.SECONDS)).isTrue();
+                first.stop();
+                assertThat(evaluationRepository.findAll().stream()
+                        .filter(row -> transactionId.equals(row.getTransactionId()))).hasSize(1);
+                second.start();
+                assertThat(secondDelivery.await(25, TimeUnit.SECONDS))
+                        .as("Uncommitted offset must replay after consumer container restart").isTrue();
+                assertThat(evaluationRepository.findAll().stream()
+                        .filter(row -> transactionId.equals(row.getTransactionId()))).hasSize(1);
+                assertThat(outboxRepository.findAll().stream()
+                        .filter(row -> transactionId.equals(row.getTransactionId()))).hasSize(1);
+            } finally {
+                second.stop();
+                first.stop();
                 producerFactory.destroy();
             }
         }
