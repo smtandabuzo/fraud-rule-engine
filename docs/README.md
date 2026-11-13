@@ -21,6 +21,10 @@
 - [CI #125](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43399704895): rollback test passed; fraud-service 253 tests, 1 skipped.
 - [CI #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920): concurrent locking test passed; fraud-service 254 tests, 1 skipped.
 
+## Pact Broker deployment semantics
+
+CI may publish Pact contracts, verify providers and run `can-i-deploy` when configured. It **does not record production deployments**. Deployment records must be created only by a workflow that actually deploys the corresponding application version. The CI change removing false production-deployment records is committed but awaits post-change CI verification.
+
 ## Known verification gaps
 
 1. Kafka broker outage/recovery and replay across process restart have **not** been verified against a real broker.
