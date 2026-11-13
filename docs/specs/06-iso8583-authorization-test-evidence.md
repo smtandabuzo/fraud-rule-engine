@@ -109,3 +109,7 @@ The synthetic authorization controller now maps Spring `QueryTimeoutException` a
 ## TC-06-018 lost-response retry increment — CI pending
 
 Added a Testcontainers-backed real HTTP test for committed-response recovery when the client discards the original successful response. The retry uses a separate HTTP client and checks replay/evaluation/outbox persistence. **No passing CI evidence yet.** This demonstrates an application-level lost-response scenario only; it does not prove process termination/restart or network-fault recovery.
+
+## CI #257 — TC-06-018 committed-response replay verified
+
+[CI #257](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43451243517) **PASS**, exact tested commit `4a7aff9408cd7f81eb8ffb9a6f23fa13a0740281`. All four jobs passed: Build/Test/Coverage, PIT, Frontend, Terraform. Standard fraud-service suite **296 tests, 0 failures, 0 errors, 1 skipped**; JaCoCo checks met. `SimulatedAuthorizationHttpIntegrationTest` **2 tests, 0 failures, 0 errors, 0 skipped**, including TC-06-018. [CI #256](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43451205280) also PASS at implementation commit `58daa497282432c4039aa046cb3a13293a2098ea`. **Boundary:** test discards a successfully received first HTTP response and retries using a separate client; no process termination/restart, transport drop or commit-before-response fault injection. S06-D04 remains partially verified.
