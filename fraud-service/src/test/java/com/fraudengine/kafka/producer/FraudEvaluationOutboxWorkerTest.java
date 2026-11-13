@@ -79,4 +79,42 @@ class FraudEvaluationOutboxWorkerTest {
         assertThat(row.getNextAttemptAt()).isAfter(Instant.now());
     }
 
+    @Test
+    void pendingEventPublishesAfterBrokerRecovers() {
+        var repository = mock(FraudEvaluationOutboxRepository.class);
+        @SuppressWarnings("unchecked")
+        KafkaTemplate<String, FraudEvaluationCompleted> kafka = mock(KafkaTemplate.class);
+        var transactions = new TransactionTemplate() {
+            @Override
+            public void executeWithoutResult(java.util.function.Consumer<org.springframework.transaction.TransactionStatus> action) {
+                action.accept(mock(org.springframework.transaction.TransactionStatus.class));
+            }
+        };
+        var worker = new FraudEvaluationOutboxWorker(repository, kafka, transactions);
+        ReflectionTestUtils.setField(worker, "batchSize", 10);
+        ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 1);
+        var at = Instant.parse("2026-11-13T08:00:00Z");
+        var row = new FraudEvaluationOutboxEntity(UUID.randomUUID(), UUID.randomUUID(),
+                "synthetic-recovery-txn", "synthetic-customer", "APPROVED", 10, at, at);
+        when(repository.lockDue(any(Instant.class), eq(10))).thenReturn(List.of(row));
+        var failure = new CompletableFuture<org.springframework.kafka.support.SendResult<String, FraudEvaluationCompleted>>();
+        failure.completeExceptionally(new IllegalStateException("synthetic broker outage"));
+        when(kafka.send(eq(Topics.FRAUD_EVALUATION_COMPLETED), eq("synthetic-recovery-txn"),
+                any(FraudEvaluationCompleted.class)))
+                .thenReturn(failure, CompletableFuture.completedFuture(null));
+
+        worker.publishDue();
+        assertThat(row.getStatus()).isEqualTo("PENDING");
+        assertThat(row.getAttempts()).isEqualTo(1);
+
+        // Simulate the repository returning this row once its persisted retry time is due.
+        worker.publishDue();
+
+        assertThat(row.getStatus()).isEqualTo("PUBLISHED");
+        assertThat(row.getPublishedAt()).isNotNull();
+        assertThat(row.getAttempts()).isEqualTo(1);
+        verify(kafka, times(2)).send(eq(Topics.FRAUD_EVALUATION_COMPLETED),
+                eq("synthetic-recovery-txn"), any(FraudEvaluationCompleted.class));
+    }
+
 }
