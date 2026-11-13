@@ -116,3 +116,12 @@ This section records the latest observed verification results for cases that hav
 ### TC-06-017 verification checkpoint
 
 **PASS — [CI #254](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43449946489)** at commit `38ae77ab77f3cc0e73f656e8ab38f247841b2ab3`: all four jobs passed; standard fraud-service suite 295 tests, 0 failures, 0 errors, 1 skipped. This supersedes the implementation-time CI PENDING entry for the two mocked-controller tests. No real database failure injection or restart is demonstrated.
+
+## TC-06-018 — Recovery of committed authorization after client discards response (CI pending)
+
+- **Automation:** `SimulatedAuthorizationHttpIntegrationTest.committedAuthorizationCanBeRecoveredWhenCallerDiscardsFirstResponse`.
+- **Setup:** Real Spring Boot HTTP server, SYSTEM API key, PostgreSQL and Redis Testcontainers; outbox publisher disabled to inspect persisted records.
+- **Steps:** Submit unique synthetic authorization, discard the successful response from the client's perspective, verify committed replay row, retry identical payload through a separate HTTP client, compare response with persisted code and inspect evaluation/outbox rows.
+- **Expected:** Retry returns HTTP 200 with the committed correlated response; exactly one evaluation and one outbox row for the replay identity.
+- **Boundary:** The first HTTP call completes and its response is deliberately discarded. This is not a JVM/process crash, network interruption, service restart, or commit-before-response fault injection. The latter remain open under S06-D04.
+- **Status:** IMPLEMENTED; CI PENDING.
