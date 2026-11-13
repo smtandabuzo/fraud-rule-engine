@@ -90,3 +90,17 @@ The following methods were inspected by name on branch commit `5a45b72add77c5063
 - **Security change:** The authentication filter no longer logs the untrusted raw request URI for rejected credentials and returns a fixed `/api` error path rather than reflecting an attacker-controlled path.
 - **Assertions:** A synthetic sensitive path marker is absent from the HTTP 401 body, captured authentication-filter log messages and captured MDC values; the authorized request sees the expected client MDC value inside the filter chain, and it is removed after the chain returns.
 - **Status:** IMPLEMENTED, CI PENDING. Coverage is restricted to the authentication filter and does not prove universal MDC masking, all exception paths, or complete log JSON output sanitization.
+
+## Verification status reconciliation — 2026-11-13
+
+This section records the latest observed verification results for cases that have older implementation-time status notes above. The earlier entries remain as chronological history.
+
+| Case | Observed result | Evidence | Coverage boundary |
+| --- | --- | --- | --- |
+| TC-06-012 | PASS | [CI #223](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43431744539), commit `3050dc9a418b72b669d505435c0caf8c5f742f66`; [CI #238](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43435021050), commit `2051cd934444c823cdea93cc286315dd0478f404` | Controller MVC slice and role/validation checks |
+| TC-06-013 | PASS | CI #238, commit `2051cd934444c823cdea93cc286315dd0478f404`; HTTP integration test: 1 passed | Authenticated HTTP and disposable PostgreSQL persistence |
+| TC-06-014 | PASS | CI #238; controller suite: 9 passed | HTTP 500 and controller log-event privacy sentinel |
+| TC-06-015 | PASS | CI #238; controller suite: 9 passed | HTTP 400/409 response privacy sentinels |
+| TC-06-016 | PASS | [CI #243](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43445232472), commit `a1c4588017a4240dba29f2d1daa589c2f5e64819`; four workflow jobs passed | Unauthorized request-path log/response sentinel and `clientName` MDC cleanup |
+
+**Observed limitations:** These results do not establish privacy across every application logger, arbitrary MDC field, global exception stack trace, or the complete JSON encoder output. Spec 06 also has separate outstanding acceptance criteria and remains OPEN. CI #240 recorded a Jackson test-fixture error subsequently corrected and verified by CI #243. Historical CI runs verify their respective source commits rather than later documentation revisions.
