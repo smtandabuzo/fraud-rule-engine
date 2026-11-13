@@ -1,0 +1,29 @@
+# Spec 05 — Transactional Outbox Test Evidence Register
+
+This register records **observed CI results**, not anticipated outcomes. Executable tests are the source of truth. GitHub Actions artifacts have 30-day retention; this version-controlled register preserves links and summary evidence after artifact expiry.
+
+| Requirement / scenario | Executable test | CI evidence | Verified outcome |
+| --- | --- | --- | --- |
+| REST evaluation creates matching pending outbox row | `FraudServiceIntegrationTest.assess_committedEvaluationCreatesMatchingPendingOutboxRow` | [Run #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865) | PASS — suite 5 tests, 0 failed, 0 skipped |
+| Duplicate transaction does not create second outbox row | `FraudServiceIntegrationTest.assess_duplicateTransactionId_returns409` | [Run #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865) | PASS — included in same suite |
+| Rollback leaves neither evaluation nor outbox committed | `FraudServiceIntegrationTest.rolledBackEvaluationAndOutboxAreBothAbsent` | [Run #125](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43399704895) | PASS — suite 6 tests, 0 failed, 0 skipped |
+| Worker publishes after Kafka acknowledgement | `FraudEvaluationOutboxWorkerTest` success scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
+| Kafka send failure retains pending row and schedules retry | `FraudEvaluationOutboxWorkerTest` failure scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
+| Simulated subsequent successful publication | `FraudEvaluationOutboxWorkerTest` recovery scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
+| Concurrent PostgreSQL row claims skip locked events | `FraudServiceIntegrationTest.concurrentOutboxClaimsSkipRowsLockedByAnotherTransaction` | [Run #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920) | PENDING — run in progress when register created |
+| Real Kafka broker outage and recovery | Not yet implemented/verified | — | NOT VERIFIED |
+| Local MS Conductor end-to-end verification | Not run by assistant | — | NOT VERIFIED |
+
+## CI baseline and limitations
+
+- [Run #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865): all four CI jobs passed; fraud-service 252 tests, 0 failures, 0 errors, **1 skipped**. Previously Docker-skipped PostgreSQL suites ran: 5 + 11 + 3 tests, all passed.
+- [Run #125](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43399704895): all four CI jobs passed; fraud-service 253 tests, 0 failures, 0 errors, **1 skipped**; rollback integration suite 6 tests, all passed.
+- Remaining skip in fraud-service: `TransactionReceivedBrokerVerificationTest`, which requires configured Pact Broker verification. Do not interpret a green CI run as proof that broker verification ran.
+- A PostgreSQL rollback test proves the database transaction's atomicity, but does not simulate every production service failure path.
+- Worker unit tests simulate Kafka acknowledgement/failure; they do **not** prove real broker recovery or exactly-once delivery.
+- Do not mark concurrency PASS before its CI execution log confirms the test ran without skipping.
+- GitHub Actions uploads `surefire-reports`, `jacoco-report`, and `pact-contracts` with 30-day artifact retention. Links to historical CI runs may outlive downloadable artifacts.
+
+## Follow-up evidence
+
+When each new CI run completes, update the relevant row with run URL, test suite count, failures/errors/skips, and any material limitation. Keep this register alongside [Spec 05](05-transactional-outbox.md). Do not record deployment or production-readiness based solely on test success.
