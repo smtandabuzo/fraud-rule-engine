@@ -12,6 +12,7 @@ This register records **observed CI results**, not anticipated outcomes. Executa
 | Simulated subsequent successful publication | `FraudEvaluationOutboxWorkerTest` recovery scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
 | Concurrent PostgreSQL row claims skip locked events | `FraudServiceIntegrationTest.concurrentOutboxClaimsSkipRowsLockedByAnotherTransaction` | [Run #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920) | PASS — CI #126, integration suite 7 tests, 0 failed, 0 skipped |
 | Real Kafka broker outage and recovery | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker` | Awaiting CI | PASS — [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438); 8 integration tests, 0 failures/skips; no same-broker restart |
+| Kafka acknowledgement followed by PostgreSQL rollback and replay | `FraudServiceIntegrationTest.acknowledgedKafkaEventIsReplayedWhenDatabaseCommitRollsBack` | Awaiting CI | IMPLEMENTED, NOT VERIFIED — real Kafka; synthetic rollback; no process restart |
 | Local MS Conductor end-to-end verification | Not run by assistant | — | NOT VERIFIED |
 
 ## CI baseline and limitations
