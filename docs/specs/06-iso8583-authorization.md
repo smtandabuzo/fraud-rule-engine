@@ -1,0 +1,57 @@
+# Spec 06 — Simulated ISO 8583 Authorization Boundary
+
+## Status
+- Phase: **Design and acceptance baseline; implementation not started**.
+- Branch: `spec/06-iso8583-authorization`, reconciled onto `main` after PR #1 (Spec 04) and PR #2 (Spec 05) merged. Both are the required baseline for Spec 06 and later specifications.
+- Objective: Introduce a testable, headless authorization-request/response boundary for the ATM-to-fraud-evaluation vertical slice. This is **simulation**, not issuer authorization, live banking integration, Postilion SDK use or certification.
+
+## Scope and assumptions
+- Model a minimal ISO 8583-like authorization flow for an ATM cash-withdrawal request, with a typed domain representation and explicit request/response correlation.
+- Define a small documented field subset and validation rules **before coding**. Proposed fields for review: MTI, DE3 processing code, DE4 amount in minor units, DE7 transmission timestamp, DE11 STAN, DE37 RRN, DE39 response code, DE41 terminal ID, DE49 currency code. Presence, formatting, conditional requirements and any additional fields require a recorded decision. Do not claim this is a complete ISO 8583 profile.
+- Use deterministic synthetic identifiers and test data. Never persist or log PAN, PIN, track data, cryptograms or real customer details.
+- Keep fraud assessment separate from issuer-style funds authorization. An APPROVED fraud decision **does not imply sufficient funds or permission to dispense cash**.
+- Preserve existing `FraudEvaluationCompleted` Avro contract, Spec 05 outbox behaviour, authentication and existing REST/Kafka paths. No new production Kafka event schema without an explicit contract decision.
+- Do not introduce proprietary NDC/Diebold/Postilion integration, actual payment network connectivity or infrastructure provisioning.
+
+## Proposed minimal workflow
+1. Receive a validated synthetic ATM withdrawal authorization request through a headless interface.
+2. Parse/normalise the agreed ISO 8583 field subset into an immutable domain command.
+3. Validate message type, required fields, currency/amount, duplicate identifiers and correlation.
+4. Call the existing fraud-evaluation boundary using an explicit adapter, without bypassing its persistence/outbox semantics.
+5. Apply a separate deterministic simulated authorization policy (e.g. synthetic available balance and configurable limits); combine it with fraud outcome using documented precedence.
+6. Return an authorization response with stable correlation fields and an explicit outcome code; **do not dispense cash** in this specification.
+7. Persist or deterministically recover repeated requests so duplicates do not result in conflicting authorizations. Document whether the contract guarantees same response on replay.
+
+## Decisions required before implementation
+- Exact transport/interface: JSON REST carrying an ISO 8583 field model, or actual ISO 8583 message encoding. Default recommendation for this portfolio slice: JSON REST with ISO 8583 field semantics, not a claim of wire-level compatibility.
+- Whether fraud evaluation is synchronous for authorization decisions or an explicitly correlated asynchronous workflow. Existing outbox publication alone is not a synchronous decision API.
+- Which simulated authorization policy and response-code mapping are authoritative, including insufficient funds, fraud decline, malformed request, timeout and duplicate/reversal cases.
+- Define stable request identity (terminal + STAN + date/RRN as appropriate), retention period and concurrency controls.
+- Define what Spec 07 owns (ATM state machine and dispense simulation) and what Spec 08/09 own (integration, reversals, end-to-end demonstration) before introducing cross-spec behaviour.
+
+## Proposed acceptance criteria
+- [ ] Approved simulated withdrawal returns a correctly correlated response only when both fraud and synthetic authorization policies permit it.
+- [ ] Fraud decline and insufficient-funds decline remain distinct and deterministic.
+- [ ] Malformed MTI, missing fields, invalid amount/currency and invalid identifiers are rejected safely.
+- [ ] Duplicate and concurrent requests produce no duplicate financial side effects or conflicting outcomes.
+- [ ] Simulated timeout/unknown outcome is distinguishable from a definitive decline; recovery/retry policy documented.
+- [ ] All output fields map to the agreed profile and never imply real issuer authorization.
+- [ ] Existing fraud-service/outbox regression and CI remain green.
+- [ ] Unit, integration and contract tests are recorded in an evidence register with exact CI links.
+- [ ] No real cardholder data, external issuer connectivity or production deployment.
+
+## Testing strategy
+- Pure unit tests for field validation, amount minor units, code mapping, policy precedence and duplicate identity.
+- REST contract tests for request/response field mapping and invalid inputs.
+- PostgreSQL-backed integration tests for idempotency/concurrency where persistence is introduced.
+- Focused integration tests for fraud decision integration and timeout/unknown-outcome behaviour.
+- Existing Spec 05 regression tests remain authoritative for outbox guarantees.
+
+## Non-goals and deferred work
+- Actual ISO 8583 packager/socket transport, full message bitmap encoding, HSM/PIN handling, settlement/clearing, card network certification, physical ATM device commands, real cash dispense, production HA and issuer connectivity.
+- A simulated response is evidence of application logic only.
+
+## Evidence and change control
+- **Spec 05 baseline:** [CI #189](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43412889345) passed all four jobs; fraud-service 261 tests (0 failures/errors, 1 skipped), integration suite 12 tests (0 failures/errors/skips).
+- Keep Spec 06 tests, CI outcomes and assessor-facing documentation synchronized. Do not mark proposed tests as passed before inspecting logs.
+- PR #2 merged with explicit user approval (merge commit `4b1b0cd14abeeab53534cf844a9c067c20f9d2b2`); Spec 06 changes remain unmerged pending separate approval. No autonomous local Podman changes or cloud provisioning.
