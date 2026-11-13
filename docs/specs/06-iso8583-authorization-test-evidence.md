@@ -117,3 +117,7 @@ Added a Testcontainers-backed real HTTP test for committed-response recovery whe
 ## TC-06-019 context-restart test implementation — CI pending
 
 Implementation commit `f4748cb4c9e0462af2697d4625f98351e2705aae` adds two sequential independent Spring Boot embedded-server contexts over one retained PostgreSQL Testcontainer, with schema creation on first startup and schema validation on second. Test checks identical HTTP replay and one evaluation/outbox record. **No passing CI evidence yet**; context restart is not JVM kill/restart or post-commit pre-response fault injection.
+
+## CI #260 / #261 — TC-06-019 startup failure; correction awaiting CI
+
+[CI #260](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43452898297) at commit `f4748cb4c9e0462af2697d4625f98351e2705aae` and [CI #261](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43452926704) at commit `e56688a9c24b23298390f37c6942f78050c68274` failed the Build/Test/Coverage job on `SimulatedAuthorizationContextRestartIntegrationTest.committedReplaySurvivesClosingAndReopeningApplicationContext`: first manually launched Spring context attempted `localhost:5432` rather than the Testcontainers JDBC endpoint. #261: 297 backend tests, 0 failures, 1 error, 1 skipped; PIT, Frontend and Terraform jobs passed. This was a startup configuration error, not a replay assertion failure. Fix commit `08d17a6be355e70b056a3a70e101b8295754d10a` passes the test settings as Spring command-line arguments to override application defaults. **Fix CI pending; TC-06-019 remains unverified.**
