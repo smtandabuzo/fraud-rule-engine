@@ -75,3 +75,7 @@ New `SimulatedAuthorizationHttpIntegrationTest.authenticatedHttpReplayAndCollisi
 - **Actual failing test:** Existing `FraudServiceIntegrationTest` (16 tests, 0 assertion failures, 1 startup error). Kafka Testcontainers image `confluentinc/cp-kafka:7.7.1` exited with code **126** and timed out waiting for Kafka startup. This is a CI container-startup failure, not a proven Spec 06 HTTP defect. Root cause of exit 126 has not been independently established.
 - **Action:** Requested **rerun of failed jobs** for run #227, attempt 2. **Pending verification**; do not mark the overall workflow PASS until attempt 2 completes successfully.
 - **Boundary:** Even after a green rerun, the production DDL, process crash/restart, and STAN/replay-retention questions remain open. CI #227 targets an earlier code commit than the latest documentation head.
+
+## Unexpected-error log privacy regression — CI pending
+
+Added `SimulatedAuthorizationControllerTest.unexpectedExceptionSuppressesSensitiveDataInHttpResponseAndLogs` and a sanitized unexpected-error handler to `SimulatedAuthorizationController`. The test uses a synthetic sensitive-data sentinel and inspects HTTP response and captured controller log events. **No passing CI evidence yet.** This verifies neither every log source nor all exception paths; the mandatory privacy closure gate remains incomplete.
