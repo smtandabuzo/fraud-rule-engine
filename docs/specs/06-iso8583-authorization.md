@@ -89,4 +89,12 @@
 - Added `AuthorizationReplayIdentity` for the current synthetic field subset: replay key = terminal ID + STAN + RRN; SHA-256 fingerprint over length-prefixed request fields. A repeated key with altered request content must be rejected, not treated as a valid replay. Added tests for identical replay, changed amount with same key, and different keys.
 - **Not yet durable idempotency:** the fingerprint is not persisted, no response is stored, no concurrent replay lock exists and no response is returned from a replay store. Existing fraud evaluation still rejects duplicate transaction IDs. Do not claim replay-safe authorization until persistence, transactional ordering and integration tests are implemented.
 - The synthetic replay key omits transaction date and network scope; it requires a retention/uniqueness decision before it can model realistic STAN reuse. The current fingerprint covers the ISO request fields, not the separately supplied simulation context (including balance); this must be resolved before persisted response replay.
-- CI verification for these latest commits is pending.
+- CI verification for subsequent commits is pending.
+
+## Durable replay schema increment — 2026-11-13
+
+- Added JPA `AuthorizationReplayEntity` and `AuthorizationReplayRepository`, with a database primary key on synthetic replay identity and columns for request/context fingerprints, response code and creation time. Added a mapping-field unit test.
+- **Not yet operational:** the authorization workflow does not read/write the repository; there is no replay lock, atomic decision snapshot, or PostgreSQL concurrency test. These changes must not be described as functional persistent idempotency.
+- **Deployment prerequisite:** production uses `ddl-auto=validate`, so an approved SQL DDL/schema deployment must create `simulated_authorization_replays` before this entity is deployed. No database migration was executed and no cloud/local infrastructure changed.
+- A durable response requires atomic transaction coordination with the fraud evaluation and outbox; ensure no committed fraud/outbox event can exist without the corresponding response snapshot for this simulation workflow. Handle concurrent same-key requests and collision rejection explicitly.
+- CI verification for this increment is pending.
