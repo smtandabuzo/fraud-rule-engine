@@ -148,3 +148,7 @@ Added `SimulatedAuthorizationHttpIntegrationTest` for authenticated HTTP request
 ## Mandatory logging privacy verification — pending
 
 - [ ] Verify by automated tests and review that synthetic payment/customer fields, credentials and identifiers are masked or omitted in JSON logs, MDC, request/response logs and exception/error paths, including stack traces. Record exact test methods and CI evidence in the Spec 06 catalogue/register. **Not yet verified; Spec 06 cannot close until reconciled under the closure gate.**
+
+## Sensitive-data logging protection increment — CI pending
+
+The synthetic authorization controller now suppresses raw downstream `RuntimeException` details for unexpected errors, returning a generic HTTP 500 and emitting a generic controller error log without a throwable stack trace. Added an automated sentinel-based regression test that inspects the HTTP response and controller Logback events. **CI pending**. This is a narrow controller-path mitigation, not proof of comprehensive masking in other services, MDC, JSON encoders, or every exception path; closure privacy verification remains open.
