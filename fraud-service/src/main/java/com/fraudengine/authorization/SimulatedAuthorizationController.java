@@ -1,6 +1,8 @@
 package com.fraudengine.authorization;
 
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1/simulated-authorizations")
 public class SimulatedAuthorizationController {
+    private static final Logger log = LoggerFactory.getLogger(SimulatedAuthorizationController.class);
     private final DurableSimulatedAuthorizationService service;
 
     public SimulatedAuthorizationController(DurableSimulatedAuthorizationService service) {
@@ -33,6 +36,12 @@ public class SimulatedAuthorizationController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid synthetic authorization input");
         } catch (IllegalStateException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Conflicting synthetic authorization replay");
+        } catch (RuntimeException ex) {
+            // Deliberately do not log the exception or its message: downstream exceptions
+            // may embed customer, payment or authentication details in their stack traces.
+            log.error("Synthetic authorization processing failed; sensitive exception details suppressed");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Synthetic authorization processing failed");
         }
     }
 }
