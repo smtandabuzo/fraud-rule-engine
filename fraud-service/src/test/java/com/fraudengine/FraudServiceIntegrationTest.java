@@ -151,6 +151,9 @@ class FraudServiceIntegrationTest {
                 requestWithKey(assessmentBody("itg-dup-001")), Map.class);
 
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(outboxRepository.findAll().stream()
+                .filter(row -> "itg-dup-001".equals(row.getTransactionId()))
+                .toList()).hasSize(1);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
