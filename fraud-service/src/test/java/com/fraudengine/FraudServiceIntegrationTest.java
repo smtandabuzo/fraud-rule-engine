@@ -345,6 +345,73 @@ class FraudServiceIntegrationTest {
         }
     }
 
+
+    @Test
+    void acknowledgedKafkaEventIsReplayedWhenDatabaseCommitRollsBack() {
+        String transactionId = "itg-replay-" + UUID.randomUUID();
+        var response = restTemplate.exchange("/api/v1/evaluations/assess",
+                HttpMethod.POST, requestWithKey(assessmentBody(transactionId)), Map.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var row = outboxRepository.findAll().stream()
+                .filter(event -> transactionId.equals(event.getTransactionId())).findFirst().orElseThrow();
+
+        try (var kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.7.1"))) {
+            kafka.start();
+            var props = new HashMap<String, Object>();
+            props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+            props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+            props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
+            props.put("schema.registry.url", "mock://outbox-replay-" + transactionId);
+            var factory = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(props);
+            try {
+                var worker = new FraudEvaluationOutboxWorker(outboxRepository,
+                        new KafkaTemplate<>(factory), transactionTemplate);
+                ReflectionTestUtils.setField(worker, "batchSize", 100);
+                ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 10);
+
+                // Simulate the crash window: Kafka acknowledges the event, but the
+                // surrounding PostgreSQL transaction never commits its PUBLISHED status.
+                transactionTemplate.executeWithoutResult(status -> {
+                    worker.publishDue();
+                    status.setRollbackOnly();
+                });
+                assertThat(outboxRepository.findById(row.getId()).orElseThrow().getStatus())
+                        .isEqualTo("PENDING");
+
+                // A later worker pass must republish the still-pending event.
+                worker.publishDue();
+                assertThat(outboxRepository.findById(row.getId()).orElseThrow().getStatus())
+                        .isEqualTo("PUBLISHED");
+
+                var consumerProps = new Properties();
+                consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+                consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, "outbox-replay-" + UUID.randomUUID());
+                consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+                consumerProps.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+                consumerProps.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, KafkaAvroDeserializer.class);
+                consumerProps.put("schema.registry.url", "mock://outbox-replay-" + transactionId);
+                consumerProps.put("specific.avro.reader", true);
+                try (var consumer = new KafkaConsumer<String, FraudEvaluationCompleted>(consumerProps)) {
+                    consumer.subscribe(List.of(Topics.FRAUD_EVALUATION_COMPLETED));
+                    int copies = 0;
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                    while (System.nanoTime() < deadline && copies < 2) {
+                        for (var record : consumer.poll(Duration.ofMillis(500))) {
+                            if (transactionId.equals(record.key())) {
+                                assertThat(record.value().getEvaluationId().toString())
+                                        .isEqualTo(row.getEvaluationId().toString());
+                                copies++;
+                            }
+                        }
+                    }
+                    assertThat(copies).as("At-least-once replay after DB rollback").isEqualTo(2);
+                }
+            } finally {
+                factory.destroy();
+            }
+        }
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private HttpEntity<String> requestWithKey(String body) {
