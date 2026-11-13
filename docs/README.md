@@ -56,7 +56,7 @@ An integration test now exercises repeated `TransactionReceived` listener invoca
 
 - **CI #166 verified:** [GitHub Actions run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43409176135) passed all four jobs (backend/coverage, PIT, frontend, Terraform). Fraud-service **259 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Uncommitted Kafka offset replay after listener-container restart passed against real Kafka and PostgreSQL. Full application-process restart and downstream `FraudEvaluationCompleted` consumer deduplication remain unverified.
 
-### Outbox observability (implementation pending CI verification)
+### Outbox observability (historical implementation note; verified by CI #189 below)
 
 Added Micrometer counters `fraud.outbox.published` (Kafka-acknowledged send attempts) and `fraud.outbox.failed` (deferred attempts), and a `fraud.outbox.pending` gauge backed by PostgreSQL pending-row count. No PII/high-cardinality metric labels. **CI verification pending; no dedicated metric assertion test yet.** Published counter is incremented after Kafka acknowledgement but before PostgreSQL transaction commit, so it may include a send whose status transaction later rolls back; it is not a count of committed `PUBLISHED` rows. Restart/process recovery is not newly tested by these metrics.
 
@@ -64,6 +64,10 @@ Added Micrometer counters `fraud.outbox.published` (Kafka-acknowledged send atte
 
 - [CI #180](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43411022807): **PASS**, all four jobs (backend/coverage, PIT, frontend, Terraform). Fraud-service **259 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Fix `60948ac` updated unit-test constructor calls after metrics injection. Metrics implementation is build-verified, but dedicated metric value and retry/backoff assertions are not yet recorded. No full JVM restart verification.
 
-### Final Spec 05 acceptance tests — CI pending
+### Final Spec 05 acceptance tests — historical pre-CI note (superseded below)
 
 Added focused unit assertions for outbox publication/failure counters, PostgreSQL-backed pending gauge, absence of high-cardinality metric tags, and bounded exponential retry intervals (including the 300-second cap). `FraudEvaluationOutboxWorkerTest` and `FraudEvaluationOutboxMetricsTest` updated. **Implemented, not yet CI-verified.** Prior CI #180 remains the last confirmed green baseline. Existing full-JVM restart and downstream completed-event deduplication limitations remain deferred; do not mark Spec 05 closed until these new tests pass and acceptance checklist is reconciled.
+
+### Final Spec 05 CI verification — #189 (2026-11-13)
+
+[CI #189](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43412889345) **PASS**: all four jobs (backend/tests/coverage, PIT, frontend, Terraform). Fraud-service **261 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Focused outbox metric counter/gauge/tag tests and bounded exponential retry/backoff assertions passed. Earlier notes saying CI or metrics assertions were pending are historical and superseded by this result. No full JVM restart or downstream completed-event deduplication test was added; no exactly-once or production-readiness claim. Core P0 scope verified, user acceptance and PR merge remain separate.
