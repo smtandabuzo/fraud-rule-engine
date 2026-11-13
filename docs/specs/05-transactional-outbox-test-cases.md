@@ -79,14 +79,16 @@
 
 | ID | Scenario | Required evidence | Status |
 | --- | --- | --- | --- |
-| TC-05-008 | Real Kafka broker unavailable then restored | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker`: create committed REST evaluation/outbox; fail publication against unreachable bootstrap; verify persisted PENDING and attempts; start Kafka Testcontainer; advance retry eligibility; publish and consume matching Avro event; verify PUBLISHED | IMPLEMENTED — CI NOT YET VERIFIED |
+| TC-05-008 | Real Kafka broker unavailable then restored | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker`: create committed REST evaluation/outbox; fail publication against unreachable bootstrap; verify persisted PENDING and attempts; start Kafka Testcontainer; advance retry eligibility; publish and consume matching Avro event; verify PUBLISHED | PASS — CI #138, integration suite 8 tests, 0 failed, 0 skipped |
 | TC-05-009 | Crash/restart between Kafka ack and DB commit | Restart/failure-injection test showing at-least-once replay and consumer deduplication strategy | NOT IMPLEMENTED |
 | TC-05-010 | Backoff bounds, jitter and operational metrics | Deterministic retry tests and verified observability outputs | NOT VERIFIED |
 | TC-05-011 | MS Conductor end-to-end flow | Reproducible local run and recorded evidence from user environment | NOT VERIFIED |
 
-**TC-05-008 limitation:** This test models broker unavailability with an unreachable bootstrap address, then starts a real broker for recovery. It does not stop/restart the same broker or restart the application process. It uses a mock Schema Registry URL with a real Kafka broker. Mark PASS only after reviewing the CI execution log.
+**TC-05-008 limitation:** This test models broker unavailability with an unreachable bootstrap address, then starts a real broker for recovery. It does not stop/restart the same broker or restart the application process. It uses a mock Schema Registry URL with a real Kafka broker. Verified in [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438); no same-broker or application-process restart was tested.
 
 ## Execution summary
+
+- [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438): four CI jobs passed; fraud-service 255 tests, 0 failures, 0 errors, 1 skipped; integration suite 8 tests, all passed.
 
 - [CI #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865): four jobs passed; fraud-service 252 tests, 0 failures, 1 skipped.
 - [CI #125](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43399704895): four jobs passed; fraud-service 253 tests, 0 failures, 1 skipped.
