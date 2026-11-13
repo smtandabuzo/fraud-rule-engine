@@ -112,3 +112,9 @@
 - Added two tests to the existing Testcontainers-backed `FraudServiceIntegrationTest`: (1) identical authorization replay returns the committed response and produces one evaluation/outbox row, while changed simulation context is rejected; (2) outer transaction rollback removes the authorization replay snapshot, evaluation and outbox rows together.
 - These tests use the real Spring context and PostgreSQL Testcontainer (`ddl-auto=create-drop` in test only), unlike the prior mocked coordinator tests. They do not yet exercise simultaneous competing requests; concurrent advisory-lock behaviour still requires a dedicated test.
 - **CI verification pending** for this new commit. No schema DDL has been applied outside the disposable test database, and PR #3 remains unmerged.
+
+## Concurrent replay integration checkpoint — 2026-11-13
+
+- [CI #207](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43425635493) passed for the previous PostgreSQL replay/rollback test increment.
+- Added `simultaneousIdenticalAuthorizationsSerializeAndCreateOneEvaluation` to the existing Testcontainers-backed `FraudServiceIntegrationTest`. It starts two independent executor threads at the same latch, invokes the public transactional authorization service with identical request/context, checks equal responses, and asserts one replay snapshot, one fraud evaluation and one outbox record. The PostgreSQL advisory lock is expected to serialize the competing transactions.
+- **New concurrency test has not yet been verified by CI**; passing CI #207 predates this test. This test does not cover same-key/different-payload concurrency, process crashes or lock timeout behaviour. No claim of production readiness.
