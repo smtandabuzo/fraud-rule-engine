@@ -1,6 +1,12 @@
 package com.fraudengine;
 
 import org.junit.jupiter.api.Test;
+import com.fraudengine.persistence.entity.FraudEvaluationEntity;
+import com.fraudengine.persistence.entity.FraudEvaluationOutboxEntity;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
 import com.fraudengine.persistence.repository.FraudEvaluationRepository;
 import com.fraudengine.persistence.repository.FraudEvaluationOutboxRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +58,7 @@ class FraudServiceIntegrationTest {
     @Autowired TestRestTemplate restTemplate;
     @Autowired FraudEvaluationRepository evaluationRepository;
     @Autowired FraudEvaluationOutboxRepository outboxRepository;
+    @Autowired TransactionTemplate transactionTemplate;
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -154,6 +161,38 @@ class FraudServiceIntegrationTest {
         assertThat(outboxRepository.findAll().stream()
                 .filter(row -> "itg-dup-001".equals(row.getTransactionId()))
                 .toList()).hasSize(1);
+    }
+
+
+    @Test
+    void rolledBackEvaluationAndOutboxAreBothAbsent() {
+        String transactionId = "itg-rollback-" + UUID.randomUUID();
+        UUID evaluationId = UUID.randomUUID();
+        Instant evaluatedAt = Instant.now();
+        transactionTemplate.executeWithoutResult(status -> {
+            evaluationRepository.saveAndFlush(FraudEvaluationEntity.builder()
+                    .id(evaluationId)
+                    .transactionId(transactionId)
+                    .externalRef("EXT-" + transactionId)
+                    .customerId("synthetic-customer")
+                    .accountId("synthetic-account")
+                    .merchantId("synthetic-merchant")
+                    .amount(new BigDecimal("150.00"))
+                    .currency("ZAR")
+                    .decision("APPROVED")
+                    .riskScore(10)
+                    .evaluatedAt(evaluatedAt)
+                    .build());
+            outboxRepository.saveAndFlush(new FraudEvaluationOutboxEntity(
+                    UUID.randomUUID(), evaluationId, transactionId, "synthetic-customer",
+                    "APPROVED", 10, evaluatedAt, evaluatedAt));
+            status.setRollbackOnly();
+        });
+
+        assertThat(evaluationRepository.findAll().stream()
+                .noneMatch(row -> transactionId.equals(row.getTransactionId()))).isTrue();
+        assertThat(outboxRepository.findAll().stream()
+                .noneMatch(row -> transactionId.equals(row.getTransactionId()))).isTrue();
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
