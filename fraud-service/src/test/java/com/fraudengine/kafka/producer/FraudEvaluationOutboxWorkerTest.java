@@ -30,7 +30,7 @@ class FraudEvaluationOutboxWorkerTest {
                 action.accept(mock(org.springframework.transaction.TransactionStatus.class));
             }
         };
-        var worker = new FraudEvaluationOutboxWorker(repository, kafka, transactions);
+        var worker = new FraudEvaluationOutboxWorker(repository, kafka, transactions, mock(FraudEvaluationOutboxMetrics.class));
         ReflectionTestUtils.setField(worker, "batchSize", 10);
         ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 1);
         var at = Instant.parse("2026-11-13T08:00:00Z");
@@ -59,7 +59,7 @@ class FraudEvaluationOutboxWorkerTest {
                 action.accept(mock(org.springframework.transaction.TransactionStatus.class));
             }
         };
-        var worker = new FraudEvaluationOutboxWorker(repository, kafka, transactions);
+        var worker = new FraudEvaluationOutboxWorker(repository, kafka, transactions, mock(FraudEvaluationOutboxMetrics.class));
         ReflectionTestUtils.setField(worker, "batchSize", 10);
         ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 1);
         var at = Instant.parse("2026-11-13T08:00:00Z");
@@ -90,7 +90,7 @@ class FraudEvaluationOutboxWorkerTest {
                 action.accept(mock(org.springframework.transaction.TransactionStatus.class));
             }
         };
-        var worker = new FraudEvaluationOutboxWorker(repository, kafka, transactions);
+        var worker = new FraudEvaluationOutboxWorker(repository, kafka, transactions, mock(FraudEvaluationOutboxMetrics.class));
         ReflectionTestUtils.setField(worker, "batchSize", 10);
         ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 1);
         var at = Instant.parse("2026-11-13T08:00:00Z");
