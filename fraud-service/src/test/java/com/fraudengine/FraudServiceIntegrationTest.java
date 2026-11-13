@@ -94,6 +94,8 @@ class FraudServiceIntegrationTest {
     @Autowired FraudEvaluationOutboxRepository outboxRepository;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired FraudEvaluationOutboxMetrics outboxMetrics;
+    @Autowired com.fraudengine.authorization.DurableSimulatedAuthorizationService authorizationService;
+    @Autowired com.fraudengine.authorization.AuthorizationReplayRepository authorizationReplayRepository;
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -116,6 +118,53 @@ class FraudServiceIntegrationTest {
 
         // Provide a raw key so ApiKeyDataSeeder creates a SYSTEM client on startup.
         registry.add("API_KEY_PAYMENT_GATEWAY", () -> TEST_API_KEY);
+    }
+
+
+    @Test
+    void simulatedAuthorizationIdenticalReplayUsesCommittedResponseWithoutDuplicateOutbox() {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
+                "0100", "010000", "000000012500", "123456", suffix, "ATM00001", "710");
+        var context = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", Instant.now(), 20000L);
+
+        var first = authorizationService.authorize(request, context);
+        var replay = authorizationService.authorize(request, context);
+        assertThat(replay).isEqualTo(first);
+        assertThat(authorizationReplayRepository.findById(request.replayKey())).isPresent();
+        assertThat(evaluationRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+        assertThat(outboxRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+
+        var altered = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                context.syntheticCustomerId(), context.syntheticAccountId(), "ZAR", "ZA",
+                context.occurredAt(), 100L);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> authorizationService.authorize(request, altered))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void simulatedAuthorizationOuterRollbackRemovesReplayEvaluationAndOutbox() {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
+                "0100", "010000", "000000012500", "654321", suffix, "ATM00002", "710");
+        var context = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", Instant.now(), 20000L);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            authorizationService.authorize(request, context);
+            assertThat(authorizationReplayRepository.findById(request.replayKey())).isPresent();
+            status.setRollbackOnly();
+        });
+
+        assertThat(authorizationReplayRepository.findById(request.replayKey())).isEmpty();
+        assertThat(evaluationRepository.findAll().stream()
+                .noneMatch(row -> request.replayKey().equals(row.getTransactionId()))).isTrue();
+        assertThat(outboxRepository.findAll().stream()
+                .noneMatch(row -> request.replayKey().equals(row.getTransactionId()))).isTrue();
     }
 
     @Test
