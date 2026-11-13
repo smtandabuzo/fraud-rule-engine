@@ -104,3 +104,11 @@ This section records the latest observed verification results for cases that hav
 | TC-06-016 | PASS | [CI #243](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43445232472), commit `a1c4588017a4240dba29f2d1daa589c2f5e64819`; four workflow jobs passed | Unauthorized request-path log/response sentinel and `clientName` MDC cleanup |
 
 **Observed limitations:** These results do not establish privacy across every application logger, arbitrary MDC field, global exception stack trace, or the complete JSON encoder output. Spec 06 also has separate outstanding acceptance criteria and remains OPEN. CI #240 recorded a Jackson test-fixture error subsequently corrected and verified by CI #243. Historical CI runs verify their respective source commits rather than later documentation revisions.
+
+## TC-06-017 — Unconfirmed database outcome is not a decline (CI pending)
+
+- **Automated tests:** `SimulatedAuthorizationControllerTest.databaseQueryTimeoutReturnsRetryableUnknownOutcomeNotDecline` and `databaseLockFailureReturnsRetryableUnknownOutcomeNotDecline`.
+- **Input:** Mocked durable service throws Spring `QueryTimeoutException` or `CannotAcquireLockException`.
+- **Expected:** HTTP **503 Service Unavailable**, generic message indicating outcome unknown and identical retry, no synthetic sensitive exception sentinel in response and no simulated DE39 fraud/funds decline.
+- **Boundary:** Controller-level mocked-service contract only. This does not simulate a process crash, actual PostgreSQL lock timeout, network disconnect, or prove that the server knows whether an earlier commit succeeded. No client retry automation or durable UNKNOWN database state is introduced.
+- **Status:** IMPLEMENTED; CI PENDING.
