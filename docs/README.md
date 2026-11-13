@@ -7,6 +7,7 @@
 | Document | Purpose | Evidence boundary |
 | --- | --- | --- |
 | [Project README](../README.md) | Business context, architecture overview, setup, APIs and CI | Architecture/deployment descriptions require environment-specific verification |
+| [ADR-006 — Hybrid hosting decision](ADR-006-hybrid-low-cost-hosting.md) | Selected Option C, rejected alternatives, cost/security/availability trade-offs and future implementation gates | Decision recorded; infrastructure not deployed |
 | [System design](DESIGN.md) | Design rationale, components, event schemas and engineering decisions | Consult code and tests for implemented behaviour |
 | [Spec 05 — Transactional Outbox](specs/05-transactional-outbox.md) | Requirements, implementation boundaries and acceptance criteria | Some original checklist items predate recent implementation; use evidence register for current verification |
 | [Spec 05 — Test Cases](specs/05-transactional-outbox-test-cases.md) | Stable TC-05 IDs, inputs, preconditions, steps, assertions and test boundaries | Seven implemented cases verified in CI; four gaps explicitly identified |
