@@ -1,6 +1,8 @@
 package com.fraudengine.authorization;
 
 import jakarta.validation.Valid;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.QueryTimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import jakarta.validation.constraints.NotNull;
@@ -32,6 +34,13 @@ public class SimulatedAuthorizationController {
     public IsoAuthorizationResponse authorize(@Valid @RequestBody AuthorizationCommand command) {
         try {
             return service.authorize(command.request(), command.context());
+        } catch (CannotAcquireLockException | QueryTimeoutException ex) {
+            // The database outcome may be unconfirmed; a timeout is not a decline.
+            // A caller may retry with the exact same identity and simulation context.
+            // Avoid logging exception details that may contain sensitive identifiers.
+            log.warn("Synthetic authorization outcome unconfirmed; identical replay may be retried");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Synthetic authorization outcome unknown; retry identical request");
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid synthetic authorization input");
         } catch (IllegalStateException ex) {
