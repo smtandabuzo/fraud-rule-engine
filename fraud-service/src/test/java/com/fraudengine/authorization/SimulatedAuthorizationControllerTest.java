@@ -106,6 +106,30 @@ class SimulatedAuthorizationControllerTest {
                 .andExpect(status().isBadRequest());
     }
     @Test
+    void invalidInputExceptionDoesNotExposeSensitiveData() throws Exception {
+        String sentinel = "synthetic-sensitive-payment-1122334455";
+        when(service.authorize(any(), any()))
+                .thenThrow(new IllegalArgumentException("Invalid request for " + sentinel));
+        mvc.perform(post(PATH).header("X-API-Key", "system-key")
+                .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString(sentinel))));
+    }
+
+    @Test
+    void replayCollisionExceptionDoesNotExposeSensitiveData() throws Exception {
+        String sentinel = "synthetic-sensitive-customer-6677889900";
+        when(service.authorize(any(), any()))
+                .thenThrow(new IllegalStateException("Replay collision for " + sentinel));
+        mvc.perform(post(PATH).header("X-API-Key", "system-key")
+                .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isConflict())
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString(sentinel))));
+    }
+
+    @Test
     void unexpectedExceptionSuppressesSensitiveDataInHttpResponseAndLogs() throws Exception {
         String secret = "synthetic-sensitive-customer-987654321";
         var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
