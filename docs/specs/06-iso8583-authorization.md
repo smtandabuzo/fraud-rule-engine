@@ -1,7 +1,7 @@
 # Spec 06 — Simulated ISO 8583 Authorization Boundary
 
 ## Status
-- Phase: **Domain model and deterministic simulated authorization policy committed; CI verification pending. Fraud-service adapter added; no REST endpoint or persistence-backed authorization-response replay handling yet.** No authorization orchestration or REST endpoint implemented.
+- Phase: **Domain model and deterministic simulated authorization policy committed; CI #195 passed for the current increment. Fraud-service adapter added; no REST endpoint or persistence-backed authorization-response replay handling yet.** No authorization orchestration or REST endpoint implemented.
 - Branch: `spec/06-iso8583-authorization`, reconciled onto `main` after PR #1 (Spec 04) and PR #2 (Spec 05) merged. Both are the required baseline for Spec 06 and later specifications.
 - Objective: Introduce a testable, headless authorization-request/response boundary for the ATM-to-fraud-evaluation vertical slice. This is **simulation**, not issuer authorization, live banking integration, Postilion SDK use or certification.
 
@@ -60,7 +60,7 @@
 
 - Added immutable `IsoAuthorizationRequest` and `IsoAuthorizationResponse` records with format validation, minor-unit conversion, stable synthetic replay key and response correlation. These are Java domain models only; not an API, wire codec or authorization decision engine.
 - Added `IsoAuthorizationModelTest` for valid correlation, minor-unit amount, malformed request, zero amount and invalid response code.
-- **CI not yet verified**. Next: review profile choices (especially DE7, currency validation, STAN/RRN identity and response codes), implement a separately tested simulated authorization policy and integration adapter; preserve Spec 05 guarantees.
+- **CI #195 passed**. Next: review profile choices (especially DE7, currency validation, STAN/RRN identity and response codes), implement a separately tested simulated authorization policy and integration adapter; preserve Spec 05 guarantees.
 
 ## Policy increment — 2026-11-13
 
@@ -75,4 +75,11 @@
 - The adapter accepts explicitly supplied synthetic customer/account identifiers, timestamp and simulated balance. It invokes the policy only after a synchronous fraud evaluation returns. It does not debit or reserve funds, implement an issuer interface or expose a REST endpoint.
 - Added focused mocked-service tests for transaction mapping/correlation and failure propagation. These tests do **not** verify database atomicity; existing Spec 05 integration evidence covers the underlying fraud/outbox service, not this adapter end-to-end.
 - **Important limitation:** duplicate transaction keys are rejected by the existing fraud service; the adapter does not yet retrieve and return a prior authorization response. Balance is caller-supplied and is not a trustworthy funds source. The synthetic key may require stronger identity/retention rules before external use.
-- **CI pending** for this increment; no passing result claimed.
+- **CI #195 passed** for this increment.
+
+## CI verification — #195 (2026-11-13)
+
+- [CI #195](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43421737455) **PASS**: backend build/tests/coverage, PIT mutation testing, frontend build/tests, Terraform format/validate.
+- Fraud-service **270 tests, 0 failures, 0 errors, 1 skipped**; PostgreSQL/Kafka integration suite **12 tests, 0 failures, 0 errors, 0 skipped**.
+- This verifies compilation and current unit/regression tests for the ISO field records, simulated policy and internal fraud adapter. It **does not** establish a persisted replay-safe authorization service, external REST contract, funds ledger, full ISO 8583 wire protocol or end-to-end ATM workflow.
+- Draft PR #3 remains unmerged pending explicit approval.
