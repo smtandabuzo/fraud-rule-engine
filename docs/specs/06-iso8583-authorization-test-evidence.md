@@ -105,3 +105,7 @@ The synthetic authorization controller now maps Spring `QueryTimeoutException` a
 ## CI #254 — TC-06-017 timeout/unknown-outcome contract verified
 
 [CI #254](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43449946489) **PASS** on exact commit `38ae77ab77f3cc0e73f656e8ab38f247841b2ab3`. All four jobs passed: Build, Test & Coverage; Mutation Testing (PIT); Frontend Build & Tests; Terraform Format & Validate. Standard fraud-service backend **295 tests, 0 failures, 0 errors, 1 skipped**; JaCoCo reported all coverage checks met. This verifies compilation and execution of the two newly added controller tests in the full passing suite. CI #251 failed earlier because malformed Java string literals prevented test compilation; the fix is included in #254. These mocked-service tests verify HTTP 503 unknown-outcome behaviour for `QueryTimeoutException` and `CannotAcquireLockException`, not a real PostgreSQL timeout or JVM restart. The documentation update is later than the tested SHA.
+
+## TC-06-018 lost-response retry increment — CI pending
+
+Added a Testcontainers-backed real HTTP test for committed-response recovery when the client discards the original successful response. The retry uses a separate HTTP client and checks replay/evaluation/outbox persistence. **No passing CI evidence yet.** This demonstrates an application-level lost-response scenario only; it does not prove process termination/restart or network-fault recovery.
