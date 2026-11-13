@@ -86,6 +86,46 @@ class SimulatedAuthorizationHttpIntegrationTest {
                 .filter(e -> key.equals(e.getTransactionId())).toList()).hasSize(1);
     }
 
+
+    @Test
+    void committedAuthorizationCanBeRecoveredWhenCallerDiscardsFirstResponse() {
+        String rrn = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        String payload = """
+                {"request":{"mti":"0100","processingCode":"010000","amountMinorUnits":"000000012500",
+                "stan":"567891","retrievalReferenceNumber":"%s","terminalId":"ATM00005","currencyCode":"710"},
+                "context":{"syntheticCustomerId":"synthetic-recovery-customer",
+                "syntheticAccountId":"synthetic-recovery-account","currencyAlpha":"ZAR",
+                "countryCode":"ZA","occurredAt":"%s","simulatedAvailableMinorUnits":20000}}
+                """.formatted(rrn, Instant.now());
+
+        // The client receives no usable response: discard it after the server commits.
+        // This is an application-level lost-response simulation, not a JVM crash.
+        var ignored = rest.exchange("/api/v1/simulated-authorizations", HttpMethod.POST,
+                withKey(payload), String.class);
+        assertThat(ignored.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        String key = "ATM00005:567891:" + rrn;
+        var committed = replays.findById(key);
+        assertThat(committed).isPresent();
+
+        // A new HTTP client retries the identical request against the same service.
+        var retryClient = new TestRestTemplate();
+        retryClient.setUriTemplateHandler(rest.getRestTemplate().getUriTemplateHandler());
+        var recovered = retryClient.exchange("/api/v1/simulated-authorizations", HttpMethod.POST,
+                withKey(payload), IsoAuthorizationResponse.class);
+
+        assertThat(recovered.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(recovered.getBody()).isEqualTo(
+                IsoAuthorizationResponse.from(
+                        new IsoAuthorizationRequest("0100", "010000", "000000012500",
+                                "567891", rrn, "ATM00005", "710"),
+                        committed.orElseThrow().getResponseCode()));
+        assertThat(evaluations.findAll().stream()
+                .filter(e -> key.equals(e.getTransactionId())).toList()).hasSize(1);
+        assertThat(outbox.findAll().stream()
+                .filter(e -> key.equals(e.getTransactionId())).toList()).hasSize(1);
+    }
+
     private HttpEntity<String> withKey(String payload) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-API-Key", TEST_KEY);
