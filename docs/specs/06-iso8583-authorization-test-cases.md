@@ -20,3 +20,19 @@ Related: [Specification](06-iso8583-authorization.md) · [Evidence](06-iso8583-a
 ## Required completion
 
 For every implemented case, record requirement ID, exact test method, setup/preconditions, synthetic inputs, steps, expected and observed result, CI run/commit, and limitations. Distinguish skipped tests, untested paths, and accepted deferrals. Do not mark this catalogue complete until reconciled to the latest branch head.
+
+## Source-method reconciliation — 2026-11-13
+
+The following methods were inspected by name on branch commit `5a45b72add77c506307c86890a40b8e8a24d19de`. This is **source inventory**, not a per-method CI PASS assertion. CI #209 predates the documentation commits; the Surefire XML still requires individual-result reconciliation.
+
+| Case | Exact executable test methods | Test level / boundary |
+| --- | --- | --- |
+| TC-06-001 | `IsoAuthorizationModelTest.preservesMinorUnitsAndStableCorrelation`; `rejectsMalformedAndZeroAmountRequests`; `rejectsMalformedResponses` | Unit; no wire codec |
+| TC-06-002 | `SimulatedAuthorizationPolicyTest.approvesOnlyWhenFraudApprovedAndSimulatedFundsSufficient`; `declinesInsufficientFundsSeparatelyFromFraud`; `flaggedAndBlockedFailClosedEvenWithSufficientFunds`; `rejectsInvalidSyntheticBalanceAndNullFraudOutcome` | Unit; injected synthetic balance |
+| TC-06-003 | `SimulatedAuthorizationWorkflowTest.delegatesToExistingFraudEvaluationAndPreservesCorrelation`; `propagatesFraudEvaluationFailureWithoutIssuingApproval` | Mocked fraud boundary |
+| TC-06-004 | `AuthorizationReplayIdentityTest.identicalRequestsHaveSameKeyAndFingerprint`; `sameKeyWithDifferentAmountIsRejected`; `differentReplayKeyIsRejected` | Unit; synthetic identity profile |
+| TC-06-005 | `AuthorizationReplayEntityTest.retainsImmutableResponseSnapshotFields` | Unit; not database schema validation |
+| TC-06-006 | `DurableSimulatedAuthorizationServiceTest.firstRequestEvaluatesFraudAndStoresResponseSnapshot`; `identicalReplayReturnsCommittedResponseWithoutReevaluatingFraud`; `alteredContextWithSameKeyIsRejectedBeforeFraudEvaluation` | Mocked repository/lock behavior |
+| TC-06-007 | `FraudServiceIntegrationTest.simulatedAuthorizationIdenticalReplayUsesCommittedResponseWithoutDuplicateOutbox`; `simulatedAuthorizationOuterRollbackRemovesReplayEvaluationAndOutbox`; `simultaneousIdenticalAuthorizationsSerializeAndCreateOneEvaluation` | Real PostgreSQL Testcontainer; no process crash |
+
+**19 test methods identified.** Missing: REST contract tests, process-crash/restart recovery, production DDL deployment verification, retention/STAN reuse, and additional conflict/concurrency cases. No unsupported PASS claims. The older summary table above is preliminary and superseded by this method-level inventory.
