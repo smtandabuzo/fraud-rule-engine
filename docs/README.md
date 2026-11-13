@@ -37,3 +37,7 @@ CI may publish Pact contracts, verify providers and run `can-i-deploy` when conf
 ## Maintenance rule
 
 For each engineering change: update the owning specification when behaviour changes; add/update executable tests; update the test-case catalogue; record **observed** CI evidence in the evidence register; and update this index when documents are added, moved or materially change scope. Never record a test as passed before reviewing execution logs. Do not include sensitive customer/payment data in examples or evidence.
+
+### Consumer idempotency verification in progress
+
+An integration test now exercises repeated `TransactionReceived` listener invocations against real PostgreSQL to check that only one evaluation and outbox record are persisted. **CI verification pending.** This is not evidence of deduplication by a downstream `FraudEvaluationCompleted` consumer.
