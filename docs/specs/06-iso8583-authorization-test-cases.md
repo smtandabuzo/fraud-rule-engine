@@ -67,3 +67,11 @@ The following methods were inspected by name on branch commit `5a45b72add77c5063
 - **Steps:** Send a synthetic JSON authorization with valid API key; resend identical payload; send conflicting synthetic available balance with same replay identity; query replay, fraud evaluation and outbox repositories.
 - **Expected:** First and repeated response HTTP 200 with identical correlated response; conflicting request HTTP 409; one replay snapshot, one persisted evaluation and one outbox event.
 - **Status:** IMPLEMENTED in commit `be95fa023fc38e207042e125d8ad1b9931a0cc87`, **CI PENDING**. No claims about process crash/restart, issuer balances or full ISO wire support.
+
+## TC-06-014 — Sensitive-data suppression on unexpected authorization errors (CI pending)
+
+- **Automation:** `SimulatedAuthorizationControllerTest.unexpectedExceptionSuppressesSensitiveDataInHttpResponseAndLogs`.
+- **Setup:** Mocked authorization service throws a synthetic RuntimeException whose message contains a sentinel customer identifier; attach an in-memory Logback appender to the authorization controller.
+- **Expected:** HTTP 500 body does not expose the sentinel; controller log message and throwable proxy do not expose the sentinel. Assertions use AssertJ (not JVM-disabled `assert`).
+- **Implementation:** Unexpected RuntimeExceptions are translated to a generic error and a non-sensitive structured log message, without logging the original exception/stack trace in the controller. **CI PENDING.**
+- **Limitations:** Covers the controller's unexpected-error path only, not all services, MDC fields, third-party libraries, all request/response logging or full JSON encoder output. Broader privacy gate remains OPEN.
