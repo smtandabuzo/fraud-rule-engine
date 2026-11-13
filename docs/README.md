@@ -10,7 +10,7 @@
 | [ADR-006 — Hybrid hosting decision](ADR-006-hybrid-low-cost-hosting.md) | Selected Option C, rejected alternatives, cost/security/availability trade-offs and future implementation gates | Decision recorded; infrastructure not deployed |
 | [System design](DESIGN.md) | Design rationale, components, event schemas and engineering decisions | Consult code and tests for implemented behaviour |
 | [Spec 05 — Transactional Outbox](specs/05-transactional-outbox.md) | Requirements, implementation boundaries and acceptance criteria | Some original checklist items predate recent implementation; use evidence register for current verification |
-| [Spec 05 — Test Cases](specs/05-transactional-outbox-test-cases.md) | Stable TC-05 IDs, inputs, preconditions, steps, assertions and test boundaries | Seven cases verified in CI; eighth Kafka recovery case implemented but pending CI; remaining gaps identified |
+| [Spec 05 — Test Cases](specs/05-transactional-outbox-test-cases.md) | Stable TC-05 IDs, inputs, preconditions, steps, assertions and test boundaries | Eight cases verified in CI, including real Kafka publication/recovery; remaining gaps identified |
 | [Spec 05 — Test Evidence](specs/05-transactional-outbox-test-evidence.md) | CI run links, outcomes, skip counts and known limitations | Durable summary; full XML/log artifacts have limited retention |
 | [GitHub CI workflow](../.github/workflows/ci.yml) | Build, coverage, mutation tests, frontend and Terraform validation | Green CI does not imply production deployment |
 
@@ -28,7 +28,7 @@ CI may publish Pact contracts, verify providers and run `can-i-deploy` when conf
 
 ## Known verification gaps
 
-1. A real Kafka Testcontainer recovery test has been added but is **awaiting CI verification**. Restart/replay across an application process restart remains unverified.
+1. A real Kafka Testcontainer recovery test **passed CI #138**. Application-process restart and same-broker restart/replay remain unverified. Restart/replay across an application process restart remains unverified.
 2. The Kafka worker unit tests use mocked broker acknowledgements.
 3. Local MS Conductor end-to-end verification has not been executed by the assistant.
 4. Pact Broker verification can be skipped when the broker is not configured. Inspect the individual CI steps rather than inferring it ran from the overall green status.
