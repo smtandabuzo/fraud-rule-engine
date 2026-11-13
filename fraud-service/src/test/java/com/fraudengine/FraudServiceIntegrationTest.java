@@ -9,6 +9,11 @@ import com.fraudengine.kafka.producer.FraudEvaluationOutboxWorker;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import io.confluent.kafka.serializers.KafkaAvroSerializer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.listener.KafkaMessageListenerContainer;
+import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.MessageListener;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -446,6 +451,77 @@ class FraudServiceIntegrationTest {
         assertThat(outboxRows).hasSize(1);
         assertThat(outboxRows.getFirst().getEvaluationId()).isEqualTo(evaluations.getFirst().getId());
         assertThat(outboxRows.getFirst().getStatus()).isEqualTo("PENDING");
+    }
+
+
+    @Test
+    void duplicateKafkaRecordsThroughLiveListenerPersistOnlyOneEvaluation() throws Exception {
+        String transactionId = "itg-live-kafka-duplicate-" + UUID.randomUUID();
+        var event = TransactionReceived.newBuilder()
+                .setTransactionId(transactionId)
+                .setExternalRef("EXT-" + transactionId)
+                .setCustomerId("synthetic-customer")
+                .setAccountId("synthetic-account")
+                .setMerchantId("synthetic-merchant")
+                .setMerchantCategory("5411")
+                .setAmount("150.00")
+                .setCurrency("ZAR")
+                .setCountryCode("ZA")
+                .setIpAddress(null)
+                .setOccurredAt(Instant.parse("2026-07-29T10:00:00Z"))
+                .build();
+
+        try (var kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.7.1"))) {
+            kafka.start();
+            String registry = "mock://live-duplicate-" + transactionId;
+            var producerProps = new HashMap<String, Object>();
+            producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+            producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+            producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
+            producerProps.put("schema.registry.url", registry);
+            var producerFactory = new DefaultKafkaProducerFactory<String, TransactionReceived>(producerProps);
+
+            var consumerProps = new HashMap<String, Object>();
+            consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+            consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, "live-duplicate-" + UUID.randomUUID());
+            consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+            consumerProps.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+            consumerProps.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, KafkaAvroDeserializer.class);
+            consumerProps.put("schema.registry.url", registry);
+            consumerProps.put("specific.avro.reader", true);
+            var containerProps = new ContainerProperties(Topics.TRANSACTION_RECEIVED);
+            var received = new CountDownLatch(2);
+            containerProps.setMessageListener((MessageListener<String, TransactionReceived>) record -> {
+                transactionEventConsumer.onTransactionReceived(
+                        record.value(), record.partition(), record.offset());
+                received.countDown();
+            });
+            var listener = new KafkaMessageListenerContainer<>(
+                    new DefaultKafkaConsumerFactory<String, TransactionReceived>(consumerProps),
+                    containerProps);
+            try {
+                listener.start();
+                var producer = new KafkaTemplate<>(producerFactory);
+                producer.send(new ProducerRecord<>(Topics.TRANSACTION_RECEIVED, transactionId, event))
+                        .get(15, TimeUnit.SECONDS);
+                producer.send(new ProducerRecord<>(Topics.TRANSACTION_RECEIVED, transactionId, event))
+                        .get(15, TimeUnit.SECONDS);
+                assertThat(received.await(25, TimeUnit.SECONDS))
+                        .as("Both Kafka records should be processed by the running listener")
+                        .isTrue();
+                var evaluations = evaluationRepository.findAll().stream()
+                        .filter(row -> transactionId.equals(row.getTransactionId())).toList();
+                var outboxRows = outboxRepository.findAll().stream()
+                        .filter(row -> transactionId.equals(row.getTransactionId())).toList();
+                assertThat(evaluations).hasSize(1);
+                assertThat(outboxRows).hasSize(1);
+                assertThat(outboxRows.getFirst().getEvaluationId())
+                        .isEqualTo(evaluations.getFirst().getId());
+            } finally {
+                listener.stop();
+                producerFactory.destroy();
+            }
+        }
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
