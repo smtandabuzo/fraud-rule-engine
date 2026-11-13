@@ -40,4 +40,6 @@ For each engineering change: update the owning specification when behaviour chan
 
 ### Consumer idempotency verification in progress
 
-An integration test now exercises repeated `TransactionReceived` listener invocations against real PostgreSQL to check that only one evaluation and outbox record are persisted. **CI verification pending.** This is not evidence of deduplication by a downstream `FraudEvaluationCompleted` consumer.
+An integration test now exercises repeated `TransactionReceived` listener invocations against real PostgreSQL to check that only one evaluation and outbox record are persisted. **CI #152 passed (10 integration tests, 0 failures/skips).** This is not evidence of deduplication by a downstream `FraudEvaluationCompleted` consumer.
+
+- [CI #152](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43407108391) passed all four jobs; incoming transaction consumer duplicate-handling integration test verified. Live Kafka listener redelivery and downstream `FraudEvaluationCompleted` deduplication remain unverified.
