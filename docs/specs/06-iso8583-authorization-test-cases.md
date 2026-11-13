@@ -59,3 +59,11 @@ The following methods were inspected by name on branch commit `5a45b72add77c5063
 ### TC-06-012 — confirmed CI #223 regression result
 
 **PASS at source commit `3050dc9a418b72b669d505435c0caf8c5f742f66`** — [CI #223](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43431744539), `SimulatedAuthorizationControllerTest` **6 run, 0 failed, 0 errors, 0 skipped**. The missing-key 401 regression is now verified. This supersedes the earlier `CI PENDING` note for the fix and the historical CI #221 failure. MVC slice tests mock durable persistence; no end-to-end PostgreSQL-backed HTTP assertion is claimed. Reference [verification evidence](06-iso8583-authorization-test-evidence.md).
+
+## TC-06-013 — Authenticated HTTP replay against PostgreSQL (new; CI pending)
+
+- **Automation:** `SimulatedAuthorizationHttpIntegrationTest.authenticatedHttpReplayAndCollisionPersistOneEvaluationAndOutbox`.
+- **Preconditions:** Full Spring Boot random-port HTTP server, API-key authentication with SYSTEM client seeding, PostgreSQL 16 and Redis Testcontainers; scheduled outbox publication disabled. The test creates a disposable schema with `ddl-auto=create-drop` and does not validate production migration deployment.
+- **Steps:** Send a synthetic JSON authorization with valid API key; resend identical payload; send conflicting synthetic available balance with same replay identity; query replay, fraud evaluation and outbox repositories.
+- **Expected:** First and repeated response HTTP 200 with identical correlated response; conflicting request HTTP 409; one replay snapshot, one persisted evaluation and one outbox event.
+- **Status:** IMPLEMENTED in commit `be95fa023fc38e207042e125d8ad1b9931a0cc87`, **CI PENDING**. No claims about process crash/restart, issuer balances or full ISO wire support.
