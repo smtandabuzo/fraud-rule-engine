@@ -192,3 +192,31 @@ This is a source-and-evidence reconciliation, not a new implementation or an app
 4. **Cross-cutting privacy:** the existing controller and auth-filter tests pass, but source review found separate raw URI/exception logging in `GlobalExceptionHandler`, and the JSON encoder includes all MDC fields. These require a separate security scope assessment rather than repeating completed controller/filter tests.
 
 No closure/merge approval has been given. The PR remains draft. See [closure gate](SPEC-CLOSURE-GATE.md).
+
+## Open decision register — replay identity, uncertain outcomes and shared security
+
+These entries record unresolved design and verification questions; they are not implemented features or approved deferrals. They are considered alongside the deferred Spec 05 operational-hardening declarations in `docs/specs/05-transactional-outbox.md` on `main`.
+
+| ID | Decision / concern | Current observed behaviour | Proposed direction and verification need | Status |
+| --- | --- | --- | --- | --- |
+| S06-D01 | Same replay identity with different request | The persisted replay key is derived from terminal/STAN/RRN; differing request fingerprint causes `IllegalStateException` mapped to HTTP 409 | Retain HTTP 409 as an application-level idempotency conflict for the synthetic JSON API; distinguish it from ISO DE39 and from a genuinely new authorization with a new identity. Test conflicting amount and immutable fields. | Existing behaviour; rationale recorded; contract review open |
+| S06-D02 | Same replay identity with different simulation context | The context fingerprint includes customer/account, currency, country, timestamp and caller-supplied balance; any change yields HTTP 409 | Current deterministic simulation requires exact original context on retry. Decide whether future APIs separate immutable authorization input from mutable environmental state and persist the original context/decision independently. Test changed-balance retry and document semantics. | Existing behaviour; future design decision open |
+| S06-D03 | Timeout / unknown outcome | No verified explicit unknown-outcome API contract or recovery workflow | Distinguish unconfirmed transport/DB timeout from definitive fraud/funds decline; never assume timeout means declined. Define retryable error contract and distinguish confirmed committed replay from uncommitted rollback, with failure-injection tests. | Priority for next increment; NOT IMPLEMENTED |
+| S06-D04 | Replay after process termination | PostgreSQL replay snapshot is durable once committed, but no full JVM restart/termination test established | Verify retry after process termination and after commit-before-response failure; inspect DB replay/evaluation/outbox counts. | Open verification |
+| S06-D05 | Replay identity retention and reuse | No agreed expiry/STAN reuse window; key combines terminal/STAN/RRN | Define retention and re-use policy, including collision/expiry handling, before production-like traffic. | Open design |
+| S06-D06 | Deployment DDL | Review-only SQL; Testcontainers uses disposable schema generation | Evaluate production-like DDL deployment/migration separately from timeout/replay work; do not infer deployed schema from JPA test setup. | Separate deployment track |
+| SEC-X01 | Shared exception logging | `GlobalExceptionHandler` includes request URI and some exception messages in logs/error bodies, and logs throwable stack traces for general exceptions | Assess sanitization across service boundaries and create focused sentinel-based tests; existing Spec 06 controller tests do not cover these global paths. | Shared security review open |
+| SEC-X02 | Shared structured logging and MDC | Logstash JSON encoder includes MDC and serialized throwable data; `clientName` cleanup is verified, not arbitrary field redaction | Review origin/masking of all customer/payment MDC values and test final encoded JSON output in appropriate services. | Shared security review open |
+
+### Related Spec 05 outstanding declarations (source: `docs/specs/05-transactional-outbox.md` on `main`)
+
+| ID | Previously declared limitation | Relationship to current work | Status |
+| --- | --- | --- | --- |
+| S05-L01 | No full JVM restart test | Complements S06-D04 replay-recovery verification; outbox worker restart is a separate scenario | Deferred / unverified |
+| S05-L02 | No downstream completed-event consumer deduplication guarantee | At-least-once outbox publication may be observed more than once downstream | Deferred |
+| S05-L03 | No terminal retry exhaustion / dead-letter policy | Pending records continue retrying at capped delay | Deferred |
+| S05-L04 | Publisher holds database row locks while awaiting Kafka acknowledgement | Throughput/lock-duration concern; separate from synthetic authorization advisory lock | Deferred |
+| S05-L05 | Publication counter increments before PostgreSQL transaction commit | Metrics may not correspond exactly to committed publisher state | Deferred |
+| S05-L06 | Persisted outbox reconstruction lacks some proposed serialized-payload metadata | Schema/diagnostics limitation; no evidence of lost event by itself | Deferred |
+
+The Spec 05 core P0 outbox scope was verified historically; the limitations above are not reclassified as failures of that completed increment. The shared security review applies across specifications, and the existing TC-06-014/015/016 results remain valid within their tested boundaries. No merge or closure decision is implied.
