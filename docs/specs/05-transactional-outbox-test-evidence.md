@@ -42,3 +42,7 @@ This register records **observed CI results**, not anticipated outcomes. Executa
 ## Follow-up evidence
 
 When each new CI run completes, update the relevant row with run URL, test suite count, failures/errors/skips, and any material limitation. Keep this register alongside [Spec 05](05-transactional-outbox.md). Do not record deployment or production-readiness based solely on test success.
+
+### Consumer idempotency follow-up (pending CI)
+
+- `FraudServiceIntegrationTest.replayedTransactionReceivedCreatesOnlyOneEvaluationAndOneOutboxRow` exercises the actual incoming transaction listener method twice against PostgreSQL and checks one evaluation/outbox row. **Implemented, CI not yet verified.** Does not demonstrate a downstream `fraud.evaluation.completed` consumer or real Kafka redelivery.
