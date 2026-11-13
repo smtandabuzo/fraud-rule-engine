@@ -99,3 +99,7 @@
 - [CI #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920): four jobs passed; fraud-service 254 tests, 0 failures, 1 skipped.
 - The skipped broker-verification test requires broker configuration; a green build does not prove Pact Broker verification.
 - GitHub Actions Surefire/JaCoCo/Pact artifacts currently expire after 30 days. Preserve this version-controlled summary, but consult logs/XML artifacts for full per-test execution detail while available.
+
+### Consumer replay idempotency — pending CI
+
+`FraudServiceIntegrationTest.replayedTransactionReceivedCreatesOnlyOneEvaluationAndOneOutboxRow` invokes the actual `TransactionEventConsumer` twice with identical synthetic `TransactionReceived` payload and distinct offsets. PostgreSQL must contain exactly one evaluation and one outbox row. **Implemented, not yet CI-verified.** This covers the *incoming transaction.received* consumer, not a downstream consumer of `fraud.evaluation.completed`; the latter remains unverified.
