@@ -1,7 +1,7 @@
 # Spec 06 — Simulated ISO 8583 Authorization Boundary
 
 ## Status
-- Phase: **Initial domain-model implementation committed; CI verification pending.** No authorization orchestration or REST endpoint implemented.
+- Phase: **Domain model and deterministic simulated authorization policy committed; CI verification pending. No REST endpoint, persistence-backed replay handling, or fraud-service adapter yet.** No authorization orchestration or REST endpoint implemented.
 - Branch: `spec/06-iso8583-authorization`, reconciled onto `main` after PR #1 (Spec 04) and PR #2 (Spec 05) merged. Both are the required baseline for Spec 06 and later specifications.
 - Objective: Introduce a testable, headless authorization-request/response boundary for the ATM-to-fraud-evaluation vertical slice. This is **simulation**, not issuer authorization, live banking integration, Postilion SDK use or certification.
 
@@ -61,3 +61,10 @@
 - Added immutable `IsoAuthorizationRequest` and `IsoAuthorizationResponse` records with format validation, minor-unit conversion, stable synthetic replay key and response correlation. These are Java domain models only; not an API, wire codec or authorization decision engine.
 - Added `IsoAuthorizationModelTest` for valid correlation, minor-unit amount, malformed request, zero amount and invalid response code.
 - **CI not yet verified**. Next: review profile choices (especially DE7, currency validation, STAN/RRN identity and response codes), implement a separately tested simulated authorization policy and integration adapter; preserve Spec 05 guarantees.
+
+## Policy increment — 2026-11-13
+
+- Added `SimulatedAuthorizationPolicy.decide` with a deliberately injected synthetic available balance (no real funds lookup). Response code `00` requires `FraudDecision.Approved` **and** sufficient synthetic funds; `51` means insufficient synthetic funds; `05` means fraud/risk decline (both FLAGGED and BLOCKED fail closed). These are illustrative code mappings, not an issuer contract.
+- Added unit tests for approval, insufficient funds, fail-closed flagged/blocked decisions, invalid synthetic balance and null fraud outcome.
+- This pure policy **does not reserve/debit funds**, perform fraud evaluation, provide replay-safe idempotency or integrate with an ATM. It must not be exposed as a working authorization API until those boundaries are addressed.
+- **CI status: unverified.** Do not claim tests passed until an actual workflow run completes.
