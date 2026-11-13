@@ -55,3 +55,7 @@ The following methods were inspected by name on branch commit `5a45b72add77c5063
 ### TC-06-012 regression checkpoint — CI #221 failed
 
 `missingKeyIsUnauthorized` failed with a mock-fixture `NullPointerException` (missing API key passed as `null` to a `switch`) in [CI #221](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43431042466). The test fixture was corrected in commit `3050dc9a418b72b669d505435c0caf8c5f742f66`; corrected behaviour is **awaiting CI verification**. Do not mark TC-06-012 PASS based on CI #221.
+
+### TC-06-012 — confirmed CI #223 regression result
+
+**PASS at source commit `3050dc9a418b72b669d505435c0caf8c5f742f66`** — [CI #223](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43431744539), `SimulatedAuthorizationControllerTest` **6 run, 0 failed, 0 errors, 0 skipped**. The missing-key 401 regression is now verified. This supersedes the earlier `CI PENDING` note for the fix and the historical CI #221 failure. MVC slice tests mock durable persistence; no end-to-end PostgreSQL-backed HTTP assertion is claimed. Reference [verification evidence](06-iso8583-authorization-test-evidence.md).
