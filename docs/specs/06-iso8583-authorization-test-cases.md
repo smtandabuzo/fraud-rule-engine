@@ -51,3 +51,7 @@ The following methods were inspected by name on branch commit `5a45b72add77c5063
 - **Preconditions:** Spring MVC slice, mock durable authorization service and API-key validator; synthetic ISO request and context.
 - **Expected:** Valid SYSTEM request returns correlated MTI 0110 response; absent credentials 401; FRAUD_ANALYST 403; invalid MTI 400; replay collision 409; invalid simulated currency profile 400. Invalid request must not invoke the service.
 - **Boundary:** Mocked controller tests; not a real PostgreSQL-backed HTTP integration test. Endpoint is JSON, not ISO 8583 wire protocol. **IMPLEMENTED; CI PENDING.**
+
+### TC-06-012 regression checkpoint — CI #221 failed
+
+`missingKeyIsUnauthorized` failed with a mock-fixture `NullPointerException` (missing API key passed as `null` to a `switch`) in [CI #221](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43431042466). The test fixture was corrected in commit `3050dc9a418b72b669d505435c0caf8c5f742f66`; corrected behaviour is **awaiting CI verification**. Do not mark TC-06-012 PASS based on CI #221.
