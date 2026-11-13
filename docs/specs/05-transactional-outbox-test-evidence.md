@@ -12,7 +12,7 @@ This register records **observed CI results**, not anticipated outcomes. Executa
 | Simulated subsequent successful publication | `FraudEvaluationOutboxWorkerTest` recovery scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
 | Concurrent PostgreSQL row claims skip locked events | `FraudServiceIntegrationTest.concurrentOutboxClaimsSkipRowsLockedByAnotherTransaction` | [Run #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920) | PASS — CI #126, integration suite 7 tests, 0 failed, 0 skipped |
 | Real Kafka broker outage and recovery | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker` | Awaiting CI | PASS — [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438); 8 integration tests, 0 failures/skips; no same-broker restart |
-| Kafka acknowledgement followed by PostgreSQL rollback and replay | `FraudServiceIntegrationTest.acknowledgedKafkaEventIsReplayedWhenDatabaseCommitRollsBack` | Awaiting CI | IMPLEMENTED, NOT VERIFIED — real Kafka; synthetic rollback; no process restart |
+| Kafka acknowledgement followed by PostgreSQL rollback and replay | `FraudServiceIntegrationTest.acknowledgedKafkaEventIsReplayedWhenDatabaseCommitRollsBack` | Awaiting CI | PASS — CI #145; real Kafka, synthetic rollback, no process restart |
 | Local MS Conductor end-to-end verification | Not run by assistant | — | NOT VERIFIED |
 
 ## CI baseline and limitations
@@ -29,6 +29,9 @@ This register records **observed CI results**, not anticipated outcomes. Executa
 - GitHub Actions uploads `surefire-reports`, `jacoco-report`, and `pact-contracts` with 30-day artifact retention. Links to historical CI runs may outlive downloadable artifacts.
 
 ## Latest post-change verification
+
+- [CI #145](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43405666657) **PASS**: all four CI jobs; fraud-service **256 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **9 tests, 0 failures, 0 errors, 0 skipped**. Kafka acknowledgement followed by PostgreSQL rollback produced at-least-once replay in a real Kafka broker; this was a simulated rollback, not an actual process crash.
+
 
 - [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438) **PASS**: all four CI jobs; fraud-service **255 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **8 tests, 0 failures, 0 skipped**. TC-05-008 exercised an unreachable Kafka bootstrap followed by real Kafka Testcontainer publication and consumption. This does not test same-broker restart or application crash recovery.
 
