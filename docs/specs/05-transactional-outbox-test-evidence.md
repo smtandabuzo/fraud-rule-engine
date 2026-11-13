@@ -27,6 +27,11 @@ This register records **observed CI results**, not anticipated outcomes. Executa
 - Worker unit tests simulate Kafka acknowledgement/failure; they do **not** prove real broker recovery or exactly-once delivery.
 - GitHub Actions uploads `surefire-reports`, `jacoco-report`, and `pact-contracts` with 30-day artifact retention. Links to historical CI runs may outlive downloadable artifacts.
 
+## Latest post-change verification
+
+- [CI #133](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43402330595) **PASS**: Build, Test & Coverage; PIT mutation testing; frontend; Terraform validation all succeeded. Fraud-service: **254 tests, 0 failures, 0 errors, 1 skipped**. `FraudServiceIntegrationTest`: **7 tests, 0 failures, 0 errors, 0 skipped**.
+- This run followed the CI change removing steps that recorded production deployments without actual deployment. Pact Broker-dependent verification remains conditional on broker configuration; the passing run does **not** prove Pact Broker interaction or a production deployment.
+
 ## Follow-up evidence
 
 When each new CI run completes, update the relevant row with run URL, test suite count, failures/errors/skips, and any material limitation. Keep this register alongside [Spec 05](05-transactional-outbox.md). Do not record deployment or production-readiness based solely on test success.
