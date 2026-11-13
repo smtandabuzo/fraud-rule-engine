@@ -50,3 +50,7 @@ When each new CI run completes, update the relevant row with run URL, test suite
 ### CI #152 verification
 
 - [CI #152](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43407108391): **PASS** for Build/Test/Coverage, PIT, frontend and Terraform. Fraud-service **257 tests, 0 failures, 0 errors, 1 skipped**. `FraudServiceIntegrationTest` **10 tests, 0 failures, 0 errors, 0 skipped**. Incoming `TransactionReceived` duplicate handling is verified against PostgreSQL via direct listener-method invocation, not a live Kafka listener redelivery.
+
+### Live Kafka listener duplicate-delivery test (CI pending)
+
+`FraudServiceIntegrationTest.duplicateKafkaRecordsThroughLiveListenerPersistOnlyOneEvaluation` starts a real Kafka Testcontainer and a Spring `KafkaMessageListenerContainer`, publishes two identical `TransactionReceived` Avro records and asserts one persisted evaluation and one outbox row. **Implemented; CI not yet verified.** This uses a dedicated listener container with the production listener method; it does not exercise the production `@KafkaListener` container factory or downstream `FraudEvaluationCompleted` consumer. It verifies duplicate messages, not broker redelivery of an unacknowledged offset.
