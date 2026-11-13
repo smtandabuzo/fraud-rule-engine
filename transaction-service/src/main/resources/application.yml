@@ -20,6 +20,9 @@ spring:
         schema.registry.url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
 
 transaction-service:
+  # Synthetic events are for explicitly opted-in demonstrations, never the default business source.
+  demo-publisher:
+    enabled: ${TRANSACTION_DEMO_PUBLISHER_ENABLED:false}
   publish-interval-ms: ${PUBLISH_INTERVAL_MS:2000}
   publisher:
     accounts: [ACC001, ACC002, ACC003, ACC004, ACC005]

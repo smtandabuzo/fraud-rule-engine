@@ -1,0 +1,80 @@
+# Spec 05 — Transactional Outbox Test Evidence Register
+
+This register records **observed CI results**, not anticipated outcomes. Executable tests are the source of truth. GitHub Actions artifacts have 30-day retention; this version-controlled register preserves links and summary evidence after artifact expiry.
+
+| Requirement / scenario | Executable test | CI evidence | Verified outcome |
+| --- | --- | --- | --- |
+| REST evaluation creates matching pending outbox row | `FraudServiceIntegrationTest.assess_committedEvaluationCreatesMatchingPendingOutboxRow` | [Run #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865) | PASS — suite 5 tests, 0 failed, 0 skipped |
+| Duplicate transaction does not create second outbox row | `FraudServiceIntegrationTest.assess_duplicateTransactionId_returns409` | [Run #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865) | PASS — included in same suite |
+| Rollback leaves neither evaluation nor outbox committed | `FraudServiceIntegrationTest.rolledBackEvaluationAndOutboxAreBothAbsent` | [Run #125](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43399704895) | PASS — suite 6 tests, 0 failed, 0 skipped |
+| Worker publishes after Kafka acknowledgement | `FraudEvaluationOutboxWorkerTest` success scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
+| Kafka send failure retains pending row and schedules retry | `FraudEvaluationOutboxWorkerTest` failure scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
+| Simulated subsequent successful publication | `FraudEvaluationOutboxWorkerTest` recovery scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
+| Concurrent PostgreSQL row claims skip locked events | `FraudServiceIntegrationTest.concurrentOutboxClaimsSkipRowsLockedByAnotherTransaction` | [Run #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920) | PASS — CI #126, integration suite 7 tests, 0 failed, 0 skipped |
+| Real Kafka broker outage and recovery | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker` | Awaiting CI | PASS — [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438); 8 integration tests, 0 failures/skips; no same-broker restart |
+| Kafka acknowledgement followed by PostgreSQL rollback and replay | `FraudServiceIntegrationTest.acknowledgedKafkaEventIsReplayedWhenDatabaseCommitRollsBack` | Awaiting CI | PASS — CI #145; real Kafka, synthetic rollback, no process restart |
+| Local MS Conductor end-to-end verification | Not run by assistant | — | NOT VERIFIED |
+
+## CI baseline and limitations
+
+- [Run #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920): all four CI jobs passed; fraud-service 254 tests, 0 failures, 0 errors, **1 skipped**; concurrency integration suite 7 tests, all passed.
+- Detailed scenarios, preconditions, steps and expected outcomes: [Spec 05 test-case catalogue](05-transactional-outbox-test-cases.md).
+
+
+- [Run #124](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43398000865): all four CI jobs passed; fraud-service 252 tests, 0 failures, 0 errors, **1 skipped**. Previously Docker-skipped PostgreSQL suites ran: 5 + 11 + 3 tests, all passed.
+- [Run #125](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43399704895): all four CI jobs passed; fraud-service 253 tests, 0 failures, 0 errors, **1 skipped**; rollback integration suite 6 tests, all passed.
+- Remaining skip in fraud-service: `TransactionReceivedBrokerVerificationTest`, which requires configured Pact Broker verification. Do not interpret a green CI run as proof that broker verification ran.
+- A PostgreSQL rollback test proves the database transaction's atomicity, but does not simulate every production service failure path.
+- Worker unit tests simulate Kafka acknowledgement/failure; they do **not** prove real broker recovery or exactly-once delivery.
+- GitHub Actions uploads `surefire-reports`, `jacoco-report`, and `pact-contracts` with 30-day artifact retention. Links to historical CI runs may outlive downloadable artifacts.
+
+## Latest post-change verification
+
+- [CI #145](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43405666657) **PASS**: all four CI jobs; fraud-service **256 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **9 tests, 0 failures, 0 errors, 0 skipped**. Kafka acknowledgement followed by PostgreSQL rollback produced at-least-once replay in a real Kafka broker; this was a simulated rollback, not an actual process crash.
+
+
+- [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438) **PASS**: all four CI jobs; fraud-service **255 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **8 tests, 0 failures, 0 skipped**. TC-05-008 exercised an unreachable Kafka bootstrap followed by real Kafka Testcontainer publication and consumption. This does not test same-broker restart or application crash recovery.
+
+
+- [CI #133](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43402330595) **PASS**: Build, Test & Coverage; PIT mutation testing; frontend; Terraform validation all succeeded. Fraud-service: **254 tests, 0 failures, 0 errors, 1 skipped**. `FraudServiceIntegrationTest`: **7 tests, 0 failures, 0 errors, 0 skipped**.
+- This run followed the CI change removing steps that recorded production deployments without actual deployment. Pact Broker-dependent verification remains conditional on broker configuration; the passing run does **not** prove Pact Broker interaction or a production deployment.
+
+## Follow-up evidence
+
+When each new CI run completes, update the relevant row with run URL, test suite count, failures/errors/skips, and any material limitation. Keep this register alongside [Spec 05](05-transactional-outbox.md). Do not record deployment or production-readiness based solely on test success.
+
+### Consumer idempotency follow-up (pending CI)
+
+- `FraudServiceIntegrationTest.replayedTransactionReceivedCreatesOnlyOneEvaluationAndOneOutboxRow` exercises the actual incoming transaction listener method twice against PostgreSQL and checks one evaluation/outbox row. **PASS — [CI #152](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43407108391): 10 integration tests, 0 failures/errors/skips.** Does not demonstrate a downstream `fraud.evaluation.completed` consumer or real Kafka redelivery.
+
+### CI #152 verification
+
+- [CI #152](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43407108391): **PASS** for Build/Test/Coverage, PIT, frontend and Terraform. Fraud-service **257 tests, 0 failures, 0 errors, 1 skipped**. `FraudServiceIntegrationTest` **10 tests, 0 failures, 0 errors, 0 skipped**. Incoming `TransactionReceived` duplicate handling is verified against PostgreSQL via direct listener-method invocation, not a live Kafka listener redelivery.
+
+### Live Kafka listener duplicate-delivery test (CI pending)
+
+`FraudServiceIntegrationTest.duplicateKafkaRecordsThroughLiveListenerPersistOnlyOneEvaluation` starts a real Kafka Testcontainer and a Spring `KafkaMessageListenerContainer`, publishes two identical `TransactionReceived` Avro records and asserts one persisted evaluation and one outbox row. **PASS — [CI #159](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43408419196): 11 integration tests, 0 failures/errors/skips.** This uses a dedicated listener container with the production listener method; it does not exercise the production `@KafkaListener` container factory or downstream `FraudEvaluationCompleted` consumer. It verifies duplicate messages, not broker redelivery of an unacknowledged offset.
+
+- **CI #159 (verified):** [GitHub Actions run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43408419196) completed successfully across backend, PIT, frontend and Terraform jobs. Fraud-service: **258 tests, 0 failures, 0 errors, 1 skipped**. `FraudServiceIntegrationTest`: **11 tests, 0 failures, 0 errors, 0 skipped**. Live Kafka duplicate-message test passed. This does not prove application restart, uncommitted-offset redelivery or downstream completed-event deduplication.
+
+### Uncommitted Kafka offset restart test (CI pending)
+
+`FraudServiceIntegrationTest.uncommittedKafkaOffsetIsRedeliveredAfterListenerContainerRestart` publishes one real Avro `TransactionReceived` record, processes it through a manual-ack listener without acknowledging its offset, stops that container and starts a second consumer in the same group. It expects replay and verifies PostgreSQL retains exactly one evaluation and one outbox row. **PASS — [CI #166](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43409176135): 12 integration tests, 0 failures/errors/skips.** This restarts listener containers within the test JVM, **not** the entire application process; no downstream `FraudEvaluationCompleted` consumer is tested.
+
+- **CI #166 verified:** [GitHub Actions run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43409176135) passed all four jobs (backend/coverage, PIT, frontend, Terraform). Fraud-service **259 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Uncommitted Kafka offset replay after listener-container restart passed against real Kafka and PostgreSQL. Full application-process restart and downstream `FraudEvaluationCompleted` consumer deduplication remain unverified.
+
+### Outbox observability (historical implementation note; verified by CI #189 below)
+
+Added Micrometer counters `fraud.outbox.published` (Kafka-acknowledged send attempts) and `fraud.outbox.failed` (deferred attempts), and a `fraud.outbox.pending` gauge backed by PostgreSQL pending-row count. No PII/high-cardinality metric labels. **CI verification pending; no dedicated metric assertion test yet.** Published counter is incremented after Kafka acknowledgement but before PostgreSQL transaction commit, so it may include a send whose status transaction later rolls back; it is not a count of committed `PUBLISHED` rows. Restart/process recovery is not newly tested by these metrics.
+
+### CI #180 — observability build verified
+
+- [CI #180](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43411022807): **PASS**, all four jobs (backend/coverage, PIT, frontend, Terraform). Fraud-service **259 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Fix `60948ac` updated unit-test constructor calls after metrics injection. Metrics implementation is build-verified, but dedicated metric value and retry/backoff assertions are not yet recorded. No full JVM restart verification.
+
+### Final Spec 05 acceptance tests — historical pre-CI note (superseded below)
+
+Added focused unit assertions for outbox publication/failure counters, PostgreSQL-backed pending gauge, absence of high-cardinality metric tags, and bounded exponential retry intervals (including the 300-second cap). `FraudEvaluationOutboxWorkerTest` and `FraudEvaluationOutboxMetricsTest` updated. **Implemented, not yet CI-verified.** Prior CI #180 remains the last confirmed green baseline. Existing full-JVM restart and downstream completed-event deduplication limitations remain deferred; do not mark Spec 05 closed until these new tests pass and acceptance checklist is reconciled.
+
+### Final Spec 05 CI verification — #189 (2026-11-13)
+
+[CI #189](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43412889345) **PASS**: all four jobs (backend/tests/coverage, PIT, frontend, Terraform). Fraud-service **261 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Focused outbox metric counter/gauge/tag tests and bounded exponential retry/backoff assertions passed. Earlier notes saying CI or metrics assertions were pending are historical and superseded by this result. No full JVM restart or downstream completed-event deduplication test was added; no exactly-once or production-readiness claim. Core P0 scope verified, user acceptance and PR merge remain separate.
