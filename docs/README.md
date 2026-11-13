@@ -28,7 +28,7 @@ CI may publish Pact contracts, verify providers and run `can-i-deploy` when conf
 
 ## Known verification gaps
 
-1. A real Kafka Testcontainer recovery test **passed CI #138**. Application-process restart and same-broker restart/replay remain unverified. A real Kafka rollback-and-replay test has been added and is **awaiting CI verification**; process restart and downstream deduplication remain unverified.
+1. A real Kafka Testcontainer recovery test **passed CI #138**. Application-process restart and same-broker restart/replay remain unverified. A real Kafka rollback-and-replay test **passed CI #145**; process restart and downstream deduplication remain unverified.
 2. The Kafka worker unit tests use mocked broker acknowledgements.
 3. Local MS Conductor end-to-end verification has not been executed by the assistant.
 4. Pact Broker verification can be skipped when the broker is not configured. Inspect the individual CI steps rather than inferring it ran from the overall green status.
