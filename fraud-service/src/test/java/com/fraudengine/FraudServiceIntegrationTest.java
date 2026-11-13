@@ -1,6 +1,5 @@
 package com.fraudengine;
 
-import com.fraudengine.kafka.producer.FraudEvaluationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,7 +12,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -28,7 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * Verifies that all Spring beans wire up correctly (context loads) and that the
  * primary REST path works end-to-end: security filter → controller → rule engine
- * → PostgreSQL → response. Kafka event publishing is mocked so no broker is required.
+ * → PostgreSQL → response. The scheduled outbox worker is disabled for this test;
+ * publication is verified in dedicated outbox tests.
  *
  * Skips automatically when Docker is unavailable (@Testcontainers disabledWithoutDocker).
  */
@@ -50,14 +49,15 @@ class FraudServiceIntegrationTest {
 
     @Autowired TestRestTemplate restTemplate;
 
-    // Mocked so KafkaTemplate.send() is never called — no Kafka broker required.
-    @MockitoBean FraudEvaluationEventPublisher fraudEvaluationEventPublisher;
-
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url",      postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
+        // Disposable Testcontainers database: generate the schema only for this test context.
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
+        // Outbox persistence remains real, but scheduled Kafka publication is isolated.
+        registry.add("fraud.outbox.enabled", () -> "false");
 
         registry.add("spring.data.redis.host", redis::getHost);
         registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
