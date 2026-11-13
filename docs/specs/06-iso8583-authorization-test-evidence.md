@@ -46,3 +46,10 @@ Commit `5a73484f486d623f87ecd474a9e9d77527c4ef15` adds `simultaneousConflictingA
 ## SYSTEM-only JSON controller increment — CI pending
 
 Added `SimulatedAuthorizationController` at `POST /api/v1/simulated-authorizations` with `SYSTEM` method authorization and synthetic JSON contract. Six MVC slice tests cover valid correlation, unauthenticated and unauthorized access, malformed MTI, collision and invalid currency. **No CI result yet for this increment.** It does not demonstrate a real issuer, cash dispense, live balance source, or PostgreSQL-backed HTTP end-to-end test. Existing global exception handler maps generic IllegalArgumentException to 409, so the controller deliberately converts input errors to HTTP 400; this remains subject to test verification.
+
+## CI #221 failure and corrective action — 2026-11-13
+
+- **Run:** [CI #221](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43431042466), tested source commit `bb245744a95cf9c38efae3ae385d6e8d0e935ed5`. **FAIL / not accepted as verification.**
+- **Observed failing test:** `SimulatedAuthorizationControllerTest.missingKeyIsUnauthorized` encountered `NullPointerException` in the mocked `ApiKeyValidator` test setup at line 42, where a Java `switch` received `null` for a missing API key. The PIT job failed during Maven tests before mutation analysis could complete. The job log showed `287 tests, 0 assertion failures, 1 error, 31 skipped` in the PIT job's test phase; these figures are **not** the normal full backend suite result.
+- **Fix:** Commit `3050dc9a418b72b669d505435c0caf8c5f742f66` adds explicit `null` handling in the mock to return `Optional.empty()` and allow the intended HTTP 401 assertion. Production authentication logic was not changed.
+- **Verification:** FIX IMPLEMENTED / **NEW CI PENDING**. Do not change the test-case status to PASS until a new run verifies the fixed commit (or descendant) and all required jobs.
