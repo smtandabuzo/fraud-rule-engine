@@ -79,3 +79,7 @@ New `SimulatedAuthorizationHttpIntegrationTest.authenticatedHttpReplayAndCollisi
 ## Unexpected-error log privacy regression — CI pending
 
 Added `SimulatedAuthorizationControllerTest.unexpectedExceptionSuppressesSensitiveDataInHttpResponseAndLogs` and a sanitized unexpected-error handler to `SimulatedAuthorizationController`. The test uses a synthetic sensitive-data sentinel and inspects HTTP response and captured controller log events. **No passing CI evidence yet.** This verifies neither every log source nor all exception paths; the mandatory privacy closure gate remains incomplete.
+
+## Additional 400/409 privacy regression and MDC review — CI pending
+
+Added two tests ensuring that synthetic sensitive-data sentinels in `IllegalArgumentException` and `IllegalStateException` messages do not leak into HTTP 400/409 responses. **CI pending**. Source inspection confirms `ApiKeyAuthFilter` writes `clientName` to MDC and logs request URI, while the JSON encoder includes all MDC fields and throwable stack traces. No evidence yet establishes universal masking across MDC, exception handlers and all services. This remains an explicit closure blocker.
