@@ -121,3 +121,7 @@
 ### Outbox observability (implementation pending CI verification)
 
 Added Micrometer counters `fraud.outbox.published` (Kafka-acknowledged send attempts) and `fraud.outbox.failed` (deferred attempts), and a `fraud.outbox.pending` gauge backed by PostgreSQL pending-row count. No PII/high-cardinality metric labels. **CI verification pending; no dedicated metric assertion test yet.** Published counter is incremented after Kafka acknowledgement but before PostgreSQL transaction commit, so it may include a send whose status transaction later rolls back; it is not a count of committed `PUBLISHED` rows. Restart/process recovery is not newly tested by these metrics.
+
+### Final Spec 05 acceptance tests — CI pending
+
+Added focused unit assertions for outbox publication/failure counters, PostgreSQL-backed pending gauge, absence of high-cardinality metric tags, and bounded exponential retry intervals (including the 300-second cap). `FraudEvaluationOutboxWorkerTest` and `FraudEvaluationOutboxMetricsTest` updated. **Implemented, not yet CI-verified.** Prior CI #180 remains the last confirmed green baseline. Existing full-JVM restart and downstream completed-event deduplication limitations remain deferred; do not mark Spec 05 closed until these new tests pass and acceptance checklist is reconciled.
