@@ -59,3 +59,7 @@ An integration test now exercises repeated `TransactionReceived` listener invoca
 ### Outbox observability (implementation pending CI verification)
 
 Added Micrometer counters `fraud.outbox.published` (Kafka-acknowledged send attempts) and `fraud.outbox.failed` (deferred attempts), and a `fraud.outbox.pending` gauge backed by PostgreSQL pending-row count. No PII/high-cardinality metric labels. **CI verification pending; no dedicated metric assertion test yet.** Published counter is incremented after Kafka acknowledgement but before PostgreSQL transaction commit, so it may include a send whose status transaction later rolls back; it is not a count of committed `PUBLISHED` rows. Restart/process recovery is not newly tested by these metrics.
+
+### CI #180 — observability build verified
+
+- [CI #180](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43411022807): **PASS**, all four jobs (backend/coverage, PIT, frontend, Terraform). Fraud-service **259 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Fix `60948ac` updated unit-test constructor calls after metrics injection. Metrics implementation is build-verified, but dedicated metric value and retry/backoff assertions are not yet recorded. No full JVM restart verification.
