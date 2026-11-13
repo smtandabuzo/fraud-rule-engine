@@ -1,6 +1,8 @@
 package com.fraudengine;
 
 import org.junit.jupiter.api.Test;
+import com.fraudengine.persistence.repository.FraudEvaluationRepository;
+import com.fraudengine.persistence.repository.FraudEvaluationOutboxRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -48,6 +50,8 @@ class FraudServiceIntegrationTest {
             .withExposedPorts(6379);
 
     @Autowired TestRestTemplate restTemplate;
+    @Autowired FraudEvaluationRepository evaluationRepository;
+    @Autowired FraudEvaluationOutboxRepository outboxRepository;
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -93,6 +97,33 @@ class FraudServiceIntegrationTest {
         assertThat((String) response.getBody().get("decision"))
                 .isIn("APPROVED", "FLAGGED", "BLOCKED");
         assertThat(response.getBody().get("transactionId")).isEqualTo("itg-txn-001");
+    }
+
+    @Test
+    void assess_committedEvaluationCreatesMatchingPendingOutboxRow() {
+        String transactionId = "itg-outbox-001";
+        ResponseEntity<Map> response = restTemplate.exchange(
+                "/api/v1/evaluations/assess", HttpMethod.POST,
+                requestWithKey(assessmentBody(transactionId)), Map.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var evaluation = evaluationRepository.findAll().stream()
+                .filter(row -> transactionId.equals(row.getTransactionId()))
+                .findFirst().orElseThrow();
+        var outboxRows = outboxRepository.findAll().stream()
+                .filter(row -> transactionId.equals(row.getTransactionId()))
+                .toList();
+
+        assertThat(outboxRows).hasSize(1);
+        var outbox = outboxRows.getFirst();
+        assertThat(outbox.getEvaluationId()).isEqualTo(evaluation.getId());
+        assertThat(outbox.getTransactionId()).isEqualTo(evaluation.getTransactionId());
+        assertThat(outbox.getCustomerId()).isEqualTo(evaluation.getCustomerId());
+        assertThat(outbox.getDecision()).isEqualTo(evaluation.getDecision());
+        assertThat(outbox.getRiskScore()).isEqualTo(evaluation.getRiskScore());
+        assertThat(outbox.getEvaluatedAt()).isEqualTo(evaluation.getEvaluatedAt());
+        assertThat(outbox.getStatus()).isEqualTo("PENDING");
+        assertThat(outbox.getAttempts()).isZero();
     }
 
     @Test
