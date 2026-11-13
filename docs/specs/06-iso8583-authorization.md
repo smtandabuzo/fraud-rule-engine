@@ -144,3 +144,7 @@ Closure is governed by [SPEC-CLOSURE-GATE.md](SPEC-CLOSURE-GATE.md). **Status: O
 ## Full HTTP and PostgreSQL replay integration increment (CI pending)
 
 Added `SimulatedAuthorizationHttpIntegrationTest` for authenticated HTTP request → SYSTEM-restricted simulated authorization controller → real durable service → PostgreSQL replay/evaluation/outbox persistence. It checks identical HTTP replay, conflicting same-key balance input (409), and exactly one committed business/outbox pair. The test runs with disposable PostgreSQL/Redis Testcontainers and does **not** deploy the review-only production SQL script, verify process recovery or implement a funds ledger. **CI verification pending**; status remains OPEN under the mandatory closure gate.
+
+## Mandatory logging privacy verification — pending
+
+- [ ] Verify by automated tests and review that synthetic payment/customer fields, credentials and identifiers are masked or omitted in JSON logs, MDC, request/response logs and exception/error paths, including stack traces. Record exact test methods and CI evidence in the Spec 06 catalogue/register. **Not yet verified; Spec 06 cannot close until reconciled under the closure gate.**
