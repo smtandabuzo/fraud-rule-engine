@@ -53,3 +53,13 @@ Added `SimulatedAuthorizationController` at `POST /api/v1/simulated-authorizatio
 - **Observed failing test:** `SimulatedAuthorizationControllerTest.missingKeyIsUnauthorized` encountered `NullPointerException` in the mocked `ApiKeyValidator` test setup at line 42, where a Java `switch` received `null` for a missing API key. The PIT job failed during Maven tests before mutation analysis could complete. The job log showed `287 tests, 0 assertion failures, 1 error, 31 skipped` in the PIT job's test phase; these figures are **not** the normal full backend suite result.
 - **Fix:** Commit `3050dc9a418b72b669d505435c0caf8c5f742f66` adds explicit `null` handling in the mock to return `Optional.empty()` and allow the intended HTTP 401 assertion. Production authentication logic was not changed.
 - **Verification:** FIX IMPLEMENTED / **NEW CI PENDING**. Do not change the test-case status to PASS until a new run verifies the fixed commit (or descendant) and all required jobs.
+
+## CI #223 — verified REST contract regression (2026-11-13)
+
+- **Run:** [GitHub Actions CI #223](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43431744539) — **PASS** (first attempt), tested source commit `3050dc9a418b72b669d505435c0caf8c5f742f66`.
+- **Jobs:** Build, Test & Coverage; Mutation Testing (PIT); Frontend Build & Tests; Terraform Format & Validate — **all four passed**.
+- **Standard backend execution:** fraud-service **287 tests, 0 failures, 0 errors, 1 skipped**. `SimulatedAuthorizationControllerTest`: **6 tests, 0 failures, 0 errors, 0 skipped**. The prior `missingKeyIsUnauthorized` test-fixture NPE from CI #221 is resolved in this source commit.
+- **Coverage:** JaCoCo check reports `All coverage checks have been met` (exact percentage not extracted). Uploads included `surefire-reports`, `jacoco-report`, `pact-contracts`, `pit-mutation-report`; all present and unexpired at inspection.
+- **PIT job distinction:** Its prerequisite Maven test execution recorded **287 tests, 0 failures, 0 errors, 31 skipped** (including Testcontainers integration tests); the mutation-testing job itself completed successfully. Do **not** conflate PIT's skips with the standard backend suite or claim integration tests were run as part of PIT.
+- **Verification boundary:** These six HTTP tests use a mocked durable authorization service and do not establish PostgreSQL-backed HTTP end-to-end authorization, crash/restart replay, production DDL deployment, real funds handling or ISO 8583 wire compatibility.
+- **Commit reconciliation:** PR #3's documentation head is later than tested code commit. This register update also advances the head; require fresh head verification and acceptance reconciliation before any completion/merge.
