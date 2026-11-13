@@ -1,7 +1,7 @@
 # Spec 06 — Simulated ISO 8583 Authorization Boundary
 
 ## Status
-- Phase: **Domain model and deterministic simulated authorization policy committed; CI verification pending. No REST endpoint, persistence-backed replay handling, or fraud-service adapter yet.** No authorization orchestration or REST endpoint implemented.
+- Phase: **Domain model and deterministic simulated authorization policy committed; CI verification pending. Fraud-service adapter added; no REST endpoint or persistence-backed authorization-response replay handling yet.** No authorization orchestration or REST endpoint implemented.
 - Branch: `spec/06-iso8583-authorization`, reconciled onto `main` after PR #1 (Spec 04) and PR #2 (Spec 05) merged. Both are the required baseline for Spec 06 and later specifications.
 - Objective: Introduce a testable, headless authorization-request/response boundary for the ATM-to-fraud-evaluation vertical slice. This is **simulation**, not issuer authorization, live banking integration, Postilion SDK use or certification.
 
@@ -68,3 +68,11 @@
 - Added unit tests for approval, insufficient funds, fail-closed flagged/blocked decisions, invalid synthetic balance and null fraud outcome.
 - This pure policy **does not reserve/debit funds**, perform fraud evaluation, provide replay-safe idempotency or integrate with an ATM. It must not be exposed as a working authorization API until those boundaries are addressed.
 - **CI status: unverified.** Do not claim tests passed until an actual workflow run completes.
+
+## Fraud integration increment — 2026-11-13
+
+- Added internal `SimulatedAuthorizationWorkflow`, delegating to the existing transactional `FraudEvaluationService.evaluate` path so a successful evaluation continues to persist its Spec 05 outbox event. Synthetic transaction ID derives from terminal ID, STAN and RRN; amount maps minor units to decimal using two digits. The initial supported test currency profile is **DE49=710 / ZAR / ZA**; other combinations fail closed.
+- The adapter accepts explicitly supplied synthetic customer/account identifiers, timestamp and simulated balance. It invokes the policy only after a synchronous fraud evaluation returns. It does not debit or reserve funds, implement an issuer interface or expose a REST endpoint.
+- Added focused mocked-service tests for transaction mapping/correlation and failure propagation. These tests do **not** verify database atomicity; existing Spec 05 integration evidence covers the underlying fraud/outbox service, not this adapter end-to-end.
+- **Important limitation:** duplicate transaction keys are rejected by the existing fraud service; the adapter does not yet retrieve and return a prior authorization response. Balance is caller-supplied and is not a trustworthy funds source. The synthetic key may require stronger identity/retention rules before external use.
+- **CI pending** for this increment; no passing result claimed.
