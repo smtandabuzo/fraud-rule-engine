@@ -36,3 +36,11 @@ The following methods were inspected by name on branch commit `5a45b72add77c5063
 | TC-06-007 | `FraudServiceIntegrationTest.simulatedAuthorizationIdenticalReplayUsesCommittedResponseWithoutDuplicateOutbox`; `simulatedAuthorizationOuterRollbackRemovesReplayEvaluationAndOutbox`; `simultaneousIdenticalAuthorizationsSerializeAndCreateOneEvaluation` | Real PostgreSQL Testcontainer; no process crash |
 
 **19 test methods identified.** Missing: REST contract tests, process-crash/restart recovery, production DDL deployment verification, retention/STAN reuse, and additional conflict/concurrency cases. No unsupported PASS claims. The older summary table above is preliminary and superseded by this method-level inventory.
+
+## TC-06-011 — Concurrent conflicting context with same replay identity
+
+- **Automation:** `FraudServiceIntegrationTest.simultaneousConflictingAuthorizationsRejectCollisionWithoutDuplicateEffects`.
+- **Preconditions:** PostgreSQL Testcontainer; two independent transactions, same synthetic ISO request/replay key, same timestamp, different synthetic available balances.
+- **Steps:** Release two executor tasks together; each calls the transactional authorization service with conflicting context; inspect both outcomes and database state.
+- **Expected:** Exactly one successful simulated response and one `IllegalStateException` collision; exactly one replay snapshot, fraud evaluation and outbox row.
+- **Status:** IMPLEMENTED, **CI PENDING** for commit `5a73484f486d623f87ecd474a9e9d77527c4ef15`. The test does not prove a process crash, REST contract, or realistic STAN retention.
