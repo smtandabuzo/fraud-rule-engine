@@ -11,7 +11,7 @@ This register records **observed CI results**, not anticipated outcomes. Executa
 | Kafka send failure retains pending row and schedules retry | `FraudEvaluationOutboxWorkerTest` failure scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
 | Simulated subsequent successful publication | `FraudEvaluationOutboxWorkerTest` recovery scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
 | Concurrent PostgreSQL row claims skip locked events | `FraudServiceIntegrationTest.concurrentOutboxClaimsSkipRowsLockedByAnotherTransaction` | [Run #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920) | PASS — CI #126, integration suite 7 tests, 0 failed, 0 skipped |
-| Real Kafka broker outage and recovery | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker` | Awaiting CI | IMPLEMENTED, NOT VERIFIED — unreachable endpoint then real Kafka Testcontainer; no same-broker restart |
+| Real Kafka broker outage and recovery | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker` | Awaiting CI | PASS — [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438); 8 integration tests, 0 failures/skips; no same-broker restart |
 | Local MS Conductor end-to-end verification | Not run by assistant | — | NOT VERIFIED |
 
 ## CI baseline and limitations
@@ -28,6 +28,9 @@ This register records **observed CI results**, not anticipated outcomes. Executa
 - GitHub Actions uploads `surefire-reports`, `jacoco-report`, and `pact-contracts` with 30-day artifact retention. Links to historical CI runs may outlive downloadable artifacts.
 
 ## Latest post-change verification
+
+- [CI #138](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43404742438) **PASS**: all four CI jobs; fraud-service **255 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **8 tests, 0 failures, 0 skipped**. TC-05-008 exercised an unreachable Kafka bootstrap followed by real Kafka Testcontainer publication and consumption. This does not test same-broker restart or application crash recovery.
+
 
 - [CI #133](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43402330595) **PASS**: Build, Test & Coverage; PIT mutation testing; frontend; Terraform validation all succeeded. Fraud-service: **254 tests, 0 failures, 0 errors, 1 skipped**. `FraudServiceIntegrationTest`: **7 tests, 0 failures, 0 errors, 0 skipped**.
 - This run followed the CI change removing steps that recorded production deployments without actual deployment. Pact Broker-dependent verification remains conditional on broker configuration; the passing run does **not** prove Pact Broker interaction or a production deployment.
