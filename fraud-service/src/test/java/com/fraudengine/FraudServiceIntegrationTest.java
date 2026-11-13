@@ -147,6 +147,39 @@ class FraudServiceIntegrationTest {
     }
 
     @Test
+    void simultaneousIdenticalAuthorizationsSerializeAndCreateOneEvaluation() throws Exception {
+        String rrn = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
+                "0100", "010000", "000000012500", "234567", rrn, "ATM00003", "710");
+        var context = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", Instant.now(), 20000L);
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Concurrent start timed out");
+                }
+                return authorizationService.authorize(request, context);
+            });
+            var second = executor.submit(() -> {
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Concurrent start timed out");
+                }
+                return authorizationService.authorize(request, context);
+            });
+            start.countDown();
+            var firstResponse = first.get(45, TimeUnit.SECONDS);
+            var secondResponse = second.get(45, TimeUnit.SECONDS);
+            assertThat(secondResponse).isEqualTo(firstResponse);
+        }
+        assertThat(authorizationReplayRepository.findById(request.replayKey())).isPresent();
+        assertThat(evaluationRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+        assertThat(outboxRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+    }
+
+    @Test
     void simulatedAuthorizationOuterRollbackRemovesReplayEvaluationAndOutbox() {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
