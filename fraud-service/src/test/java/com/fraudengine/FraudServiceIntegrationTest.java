@@ -1,6 +1,26 @@
 package com.fraudengine;
 
 import org.junit.jupiter.api.Test;
+import com.fraudengine.common.event.FraudEvaluationCompleted;
+import com.fraudengine.common.kafka.Topics;
+import com.fraudengine.kafka.producer.FraudEvaluationOutboxWorker;
+import io.confluent.kafka.serializers.KafkaAvroDeserializer;
+import io.confluent.kafka.serializers.KafkaAvroSerializer;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.springframework.kafka.core.DefaultKafkaProducerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.testcontainers.containers.KafkaContainer;
+import org.testcontainers.utility.DockerImageName;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Properties;
+
 import com.fraudengine.persistence.entity.FraudEvaluationEntity;
 import com.fraudengine.persistence.entity.FraudEvaluationOutboxEntity;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -235,6 +255,89 @@ class FraudServiceIntegrationTest {
                 releaseLock.countDown();
             }
             assertThat(firstClaim.get(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+
+    @Test
+    void pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker() {
+        String transactionId = "itg-kafka-recovery-" + UUID.randomUUID();
+        var response = restTemplate.exchange("/api/v1/evaluations/assess",
+                HttpMethod.POST, requestWithKey(assessmentBody(transactionId)), Map.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var original = outboxRepository.findAll().stream()
+                .filter(row -> transactionId.equals(row.getTransactionId())).findFirst().orElseThrow();
+
+        // The first publisher targets an unavailable endpoint; the committed DB row must survive.
+        var unavailableProps = new HashMap<String, Object>();
+        unavailableProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "127.0.0.1:1");
+        unavailableProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        unavailableProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
+        unavailableProps.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 1000);
+        unavailableProps.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 1000);
+        unavailableProps.put("schema.registry.url", "mock://outbox-recovery-" + transactionId);
+        try (var unavailableProducer = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(unavailableProps)) {
+            var worker = new FraudEvaluationOutboxWorker(outboxRepository,
+                    new KafkaTemplate<>(unavailableProducer), transactionTemplate);
+            ReflectionTestUtils.setField(worker, "batchSize", 100);
+            ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 1);
+            worker.publishDue();
+        }
+        var failed = outboxRepository.findById(original.getId()).orElseThrow();
+        assertThat(failed.getStatus()).isEqualTo("PENDING");
+        assertThat(failed.getAttempts()).isEqualTo(1);
+        assertThat(failed.getPublishedAt()).isNull();
+
+        try (var kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.7.1"))) {
+            kafka.start();
+            var producerProps = new HashMap<String, Object>();
+            producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+            producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+            producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
+            producerProps.put("schema.registry.url", "mock://outbox-recovery-" + transactionId);
+            try (var producerFactory = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(producerProps)) {
+                var worker = new FraudEvaluationOutboxWorker(outboxRepository,
+                        new KafkaTemplate<>(producerFactory), transactionTemplate);
+                ReflectionTestUtils.setField(worker, "batchSize", 100);
+                ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 10);
+                // Move the retry time forward through the entity's existing retry API;
+                // the first failure must have persisted before we can reclaim it.
+                transactionTemplate.executeWithoutResult(status -> {
+                    var row = outboxRepository.findById(original.getId()).orElseThrow();
+                    row.scheduleRetry(Instant.now().minusSeconds(1), "synthetic recovery test");
+                });
+                worker.publishDue();
+            }
+            var published = outboxRepository.findById(original.getId()).orElseThrow();
+            assertThat(published.getStatus()).isEqualTo("PUBLISHED");
+            assertThat(published.getPublishedAt()).isNotNull();
+
+            var consumerProps = new Properties();
+            consumerProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+            consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, "outbox-recovery-" + UUID.randomUUID());
+            consumerProps.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+            consumerProps.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
+            consumerProps.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, KafkaAvroDeserializer.class);
+            consumerProps.put("schema.registry.url", "mock://outbox-recovery-" + transactionId);
+            consumerProps.put("specific.avro.reader", true);
+            try (var consumer = new KafkaConsumer<String, FraudEvaluationCompleted>(consumerProps)) {
+                consumer.subscribe(List.of(Topics.FRAUD_EVALUATION_COMPLETED));
+                boolean matched = false;
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+                while (System.nanoTime() < deadline && !matched) {
+                    for (var record : consumer.poll(Duration.ofMillis(500))) {
+                        if (transactionId.equals(record.key())) {
+                            assertThat(record.value().getTransactionId().toString()).isEqualTo(transactionId);
+                            assertThat(record.value().getEvaluationId().toString())
+                                    .isEqualTo(original.getEvaluationId().toString());
+                            assertThat(record.value().getDecision().toString()).isEqualTo(original.getDecision());
+                            assertThat(record.value().getRiskScore()).isEqualTo(original.getRiskScore());
+                            matched = true;
+                        }
+                    }
+                }
+                assertThat(matched).as("Expected recovered event on actual Kafka broker").isTrue();
+            }
         }
     }
 
