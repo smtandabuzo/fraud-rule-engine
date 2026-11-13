@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -23,7 +24,7 @@ class ApiKeyAuthFilterPrivacyTest {
     void unauthorizedRequestDoesNotLogOrReflectSensitiveRequestPath() throws Exception {
         ApiKeyValidator validator = mock(ApiKeyValidator.class);
         when(validator.validate(any())).thenReturn(Optional.empty());
-        ApiKeyAuthFilter filter = new ApiKeyAuthFilter(validator, new ObjectMapper());
+        ApiKeyAuthFilter filter = new ApiKeyAuthFilter(validator, new ObjectMapper().registerModule(new JavaTimeModule()));
         String sentinel = "synthetic-customer-secret-123456789";
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/customer/" + sentinel);
         MockHttpServletResponse response = new MockHttpServletResponse();
