@@ -81,7 +81,9 @@ class SimulatedAuthorizationContextRestartIntegrationTest {
                 Map.entry("spring.kafka.properties.security.protocol", "PLAINTEXT"),
                 Map.entry("API_KEY_PAYMENT_GATEWAY", TEST_KEY));
         return (ServletWebServerApplicationContext) new SpringApplicationBuilder(FraudServiceApplication.class)
-                .properties(settings).run();
+                .run(settings.entrySet().stream()
+                        .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
+                        .toArray(String[]::new));
     }
 
     private org.springframework.http.ResponseEntity<IsoAuthorizationResponse> send(
