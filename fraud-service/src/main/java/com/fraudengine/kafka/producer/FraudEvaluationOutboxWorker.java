@@ -30,6 +30,7 @@ public class FraudEvaluationOutboxWorker {
     private final FraudEvaluationOutboxRepository repository;
     private final KafkaTemplate<String, FraudEvaluationCompleted> kafkaTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final FraudEvaluationOutboxMetrics metrics;
 
     @Value("${fraud.outbox.batch-size:10}")
     private int batchSize;
@@ -55,10 +56,12 @@ public class FraudEvaluationOutboxWorker {
                     kafkaTemplate.send(Topics.FRAUD_EVALUATION_COMPLETED, row.getTransactionId(), event)
                             .get(Math.max(1, ackTimeoutSeconds), TimeUnit.SECONDS);
                     row.markPublished(Instant.now());
+                    metrics.published();
                 } catch (Exception ex) {
                     int attempt = row.getAttempts() + 1;
                     long capSeconds = Math.min(300L, 1L << Math.min(attempt, 8));
                     long jitterMs = ThreadLocalRandom.current().nextLong(250, 1000);
+                    metrics.failed();
                     row.scheduleRetry(Instant.now().plusMillis(capSeconds * 1000 + jitterMs),
                             ex.getClass().getSimpleName());
                     log.warn("Outbox publication deferred evaluationId={} attempt={}", row.getEvaluationId(), attempt);
