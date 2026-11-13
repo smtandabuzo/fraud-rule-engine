@@ -79,10 +79,12 @@
 
 | ID | Scenario | Required evidence | Status |
 | --- | --- | --- | --- |
-| TC-05-008 | Real Kafka broker unavailable then restored | Kafka-backed integration test proving durable PENDING/retry then acknowledged PUBLISHED | NOT IMPLEMENTED |
+| TC-05-008 | Real Kafka broker unavailable then restored | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker`: create committed REST evaluation/outbox; fail publication against unreachable bootstrap; verify persisted PENDING and attempts; start Kafka Testcontainer; advance retry eligibility; publish and consume matching Avro event; verify PUBLISHED | IMPLEMENTED — CI NOT YET VERIFIED |
 | TC-05-009 | Crash/restart between Kafka ack and DB commit | Restart/failure-injection test showing at-least-once replay and consumer deduplication strategy | NOT IMPLEMENTED |
 | TC-05-010 | Backoff bounds, jitter and operational metrics | Deterministic retry tests and verified observability outputs | NOT VERIFIED |
 | TC-05-011 | MS Conductor end-to-end flow | Reproducible local run and recorded evidence from user environment | NOT VERIFIED |
+
+**TC-05-008 limitation:** This test models broker unavailability with an unreachable bootstrap address, then starts a real broker for recovery. It does not stop/restart the same broker or restart the application process. It uses a mock Schema Registry URL with a real Kafka broker. Mark PASS only after reviewing the CI execution log.
 
 ## Execution summary
 
