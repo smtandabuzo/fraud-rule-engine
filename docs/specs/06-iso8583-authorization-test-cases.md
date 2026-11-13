@@ -139,3 +139,7 @@ This section records the latest observed verification results for cases that hav
 - **Safety:** Avoid reusing the existing `@SpringBootTest` context with `create-drop` for this scenario, because closing it may delete the schema. Isolate startup/shutdown and test data from other integration tests.
 - **Boundary:** Closing/restarting Spring contexts within one test JVM is **not** equivalent to a JVM/process crash. A separate process-termination/fault-injection test would still be required for that stronger claim.
 - **Status:** PLANNED; NO IMPLEMENTATION OR CI EVIDENCE.
+
+### TC-06-019 implementation checkpoint — CI pending
+
+Added `SimulatedAuthorizationContextRestartIntegrationTest.committedReplaySurvivesClosingAndReopeningApplicationContext`: one PostgreSQL and Redis container are retained while two independent embedded-server Spring contexts run sequentially. First context creates schema without dropping on close; second uses Hibernate `validate`, sends identical HTTP request and verifies replay/evaluation/outbox counts. The test is conditional on Docker availability. **CI PENDING**. This is a Spring application-context restart within the same JVM, not abrupt process termination.
