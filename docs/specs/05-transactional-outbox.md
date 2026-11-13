@@ -1,7 +1,7 @@
 # Task 05: Transactional Outbox for Fraud Evaluation Events
 
 ## Status
-- Phase: In progress; synthetic transaction generator disabled by default. Outbox persistence exists; publication/recovery and Task 05 verification remain pending.
+- Phase: **Core P0 scope verified / ready for user acceptance** (CI #189). Deferred operational hardening is documented below; PR #2 remains unmerged.
 - Branch: `spec/05-transactional-outbox` (based on Task 04 branch while PR #1 remains open).
 - Scope: fraud-service evaluation persistence and publication of `FraudEvaluationCompleted`.
 - Objective: Eliminate the database-commit / Kafka-publication loss window without changing the existing Avro event contract or REST behaviour.
@@ -23,7 +23,7 @@
 - **Job-role alignment:** This task provides reliable event delivery for a Java banking integration platform. Later specifications will model ISO 8583 authorization, ATM device protocols and cash-device lifecycle events. Do not introduce proprietary Postilion SDK claims or ATM protocols in Task 05.
 - **Future event candidates (not implemented in Task 05):** payment authorization requested/responded, cash dispense requested/completed/failed, and transaction reversal requested. Define exact names/contracts when implementing their owning specifications, rather than treating these examples as existing schemas.
 
-## Source inspection findings (2026-11-12)
+## Historical source inspection findings (2026-11-12; superseded by final verification below)
 - `transaction-service/TransactionPublisher` previously generated random transactions on a schedule; it is now opt-in using `TRANSACTION_DEMO_PUBLISHER_ENABLED=true` (default false). This is a demonstration fixture, not an operational payment source.
 - The authenticated REST `POST /api/v1/evaluations/assess` and Kafka `TransactionEventConsumer` both delegate to the actual `FraudEvaluationService.evaluate` business processing path.
 - `FraudEvaluationService.evaluate` is transactional and already saves an evaluation plus `FraudEvaluationOutboxEntity`; the outbox repository currently offers only basic JPA persistence and `existsByEvaluationId`.
@@ -53,14 +53,14 @@
 
 ## Evidence and acceptance
 - [x] Existing persistence and publication path inspected and documented (source inspection; not runtime verification).
-- [ ] Outbox table/entity and atomic evaluation write implemented.
-- [ ] Kafka publisher, retry and recovery implemented.
-- [ ] Existing Kafka topic, key and Avro contract preserved.
-- [ ] Business-event authenticity verified: published event maps to a committed real evaluation, with no dummy production publisher and with decision/correlation fidelity.
-- [ ] Unit and PostgreSQL/Kafka integration tests executed with results recorded.
-- [ ] Full Maven verify and coverage gate passed.
-- [ ] No unverified exactly-once or production-ready claims.
-- [ ] PR #1 remains unmerged pending explicit test confirmation and approval.
+- [x] Outbox table/entity and atomic evaluation write implemented.
+- [x] Kafka publisher, retry and recovery implemented.
+- [x] Existing Kafka topic, key and Avro contract preserved.
+- [x] Business-event authenticity verified: published event maps to a committed real evaluation, with no dummy production publisher and with decision/correlation fidelity.
+- [x] Unit and PostgreSQL/Kafka integration tests executed with results recorded.
+- [x] Full Maven verify and coverage gate passed.
+- [x] No unverified exactly-once or production-ready claims.
+- [x] PR #2 remains unmerged pending explicit user approval; no merge performed.
 
 ## Execution note
 Task 05 is developed on a separate branch based on Task 04, so it can proceed without merging PR #1. Before opening a Task 05 PR against `main`, account for the Task 04 dependency to avoid an unintended combined diff.
@@ -74,3 +74,10 @@ Task 05 is developed on a separate branch based on Task 04, so it can proceed wi
 - Acceptance evidence: focused automated tests and CI, one successful withdrawal, one fraud decline, one failure/reversal, and reproducible demo instructions. Do not represent simulated payment authorization as real issuer authorization or fraud APPROVED as sufficient evidence of available funds.
 - Defer advanced rule lifecycle, broad operational dashboards, full production-hardening suites and extended portfolio polish; retain their specifications as future work.
 - No autonomous merge of PR #1 or any Spec 05 PR.
+
+## Final verification and scope boundary — 2026-11-13
+
+- [CI #189](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43412889345) **PASS**: backend build/tests/coverage, PIT mutation testing, frontend and Terraform. Fraud-service **261 tests, 0 failures, 0 errors, 1 skipped**; integration suite **12 tests, 0 failures, 0 errors, 0 skipped**.
+- Focused tests verify Micrometer pending gauge, publication/failure counters, absence of high-cardinality metric tags, and exponential retry/backoff with a 300-second cap and jitter. Earlier CI evidence covers atomic rollback, real-Kafka recovery, ambiguous acknowledgement/rollback replay, concurrent SKIP LOCKED claims, duplicate transaction processing and Kafka offset redelivery. Consult the test evidence register for exact scenario boundaries.
+- **Deferred/limited:** no full JVM restart test; no downstream completed-event consumer deduplication guarantee; no terminal retry exhaustion/dead-letter policy (pending records continue retrying at capped delay); worker holds database row locks while waiting for Kafka acknowledgement; publication counter increments before PostgreSQL transaction commit; persisted outbox reconstruction fields do not include every proposed serialized-payload metadata field. No exactly-once or production-ready claim.
+- Core P0 scope is verified. User acceptance/closure and PR merge are separate decisions; PR #2 remains unmerged.
