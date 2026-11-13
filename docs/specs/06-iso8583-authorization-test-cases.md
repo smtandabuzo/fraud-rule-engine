@@ -112,3 +112,7 @@ This section records the latest observed verification results for cases that hav
 - **Expected:** HTTP **503 Service Unavailable**, generic message indicating outcome unknown and identical retry, no synthetic sensitive exception sentinel in response and no simulated DE39 fraud/funds decline.
 - **Boundary:** Controller-level mocked-service contract only. This does not simulate a process crash, actual PostgreSQL lock timeout, network disconnect, or prove that the server knows whether an earlier commit succeeded. No client retry automation or durable UNKNOWN database state is introduced.
 - **Status:** IMPLEMENTED; CI PENDING.
+
+### TC-06-017 verification checkpoint
+
+**PASS — [CI #254](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43449946489)** at commit `38ae77ab77f3cc0e73f656e8ab38f247841b2ab3`: all four jobs passed; standard fraud-service suite 295 tests, 0 failures, 0 errors, 1 skipped. This supersedes the implementation-time CI PENDING entry for the two mocked-controller tests. No real database failure injection or restart is demonstrated.
