@@ -97,3 +97,7 @@ Following this checkpoint, `ApiKeyAuthFilter` was changed to avoid logging/refle
 ## CI #243 — authentication-filter privacy fix verified
 
 [CI #243](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43445232472) **PASS** (attempt 1) on exact commit `a1c4588017a4240dba29f2d1daa589c2f5e64819`. All four jobs passed: **Build, Test & Coverage**, **Mutation Testing (PIT)**, **Frontend Build & Tests**, **Terraform Format & Validate**. This verifies the corrected Jackson Java-time fixture and the authentication-filter privacy tests at that SHA. The later documentation-only commit is not the tested head; do not equate historical CI with the latest branch SHA. **Spec 06 stays OPEN** pending wider logging/MDC/exception-path coverage and the remaining closure criteria.
+
+## TC-06-017 implementation checkpoint — CI pending
+
+The synthetic authorization controller now maps Spring `QueryTimeoutException` and `CannotAcquireLockException` to generic HTTP **503** with an explicit **unknown/unconfirmed** outcome and identical-retry guidance. Two MVC slice tests assert this contract, absence of a definitive simulated decline and non-disclosure of a synthetic sensitive marker. **No passing CI evidence yet for this increment.** It does not prove crash-after-commit recovery or actual PostgreSQL timeout handling; existing durable replay integration tests cover committed identical retries in a running application.
