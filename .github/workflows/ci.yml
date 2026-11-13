@@ -156,16 +156,6 @@ jobs:
             --broker-base-url="${{ env.PACT_BROKER_BASE_URL }}" \
             --broker-token="${{ env.PACT_BROKER_TOKEN }}"
 
-      - name: Ensure production environment exists in Pact Broker
-        if: env.PACT_BROKER_BASE_URL != ''
-        run: |
-          curl -sf -o /dev/null \
-            -X POST "${{ env.PACT_BROKER_BASE_URL }}/environments" \
-            -H "Authorization: Bearer ${{ env.PACT_BROKER_TOKEN }}" \
-            -H "Content-Type: application/json" \
-            -d '{"name":"production","displayName":"Production","production":true}' \
-            || true
-
       - name: Publish provider verification to Pact Broker
         if: env.PACT_BROKER_BASE_URL != ''
         run: |
@@ -192,18 +182,6 @@ jobs:
         env:
           PACT_BROKER_VERIFY: "true"
 
-      - name: Record transaction-service deployment to production
-        if: env.PACT_BROKER_BASE_URL != ''
-        run: |
-          docker run --rm \
-            pactfoundation/pact-cli:latest \
-            broker record-deployment \
-            --pacticipant=transaction-service \
-            --version="${{ github.sha }}" \
-            --environment=production \
-            --broker-base-url="${{ env.PACT_BROKER_BASE_URL }}" \
-            --broker-token="${{ env.PACT_BROKER_TOKEN }}"
-
       - name: Can I deploy? (fraud-service)
         if: env.PACT_BROKER_BASE_URL != ''
         run: |
@@ -216,14 +194,3 @@ jobs:
             --broker-base-url="${{ env.PACT_BROKER_BASE_URL }}" \
             --broker-token="${{ env.PACT_BROKER_TOKEN }}"
 
-      - name: Record fraud-service deployment to production
-        if: env.PACT_BROKER_BASE_URL != ''
-        run: |
-          docker run --rm \
-            pactfoundation/pact-cli:latest \
-            broker record-deployment \
-            --pacticipant=fraud-service \
-            --version="${{ github.sha }}" \
-            --environment=production \
-            --broker-base-url="${{ env.PACT_BROKER_BASE_URL }}" \
-            --broker-token="${{ env.PACT_BROKER_TOKEN }}"
