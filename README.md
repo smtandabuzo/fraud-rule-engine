@@ -8,6 +8,7 @@ The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, A
 
 ## Table of Contents
 
+- [Documentation Guide](#documentation-guide)
 - [Business Context](#business-context)
 - [Architecture](#architecture)
 - [Kafka Security](#kafka-security)
@@ -39,6 +40,14 @@ The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, A
   - [Contract Tests (Pact)](#contract-tests-pact)
 - [Design Document](#design)
 - [Technology Stack](#technology-stack)
+
+## Documentation Guide
+
+**Start here for assessment and technical review:** [Documentation index](docs/README.md). It identifies the architecture, specifications, executable tests, test-case catalogue, CI evidence and known verification gaps. Read the index before interpreting CI badges as production-readiness evidence.
+
+For the current transactional-outbox work: [Spec 05](docs/specs/05-transactional-outbox.md) · [Test cases](docs/specs/05-transactional-outbox-test-cases.md) · [Verified CI evidence](docs/specs/05-transactional-outbox-test-evidence.md).
+
+**Verification boundary:** PostgreSQL rollback and concurrent row-claim tests have passed in GitHub Actions; Kafka outage/recovery has only been unit-tested with mocked Kafka. A real-broker recovery test and local MS Conductor verification remain outstanding. GitHub Actions artifact retention is 30 days.
 
 ## Business Context
 
