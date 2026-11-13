@@ -83,3 +83,9 @@ Added `SimulatedAuthorizationControllerTest.unexpectedExceptionSuppressesSensiti
 ## Additional 400/409 privacy regression and MDC review — CI pending
 
 Added two tests ensuring that synthetic sensitive-data sentinels in `IllegalArgumentException` and `IllegalStateException` messages do not leak into HTTP 400/409 responses. **CI pending**. Source inspection confirms `ApiKeyAuthFilter` writes `clientName` to MDC and logs request URI, while the JSON encoder includes all MDC fields and throwable stack traces. No evidence yet establishes universal masking across MDC, exception handlers and all services. This remains an explicit closure blocker.
+
+## CI #238 checkpoint and authentication-filter privacy increment
+
+[CI #238](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43435021050) **PASS**, tested exact prior branch head `2051cd934444c823cdea93cc286315dd0478f404`. All four jobs passed. Backend logs: **291 tests, 0 failures, 0 errors, 1 skipped**; `SimulatedAuthorizationControllerTest` **9 passed**; `SimulatedAuthorizationHttpIntegrationTest` **1 passed**; `FraudServiceIntegrationTest` **16 passed**; JaCoCo gate met. This verifies the earlier controller privacy tests, **not** the subsequent filter changes.
+
+Following this checkpoint, `ApiKeyAuthFilter` was changed to avoid logging/reflection of untrusted request paths. Two new `ApiKeyAuthFilterPrivacyTest` cases verify synthetic path marker suppression and `clientName` MDC lifecycle. **New changes: CI PENDING.** The broad closure requirement for other MDC fields, JSON encoder output, and exception paths remains OPEN.
