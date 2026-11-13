@@ -1,0 +1,22 @@
+# Spec 06 — Test-case catalogue (reconciliation in progress)
+
+Related: [Specification](06-iso8583-authorization.md) · [Evidence](06-iso8583-authorization-test-evidence.md) · [Closure gate](SPEC-CLOSURE-GATE.md).
+
+**Status:** Preliminary inventory from source paths at commit `5aa59ea8aa44f494e34b2ea118e2aeb4d963791c`. Test-class existence is not proof of scenario coverage or a passing test. Detailed method-level inspection and exact scenario mapping are still required.
+
+| ID | Test class found in source | Intended area | Coverage assessment |
+| --- | --- | --- | --- |
+| TC-06-001 | `IsoAuthorizationModelTest` | ISO-like field validation and response correlation | PRESENT; methods and edge cases to reconcile |
+| TC-06-002 | `SimulatedAuthorizationPolicyTest` | Synthetic authorization policy and fraud-decision precedence | PRESENT; methods to reconcile |
+| TC-06-003 | `SimulatedAuthorizationWorkflowTest` | Internal fraud adapter mapping and error propagation | PRESENT; mocked boundary, not end-to-end |
+| TC-06-004 | `AuthorizationReplayIdentityTest` | Replay key and request fingerprint collisions | PRESENT; methods to reconcile |
+| TC-06-005 | `AuthorizationReplayEntityTest` | JPA mapping | PRESENT; not durable database proof |
+| TC-06-006 | `DurableSimulatedAuthorizationServiceTest` | Replay coordination | PRESENT; mocked unit scope |
+| TC-06-007 | `FraudServiceIntegrationTest` (Spec 06 methods) | PostgreSQL replay, rollback and simultaneous requests | Reported in specification; method-level and CI evidence reconciliation required |
+| TC-06-008 | Not identified | External REST contract | NOT IMPLEMENTED / NOT VERIFIED |
+| TC-06-009 | Not identified | Full-process restart, crash and recovery | NOT VERIFIED |
+| TC-06-010 | Not identified | Production DDL deployment and schema validation | NOT VERIFIED |
+
+## Required completion
+
+For every implemented case, record requirement ID, exact test method, setup/preconditions, synthetic inputs, steps, expected and observed result, CI run/commit, and limitations. Distinguish skipped tests, untested paths, and accepted deferrals. Do not mark this catalogue complete until reconciled to the latest branch head.
