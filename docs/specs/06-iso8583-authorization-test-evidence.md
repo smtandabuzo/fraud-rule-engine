@@ -63,3 +63,7 @@ Added `SimulatedAuthorizationController` at `POST /api/v1/simulated-authorizatio
 - **PIT job distinction:** Its prerequisite Maven test execution recorded **287 tests, 0 failures, 0 errors, 31 skipped** (including Testcontainers integration tests); the mutation-testing job itself completed successfully. Do **not** conflate PIT's skips with the standard backend suite or claim integration tests were run as part of PIT.
 - **Verification boundary:** These six HTTP tests use a mocked durable authorization service and do not establish PostgreSQL-backed HTTP end-to-end authorization, crash/restart replay, production DDL deployment, real funds handling or ISO 8583 wire compatibility.
 - **Commit reconciliation:** PR #3's documentation head is later than tested code commit. This register update also advances the head; require fresh head verification and acceptance reconciliation before any completion/merge.
+
+## Full HTTP → PostgreSQL integration (pending CI)
+
+New `SimulatedAuthorizationHttpIntegrationTest.authenticatedHttpReplayAndCollisionPersistOneEvaluationAndOutbox` added at code commit `be95fa023fc38e207042e125d8ad1b9931a0cc87`. This test uses real HTTP and API-key authentication with Testcontainers PostgreSQL/Redis to assert response replay, collision and single evaluation/outbox persistence. **Not yet CI-verified**. Record exact test result, source commit, failures/skips and run link before marking PASS. Disposable JPA schema is not production DDL validation.
