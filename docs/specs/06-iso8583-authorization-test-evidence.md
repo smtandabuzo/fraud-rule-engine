@@ -27,3 +27,7 @@ Do not infer production readiness, exactly-once effects or complete ISO 8583 com
 GitHub Actions API confirms all four jobs **success**: Build, Test & Coverage; Mutation Testing (PIT); Frontend Build & Tests; Terraform Format & Validate. Available (not expired at inspection): `surefire-reports`, `jacoco-report`, `pact-contracts`, `pit-mutation-report`. **The individual Surefire XML contents were not downloaded or inspected**, so test-by-test PASS counts and skips remain to be reconciled. This is workflow-level evidence, not per-scenario certification.
 
 Current documentation branch has advanced beyond the code SHA tested by #209. A new head-commit CI result is required before closing the specification. No live REST contract or crash-recovery evidence has been established.
+
+## New negative concurrency test — awaiting verification
+
+Commit `5a73484f486d623f87ecd474a9e9d77527c4ef15` adds `simultaneousConflictingAuthorizationsRejectCollisionWithoutDuplicateEffects` against PostgreSQL Testcontainers. **Not yet CI verified**. Record the first CI run on this commit or a descendant, exact per-test result, and any failures before marking PASS. Earlier CI #209 cannot verify this test.
