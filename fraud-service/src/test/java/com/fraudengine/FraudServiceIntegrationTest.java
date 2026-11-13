@@ -276,12 +276,14 @@ class FraudServiceIntegrationTest {
         unavailableProps.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, 1000);
         unavailableProps.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 1000);
         unavailableProps.put("schema.registry.url", "mock://outbox-recovery-" + transactionId);
-        try (var unavailableProducer = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(unavailableProps)) {
+        {
+            var unavailableProducer = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(unavailableProps);
             var worker = new FraudEvaluationOutboxWorker(outboxRepository,
                     new KafkaTemplate<>(unavailableProducer), transactionTemplate);
             ReflectionTestUtils.setField(worker, "batchSize", 100);
             ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 1);
             worker.publishDue();
+            unavailableProducer.destroy();
         }
         var failed = outboxRepository.findById(original.getId()).orElseThrow();
         assertThat(failed.getStatus()).isEqualTo("PENDING");
@@ -295,7 +297,8 @@ class FraudServiceIntegrationTest {
             producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
             producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
             producerProps.put("schema.registry.url", "mock://outbox-recovery-" + transactionId);
-            try (var producerFactory = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(producerProps)) {
+            {
+                var producerFactory = new DefaultKafkaProducerFactory<String, FraudEvaluationCompleted>(producerProps);
                 var worker = new FraudEvaluationOutboxWorker(outboxRepository,
                         new KafkaTemplate<>(producerFactory), transactionTemplate);
                 ReflectionTestUtils.setField(worker, "batchSize", 100);
@@ -307,6 +310,7 @@ class FraudServiceIntegrationTest {
                     row.scheduleRetry(Instant.now().minusSeconds(1), "synthetic recovery test");
                 });
                 worker.publishDue();
+                producerFactory.destroy();
             }
             var published = outboxRepository.findById(original.getId()).orElseThrow();
             assertThat(published.getStatus()).isEqualTo("PUBLISHED");
