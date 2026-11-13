@@ -105,3 +105,7 @@
 `FraudServiceIntegrationTest.replayedTransactionReceivedCreatesOnlyOneEvaluationAndOneOutboxRow` invokes the actual `TransactionEventConsumer` twice with identical synthetic `TransactionReceived` payload and distinct offsets. PostgreSQL must contain exactly one evaluation and one outbox row. **PASS — [CI #152](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43407108391): 10 integration tests, 0 failures, 0 skips.** This covers the *incoming transaction.received* consumer, not a downstream consumer of `fraud.evaluation.completed`; the latter remains unverified.
 
 - [CI #152](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43407108391): all four jobs passed; fraud-service 257 tests, 0 failures/errors, 1 skipped. Incoming consumer replay idempotency integration test passed (10 integration tests, 0 failures/errors/skips).
+
+### Live Kafka listener duplicate-delivery test (CI pending)
+
+`FraudServiceIntegrationTest.duplicateKafkaRecordsThroughLiveListenerPersistOnlyOneEvaluation` starts a real Kafka Testcontainer and a Spring `KafkaMessageListenerContainer`, publishes two identical `TransactionReceived` Avro records and asserts one persisted evaluation and one outbox row. **Implemented; CI not yet verified.** This uses a dedicated listener container with the production listener method; it does not exercise the production `@KafkaListener` container factory or downstream `FraudEvaluationCompleted` consumer. It verifies duplicate messages, not broker redelivery of an unacknowledged offset.
