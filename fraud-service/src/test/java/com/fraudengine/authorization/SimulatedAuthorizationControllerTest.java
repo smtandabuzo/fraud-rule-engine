@@ -121,12 +121,12 @@ class SimulatedAuthorizationControllerTest {
                     .andExpect(status().isInternalServerError())
                     .andExpect(content().string(org.hamcrest.Matchers.not(
                             org.hamcrest.Matchers.containsString(secret))));
-            assert appender.list.stream().noneMatch(event ->
+            assertThat(appender.list.stream().noneMatch(event ->
                     event.getFormattedMessage().contains(secret)
                             || (event.getThrowableProxy() != null
                                 && event.getThrowableProxy().getMessage() != null
-                                && event.getThrowableProxy().getMessage().contains(secret)))
-                    : "Sensitive data leaked to authorization controller logs";
+                                && event.getThrowableProxy().getMessage().contains(secret))))
+                    .as("Sensitive data must not appear in authorization logs").isTrue();
         } finally {
             logger.detachAppender(appender);
             appender.stop();
