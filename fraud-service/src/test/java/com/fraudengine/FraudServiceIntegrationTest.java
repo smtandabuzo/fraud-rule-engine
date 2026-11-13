@@ -180,6 +180,56 @@ class FraudServiceIntegrationTest {
     }
 
     @Test
+    void simultaneousConflictingAuthorizationsRejectCollisionWithoutDuplicateEffects() throws Exception {
+        String rrn = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
+                "0100", "010000", "000000012500", "345678", rrn, "ATM00004", "710");
+        Instant occurredAt = Instant.now();
+        var firstContext = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", occurredAt, 20000L);
+        var conflictingContext = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", occurredAt, 100L);
+
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Concurrent start timed out");
+                }
+                try {
+                    return authorizationService.authorize(request, firstContext);
+                } catch (IllegalStateException collision) {
+                    return collision;
+                }
+            });
+            var second = executor.submit(() -> {
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Concurrent start timed out");
+                }
+                try {
+                    return authorizationService.authorize(request, conflictingContext);
+                } catch (IllegalStateException collision) {
+                    return collision;
+                }
+            });
+            start.countDown();
+            Object firstResult = first.get(45, TimeUnit.SECONDS);
+            Object secondResult = second.get(45, TimeUnit.SECONDS);
+            assertThat(java.util.List.of(firstResult, secondResult).stream()
+                    .filter(com.fraudengine.authorization.IsoAuthorizationResponse.class::isInstance))
+                    .hasSize(1);
+            assertThat(java.util.List.of(firstResult, secondResult).stream()
+                    .filter(IllegalStateException.class::isInstance))
+                    .hasSize(1);
+        }
+        assertThat(authorizationReplayRepository.findById(request.replayKey())).isPresent();
+        assertThat(evaluationRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+        assertThat(outboxRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+    }
+
+    @Test
     void simulatedAuthorizationOuterRollbackRemovesReplayEvaluationAndOutbox() {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
