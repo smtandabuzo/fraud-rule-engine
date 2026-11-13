@@ -170,7 +170,7 @@ class SimulatedAuthorizationControllerTest {
                 .andExpect(content().string(org.hamcrest.Matchers.not(
                         org.hamcrest.Matchers.containsString(sentinel))))
                 .andExpect(content().string(org.hamcrest.Matchers.not(
-                        org.hamcrest.Matchers.containsString("\\"responseCode\\":\\"05\\""))));
+                        org.hamcrest.Matchers.containsString("responseCode"))));
     }
 
     @Test
@@ -182,7 +182,7 @@ class SimulatedAuthorizationControllerTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("outcome unknown")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(
-                        org.hamcrest.Matchers.containsString("\\"responseCode\\":\\"51\\""))));
+                        org.hamcrest.Matchers.containsString("responseCode"))));
     }
 
 }
