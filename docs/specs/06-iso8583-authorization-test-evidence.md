@@ -67,3 +67,11 @@ Added `SimulatedAuthorizationController` at `POST /api/v1/simulated-authorizatio
 ## Full HTTP → PostgreSQL integration (pending CI)
 
 New `SimulatedAuthorizationHttpIntegrationTest.authenticatedHttpReplayAndCollisionPersistOneEvaluationAndOutbox` added at code commit `be95fa023fc38e207042e125d8ad1b9931a0cc87`. This test uses real HTTP and API-key authentication with Testcontainers PostgreSQL/Redis to assert response replay, collision and single evaluation/outbox persistence. **Not yet CI-verified**. Record exact test result, source commit, failures/skips and run link before marking PASS. Disposable JPA schema is not production DDL validation.
+
+## CI #227 — failed infrastructure-dependent backend job (2026-11-13)
+
+- [Run #227](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43433056054), code SHA `be95fa023fc38e207042e125d8ad1b9931a0cc87`: **FAIL**, Build, Test & Coverage failed; PIT, Frontend and Terraform jobs succeeded.
+- **Observed standard backend result:** 288 tests, 0 failures, 1 error, 1 skipped. `SimulatedAuthorizationHttpIntegrationTest`: **1 test, 0 failures, 0 errors, 0 skipped**, proving the new real HTTP → PostgreSQL replay/collision scenario passed on this run.
+- **Actual failing test:** Existing `FraudServiceIntegrationTest` (16 tests, 0 assertion failures, 1 startup error). Kafka Testcontainers image `confluentinc/cp-kafka:7.7.1` exited with code **126** and timed out waiting for Kafka startup. This is a CI container-startup failure, not a proven Spec 06 HTTP defect. Root cause of exit 126 has not been independently established.
+- **Action:** Requested **rerun of failed jobs** for run #227, attempt 2. **Pending verification**; do not mark the overall workflow PASS until attempt 2 completes successfully.
+- **Boundary:** Even after a green rerun, the production DDL, process crash/restart, and STAN/replay-retention questions remain open. CI #227 targets an earlier code commit than the latest documentation head.
