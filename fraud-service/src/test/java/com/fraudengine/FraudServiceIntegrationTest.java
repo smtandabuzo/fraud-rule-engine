@@ -2,6 +2,8 @@ package com.fraudengine;
 
 import org.junit.jupiter.api.Test;
 import com.fraudengine.common.event.FraudEvaluationCompleted;
+import com.fraudengine.common.event.TransactionReceived;
+import com.fraudengine.kafka.consumer.TransactionEventConsumer;
 import com.fraudengine.common.kafka.Topics;
 import com.fraudengine.kafka.producer.FraudEvaluationOutboxWorker;
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
@@ -79,6 +81,7 @@ class FraudServiceIntegrationTest {
             .withExposedPorts(6379);
 
     @Autowired TestRestTemplate restTemplate;
+    @Autowired TransactionEventConsumer transactionEventConsumer;
     @Autowired FraudEvaluationRepository evaluationRepository;
     @Autowired FraudEvaluationOutboxRepository outboxRepository;
     @Autowired TransactionTemplate transactionTemplate;
@@ -410,6 +413,39 @@ class FraudServiceIntegrationTest {
                 factory.destroy();
             }
         }
+    }
+
+
+    @Test
+    void replayedTransactionReceivedCreatesOnlyOneEvaluationAndOneOutboxRow() {
+        String transactionId = "itg-duplicate-consumer-" + UUID.randomUUID();
+        var event = TransactionReceived.newBuilder()
+                .setTransactionId(transactionId)
+                .setExternalRef("EXT-" + transactionId)
+                .setCustomerId("synthetic-customer")
+                .setAccountId("synthetic-account")
+                .setMerchantId("synthetic-merchant")
+                .setMerchantCategory("5411")
+                .setAmount("150.00")
+                .setCurrency("ZAR")
+                .setCountryCode("ZA")
+                .setIpAddress(null)
+                .setOccurredAt(Instant.parse("2026-07-29T10:00:00Z"))
+                .build();
+
+        // Exercise the actual Kafka listener method and transactional evaluation
+        // service twice, against PostgreSQL, rather than mocking duplicate handling.
+        transactionEventConsumer.onTransactionReceived(event, 0, 100L);
+        transactionEventConsumer.onTransactionReceived(event, 0, 101L);
+
+        var evaluations = evaluationRepository.findAll().stream()
+                .filter(row -> transactionId.equals(row.getTransactionId())).toList();
+        var outboxRows = outboxRepository.findAll().stream()
+                .filter(row -> transactionId.equals(row.getTransactionId())).toList();
+        assertThat(evaluations).hasSize(1);
+        assertThat(outboxRows).hasSize(1);
+        assertThat(outboxRows.getFirst().getEvaluationId()).isEqualTo(evaluations.getFirst().getId());
+        assertThat(outboxRows.getFirst().getStatus()).isEqualTo("PENDING");
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
