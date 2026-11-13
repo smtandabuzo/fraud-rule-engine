@@ -106,3 +106,9 @@
 - Added review-only PostgreSQL DDL at `docs/sql/06-simulated-authorization-replays.sql`. It has **not** been applied. With production `ddl-auto=validate`, deployment requires an approved schema change first.
 - Limitations: no REST endpoint; no PostgreSQL-backed concurrency/rollback integration test; no real funds debit/reservation; context fingerprint includes timestamp and synthetic balance, so a retry with different context is deliberately rejected rather than replayed; no retention policy for STAN reuse; only ZAR synthetic profile. No exactly-once or production-readiness claim.
 - **CI verification pending for this increment.** Draft PR #3 remains unmerged.
+
+## PostgreSQL integration tests added — 2026-11-13
+
+- Added two tests to the existing Testcontainers-backed `FraudServiceIntegrationTest`: (1) identical authorization replay returns the committed response and produces one evaluation/outbox row, while changed simulation context is rejected; (2) outer transaction rollback removes the authorization replay snapshot, evaluation and outbox rows together.
+- These tests use the real Spring context and PostgreSQL Testcontainer (`ddl-auto=create-drop` in test only), unlike the prior mocked coordinator tests. They do not yet exercise simultaneous competing requests; concurrent advisory-lock behaviour still requires a dedicated test.
+- **CI verification pending** for this new commit. No schema DDL has been applied outside the disposable test database, and PR #3 remains unmerged.
