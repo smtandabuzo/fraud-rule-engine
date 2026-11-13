@@ -27,6 +27,11 @@ public class SimulatedAuthorizationWorkflow {
     public IsoAuthorizationResponse authorize(IsoAuthorizationRequest request, SimulationContext context) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(context, "context");
+        // Only the explicitly modelled ZAR test profile is supported at this stage.
+        if (!"710".equals(request.currencyCode()) || !"ZAR".equals(context.currencyAlpha())
+                || !"ZA".equals(context.countryCode())) {
+            throw new IllegalArgumentException("Unsupported or inconsistent synthetic currency profile");
+        }
         Transaction transaction = new Transaction(
                 request.replayKey(),
                 request.retrievalReferenceNumber(),
