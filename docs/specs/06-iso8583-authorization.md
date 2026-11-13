@@ -94,7 +94,15 @@
 ## Durable replay schema increment — 2026-11-13
 
 - Added JPA `AuthorizationReplayEntity` and `AuthorizationReplayRepository`, with a database primary key on synthetic replay identity and columns for request/context fingerprints, response code and creation time. Added a mapping-field unit test.
-- **Not yet operational:** the authorization workflow does not read/write the repository; there is no replay lock, atomic decision snapshot, or PostgreSQL concurrency test. These changes must not be described as functional persistent idempotency.
+- **Not yet operational:** the internal workflow itself does not read/write the repository; the new `DurableSimulatedAuthorizationService` coordinates replay locking, response persistence and fraud evaluation in one Spring transaction. PostgreSQL concurrency/integration tests remain outstanding. These changes must not be described as functional persistent idempotency.
 - **Deployment prerequisite:** production uses `ddl-auto=validate`, so an approved SQL DDL/schema deployment must create `simulated_authorization_replays` before this entity is deployed. No database migration was executed and no cloud/local infrastructure changed.
 - A durable response requires atomic transaction coordination with the fraud evaluation and outbox; ensure no committed fraud/outbox event can exist without the corresponding response snapshot for this simulation workflow. Handle concurrent same-key requests and collision rejection explicitly.
 - CI verification for this increment is pending.
+
+## Durable replay coordination implementation — 2026-11-13
+
+- Added `DurableSimulatedAuthorizationService.authorize` with `@Transactional` and PostgreSQL transaction-scoped advisory locking keyed by SHA-256-derived synthetic replay identity. Within that transaction it checks the stored request **and context** fingerprints, replays a matching stored response without calling fraud evaluation, or invokes the existing fraud workflow and flushes the response snapshot. The fraud evaluation/outbox service uses default transactional propagation and therefore joins this transaction in the configured Spring application. Any unchecked failure rolls the transaction back.
+- Added focused mock-based tests for first request, identical replay and changed-context collision. **These do not demonstrate real PostgreSQL concurrency or transaction rollback guarantees.** Advisory lock hash collisions serialize unrelated requests but do not cause identity confusion because the full key is checked in the repository.
+- Added review-only PostgreSQL DDL at `docs/sql/06-simulated-authorization-replays.sql`. It has **not** been applied. With production `ddl-auto=validate`, deployment requires an approved schema change first.
+- Limitations: no REST endpoint; no PostgreSQL-backed concurrency/rollback integration test; no real funds debit/reservation; context fingerprint includes timestamp and synthetic balance, so a retry with different context is deliberately rejected rather than replayed; no retention policy for STAN reuse; only ZAR synthetic profile. No exactly-once or production-readiness claim.
+- **CI verification pending for this increment.** Draft PR #3 remains unmerged.
