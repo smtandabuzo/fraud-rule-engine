@@ -129,3 +129,13 @@ This section records the latest observed verification results for cases that hav
 ### TC-06-018 verification checkpoint
 
 **PASS — [CI #257](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43451243517)** at exact commit `4a7aff9408cd7f81eb8ffb9a6f23fa13a0740281`. `SimulatedAuthorizationHttpIntegrationTest`: 2 tests, 0 failures/errors/skips. Standard fraud-service suite: 296 tests, 0 failures, 0 errors, 1 skipped. The original implementation-time CI PENDING note is historical. Scope remains a lost-response simulation, not a process-restart test.
+
+## TC-06-019 — Persisted authorization recovery across application-context restart (planned; not implemented)
+
+- **Purpose:** Establish a distinct restart boundary beyond TC-06-018's client-discarded-response scenario.
+- **Preconditions:** One PostgreSQL Testcontainer and Redis Testcontainer remain running across two **separate** Spring Boot application-context lifecycles; a deterministic synthetic request/context and API key are available. The database schema must not be dropped between lifecycles.
+- **Steps:** (1) Start context A with test-only schema creation and the outbox publisher disabled. (2) Submit the request via authenticated HTTP; verify replay, evaluation and outbox records committed. (3) Close context A. (4) Start context B against the **same PostgreSQL database** with `spring.jpa.hibernate.ddl-auto=validate`, not `create-drop`. (5) Retry the identical HTTP request through context B. (6) Compare the response and count persisted records.
+- **Expected:** Context B returns the exact original correlated response; one replay row, one evaluation and one outbox row exist for that identity. No second fraud evaluation is performed.
+- **Safety:** Avoid reusing the existing `@SpringBootTest` context with `create-drop` for this scenario, because closing it may delete the schema. Isolate startup/shutdown and test data from other integration tests.
+- **Boundary:** Closing/restarting Spring contexts within one test JVM is **not** equivalent to a JVM/process crash. A separate process-termination/fault-injection test would still be required for that stronger claim.
+- **Status:** PLANNED; NO IMPLEMENTATION OR CI EVIDENCE.
