@@ -21,3 +21,9 @@ Related: [Test cases](06-iso8583-authorization-test-cases.md) · [Specification]
 - The new closure-policy/documentation commits postdate CI #209. Obtain a new green run for the actual target head and reconcile exact test results before closure.
 
 Do not infer production readiness, exactly-once effects or complete ISO 8583 compatibility from these CI results.
+
+## CI #209 job and artifact inspection — 2026-11-13
+
+GitHub Actions API confirms all four jobs **success**: Build, Test & Coverage; Mutation Testing (PIT); Frontend Build & Tests; Terraform Format & Validate. Available (not expired at inspection): `surefire-reports`, `jacoco-report`, `pact-contracts`, `pit-mutation-report`. **The individual Surefire XML contents were not downloaded or inspected**, so test-by-test PASS counts and skips remain to be reconciled. This is workflow-level evidence, not per-scenario certification.
+
+Current documentation branch has advanced beyond the code SHA tested by #209. A new head-commit CI result is required before closing the specification. No live REST contract or crash-recovery evidence has been established.
