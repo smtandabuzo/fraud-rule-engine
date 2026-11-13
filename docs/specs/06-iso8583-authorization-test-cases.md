@@ -125,3 +125,7 @@ This section records the latest observed verification results for cases that hav
 - **Expected:** Retry returns HTTP 200 with the committed correlated response; exactly one evaluation and one outbox row for the replay identity.
 - **Boundary:** The first HTTP call completes and its response is deliberately discarded. This is not a JVM/process crash, network interruption, service restart, or commit-before-response fault injection. The latter remain open under S06-D04.
 - **Status:** IMPLEMENTED; CI PENDING.
+
+### TC-06-018 verification checkpoint
+
+**PASS — [CI #257](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43451243517)** at exact commit `4a7aff9408cd7f81eb8ffb9a6f23fa13a0740281`. `SimulatedAuthorizationHttpIntegrationTest`: 2 tests, 0 failures/errors/skips. Standard fraud-service suite: 296 tests, 0 failures, 0 errors, 1 skipped. The original implementation-time CI PENDING note is historical. Scope remains a lost-response simulation, not a process-restart test.
