@@ -128,3 +128,9 @@ Closure is governed by [SPEC-CLOSURE-GATE.md](SPEC-CLOSURE-GATE.md). **Status: O
 - [ ] Reconcile every acceptance criterion against executable tests and the actual branch implementation, including REST contract and missing end-to-end tests.
 - [x] Known limitations recorded in this specification, including absent REST endpoint, no real funds ledger, unapplied production DDL and outstanding recovery/retention decisions.
 - [ ] Review and approve closure explicitly; PR #3 remains draft and must not be merged on the basis of CI success alone.
+
+## Synthetic JSON REST boundary increment — CI pending
+
+- Added `POST /api/v1/simulated-authorizations`, restricted by `@PreAuthorize("hasRole('SYSTEM')")` and the existing API-key security filter. It accepts the ISO-like request and explicit synthetic simulation context, calls the durable replay service, and returns a correlated simulated response. This is **not** a raw ISO 8583 endpoint or issuer API.
+- Added six MVC slice tests for response correlation, 401 missing key, 403 analyst role, 400 invalid MTI, 409 replay collision and 400 unsupported simulation profile. No full HTTP/PostgreSQL integration test yet.
+- **CI pending**; do not mark REST acceptance complete before verification. Known limitations remain: caller-supplied balance, no real funds effect, unapplied deployment DDL, incomplete process recovery and STAN retention policy.
