@@ -157,4 +157,32 @@ class SimulatedAuthorizationControllerTest {
         }
     }
 
+
+    @Test
+    void databaseQueryTimeoutReturnsRetryableUnknownOutcomeNotDecline() throws Exception {
+        String sentinel = "synthetic-private-customer-444444";
+        when(service.authorize(any(), any())).thenThrow(
+                new org.springframework.dao.QueryTimeoutException("Timeout for " + sentinel));
+        mvc.perform(post(PATH).header("X-API-Key", "system-key")
+                .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("outcome unknown")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString(sentinel))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("\\"responseCode\\":\\"05\\""))));
+    }
+
+    @Test
+    void databaseLockFailureReturnsRetryableUnknownOutcomeNotDecline() throws Exception {
+        when(service.authorize(any(), any())).thenThrow(
+                new org.springframework.dao.CannotAcquireLockException("synthetic lock timeout"));
+        mvc.perform(post(PATH).header("X-API-Key", "system-key")
+                .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("outcome unknown")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("\\"responseCode\\":\\"51\\""))));
+    }
+
 }
