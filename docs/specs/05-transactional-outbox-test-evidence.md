@@ -11,7 +11,7 @@ This register records **observed CI results**, not anticipated outcomes. Executa
 | Kafka send failure retains pending row and schedules retry | `FraudEvaluationOutboxWorkerTest` failure scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
 | Simulated subsequent successful publication | `FraudEvaluationOutboxWorkerTest` recovery scenario | [Run #123](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43395843786) | PASS — unit test; broker mocked |
 | Concurrent PostgreSQL row claims skip locked events | `FraudServiceIntegrationTest.concurrentOutboxClaimsSkipRowsLockedByAnotherTransaction` | [Run #126](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43400717920) | PASS — CI #126, integration suite 7 tests, 0 failed, 0 skipped |
-| Real Kafka broker outage and recovery | Not yet implemented/verified | — | NOT VERIFIED |
+| Real Kafka broker outage and recovery | `FraudServiceIntegrationTest.pendingOutboxEventPublishesToRealKafkaAfterUnavailableBroker` | Awaiting CI | IMPLEMENTED, NOT VERIFIED — unreachable endpoint then real Kafka Testcontainer; no same-broker restart |
 | Local MS Conductor end-to-end verification | Not run by assistant | — | NOT VERIFIED |
 
 ## CI baseline and limitations
