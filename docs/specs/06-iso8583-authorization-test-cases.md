@@ -75,3 +75,11 @@ The following methods were inspected by name on branch commit `5a45b72add77c5063
 - **Expected:** HTTP 500 body does not expose the sentinel; controller log message and throwable proxy do not expose the sentinel. Assertions use AssertJ (not JVM-disabled `assert`).
 - **Implementation:** Unexpected RuntimeExceptions are translated to a generic error and a non-sensitive structured log message, without logging the original exception/stack trace in the controller. **CI PENDING.**
 - **Limitations:** Covers the controller's unexpected-error path only, not all services, MDC fields, third-party libraries, all request/response logging or full JSON encoder output. Broader privacy gate remains OPEN.
+
+## TC-06-015 — Sensitive exception details suppressed in 400 and 409 responses (CI pending)
+
+- **Automation:** `SimulatedAuthorizationControllerTest.invalidInputExceptionDoesNotExposeSensitiveData` and `replayCollisionExceptionDoesNotExposeSensitiveData`.
+- **Input:** Downstream `IllegalArgumentException` or `IllegalStateException` with synthetic customer/payment sentinel in the exception message.
+- **Expected:** HTTP 400/409 respectively; sentinel absent from response. These tests do not assert log content or cover third-party stack traces. **CI PENDING**.
+
+**Privacy review observation:** `ApiKeyAuthFilter` places `clientName` in MDC and logs the raw request URI for unauthorized requests. `logback-spring.xml` automatically includes all MDC fields and serializes throwable stack traces in JSON. Therefore full logging privacy cannot be certified from the controller-only tests. Review whether `clientName` is a safe pseudonym and whether any request URI/path variable can carry customer or payment data; add explicit negative log tests before closure.
