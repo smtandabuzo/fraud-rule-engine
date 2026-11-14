@@ -61,4 +61,20 @@ class GlobalExceptionHandlerPrivacyTest {
         assertThat(response.getBody().path()).isEqualTo("/api");
         assertThat(response.getBody().message()).doesNotContain(sentinel);
     }
+
+    @Test
+    void retryableDatabaseTimeoutPreservesSafeUnknownOutcomeContract() {
+        String sentinel = "synthetic-private-token-12345";
+        var exception = new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+                "Timeout for " + sentinel);
+        ResponseEntity<ErrorResponse> response =
+                handler.handleResponseStatus(exception, sensitiveRequest());
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().path()).isEqualTo("/api");
+        assertThat(response.getBody().message()).contains("outcome unknown")
+                .contains("retry identical request")
+                .doesNotContain(sentinel);
+    }
 }
