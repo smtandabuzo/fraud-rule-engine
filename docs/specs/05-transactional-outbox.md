@@ -93,3 +93,21 @@ Task 05 is developed on a separate branch based on Task 04, so it can proceed wi
 [CI #328](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43630454924) **PASS** at `e0b9e3d5f7ca7c6cfe5ce07ae31fe46cde5d7c0b`. The test-only `OutboxAckBeforeCommitJvmCrashIntegrationTest` passed (1/1; 59.56 s); backend suite 308 tests, 0 failures, 0 errors, 1 skipped; backend/coverage, frontend and Terraform succeeded. Together with TC-05-013, both the pending-row JVM restart and the Kafka-acknowledged-before-DB-status-commit JVM crash windows have CI evidence. The latter demonstrates **duplicate Kafka delivery with a stable evaluation identity**, not exactly-once semantics. Earlier deferral of this particular crash-window test is superseded.
 
 **Remaining operational limits:** no downstream completed-event consumer deduplication verification, no terminal retry exhaustion/DLQ, database locks held during Kafka acknowledgement, pre-commit publication metric increments, and no full production operational/migration readiness assessment. Core P0 and both JVM crash scenarios are verified; final user acceptance and merge remain separate.
+
+## Spec 05 closure reconciliation — producer/consumer responsibility (2026-11-14)
+
+**Decision:** Spec 05 owns **durable, at-least-once publication** of authentic `FraudEvaluationCompleted` events. **The service consuming those events owns deduplication and idempotent business effects.** Duplicate Kafka deliveries are an expected and tested consequence of the acknowledged-send / uncommitted-database-status crash window (TC-05-014). No exactly-once end-to-end guarantee is implied.
+
+| Responsibility | Owning boundary | Verification / disposition |
+| --- | --- | --- |
+| Atomically commit fraud evaluation and one logical outbox row | Fraud service / Spec 05 | Verified in existing atomicity/idempotency tests |
+| Publish authentic Avro event with stable transaction key and evaluation ID | Fraud service / Spec 05 | Verified in integration tests and TC-05-013/014 |
+| Recover PENDING rows after process death | Fraud service / Spec 05 | TC-05-013, CI #316 and #328 PASS |
+| Retry when Kafka acknowledged but DB PUBLISHED commit was lost | Fraud service / Spec 05 | TC-05-014, CI #328 PASS; duplicate Kafka records expected |
+| Prevent duplicate downstream state changes, external calls, notifications or ledger effects | **Each consuming service** | **Not implemented/verified in Spec 05.** Require a stable event identifier (evaluation ID for this contract), durable processed-event tracking or equivalent idempotent write, and atomic coupling of deduplication to the consumer's business effect |
+| Verify replay, concurrency and restart behaviour of the consuming service | **Consumer-owning specification** | **Follow-on acceptance tests required**; not a Spec 05 publication blocker |
+| Terminal retry exhaustion/DLQ, transaction-held locks, pre-commit metric semantics and production readiness | Fraud-service operational hardening | Deferred and documented; no production-ready claim |
+
+**Consumer contract for future implementation:** use the existing `FraudEvaluationCompleted.evaluationId` as the logical event identity, not Kafka offset, partition or delivery timestamp; preserve the existing Avro schema. On redelivery, a consumer must avoid applying the same evaluation outcome twice, including after consumer process restart and concurrent delivery. Where consumer effects involve a database, record the processed identity and apply the effect atomically; where effects involve external systems, use a documented idempotency mechanism and failure recovery. Verify duplicate delivery using TC-05-014's at-least-once scenario as motivation, but write the tests in the **owning consumer specification**. Do not invent a consumer or imply one is implemented.
+
+**Closure disposition:** Spec 05 **core P0 publication acceptance criteria are CI-verified and technically ready for user sign-off**, including both process crash windows. Consumer deduplication is an explicitly assigned downstream requirement, **not** an unfulfilled outbox guarantee. Operational hardening is deferred with stated limitations. Formal user acceptance and merging PR #3 remain separate; no automatic merge or production-readiness declaration.
