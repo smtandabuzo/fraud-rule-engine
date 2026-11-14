@@ -291,7 +291,7 @@ class FraudRuleControllerTest {
     @Test
     void updateConfig_unknownRule_returns404() throws Exception {
         when(proposalService.propose(eq("UNKNOWN_RULE"), any()))
-                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "No config found for rule: UNKNOWN_RULE"));
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Not Found"));
 
         mockMvc.perform(put("/api/v1/rules/UNKNOWN_RULE/config")
                         .with(csrf())
