@@ -281,3 +281,8 @@ This checkpoint supersedes historical `CI PENDING` statements for the specific c
 **No additional Spec 05 tests required:** TC-05-013/014 belong to the outbox publisher; TC-05-015–018 are deferred hardening. Downstream `FraudEvaluationCompleted` consumer deduplication belongs to the actual consuming service, not this authorization HTTP replay layer.
 
 **Pre-closure checklist:** exact latest-head CI, source-to-test reconciliation, explicit acceptance of exclusions, reviewer approval, and separate merge approval. Preserve test IDs and historical failures. Spec 07 must introduce TC-07 IDs only for new ATM state-machine/dispense boundaries.
+
+
+## Owner-approved Spec 06 P0 test catalogue closure — 2026-11-14
+
+**P0 ACCEPTED with explicit exclusions**, not blanket completion of every historical checkbox or deferred test. CI #391 passed at `1753351d9b4503fa82fd2bc338a2d286927d80f9`. Existing TC-06 mappings and separate CI #309 (TC-06-022) / #306 (TC-06-023) remain authoritative. SEC-X01/SEC-X02 global privacy and API compatibility review, production schema approval and replay-identity retention/reuse remain **DEFERRED**, not PASS. No new tests are introduced by this documentation commit. Spec 05 TC-05-015–018 remain deferred under Spec 05; do not duplicate them as Spec 07 work.
