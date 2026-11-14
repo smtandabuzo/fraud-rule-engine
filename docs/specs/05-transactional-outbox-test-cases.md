@@ -148,3 +148,11 @@ Added `OutboxJvmRestartRecoveryIntegrationTest` (commits `05880ca7059ab3e13cd770
 ### TC-05-013 verified outcome — CI #316 (2026-11-14)
 
 **PASS — [CI #316](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43572035394), commit `b006f86f5332f91089919047541f4419d03fd53c`.** `OutboxJvmRestartRecoveryIntegrationTest`: 1 test, 0 failures/errors/skips; backend 307 tests, 0 failures, 0 errors, 1 skipped; coverage, frontend and Terraform passed. Full JVM death followed by new-JVM pending-outbox publication on real Kafka, authentic Avro field correlation, committed `PUBLISHED` state and no duplicate business rows are verified. Earlier PLANNED/CI PENDING text is historical and superseded. The Kafka-ack-before-DB-status-commit crash window, downstream consumer deduplication and exactly-once semantics remain **unverified**.
+
+## TC-05-014 — Kafka acknowledgement followed by JVM death before PostgreSQL status commit
+
+- **Objective:** Demonstrate the documented at-least-once duplication window when Kafka has accepted an authentic `FraudEvaluationCompleted` event but the outbox `PUBLISHED` transition remains uncommitted.
+- **Test-only boundary:** `OutboxAckBeforeCommitPauseConfiguration` wraps the real outbox worker's transaction and pauses only after the worker's acknowledged-publication counter advances, before the transaction returns/commits. The parent kills the child JVM at that marker. No production fault injection is added.
+- **Expected:** First Kafka event is durable, outbox row remains `PENDING` in PostgreSQL, restart republishes an event with the same evaluation ID and transaction key, `PUBLISHED` eventually commits, and evaluation/outbox table counts remain one each. Duplicate Kafka messages are **allowed and expected**; no exactly-once or downstream deduplication claim.
+- **Implementation:** `OutboxAckBeforeCommitJvmCrashIntegrationTest` plus test-only transaction configuration; first pass committed on 2026-11-14.
+- **Status:** **IMPLEMENTED / CI PENDING.** CI #321 exposed a child-server Java source newline compilation issue, corrected in `ab680b60`. No green CI evidence for TC-05-014 yet. Keep TC-05-013 CI #316 PASS independent.
