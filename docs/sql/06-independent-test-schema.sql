@@ -27,7 +27,7 @@ CREATE TABLE fraud_evaluation_outbox (
  evaluated_at timestamptz NOT NULL, status varchar(16) NOT NULL,
  attempts integer NOT NULL, next_attempt_at timestamptz NOT NULL,
  created_at timestamptz NOT NULL, published_at timestamptz,
- last_error varchar(500), CONSTRAINT uk_fraud_outbox_evaluation UNIQUE(evaluation_id)
+ last_error varchar(500), claim_token uuid, lease_expires_at timestamptz, CONSTRAINT uk_fraud_outbox_evaluation UNIQUE(evaluation_id)
 );
 CREATE INDEX idx_fraud_outbox_due ON fraud_evaluation_outbox(status,next_attempt_at);
 
