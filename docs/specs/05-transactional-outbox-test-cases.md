@@ -204,3 +204,10 @@ Added `OutboxJvmRestartRecoveryIntegrationTest` (commits `05880ca7059ab3e13cd770
 
 - **Requirement:** Reviewed deployment migration, schema validation, alerts for pending age/dead-letter count, operator-controlled replay, access control, load/soak and restart drills, and rollback procedures.
 - **Status:** NOT VERIFIED. The independent SQL schema in `docs/sql/06-independent-test-schema.sql` is a test fixture, not a production migration.
+
+### TC-05-017 implementation checkpoint — initial lease persistence (2026-11-14)
+
+- Added nullable `claim_token` (UUID) and `lease_expires_at` (timestamp) to the outbox JPA entity, with `claim` and `clearClaim` transitions. Terminal and published transitions clear lease metadata. Claiming an active unexpired lease is rejected by the entity.
+- Updated the repository due-row query to select expired `IN_FLIGHT` leases as well as due `PENDING` rows, and updated the independent PostgreSQL test schema fixture.
+- Added `FraudEvaluationOutboxLeaseStateTest` covering initial claim, active-lease refusal, expired-lease replacement and terminal state cleanup.
+- **STATUS: PARTIAL IMPLEMENTATION / CI PENDING.** The worker still uses the original transaction-held Kafka send and has **not** yet been changed to commit the claim before Kafka I/O or to perform token-fenced finalisation. The new columns alone do not reduce database lock duration. No lease concurrency, crash, or production migration acceptance is claimed.
