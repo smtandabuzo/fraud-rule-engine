@@ -28,6 +28,10 @@ public class FraudEvaluationOutboxMetrics {
                 .description("Outbox rows moved to terminal dead-letter state").register(registry);
         Gauge.builder("fraud.outbox.dead.letter", repository, r -> r.countByStatus("DEAD_LETTER"))
                 .description("Outbox records requiring operator intervention").register(registry);
+        Gauge.builder("fraud.outbox.oldest.unpublished.age.seconds", repository,
+                        FraudEvaluationOutboxRepository::oldestUnpublishedAgeSeconds)
+                .description("Seconds since oldest PENDING or IN_FLIGHT outbox row was created")
+                .register(registry);
         Gauge.builder("fraud.outbox.pending", repository, r -> r.countByStatus("PENDING"))
                 .description("Current number of pending outbox records").register(registry);
     }
