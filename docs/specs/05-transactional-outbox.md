@@ -124,3 +124,13 @@ The user requested completion of all previously deferred operational considerati
 **Operator safety:** Never delete a dead-letter row to hide a failure. Investigate `last_error`, verify the destination broker/schema and whether an event may already have been delivered, and use an approved audited replay process preserving the original evaluation identity. Consumer deduplication remains consumer-owned. The independent Spec 06 schema file is a test fixture and must not be executed as an unreviewed production migration.
 
 **Status:** Spec 05 P0 publisher acceptance remains CI-verified on #328; expanded operational-hardening acceptance remains **OPEN** until TC-05-015 through TC-05-018 are independently verified.
+
+## Time-boxed Spec 05 disposition — 2026-11-14 (supersedes earlier hardening-open checkpoint)
+
+**Decision:** Stop expanding Spec 05 and return to Spec 06 after stabilising the branch. The original/default outbox publisher has passed its core P0 recovery tests, including TC-05-013 and TC-05-014 on CI #328. Latest branch CI #380 ([run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43639919494), commit `15788084a7963e8c9cb903699109233b772a00bd`) **PASS** for the committed implementation and tests; #375–#379 also passed. These successes do **not** establish the new lease publisher's real multi-instance PostgreSQL/Kafka recovery guarantees.
+
+**Default behaviour:** `FRAUD_OUTBOX_LEASE_ENABLED=false` preserves the previously verified legacy outbox worker. The opt-in `FraudEvaluationOutboxLeasePublisher` is an **experimental, unaccepted** implementation, not production-ready. Do not enable it in deployments without its separate acceptance suite and reviewed schema migration.
+
+**Deferred by explicit scope decision:** TC-05-017 multi-instance claim/fencing and lease-expiry crash integration, database-clock alignment, stress/soak; TC-05-018 approved migration, operator-authorised replay tooling, rollout/rollback drills and operational sign-off. Unit-level lease tests and migration/runbook proposals remain as documented design evidence, not production acceptance. Consumer deduplication remains consumer-owned.
+
+**Completion meaning:** Core P0 Spec 05 **technically verified and suitable to proceed to Spec 06**; expanded operational hardening **DEFERRED**, not passed. No exactly-once, production-readiness, or PR-merge claim. Prior historical paragraphs retain their original time-of-writing statuses and are superseded for current planning by this decision.
