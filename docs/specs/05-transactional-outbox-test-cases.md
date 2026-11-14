@@ -164,3 +164,7 @@ Added `OutboxJvmRestartRecoveryIntegrationTest` (commits `05880ca7059ab3e13cd770
 - CI #326 was **in progress** at the time of this documentation update. Do not treat successful frontend/Terraform jobs as proof of backend acceptance.
 - **Required evidence:** two authentic matching Kafka events (one before crash, one after restart), a committed PENDING row visible before the kill, one durable PUBLISHED row after recovery, and one evaluation/outbox database row. A test that times out, cannot start the child, or cannot observe the pre-commit marker is **not** a pass.
 - **Current status:** **IMPLEMENTED / CI PENDING**. No exactly-once or downstream deduplication claim.
+
+### TC-05-014 verified outcome — CI #328 (2026-11-14)
+
+**PASS / CI VERIFIED.** [CI #328](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43630454924), exact commit `e0b9e3d5f7ca7c6cfe5ce07ae31fe46cde5d7c0b`: `OutboxAckBeforeCommitJvmCrashIntegrationTest` 1 test, 0 failures/errors/skips, 59.56 s; backend 308 tests, 0 failures/errors, 1 skipped; backend coverage, frontend and Terraform passed. The test observes Kafka acknowledgement before PostgreSQL outbox status commit, kills the JVM, restarts it, observes at least two correlated authentic Avro events, verifies durable `PUBLISHED` status and exactly one evaluation/outbox row. CI #326 and #327 also passed after the literal-newline fix. Prior CI-pending statements are superseded. **At-least-once Kafka publication verified; downstream deduplication and exactly-once processing remain unverified.**
