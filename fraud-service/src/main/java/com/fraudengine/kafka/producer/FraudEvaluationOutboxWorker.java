@@ -12,6 +12,8 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
@@ -56,7 +58,18 @@ public class FraudEvaluationOutboxWorker {
                     kafkaTemplate.send(Topics.FRAUD_EVALUATION_COMPLETED, row.getTransactionId(), event)
                             .get(Math.max(1, ackTimeoutSeconds), TimeUnit.SECONDS);
                     row.markPublished(Instant.now());
-                    metrics.published();
+                    metrics.acknowledged();
+                    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                metrics.published();
+                            }
+                        });
+                    } else {
+                        // Unit-test transaction stubs have no Spring synchronization.
+                        metrics.published();
+                    }
                 } catch (Exception ex) {
                     int attempt = row.getAttempts() + 1;
                     long capSeconds = Math.min(300L, 1L << Math.min(attempt, 8));
