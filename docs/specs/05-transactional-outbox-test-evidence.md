@@ -78,3 +78,12 @@ Added focused unit assertions for outbox publication/failure counters, PostgreSQ
 ### Final Spec 05 CI verification — #189 (2026-11-13)
 
 [CI #189](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43412889345) **PASS**: all four jobs (backend/tests/coverage, PIT, frontend, Terraform). Fraud-service **261 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Focused outbox metric counter/gauge/tag tests and bounded exponential retry/backoff assertions passed. Earlier notes saying CI or metrics assertions were pending are historical and superseded by this result. No full JVM restart or downstream completed-event deduplication test was added; no exactly-once or production-readiness claim. Core P0 scope verified, user acceptance and PR merge remain separate.
+
+
+## Authoritative merged-baseline evidence and closure — 2026-11-14
+
+**PR #2 MERGED:** 2026-11-13, merge commit `4b1b0cd14abeeab53534cf844a9c067c20f9d2b2`. **Core P0 status: CLOSED on `main`**, limited to the merged transactional-outbox scope. Pre-merge CI #189 ([run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43412889345)) passed all four jobs, with 261 fraud-service tests (0 failures, 0 errors, 1 skipped), 12 integration tests (0 failures/errors/skips) and coverage; PR #2's description additionally records final-head CI #193 ([run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43418522804)) as passing. No exactly-once or production-ready claim.
+
+**Additional evidence, not part of the PR #2 merge commit:** CI #316 (TC-05-013 pending-row full-JVM restart) and CI #328 (TC-05-014 Kafka-ack/DB-status crash) ran against subsequent `spec/06-iso8583-authorization` development. Later TC-05-015–018 prototype/hardening work and CI #380 likewise belong to that branch until separately merged. These later tests do not change the historical contents of `main`.
+
+**Residual risks/ownership:** downstream consumers deduplicate by logical evaluation identity and couple deduplication to business effects; no consumer-side exactly-once assurance is claimed. Terminal retry/dead-letter operations, metric rollback verification, opt-in lease multi-instance recovery, production migration and operational readiness are explicitly deferred. Core P0 closure does not accept or deploy those features. Historical 'PR unmerged' notes above are superseded for present status.
