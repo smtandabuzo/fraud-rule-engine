@@ -71,3 +71,20 @@ DE90 institution IDs are **profile-defined synthetic identifiers**, consistently
 ## Dependencies
 - Task 06 domain/assessment compatibility and Task 09 transaction persistence/reversal state machine.
 - Task 08 simulator uses this same documented profile.
+
+
+## Implementation kickoff and cross-spec ownership gate — 2026-11-14
+
+**Starting baseline:** Spec 06 PR #3 merged into `main` at `0d94045d622b31c1716e642b375a702470ceaa42`. This specification proceeds on branch `spec/07-iso8583-atm-profile`. The earlier text 'no implementation or tests yet' remains accurate at kickoff; this appendix is design/test planning, not a claim of executable functionality.
+
+**Spec 07 owns:** strict project-specific binary-bitmap/ASCII-field codec, 2-byte big-endian TCP framing, supported MTI/DE profile validation, correlated 0200/0210 and 0420/0430 message contracts, bounded frame and read timeouts, rejection of unsupported fields, safe synthetic-only diagnostics. Implement the smallest testable protocol library and loopback transport adapter before any ATM state machine.
+
+**Must REUSE, not reimplement:** Spec 06 synthetic authorization request identity, fraud adapter, funds policy, durable HTTP replay and failure semantics; Spec 05 transactional fraud outbox and recovery. Spec 07 may map validated profile fields into the existing authorization boundary but must not create a second fraud evaluation or duplicate persisted authorization response/replay logic.
+
+**Other owners:** Spec 08 headless ATM client, dispense success/failure and scenario runner; Spec 09 payment lifecycle, durable payment state, reversal processing and reconciliation. Spec 07 tests DE90 encoding/correlation **format**, not reversal business effects. The earlier profile's 'protocol simulator exercises actual payment/fraud path' criterion is an integration dependency requiring Specs 08–09, not an isolated Spec 07 P0 codec closure gate.
+
+**Protocol choices to verify before implementation:** unsigned 2-byte network-order length prefix excluding the prefix; ASCII MTI; 8-byte primary bitmap and 8-byte secondary only for DE90; fixed and LLVAR field lengths; strict field order, unsupported-field rejection, maximum frame size, valid numeric dates/amount/currency; synthetic trusted context rather than PAN/PIN/track. No real ISO certification or production network-security claim.
+
+**First acceptance sequence:** TC-07-001 codec golden 0200/0210; TC-07-002 0420/0430 and DE90 secondary bitmap; TC-07-003 fragmentation/coalescing and frame-size bounds; TC-07-004 invalid bitmap/field/date/amount/currency/MTI; TC-07-005 correlation/retransmission identity without duplicate authorization effects; TC-07-006 log/privacy synthetic sentinel and malformed input; TC-07-007 loopback adapter -> existing Spec 06 authorization with explicit mapping and safe unknown outcome. No TC-07 test is PASS at kickoff. Record executable class/method, CI SHA, run URL and exclusions in dedicated catalogue/evidence files before closure.
+
+**Safety:** never infer physical cash dispensing from fraud APPROVED or ISO response code alone. No real cardholder data, PAN, PIN, track, issuer network, proprietary ATM protocol or physical device operation. PR requires explicit acceptance and merge approval under `SPEC-CLOSURE-GATE.md`.
