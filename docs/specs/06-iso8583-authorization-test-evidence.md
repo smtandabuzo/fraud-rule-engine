@@ -174,3 +174,11 @@ Fixes: `8bf1f0deb7bf189df6f89f646707b0d50cef2925` restores safe generic HTTP 503
 - **TC-06-023 prerequisite:** `AuthorizationReplayDdlIntegrationTest` ran 1 test, 0 failures/errors/skips, executing reviewed replay DDL independently in PostgreSQL and testing constraints. **Only replay-table DDL subtest is PASS**; complete independently applied schema and Hibernate `validate` remain NOT IMPLEMENTED.
 - **Historical failures:** CI #290–#294 failed due to missing `X-Spec06-Test-Pause` header in the new test; CI #295 and #296 both succeeded after the correction. Earlier failure evidence is retained; it is not rewritten as a pass.
 - **Scope:** Spec 06 remains OPEN; PR #3 remains draft/unmerged; PIT is manual-only and not part of this run.
+
+## CI #305 — independent full-schema validation verified (2026-11-14)
+
+- [CI #305](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43571098748), exact commit `93fda32603f86bd27f3dfe8feacfc13d36cbce27`: overall SUCCESS.
+- `AuthorizationIndependentSchemaIntegrationTest`: **1 test, 0 failures, 0 errors, 0 skipped** (5.521 s). The test executes `docs/sql/06-independent-test-schema.sql` through JDBC before application startup, boots Spring/Hibernate with `ddl-auto=validate`, then verifies authenticated authorization replay and one replay/evaluation/outbox record.
+- Backend suite: **305 tests, 0 failures, 0 errors, 1 skipped**; JaCoCo check and build SUCCESS. Frontend and Terraform also SUCCESS.
+- **Scope:** TC-06-023 independently applied complete-schema fixture plus Hibernate validation and positive replay is CI PASS. The later explicit rollback assertion (commit `20886318`) is **not covered by CI #305** and remains pending its own run. The SQL fixture is not an approved production migration.
+- **TC-06-022:** separate-process JVM crash/recovery tests were added after this run and remain CI PENDING. Do not claim crash recovery from CI #305.
