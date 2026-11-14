@@ -35,7 +35,7 @@ public class OutboxAckBeforeCommitPauseConfiguration {
                                     frame.getClassName().equals(
                                             "com.fraudengine.kafka.producer.FraudEvaluationOutboxWorker")
                                             && frame.getMethodName().equals("publishDue")));
-                    double before = registry.counter("fraud.outbox.published").count();
+                    double before = registry.counter("fraud.outbox.acknowledged").count();
                     action.accept(status);
                     if (!fromWorker || registry.counter("fraud.outbox.published").count() <= before) {
                         return;
