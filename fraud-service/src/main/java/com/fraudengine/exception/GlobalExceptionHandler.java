@@ -105,8 +105,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleResponseStatus(ResponseStatusException ex, HttpServletRequest request) {
         HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+        String message = status == HttpStatus.SERVICE_UNAVAILABLE
+                ? "Synthetic authorization outcome unknown; retry identical request"
+                : status.getReasonPhrase();
         return ResponseEntity.status(status)
-                .body(ErrorResponse.of(status, status.getReasonPhrase(), "/api"));
+                .body(ErrorResponse.of(status, message, "/api"));
     }
 
     @ExceptionHandler(Exception.class)
