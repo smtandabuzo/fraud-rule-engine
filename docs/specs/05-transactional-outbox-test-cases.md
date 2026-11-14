@@ -211,3 +211,10 @@ Added `OutboxJvmRestartRecoveryIntegrationTest` (commits `05880ca7059ab3e13cd770
 - Updated the repository due-row query to select expired `IN_FLIGHT` leases as well as due `PENDING` rows, and updated the independent PostgreSQL test schema fixture.
 - Added `FraudEvaluationOutboxLeaseStateTest` covering initial claim, active-lease refusal, expired-lease replacement and terminal state cleanup.
 - **STATUS: PARTIAL IMPLEMENTATION / CI PENDING.** The worker still uses the original transaction-held Kafka send and has **not** yet been changed to commit the claim before Kafka I/O or to perform token-fenced finalisation. The new columns alone do not reduce database lock duration. No lease concurrency, crash, or production migration acceptance is claimed.
+
+### TC-05-017 worker implementation checkpoint — opt-in lease publisher (2026-11-14)
+
+- Added `FraudEvaluationOutboxLeasePublisher`: claim transaction commits `IN_FLIGHT` and unique token; Kafka I/O occurs after claim commit; finalisation/failure uses a separate transaction with a pessimistic row lock and exact token comparison. Expired leases can be reclaimed via repository due query.
+- Added mutually exclusive publisher conditions and `FRAUD_OUTBOX_LEASE_ENABLED=false` default. **Do not enable the new publisher yet**: the independent test schema has lease fields but a reviewed production migration has not been created.
+- **Status: IMPLEMENTED PROTOTYPE / CI PENDING / NOT ACCEPTED.** No real concurrent publisher/lease-expiry/crash/soak acceptance tests have yet passed for the new worker. The old worker remains default. TC-05-013/014 currently target the old worker's transaction boundary and must be adapted or supplemented for the lease publisher.
+- **Safety checks still required:** lease duration relative to batch size and ack timeout; claim token fencing under race; committed retry/dead-letter transitions; consumer-owned deduplication; pending-age monitoring; production migration and operational sign-off.
