@@ -15,7 +15,7 @@ The fraud service writes a real evaluation and its publication intent in one Pos
 - `fraud.outbox.failed`: send attempts deferred after failure; investigate sustained increases.
 - `fraud.outbox.acknowledged`: broker-acknowledged sends; can include sends whose database status update later rolls back.
 - `fraud.outbox.published`: committed PUBLISHED transitions (registered after transaction commit).
-- **Pending age** is not yet exposed as a dedicated metric; do not configure a nonexistent alert. Add and verify it before production approval.
+- `fraud.outbox.oldest.unpublished.age.seconds`: age in seconds of oldest `PENDING` or `IN_FLIGHT` row, zero when none; implemented, **CI verification pending**. Proposed warning: >600 seconds sustained for 5 minutes; proposed critical: >1800 seconds sustained for 5 minutes. Tune from observed baseline and SLO before production.
 - Metrics are process-local counters; a process restart resets them. Use database status and monitoring history for reconciliation.
 
 ## Safe diagnosis (read-only)
@@ -42,7 +42,7 @@ Do not export customer IDs, credentials, raw event payloads or payment details i
 6. After a controlled recovery, verify matching Kafka events, eventual database PUBLISHED status, absence of duplicate evaluation rows, and idempotent effects in each downstream consumer.
 
 ## Deployment and rollback gates (NOT SATISFIED)
-- Produce and review a versioned PostgreSQL migration for all new entity fields/indexes, including pre-existing data, rolling deployments, backup and rollback. The independent Spec 06 SQL schema is **test-only** and must not be applied as a production migration.
+- Review the **proposal only** in `docs/sql/05-outbox-lease-migration-proposal.sql`; it is not an approved or executed production migration. Produce and review a versioned PostgreSQL migration for all new entity fields/indexes, including pre-existing data, rolling deployments, backup and rollback. The independent Spec 06 SQL schema is **test-only** and must not be applied as a production migration.
 - Verify `spring.jpa.hibernate.ddl-auto=validate` against the migrated schema before deployment; do not use `update` for production.
 - Confirm broker security, secret handling, network policy, database least privilege, Kafka topic retention, and telemetry permissions.
 - Verify concurrent worker claims, JVM crash windows, terminal retry exhaustion in PostgreSQL, metrics rollback behaviour, operational replay, pending-age alert, load/soak tests and rollback drill.
