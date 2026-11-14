@@ -182,3 +182,7 @@ Fixes: `8bf1f0deb7bf189df6f89f646707b0d50cef2925` restores safe generic HTTP 503
 - Backend suite: **305 tests, 0 failures, 0 errors, 1 skipped**; JaCoCo check and build SUCCESS. Frontend and Terraform also SUCCESS.
 - **Scope:** TC-06-023 independently applied complete-schema fixture plus Hibernate validation and positive replay is CI PASS. The later explicit rollback assertion (commit `20886318`) is **not covered by CI #305** and remains pending its own run. The SQL fixture is not an approved production migration.
 - **TC-06-022:** separate-process JVM crash/recovery tests were added after this run and remain CI PENDING. Do not claim crash recovery from CI #305.
+
+## CI #306 — independent-schema rollback assertion verified (2026-11-14)
+
+[CI #306](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43571208511) **SUCCESS**, exact branch head `208863186eab84d63079e4b8fae2246eca3f7aa6`. `AuthorizationIndependentSchemaIntegrationTest`: **1 test, 0 failures/errors/skips** (4.982 s). Its expanded implementation applies independent SQL, inserts a replay snapshot inside a JDBC transaction, rolls back, checks absence from a separate connection, starts Spring with Hibernate `ddl-auto=validate`, and verifies authenticated authorization/replay with one durable replay/evaluation/outbox row. Backend **305 tests, 0 failures, 0 errors, 1 skipped**; build SUCCESS. The SQL remains a test fixture, not an approved production migration. TC-06-022 child-JVM crash/restart implementation was committed after this run and is not covered by CI #306.
