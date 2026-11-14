@@ -80,7 +80,16 @@ public class FraudEvaluationOutboxWorker {
                     metrics.failed();
                     if (attempt >= Math.max(1, maxAttempts)) {
                         row.markDeadLetter(ex.getClass().getSimpleName());
-                        metrics.exhausted();
+                        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                                @Override
+                                public void afterCommit() {
+                                    metrics.exhausted();
+                                }
+                            });
+                        } else {
+                            metrics.exhausted();
+                        }
                     } else {
                         row.scheduleRetry(Instant.now().plusMillis(capSeconds * 1000 + jitterMs),
                                 ex.getClass().getSimpleName());
