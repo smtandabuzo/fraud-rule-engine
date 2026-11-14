@@ -232,3 +232,10 @@ Added `OutboxJvmRestartRecoveryIntegrationTest` (commits `05880ca7059ab3e13cd770
 | TC-05-018 | Runbook, age metric and review-only migration proposal committed; operational approval/deployment/replay/load tests DEFERRED |
 
 **Decision:** Freeze Spec 05 scope and continue Spec 06. Do not introduce more Spec 05 scenarios unless a CI regression compromises default P0 behaviour. Keep all deferred cases discoverable for a later hardening phase. No user-approved PR #3 merge.
+## Merged Spec 05 core P0 closure — 2026-11-14
+
+**Disposition: CLOSED for the scope merged in PR #2** (merge commit `4b1b0cd14abeeab53534cf844a9c067c20f9d2b2`, 2026-11-13). Existing core P0 catalogue entries are supported by the pre-merge CI #189 and final PR-head CI #193; prior 'unmerged' or 'pending acceptance' notes are historical, not current merge status. This closure does **not** mark deferred tests PASS.
+
+**Branch-sensitive traceability:** TC-05-013 and TC-05-014 were later verified in CI #316/#328 on `spec/06-iso8583-authorization`, after PR #2 merged; they are additional branch evidence, not part of the merged commit. TC-05-015 (terminal retry), TC-05-016 (post-commit metrics), TC-05-017 (experimental lease publisher) and TC-05-018 (operational readiness) are deferred or partially verified **on that later branch**, not required for core P0 closure and not automatically incorporated into `main`.
+
+**Ownership:** `FraudEvaluationCompleted` delivery is at-least-once. A consuming service—not the outbox publisher—owns deduplication and atomic idempotent effects. Do not create duplicate TC-05 tests in Specs 06+; test only new authorization/consumer boundaries under their owning specifications.
