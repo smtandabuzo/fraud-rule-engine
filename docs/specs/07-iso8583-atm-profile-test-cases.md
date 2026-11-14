@@ -4,12 +4,19 @@
 
 | ID | Requirement / scenario | Expected acceptance | Status |
 | --- | --- | --- | --- |
-| TC-07-001 | 0200/0210 golden-message codec | Deterministic round-trip and valid primary bitmap, fixed/variable lengths | NOT IMPLEMENTED |
-| TC-07-002 | 0420/0430, DE90 | Secondary bitmap and original-data n42 round-trip, strict correlation fields | NOT IMPLEMENTED |
-| TC-07-003 | TCP stream framing | Unsigned 2-byte length; fragmented/coalesced frames; maximum-size rejection | NOT IMPLEMENTED |
+| TC-07-001 | 0200/0210 golden-message codec | Deterministic round-trip and valid primary bitmap, fixed/variable lengths | IMPLEMENTED — CI PENDING |
+| TC-07-002 | 0420/0430, DE90 | Secondary bitmap and original-data n42 round-trip, strict correlation fields | IMPLEMENTED — CI PENDING |
+| TC-07-003 | TCP stream framing | Unsigned 2-byte length; fragmented/coalesced frames; maximum-size rejection | PARTIAL — CI PENDING |
 | TC-07-004 | Strict malformed input | Invalid MTI, unsupported bit, date, amount, currency, length or missing DE rejected safely | NOT IMPLEMENTED |
 | TC-07-005 | Protocol correlation/retransmission | Response retains correct STAN/RRN/terminal/currency; identical replay preserves outcome, conflicting duplicate rejected by existing Spec 06 logic | NOT IMPLEMENTED |
 | TC-07-006 | Privacy/security | Synthetic-only fixtures; no raw frame or sensitive identifiers in logs; bounded timeouts | NOT IMPLEMENTED |
 | TC-07-007 | Loopback authorization adapter | Validated 0200 maps to existing Spec 06 authorization; declines/unknown never imply dispense | NOT IMPLEMENTED |
 
 **Excluded:** ATM client/scenario runner/dispense (Spec 08); durable payment lifecycle and reversal business effects (Spec 09); Spec 05 outbox crash/retry and Spec 06 replay implementation (reuse, no duplicate test IDs). All test methods and CI evidence are pending.
+
+## Implementation mapping — first codec slice
+
+- **TC-07-001:** `AtmProfileCodecTest.tc07001RequestAndResponseGoldenRoundTrip` — 0200/0210 round trips and framing, not yet independent byte-for-byte golden fixture.
+- **TC-07-002:** `AtmProfileCodecTest.tc07002ReversalSecondaryBitmapAndOriginalData` — 0420/0430 DE90 and secondary bitmap round trips; business reversal correlation remains Spec 09.
+- **TC-07-004:** `AtmProfileCodecTest.tc07004RejectsUnsupportedFieldTruncationAndInvalidAmount` — partial malformed-input coverage; expand invalid dates, unsupported bitmap bits, malformed response and currency cases.
+- **All three:** source in `transaction-service/src/main/java/com/fraudengine/transaction/iso8583/AtmProfileCodec.java`; tests in `transaction-service/src/test/java/com/fraudengine/transaction/iso8583/AtmProfileCodecTest.java`. CI pending; no acceptance PASS claimed.
