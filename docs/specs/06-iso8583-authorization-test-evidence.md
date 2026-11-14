@@ -163,3 +163,14 @@ Fixes: `8bf1f0deb7bf189df6f89f646707b0d50cef2925` restores safe generic HTTP 503
 [CI #286](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43567425935) completed **SUCCESS** at exact branch commit `6a960f6d0bb9071bd64c77c3f2f1729723934004`. Jobs: backend Build, Test & Coverage **PASS**; Frontend Build & Tests **PASS**; Terraform Format & Validate **PASS**. Fraud-service Surefire summary: **302 tests, 0 failures, 0 errors, 1 skipped**. JaCoCo reported **all coverage checks met**. Maven reactor reported **BUILD SUCCESS**. PIT is manual-only and **was not executed** in this run. This verifies the committed security/HTTP regression corrections through that SHA, superseding CI #279–#284 failures; it does not establish crash-after-commit SIGKILL, real PostgreSQL/network fault injection, production DDL migration execution, replay-identity reuse, or full cross-service privacy certification.
 
 **Closure disposition: OPEN.** S06-D04 abrupt process termination, S06-D05 production-like retention/reuse policy, S06-D06 independently applied schema validation, and API error-message compatibility review remain explicit gates or limitations. PR #3 stays draft/unmerged pending review and approval.
+
+## CI #296 — post-commit response gate and independent replay DDL verified (2026-11-14)
+
+- **Run:** [CI #296](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43568982492)
+- **Exact tested commit:** `42ab525c70eb21caf0ba789a0ff9fd94d86195dd`
+- **Overall:** SUCCESS; backend Build, Test & Coverage, Frontend Build & Tests, and Terraform Format & Validate all SUCCESS.
+- **Backend:** 304 tests, 0 failures, 0 errors, 1 skipped; JaCoCo check passed.
+- **TC-06-022 prerequisite:** `SimulatedAuthorizationHttpIntegrationTest` ran 3 tests, 0 failures/errors/skips, including `committedRowsAreVisibleWhileHttpResponseIsWithheld`. Missing test header fixed at `510ca9f91de8592d3bd3f223682c2050eb5a58ce`. **Only the post-commit visibility subtest is PASS**; true child-JVM termination/restart remains NOT IMPLEMENTED.
+- **TC-06-023 prerequisite:** `AuthorizationReplayDdlIntegrationTest` ran 1 test, 0 failures/errors/skips, executing reviewed replay DDL independently in PostgreSQL and testing constraints. **Only replay-table DDL subtest is PASS**; complete independently applied schema and Hibernate `validate` remain NOT IMPLEMENTED.
+- **Historical failures:** CI #290–#294 failed due to missing `X-Spec06-Test-Pause` header in the new test; CI #295 and #296 both succeeded after the correction. Earlier failure evidence is retained; it is not rewritten as a pass.
+- **Scope:** Spec 06 remains OPEN; PR #3 remains draft/unmerged; PIT is manual-only and not part of this run.
