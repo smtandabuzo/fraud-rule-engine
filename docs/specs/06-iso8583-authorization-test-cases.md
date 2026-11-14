@@ -163,3 +163,40 @@ Added `SimulatedAuthorizationContextRestartIntegrationTest.committedReplaySurviv
 - **Expected:** Preserve HTTP 500/409 status respectively; use fixed `/api` error path; omit sentinel from response message.
 - **Implementation:** `GlobalExceptionHandler` updated at `a75c838be6aa30231a04534e63711db272919567` to avoid untrusted URI and raw exception detail in error bodies and log messages; focused test committed at `c0ea5ff734b1bf11bc4b98b5bc3fd973d82d9135`.
 - **Status:** IMPLEMENTED / CI PENDING. **Limitations:** Tests do not inspect emitted log events, complete JSON output, all handler branches, or other loggers. Replacing detailed validation/error messages with generic text may affect existing clients; compatibility regression review required. SEC-X01 remains open.
+
+## Test-case register reconciliation — 2026-11-14
+
+This checkpoint supersedes stale implementation-time `CI PENDING` markers **only for test methods already present at the verified commit**. It does not convert unimplemented tests into passing tests.
+
+**Verified baseline:** [CI #286](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43567425935), exact commit `6a960f6d0bb9071bd64c77c3f2f1729723934004`, all standard jobs PASS; fraud-service **302 tests, 0 failures, 0 errors, 1 skipped**, JaCoCo checks PASS. CI #285 also PASS at `33593e5bcfc5c49ad8375d30206b7913d01d63d8`. PIT is manual-only and was not run.
+
+| Test case | Reconciled status | Evidence / limitation |
+| --- | --- | --- |
+| TC-06-001–TC-06-016 | Existing implemented cases retained; previously recorded per-case CI checkpoints remain authoritative | CI #286 is a suite-level green checkpoint, not independent new fault-injection proof for every scenario. |
+| TC-06-017 | PASS (mocked timeout/lock exception -> safe HTTP 503 unknown outcome) | CI #286; corrected global handler and contract test. Actual PostgreSQL/network timeout injection NOT verified. |
+| TC-06-018 | PASS (discarded successful response and identical HTTP retry) | CI #257 and suite-level CI #286. NOT a JVM crash. |
+| TC-06-019 | PASS (sequential Spring contexts with shared PostgreSQL in one JVM) | CI #263 and suite-level CI #286. NOT abrupt process termination. |
+| TC-06-020 | PASS (focused JSON encoder MDC allowlist) | CI #286; does not load production XML or certify all logs. |
+| TC-06-021 | PASS (global exception response-path/message suppression and focused log-event checks) | CI #286; compatibility and full logging privacy review remain open. |
+
+**Additional regression:** `SimulatedAuthorizationHttpIntegrationTest.authenticatedHttpReplayAndCollisionPersistOneEvaluationAndOutbox` was extended at `caee67233309664f09f2099f445283c608138dab` to assert a changed DE4 amount with identical terminal/STAN/RRN returns HTTP 409. This commit postdates CI #286; **CI verification pending** for that additional assertion.
+
+## TC-06-022 — Abrupt JVM termination after authorization commit, before HTTP response (PLANNED)
+
+- **Purpose:** Demonstrate recovery across an actual process boundary rather than only a lost client response (TC-06-018) or same-JVM application-context restart (TC-06-019).
+- **Preconditions:** Dedicated, isolated PostgreSQL and Redis; a separate service JVM; deterministic unique synthetic request and API key; outbox publishing disabled for deterministic row counts; test-only commit-to-response pause/hook in the HTTP request lifecycle **after transaction completion**, never inside an uncommitted `@Transactional` method.
+- **Steps:** Start service subprocess against retained PostgreSQL; send authorization; confirm durable replay/evaluation/outbox commit using an independent DB connection while the HTTP response is withheld; forcibly terminate JVM; start fresh service subprocess against the same DB with Hibernate `validate`; retry identical request; compare response with committed snapshot and query persisted counts.
+- **Expected:** Original caller sees no usable response; retry returns the committed correlated response; exactly one replay, one evaluation and one outbox record for that identity; no second evaluation.
+- **Safety / boundary:** Test-only fault hook must not be exposed in production or through an unauthenticated API. Verify the actual after-commit boundary; a delay before commit or orderly Spring-context close does **not** satisfy this case.
+- **Status:** **PLANNED / NOT IMPLEMENTED / NO CI EVIDENCE.** Tracks S06-D04.
+
+## TC-06-023 — Independently applied PostgreSQL schema and Hibernate validation (PLANNED)
+
+- **Purpose:** Test deployment-like database setup without Hibernate generating the schema under test.
+- **Preconditions:** Disposable PostgreSQL instance, versioned reviewed SQL DDL covering replay/evaluation/outbox objects and constraints, explicit migration/application order, and Spring startup with `spring.jpa.hibernate.ddl-auto=validate`.
+- **Steps:** Create an empty database; apply reviewed SQL independently of Hibernate; start application in validation mode; execute authenticated authorization and exact replay; verify unique replay identity and atomic evaluation/outbox effects; exercise rollback/failure case; inspect database constraints.
+- **Expected:** SQL application succeeds, Hibernate validation succeeds without altering schema, replay and failure cases preserve expected durable rows and uniqueness; DDL discrepancies fail the test.
+- **Boundary:** Does not prove actual production deployment, historical migration upgrades or full issuer integration.
+- **Status:** **PLANNED / NOT IMPLEMENTED / NO CI EVIDENCE.** Tracks S06-D06.
+
+**Outstanding design gate S06-D05:** STAN/RRN retention and reuse remain fail-closed; no TTL/reuse automation or test evidence is claimed. API 400/404 compatibility and broader security/privacy review also remain open. Spec 06 and PR #3 remain open/draft.
