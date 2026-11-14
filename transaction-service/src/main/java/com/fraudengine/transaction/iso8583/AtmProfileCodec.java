@@ -3,7 +3,6 @@ package com.fraudengine.transaction.iso8583;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
-import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.MonthDay;
 import java.util.Arrays;
@@ -100,7 +99,7 @@ public final class AtmProfileCodec {
             throw new IllegalArgumentException("Missing local date/time");
         if ((mti.equals("0210") || mti.equals("0430")) != fields.containsKey(39))
             throw new IllegalArgumentException("Response code mismatch");
-        if (mti.equals("0420") != fields.containsKey(90))
+        if ((mti.equals("0420") && !fields.containsKey(90)) || ((mti.equals("0200") || mti.equals("0210")) && fields.containsKey(90)))
             throw new IllegalArgumentException("Original data mismatch");
         if (mti.equals("0200") && !fields.get(3).equals("010000"))
             throw new IllegalArgumentException("Unsupported processing code");
