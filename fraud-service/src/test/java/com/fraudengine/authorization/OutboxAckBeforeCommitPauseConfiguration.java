@@ -37,7 +37,7 @@ public class OutboxAckBeforeCommitPauseConfiguration {
                                             && frame.getMethodName().equals("publishDue")));
                     double before = registry.counter("fraud.outbox.acknowledged").count();
                     action.accept(status);
-                    if (!fromWorker || registry.counter("fraud.outbox.published").count() <= before) {
+                    if (!fromWorker || registry.counter("fraud.outbox.acknowledged").count() <= before) {
                         return;
                     }
                     String marker = System.getProperty("spec05.ack.pause.marker");
