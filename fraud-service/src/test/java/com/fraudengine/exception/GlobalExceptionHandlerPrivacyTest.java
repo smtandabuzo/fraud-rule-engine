@@ -62,6 +62,58 @@ class GlobalExceptionHandlerPrivacyTest {
         assertThat(response.getBody().message()).doesNotContain(sentinel);
     }
 
+
+    @Test
+    void engineFailureDoesNotReflectSensitiveDetailsOrLogThrowable() {
+        String sentinel = "synthetic-private-token-12345";
+        Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            FraudEngineException exception = mock(FraudEngineException.class);
+            when(exception.getMessage()).thenReturn(sentinel);
+            ResponseEntity<ErrorResponse> response = handler.handleEngineError(exception, sensitiveRequest());
+            assertThat(response.getStatusCode().value()).isEqualTo(500);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().path()).isEqualTo("/api");
+            assertThat(response.getBody().message()).doesNotContain(sentinel);
+            assertThat(appender.list).isNotEmpty();
+            assertThat(appender.list).allSatisfy(event -> {
+                assertThat(event.getFormattedMessage()).doesNotContain(sentinel);
+                assertThat(event.getThrowableProxy()).isNull();
+            });
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void forbiddenAndNotFoundResponsesDoNotReflectSensitiveRequestPath() {
+        String sentinel = "synthetic-private-token-12345";
+        var forbidden = handler.handleAccessDenied(
+                new org.springframework.security.access.AccessDeniedException(sentinel), sensitiveRequest());
+        var notFound = handler.handleNotFound(mock(EvaluationNotFoundException.class), sensitiveRequest());
+        for (var response : java.util.List.of(forbidden, notFound)) {
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().path()).isEqualTo("/api");
+            assertThat(response.getBody().message()).doesNotContain(sentinel);
+        }
+        assertThat(forbidden.getStatusCode().value()).isEqualTo(403);
+        assertThat(notFound.getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test
+    void conflictResponseDoesNotLeakExceptionOrRequestPath() {
+        String sentinel = "synthetic-private-token-12345";
+        var response = handler.handleConflict(mock(TransactionAlreadyProcessedException.class),
+                sensitiveRequest());
+        assertThat(response.getStatusCode().value()).isEqualTo(409);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().path()).isEqualTo("/api");
+        assertThat(response.getBody().message()).doesNotContain(sentinel);
+    }
     @Test
     void retryableDatabaseTimeoutPreservesSafeUnknownOutcomeContract() {
         String sentinel = "synthetic-private-token-12345";
