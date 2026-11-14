@@ -169,7 +169,7 @@ class SimulatedAuthorizationHttpIntegrationTest {
             CompletableFuture<org.springframework.http.ResponseEntity<IsoAuthorizationResponse>> pending =
                     CompletableFuture.supplyAsync(() -> rest.exchange(
                             "/api/v1/simulated-authorizations", HttpMethod.POST,
-                            withKey(payload), IsoAuthorizationResponse.class));
+                            withPauseKey(payload), IsoAuthorizationResponse.class));
             assertThat(afterCommitPause.awaitReached()).isTrue();
             assertThat(pending.isDone()).isFalse();
             // Separate test thread/transaction reads committed data before the response is released.
