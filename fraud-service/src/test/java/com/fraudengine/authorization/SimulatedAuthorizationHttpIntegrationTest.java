@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
+import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
@@ -192,6 +193,7 @@ class SimulatedAuthorizationHttpIntegrationTest {
         }
     }
 
+    @ControllerAdvice
     static class AfterCommitResponsePause implements ResponseBodyAdvice<Object> {
         private volatile CountDownLatch reached;
         private volatile CountDownLatch released;
