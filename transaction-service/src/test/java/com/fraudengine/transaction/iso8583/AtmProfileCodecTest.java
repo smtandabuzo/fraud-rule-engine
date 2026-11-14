@@ -28,7 +28,7 @@ class AtmProfileCodecTest {
 
     @Test void tc07002ReversalSecondaryBitmapAndOriginalData() {
         var reversalFields = fields();
-        reversalFields.put(90, "02001234561114203045000000000010000000002");
+        reversalFields.put(90, "020012345611142030450000000000100000000002");
         var reversal = new AtmProfileCodec.Message("0420", reversalFields);
         assertEquals(42, reversalFields.get(90).length());
         assertNotEquals(0, AtmProfileCodec.encode(reversal)[4] & 0x80);
