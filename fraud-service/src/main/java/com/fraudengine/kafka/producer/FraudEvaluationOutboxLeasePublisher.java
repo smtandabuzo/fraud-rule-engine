@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "fraud.outbox", name = "lease-enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "fraud.outbox", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class FraudEvaluationOutboxLeasePublisher {
     private final FraudEvaluationOutboxRepository repository;
     private final KafkaTemplate<String, FraudEvaluationCompleted> kafka;
