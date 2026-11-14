@@ -200,3 +200,9 @@ This checkpoint supersedes stale implementation-time `CI PENDING` markers **only
 - **Status:** **PLANNED / NOT IMPLEMENTED / NO CI EVIDENCE.** Tracks S06-D06.
 
 **Outstanding design gate S06-D05:** STAN/RRN retention and reuse remain fail-closed; no TTL/reuse automation or test evidence is claimed. API 400/404 compatibility and broader security/privacy review also remain open. Spec 06 and PR #3 remain open/draft.
+
+### TC-06-022 incremental implementation checkpoint — post-commit response boundary
+
+Added `SimulatedAuthorizationHttpIntegrationTest.committedRowsAreVisibleWhileHttpResponseIsWithheld` in `2b976b9361b59ba7270654251343b553a9f624de`, with test-only `@ControllerAdvice` registration correction in `b46bd3a7920ef136db3e7db20e344bf616925ad5`. A request-specific test header arms a latch in `ResponseBodyAdvice.beforeBodyWrite`, which runs after the authorization service returns; an independent test thread checks that the replay, evaluation and outbox records are committed while the response remains gated, then releases it. The test advice is defined only in test sources and is not a production endpoint.
+
+**Status:** IMPLEMENTED / CI PENDING for the **post-commit visibility prerequisite**. **TC-06-022 itself remains INCOMPLETE**: the test does not launch or kill a separate JVM, restart a fresh process, or prove crash recovery. It must not be marked PASS solely because this narrower test passes. The pause has a 20-second fail-safe; no production fault-injection switch was added.
