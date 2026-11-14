@@ -29,15 +29,19 @@ class FraudEvaluationOutboxMetricsTest {
     void countersAndPendingGaugeExposeOperationalSignalsWithoutIdentifiers() {
         var repository = mock(FraudEvaluationOutboxRepository.class);
         when(repository.countByStatus("PENDING")).thenReturn(3L, 1L);
+        when(repository.countByStatus("DEAD_LETTER")).thenReturn(2L);
         var registry = new SimpleMeterRegistry();
         try {
             var metrics = new FraudEvaluationOutboxMetrics(registry, repository);
             assertThat(registry.get("fraud.outbox.pending").gauge().value()).isEqualTo(3.0);
+            assertThat(registry.get("fraud.outbox.dead.letter").gauge().value()).isEqualTo(2.0);
             metrics.failed();
             metrics.failed();
+            metrics.exhausted();
             metrics.acknowledged();
             metrics.published();
             assertThat(registry.get("fraud.outbox.failed").counter().count()).isEqualTo(2.0);
+            assertThat(registry.get("fraud.outbox.exhausted").counter().count()).isEqualTo(1.0);
             assertThat(registry.get("fraud.outbox.published").counter().count()).isEqualTo(1.0);
             assertThat(registry.get("fraud.outbox.acknowledged").counter().count()).isEqualTo(1.0);
             assertThat(registry.get("fraud.outbox.pending").gauge().value()).isEqualTo(1.0);
