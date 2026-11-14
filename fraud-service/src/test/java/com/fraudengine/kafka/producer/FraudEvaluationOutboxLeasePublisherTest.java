@@ -42,7 +42,7 @@ class FraudEvaluationOutboxLeasePublisherTest {
         ReflectionTestUtils.setField(publisher, "batchSize", 10);
         ReflectionTestUtils.setField(publisher, "ackTimeoutSeconds", 1);
         ReflectionTestUtils.setField(publisher, "maxAttempts", 2);
-        ReflectionTestUtils.setField(publisher, "leaseSeconds", 60);
+        ReflectionTestUtils.setField(publisher, "leaseSeconds", 180);
         return publisher;
     }
 
