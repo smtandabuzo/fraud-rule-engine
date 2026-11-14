@@ -224,3 +224,24 @@ The Spec 05 core P0 outbox scope was verified historically; the limitations abov
 ## S06-D03 first implementation increment — CI pending
 
 The SYSTEM-only synthetic JSON controller now distinguishes Spring database query timeout and lock-acquisition failure from definitive fraud/funds declines: HTTP **503**, generic **outcome unknown; retry identical request**. This is an HTTP API contract, **not ISO DE39**. The controller does not expose downstream exception details. Two MVC tests cover these failure categories and assert that no definitive decline is returned. **CI pending**. This does not yet establish real database timeout injection, crash-after-commit recovery, network failure handling, or a durable UNKNOWN state. S06-D03 remains partially implemented; S06-D04 remains open. Deployment DDL and SEC-X01/X02 remain separate.
+
+## Closure review checkpoint — 2026-11-14
+
+**Decision: OPEN / closure gate not yet satisfied.** [CI #264](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43454970224) passed at exact branch head `c9a869920bcc39b5ba5179d382919c411db38c26`; [CI #263](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43453943839) passed at `28341beaff9b8a6fd45a7d8d7891587724432270`. The latter backend log reported 297 tests, 0 failures, 0 errors, 1 skipped, JaCoCo checks passed, and `SimulatedAuthorizationContextRestartIntegrationTest` 1 passed. These results supersede earlier chronological CI-pending notes for TC-06-017/018/019. Documentation-only updates after CI #264 are not themselves verified by that run.
+
+| Closure topic | Verified scope / observed boundary | Disposition |
+| --- | --- | --- |
+| Synthetic policy, correlation, authenticated JSON API, PostgreSQL replay, rollback and concurrent replay | Covered by recorded unit, MVC, HTTP and PostgreSQL integration CI | Verified within synthetic scope |
+| TC-06-017 unknown outcome | Mocked controller timeout/lock exceptions produce generic HTTP 503, not DE39 decline | Verified for controller contract; real DB/network timeout injection open |
+| TC-06-018 lost response | First HTTP call commits; client discards response; new client replays persisted result without duplicate evaluation/outbox | Verified; no actual network fault |
+| TC-06-019 application restart | Two sequential Spring contexts share retained PostgreSQL; replay succeeds after first context closes | Verified; not abrupt JVM termination |
+| S06-D04 abrupt process termination / commit-before-response crash | No separate JVM kill or precise fault injection evidence | Open: choose acceptance requirement or explicit deferred risk/owner |
+| S06-D01/D02 replay request/context collisions | HTTP 409 for changed request or simulation context under same key | Verified behavior; contract/long-term semantics review open |
+| S06-D05 STAN/RRN reuse and retention | No defined retention/expiry policy | Open design; required before production-like reuse |
+| S06-D06 production schema | Review-only SQL; disposable JPA test schema, no deployment validation | Separate deployment workstream; not production-ready |
+| SEC-X01 global exception handling | Raw URI/exception-message/throwable exposure noted in earlier source review | Security closure gap; inspect, remediate and test or explicitly constrain scope with risk/owner |
+| SEC-X02 structured JSON logs/MDC | Controller/filter sentinel tests are bounded; arbitrary MDC and encoded JSON not certified | Security closure gap; inspect/test final encoder and data origins |
+| Spec 05 inherited limitations | Outbox restart, downstream dedup, retry exhaustion, publisher locks, metric timing, payload metadata | Keep tracked as separate deferred operational hardening; do not claim covered by Spec 06 |
+| Approval | No explicit closure or merge approval | PR #3 remains draft/unmerged |
+
+**Next review sequence:** (1) inspect and test SEC-X01/X02 in shared logging paths, with exact CI evidence; (2) resolve whether S06-D04 crash injection and S06-D05 retention are required for this synthetic scope or explicitly deferred with owner/risk; (3) record production DDL and Spec 05 workstream owners without implying deployment; (4) reconcile catalogue/evidence/acceptance checkboxes and CI at final head; (5) request explicit approval before any PR merge. This is a review checkpoint, not a closure approval or implementation claim.
