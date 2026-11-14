@@ -7,7 +7,7 @@ import com.fraudengine.persistence.repository.FraudEvaluationOutboxRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -26,8 +26,7 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "fraud.outbox", name = "enabled", havingValue = "true", matchIfMissing = true)
-@ConditionalOnProperty(prefix = "fraud.outbox", name = "lease-enabled", havingValue = "false", matchIfMissing = true)
+@ConditionalOnExpression("!${fraud.outbox.lease-enabled:false} && ${fraud.outbox.enabled:true}")
 @RequiredArgsConstructor
 public class FraudEvaluationOutboxWorker {
     private final FraudEvaluationOutboxRepository repository;
