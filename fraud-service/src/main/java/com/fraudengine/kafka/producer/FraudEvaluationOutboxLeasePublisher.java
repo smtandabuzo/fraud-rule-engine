@@ -39,7 +39,7 @@ public class FraudEvaluationOutboxLeasePublisher {
     private int ackTimeoutSeconds;
     @Value("${fraud.outbox.max-attempts:20}")
     private int maxAttempts;
-    @Value("${fraud.outbox.lease-seconds:60}")
+    @Value("${fraud.outbox.lease-seconds:180}")
     private int leaseSeconds;
 
     record Claimed(UUID id, UUID token, UUID evaluationId, String transactionId,
