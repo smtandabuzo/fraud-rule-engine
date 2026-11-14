@@ -262,3 +262,22 @@ This checkpoint supersedes historical `CI PENDING` statements for the specific c
 | Current branch baseline | [CI #380](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43639919494) at `15788084a7963e8c9cb903699109233b772a00bd` | **PASS** backend, frontend and Terraform for code through that SHA; PIT remains manual | Subsequent documentation commits #381–#384 were in progress at this review |
 
 **P0 next step:** Reconcile the actual Spec 06 acceptance checklist and remaining security/API contract risks; do not reimplement the verified JVM-crash and independent-schema tests. SEC-X01/SEC-X02, production migration approval and identity reuse remain distinct decisions. PR #3 remains draft and unmerged.
+
+
+## Spec 06 P0 closure catalogue reconciliation — 2026-11-14
+
+**Current disposition: READY FOR REVIEW; not formally CLOSED.** Existing TC-06-001 through TC-06-023 entries and their historical CI notes remain the source of executable method-level mappings. Do not duplicate previously tested functionality in the next specification.
+
+| Ownership / test group | Latest supported disposition | Scope boundary |
+| --- | --- | --- |
+| TC-06-001–007, 011 | Implemented model, policy, workflow, replay identity, durable persistence and concurrency tests | Synthetic domain and PostgreSQL; not wire ISO 8583 or real issuer funds |
+| TC-06-012/013 | CI #223/#238 PASS at recorded commits | Authenticated MVC/HTTP and one logical evaluation/outbox on replay |
+| TC-06-014–016 | CI #238/#243 PASS at recorded commits | Controller response and filter-level privacy; not global log certification |
+| TC-06-017 | CI #254/#286 PASS at recorded commits | Safe 503 unknown outcome in mocked/controller contract; no injected network outage |
+| TC-06-022 | CI #309 PASS | Separate JVM after-commit/pre-response crash and identical replay; not Kafka publication crash |
+| TC-06-023 | CI #306 PASS | Independent test SQL, rollback and Hibernate validate; not approved production migration |
+| SEC-X01 / SEC-X02 | Privacy test classes present; CI #386 standard workflow PASS at exact prior SHA | Additional deployed-encoder/allowlisted-value/throwable and API compatibility review still OPEN |
+
+**No additional Spec 05 tests required:** TC-05-013/014 belong to the outbox publisher; TC-05-015–018 are deferred hardening. Downstream `FraudEvaluationCompleted` consumer deduplication belongs to the actual consuming service, not this authorization HTTP replay layer.
+
+**Pre-closure checklist:** exact latest-head CI, source-to-test reconciliation, explicit acceptance of exclusions, reviewer approval, and separate merge approval. Preserve test IDs and historical failures. Spec 07 must introduce TC-07 IDs only for new ATM state-machine/dispense boundaries.
