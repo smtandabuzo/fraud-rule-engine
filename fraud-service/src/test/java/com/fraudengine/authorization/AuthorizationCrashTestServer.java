@@ -3,7 +3,7 @@ package com.fraudengine.authorization;
 import com.fraudengine.FraudServiceApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -27,7 +27,7 @@ public final class AuthorizationCrashTestServer {
         new SpringApplicationBuilder(FraudServiceApplication.class, CrashPauseConfig.class).run(args);
     }
 
-    @Configuration(proxyBeanMethods = false)
+    @TestConfiguration(proxyBeanMethods = false)
     static class CrashPauseConfig {
         @Bean
         CrashPauseAdvice crashPauseAdvice() {
