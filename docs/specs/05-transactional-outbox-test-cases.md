@@ -178,3 +178,29 @@ Added `OutboxJvmRestartRecoveryIntegrationTest` (commits `05880ca7059ab3e13cd770
 **Downstream-owned follow-on acceptance scenarios (NOT Spec 05 test failures):** (a) first delivery applies one business effect and durably records processed evaluation ID; (b) replay of the same evaluation ID causes no additional effect; (c) consumer JVM restart and offset redelivery still produce one effect; (d) concurrent duplicate deliveries do not race into two effects; (e) a crash between business-effect persistence and Kafka offset acknowledgement replays safely; (f) external side effects have an explicit idempotency/recovery strategy. The future consumer-owning specification must name the service, storage/transaction boundary and actual automated test identifiers before marking these PASS.
 
 **Disposition:** Spec 05 P0 publication tests technically complete; downstream consumer deduplication assigned to consumer owner. Deferred operational hardening remains documented. User acceptance and PR merge are **not** implied.
+
+## Spec 05 operational hardening cases — implementation checkpoint (2026-11-14)
+
+### TC-05-015 — Exhausted retry attempts move to durable terminal state
+
+- **Requirement:** A bounded retry policy must not silently discard events or retry indefinitely. `DEAD_LETTER` records are retained for operator inspection and must not be selected by `lockDue`.
+- **Implementation:** `FraudEvaluationOutboxEntity.markDeadLetter`, `FraudEvaluationOutboxWorker.maxAttempts` (default 20; `FRAUD_OUTBOX_MAX_ATTEMPTS`), `fraud.outbox.exhausted` counter and `fraud.outbox.dead.letter` gauge.
+- **Automated test:** `FraudEvaluationOutboxWorkerTest.exhaustedAttemptsMoveRowToTerminalDeadLetterState` exercises two consecutive failed sends with threshold 2, checks attempts, `DEAD_LETTER` status, no published timestamp and exhaustion metric.
+- **Status:** IMPLEMENTED / CI PENDING. Test is unit-level; a PostgreSQL integration test and operator-authorised replay procedure remain required before production deployment. Dead-letter status does **not** mean a separate Kafka DLQ topic is used.
+
+### TC-05-016 — Publication counters respect database commit boundary
+
+- **Requirement:** Distinguish Kafka broker acknowledgements from committed PostgreSQL publication status.
+- **Implementation:** `fraud.outbox.acknowledged` increments after broker acknowledgement; `fraud.outbox.published` increments via Spring transaction `afterCommit` callback. The test-only TC-05-014 crash marker follows the acknowledgement counter.
+- **Automated test:** `FraudEvaluationOutboxMetricsTest` checks distinct counters; existing TC-05-014 integration test protects pre-commit crash boundary.
+- **Status:** IMPLEMENTED / CI PENDING. A focused rollback metric assertion should additionally verify no committed-publication increment after database rollback.
+
+### TC-05-017 — Claim/lease isolation and bounded database lock duration
+
+- **Requirement:** Do not hold a PostgreSQL row lock for the entire Kafka acknowledgement timeout while preserving safe concurrent claims and process-death recovery.
+- **Status:** DESIGN/IMPLEMENTATION PENDING. Requires a persisted lease owner/expiry or equivalent fenced claim protocol, lease expiry recovery, concurrent publisher integration tests and production schema migration review. **Do not claim this is resolved by smaller batches or a lower Kafka timeout.**
+
+### TC-05-018 — Production readiness and operator recovery
+
+- **Requirement:** Reviewed deployment migration, schema validation, alerts for pending age/dead-letter count, operator-controlled replay, access control, load/soak and restart drills, and rollback procedures.
+- **Status:** NOT VERIFIED. The independent SQL schema in `docs/sql/06-independent-test-schema.sql` is a test fixture, not a production migration.
