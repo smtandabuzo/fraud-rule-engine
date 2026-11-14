@@ -15,6 +15,7 @@ public class FraudEvaluationOutboxMetrics {
     private final Counter published;
     private final Counter acknowledged;
     private final Counter failed;
+    private final Counter exhausted;
 
     public FraudEvaluationOutboxMetrics(MeterRegistry registry, FraudEvaluationOutboxRepository repository) {
         this.published = Counter.builder("fraud.outbox.published")
@@ -23,6 +24,10 @@ public class FraudEvaluationOutboxMetrics {
                 .description("Kafka-acknowledged outbox sends; may precede database commit").register(registry);
         this.failed = Counter.builder("fraud.outbox.failed")
                 .description("Outbox publication attempts deferred after an error").register(registry);
+        this.exhausted = Counter.builder("fraud.outbox.exhausted")
+                .description("Outbox rows moved to terminal dead-letter state").register(registry);
+        Gauge.builder("fraud.outbox.dead.letter", repository, r -> r.countByStatus("DEAD_LETTER"))
+                .description("Outbox records requiring operator intervention").register(registry);
         Gauge.builder("fraud.outbox.pending", repository, r -> r.countByStatus("PENDING"))
                 .description("Current number of pending outbox records").register(registry);
     }
@@ -33,6 +38,10 @@ public class FraudEvaluationOutboxMetrics {
 
     public void published() {
         published.increment();
+    }
+
+    public void exhausted() {
+        exhausted.increment();
     }
 
     public void failed() {
