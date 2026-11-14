@@ -108,7 +108,13 @@ class OutboxJvmRestartRecoveryIntegrationTest {
                     }
                     assertThat(received).as("Authentic outbox event must reach Kafka after JVM restart").isTrue();
                 }
-                var published = snapshot(postgres, transactionId);
+                Snapshot published = null;
+                for (int attempt = 0; attempt < 60; attempt++) {
+                    published = snapshot(postgres, transactionId);
+                    if ("PUBLISHED".equals(published.status())) break;
+                    TimeUnit.MILLISECONDS.sleep(250);
+                }
+                assertThat(published).isNotNull();
                 assertThat(published.status()).isEqualTo("PUBLISHED");
                 assertThat(published.evaluationCount()).isEqualTo(1);
                 assertThat(published.outboxCount()).isEqualTo(1);
@@ -167,7 +173,7 @@ class OutboxJvmRestartRecoveryIntegrationTest {
         command.add("--spring.data.redis.port=" + redis.getMappedPort(6379));
         command.add("--spring.kafka.bootstrap-servers=" + kafka.getBootstrapServers());
         command.add("--spring.kafka.properties.security.protocol=PLAINTEXT");
-        command.add("--spring.kafka.producer.properties.schema.registry.url=mock://spec05-child");
+        command.add("--spring.kafka.properties.schema.registry.url=mock://spec05-child");
         command.add("--API_KEY_PAYMENT_GATEWAY=" + apiKey);
         return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
     }
