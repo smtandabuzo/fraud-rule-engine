@@ -71,6 +71,12 @@ public class FraudEvaluationOutboxEntity {
         this.lastError = null;
     }
 
+    public void markDeadLetter(String error) {
+        this.attempts++;
+        this.status = "DEAD_LETTER";
+        this.lastError = error == null ? "Publication exhausted" : error.substring(0, Math.min(error.length(), 500));
+    }
+
     public void scheduleRetry(Instant at, String error) {
         this.attempts++;
         this.nextAttemptAt = at;
