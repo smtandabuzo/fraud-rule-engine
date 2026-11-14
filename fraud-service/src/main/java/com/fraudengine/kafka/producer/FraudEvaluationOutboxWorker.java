@@ -41,7 +41,7 @@ public class FraudEvaluationOutboxWorker {
     private int ackTimeoutSeconds;
 
     @Value("${fraud.outbox.max-attempts:20}")
-    private int maxAttempts;
+    private int maxAttempts = 20;
 
     @Scheduled(fixedDelayString = "${fraud.outbox.poll-ms:1000}")
     public void publishDue() {
