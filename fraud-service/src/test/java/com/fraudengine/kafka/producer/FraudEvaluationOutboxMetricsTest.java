@@ -30,11 +30,13 @@ class FraudEvaluationOutboxMetricsTest {
         var repository = mock(FraudEvaluationOutboxRepository.class);
         when(repository.countByStatus("PENDING")).thenReturn(3L, 1L);
         when(repository.countByStatus("DEAD_LETTER")).thenReturn(2L);
+        when(repository.oldestUnpublishedAgeSeconds()).thenReturn(615.0);
         var registry = new SimpleMeterRegistry();
         try {
             var metrics = new FraudEvaluationOutboxMetrics(registry, repository);
             assertThat(registry.get("fraud.outbox.pending").gauge().value()).isEqualTo(3.0);
             assertThat(registry.get("fraud.outbox.dead.letter").gauge().value()).isEqualTo(2.0);
+            assertThat(registry.get("fraud.outbox.oldest.unpublished.age.seconds").gauge().value()).isEqualTo(615.0);
             metrics.failed();
             metrics.failed();
             metrics.exhausted();
