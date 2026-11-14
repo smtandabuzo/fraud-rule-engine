@@ -52,12 +52,18 @@ public class FraudEvaluationOutboxLeasePublisher {
 
     @Scheduled(fixedDelayString = "${fraud.outbox.poll-ms:1000}")
     public void publishDue() {
+        int effectiveBatchSize = Math.max(1, Math.min(batchSize, 100));
+        long requiredLeaseSeconds = (long) effectiveBatchSize * Math.max(1, ackTimeoutSeconds) + 30L;
+        if (leaseSeconds < requiredLeaseSeconds) {
+            throw new IllegalStateException("Outbox lease-seconds must be >= batch-size * ack-timeout-seconds + 30; required="
+                    + requiredLeaseSeconds + ", configured=" + leaseSeconds);
+        }
         List<Claimed> claims = transactions.execute(status -> {
             List<FraudEvaluationOutboxEntity> rows = repository.lockDue(Instant.now(),
-                    Math.max(1, Math.min(batchSize, 100)));
+                    effectiveBatchSize);
             return rows.stream().map(row -> {
                 UUID token = UUID.randomUUID();
-                row.claim(token, Instant.now().plusSeconds(Math.max(2, leaseSeconds)));
+                row.claim(token, Instant.now().plusSeconds(leaseSeconds));
                 return Claimed.from(row, token);
             }).toList();
         });
