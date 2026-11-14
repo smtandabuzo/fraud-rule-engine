@@ -156,3 +156,11 @@ Added `OutboxJvmRestartRecoveryIntegrationTest` (commits `05880ca7059ab3e13cd770
 - **Expected:** First Kafka event is durable, outbox row remains `PENDING` in PostgreSQL, restart republishes an event with the same evaluation ID and transaction key, `PUBLISHED` eventually commits, and evaluation/outbox table counts remain one each. Duplicate Kafka messages are **allowed and expected**; no exactly-once or downstream deduplication claim.
 - **Implementation:** `OutboxAckBeforeCommitJvmCrashIntegrationTest` plus test-only transaction configuration; first pass committed on 2026-11-14.
 - **Status:** **IMPLEMENTED / CI PENDING.** CI #321 exposed a child-server Java source newline compilation issue, corrected in `ab680b60`. No green CI evidence for TC-05-014 yet. Keep TC-05-013 CI #316 PASS independent.
+
+### TC-05-014 CI failure history and acceptance gate (2026-11-14)
+
+- CI #320 **PASS** covered only the initial fixture commit; it did not execute TC-05-014.
+- CI #321, #322, #323, #324 and #325 **FAILED during Java test compilation**, before this test could run. Root cause: a literal `\\n` in the `SpringApplicationBuilder` constructor in `AuthorizationCrashTestServer.java` line 28. Attempted correction `ab680b60` was insufficient; `b65b7888` replaced the literal with a real newline.
+- CI #326 was **in progress** at the time of this documentation update. Do not treat successful frontend/Terraform jobs as proof of backend acceptance.
+- **Required evidence:** two authentic matching Kafka events (one before crash, one after restart), a committed PENDING row visible before the kill, one durable PUBLISHED row after recovery, and one evaluation/outbox database row. A test that times out, cannot start the child, or cannot observe the pre-commit marker is **not** a pass.
+- **Current status:** **IMPLEMENTED / CI PENDING**. No exactly-once or downstream deduplication claim.
