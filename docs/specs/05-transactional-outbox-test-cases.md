@@ -168,3 +168,13 @@ Added `OutboxJvmRestartRecoveryIntegrationTest` (commits `05880ca7059ab3e13cd770
 ### TC-05-014 verified outcome — CI #328 (2026-11-14)
 
 **PASS / CI VERIFIED.** [CI #328](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43630454924), exact commit `e0b9e3d5f7ca7c6cfe5ce07ae31fe46cde5d7c0b`: `OutboxAckBeforeCommitJvmCrashIntegrationTest` 1 test, 0 failures/errors/skips, 59.56 s; backend 308 tests, 0 failures/errors, 1 skipped; backend coverage, frontend and Terraform passed. The test observes Kafka acknowledgement before PostgreSQL outbox status commit, kills the JVM, restarts it, observes at least two correlated authentic Avro events, verifies durable `PUBLISHED` status and exactly one evaluation/outbox row. CI #326 and #327 also passed after the literal-newline fix. Prior CI-pending statements are superseded. **At-least-once Kafka publication verified; downstream deduplication and exactly-once processing remain unverified.**
+
+## Closure and ownership reconciliation (2026-11-14)
+
+**Spec 05 publisher acceptance:** TC-05-013 (pending row / JVM restart) and TC-05-014 (Kafka ack / DB commit crash) are **PASS / CI VERIFIED**. [CI #328](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43630454924) reports 308 backend tests, 0 failures/errors, 1 skipped. Earlier PLANNED, CI PENDING and failed-compilation entries remain historical audit records and are superseded by their later verified outcomes.
+
+**Explicit boundary:** the outbox guarantees durable **at-least-once** publication and stable logical event identity, **not** deduplication of Kafka messages or downstream effects. `FraudEvaluationCompleted.evaluationId` identifies the logical event; the transaction key remains the Kafka key. Duplicate Kafka deliveries observed by TC-05-014 are expected.
+
+**Downstream-owned follow-on acceptance scenarios (NOT Spec 05 test failures):** (a) first delivery applies one business effect and durably records processed evaluation ID; (b) replay of the same evaluation ID causes no additional effect; (c) consumer JVM restart and offset redelivery still produce one effect; (d) concurrent duplicate deliveries do not race into two effects; (e) a crash between business-effect persistence and Kafka offset acknowledgement replays safely; (f) external side effects have an explicit idempotency/recovery strategy. The future consumer-owning specification must name the service, storage/transaction boundary and actual automated test identifiers before marking these PASS.
+
+**Disposition:** Spec 05 P0 publication tests technically complete; downstream consumer deduplication assigned to consumer owner. Deferred operational hardening remains documented. User acceptance and PR merge are **not** implied.
