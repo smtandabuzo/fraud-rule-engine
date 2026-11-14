@@ -20,6 +20,9 @@ public interface FraudEvaluationOutboxRepository extends JpaRepository<FraudEval
 
     long countByStatus(String status);
 
+    @Query(value = "SELECT COALESCE(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - MIN(created_at))), 0) FROM fraud_evaluation_outbox WHERE status IN ('PENDING', 'IN_FLIGHT')", nativeQuery = true)
+    double oldestUnpublishedAgeSeconds();
+
     @Query(value = "SELECT * FROM fraud_evaluation_outbox WHERE (status = 'PENDING' AND next_attempt_at <= :now) OR (status = 'IN_FLIGHT' AND lease_expires_at <= :now) ORDER BY created_at LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
     List<FraudEvaluationOutboxEntity> lockDue(@Param("now") Instant now, @Param("limit") int limit);
 }
