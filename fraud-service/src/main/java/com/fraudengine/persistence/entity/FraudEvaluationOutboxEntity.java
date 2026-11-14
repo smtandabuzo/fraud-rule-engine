@@ -72,7 +72,7 @@ public class FraudEvaluationOutboxEntity {
     private Instant leaseExpiresAt;
 
     public void claim(UUID token, Instant expiresAt) {
-        if (!"PENDING".equals(status) && !"IN_FLIGHT".equals(status)) {
+        if (!"PENDING".equals(status) && !("IN_FLIGHT".equals(status) && leaseExpiresAt != null && !leaseExpiresAt.isAfter(Instant.now()))) {
             throw new IllegalStateException("Only pending or expired claims can be leased");
         }
         this.status = "IN_FLIGHT";
