@@ -78,6 +78,13 @@ class SimulatedAuthorizationHttpIntegrationTest {
         var conflict = rest.exchange("/api/v1/simulated-authorizations", HttpMethod.POST,
                 withKey(payload.replace("20000", "100")), Map.class);
         assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+
+        // A changed DE4 amount under the same terminal/STAN/RRN must also
+        // fail closed rather than return the previously committed decision.
+        var amountConflict = rest.exchange("/api/v1/simulated-authorizations", HttpMethod.POST,
+                withKey(payload.replace("000000012500", "000000013500")), Map.class);
+        assertThat(amountConflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+
         String key = "ATM00005:567890:" + rrn;
         assertThat(replays.findById(key)).isPresent();
         assertThat(evaluations.findAll().stream()
