@@ -166,4 +166,42 @@ class FraudEvaluationOutboxWorkerTest {
         verify(kafka, times(10)).send(eq(Topics.FRAUD_EVALUATION_COMPLETED),
                 eq("synthetic-backoff-txn"), any(FraudEvaluationCompleted.class));
     }
+    @Test
+    void exhaustedAttemptsMoveRowToTerminalDeadLetterState() {
+        var repository = mock(FraudEvaluationOutboxRepository.class);
+        @SuppressWarnings("unchecked")
+        KafkaTemplate<String, FraudEvaluationCompleted> kafka = mock(KafkaTemplate.class);
+        var transactions = new TransactionTemplate() {
+            @Override
+            public void executeWithoutResult(java.util.function.Consumer<org.springframework.transaction.TransactionStatus> action) {
+                action.accept(mock(org.springframework.transaction.TransactionStatus.class));
+            }
+        };
+        var metrics = mock(FraudEvaluationOutboxMetrics.class);
+        var worker = new FraudEvaluationOutboxWorker(repository, kafka, transactions, metrics);
+        ReflectionTestUtils.setField(worker, "batchSize", 10);
+        ReflectionTestUtils.setField(worker, "ackTimeoutSeconds", 1);
+        ReflectionTestUtils.setField(worker, "maxAttempts", 2);
+        var at = Instant.parse("2026-11-13T08:00:00Z");
+        var row = new FraudEvaluationOutboxEntity(UUID.randomUUID(), UUID.randomUUID(),
+                "synthetic-exhaustion", "synthetic-customer", "FLAGGED", 60, at, at);
+        when(repository.lockDue(any(Instant.class), eq(10))).thenReturn(List.of(row));
+        var failure = new CompletableFuture<org.springframework.kafka.support.SendResult<String, FraudEvaluationCompleted>>();
+        failure.completeExceptionally(new IllegalStateException("synthetic outage"));
+        when(kafka.send(eq(Topics.FRAUD_EVALUATION_COMPLETED), eq("synthetic-exhaustion"),
+                any(FraudEvaluationCompleted.class))).thenReturn(failure);
+
+        worker.publishDue();
+        assertThat(row.getStatus()).isEqualTo("PENDING");
+        assertThat(row.getAttempts()).isEqualTo(1);
+        worker.publishDue();
+        assertThat(row.getStatus()).isEqualTo("DEAD_LETTER");
+        assertThat(row.getAttempts()).isEqualTo(2);
+        assertThat(row.getPublishedAt()).isNull();
+        assertThat(row.getLastError()).isEqualTo("ExecutionException");
+        verify(metrics, times(2)).failed();
+        verify(metrics).exhausted();
+        verify(metrics, never()).published();
+    }
+
 }

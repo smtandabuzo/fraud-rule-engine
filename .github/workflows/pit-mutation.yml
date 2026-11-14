@@ -1,0 +1,35 @@
+name: PIT Mutation Testing
+
+on:
+  workflow_dispatch:
+
+jobs:
+  mutation-test:
+    name: Mutation Testing (PIT)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Run mutation tests
+        run: |
+          # PIT 1.19.1 ASM does not support Java 25 class files.
+          mvn verify -pl fraud-common,fraud-service -am -B --no-transfer-progress \
+            -DskipPitest=false \
+            -Dmaven.compiler.release=22
+
+      - name: Upload PIT mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pit-mutation-report
+          path: fraud-service/target/pit-reports/
+          retention-days: 30

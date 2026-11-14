@@ -63,38 +63,6 @@ jobs:
       - name: terraform validate
         run: terraform validate
 
-  mutation-test:
-    name: Mutation Testing (PIT)
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Java 25
-        uses: actions/setup-java@v4
-        with:
-          java-version: '25'
-          distribution: 'temurin'
-          cache: 'maven'
-
-      - name: Run mutation tests
-        run: |
-          # Compile to Java 22 target: PIT 1.19.1 bundles ASM 9.7 which supports up to
-          # class file major version 67 (Java 23) but not 69 (Java 25). Java 22 (version 66)
-          # is the minimum needed — FraudDecision uses unnamed variables (JEP 456, Java 22).
-          mvn verify -pl fraud-common,fraud-service -am -B --no-transfer-progress \
-            -DskipPitest=false \
-            -Dmaven.compiler.release=22
-
-      - name: Upload PIT mutation report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pit-mutation-report
-          path: fraud-service/target/pit-reports/
-          retention-days: 30
-
   build-and-test:
     name: Build, Test & Coverage
     runs-on: ubuntu-latest

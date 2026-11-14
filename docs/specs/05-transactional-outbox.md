@@ -82,7 +82,58 @@ Task 05 is developed on a separate branch based on Task 04, so it can proceed wi
 - **Deferred/limited:** no full JVM restart test; no downstream completed-event consumer deduplication guarantee; no terminal retry exhaustion/dead-letter policy (pending records continue retrying at capped delay); worker holds database row locks while waiting for Kafka acknowledgement; publication counter increments before PostgreSQL transaction commit; persisted outbox reconstruction fields do not include every proposed serialized-payload metadata field. No exactly-once or production-ready claim.
 - Core P0 scope is verified. User acceptance/closure and PR merge are separate decisions; PR #2 remains unmerged.
 
+## Follow-up verification — TC-05-013 (2026-11-14)
 
+[CI #316](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43572035394) **PASS**, commit `b006f86f5332f91089919047541f4419d03fd53c`: the full-process JVM restart test `OutboxJvmRestartRecoveryIntegrationTest` passed (1/1). The complete backend suite reported 307 tests, 0 failures, 0 errors, 1 skipped; coverage, frontend and Terraform passed. A real committed REST evaluation and PENDING outbox record survived forced JVM termination, then a fresh JVM published the matching Avro business event to Kafka and committed PUBLISHED status without duplicate database business rows. The earlier “no full JVM restart test” limitation is superseded **only for pending-row recovery**.
+
+**Still deferred:** deterministic process death after Kafka acknowledgement but before database status commit; downstream consumer deduplication; exactly-once guarantees; terminal retry exhaustion/DLQ; long-held database locks during Kafka acknowledgement; publication counter's pre-commit increment; production operational/migration readiness. Core P0 plus TC-05-013 evidence is verified, but formal user acceptance and PR merge remain separate.
+
+## TC-05-014 final crash-window verification — 2026-11-14
+
+[CI #328](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43630454924) **PASS** at `e0b9e3d5f7ca7c6cfe5ce07ae31fe46cde5d7c0b`. The test-only `OutboxAckBeforeCommitJvmCrashIntegrationTest` passed (1/1; 59.56 s); backend suite 308 tests, 0 failures, 0 errors, 1 skipped; backend/coverage, frontend and Terraform succeeded. Together with TC-05-013, both the pending-row JVM restart and the Kafka-acknowledged-before-DB-status-commit JVM crash windows have CI evidence. The latter demonstrates **duplicate Kafka delivery with a stable evaluation identity**, not exactly-once semantics. Earlier deferral of this particular crash-window test is superseded.
+
+**Remaining operational limits:** no downstream completed-event consumer deduplication verification, no terminal retry exhaustion/DLQ, database locks held during Kafka acknowledgement, pre-commit publication metric increments, and no full production operational/migration readiness assessment. Core P0 and both JVM crash scenarios are verified; final user acceptance and merge remain separate.
+
+## Spec 05 closure reconciliation — producer/consumer responsibility (2026-11-14)
+
+**Decision:** Spec 05 owns **durable, at-least-once publication** of authentic `FraudEvaluationCompleted` events. **The service consuming those events owns deduplication and idempotent business effects.** Duplicate Kafka deliveries are an expected and tested consequence of the acknowledged-send / uncommitted-database-status crash window (TC-05-014). No exactly-once end-to-end guarantee is implied.
+
+| Responsibility | Owning boundary | Verification / disposition |
+| --- | --- | --- |
+| Atomically commit fraud evaluation and one logical outbox row | Fraud service / Spec 05 | Verified in existing atomicity/idempotency tests |
+| Publish authentic Avro event with stable transaction key and evaluation ID | Fraud service / Spec 05 | Verified in integration tests and TC-05-013/014 |
+| Recover PENDING rows after process death | Fraud service / Spec 05 | TC-05-013, CI #316 and #328 PASS |
+| Retry when Kafka acknowledged but DB PUBLISHED commit was lost | Fraud service / Spec 05 | TC-05-014, CI #328 PASS; duplicate Kafka records expected |
+| Prevent duplicate downstream state changes, external calls, notifications or ledger effects | **Each consuming service** | **Not implemented/verified in Spec 05.** Require a stable event identifier (evaluation ID for this contract), durable processed-event tracking or equivalent idempotent write, and atomic coupling of deduplication to the consumer's business effect |
+| Verify replay, concurrency and restart behaviour of the consuming service | **Consumer-owning specification** | **Follow-on acceptance tests required**; not a Spec 05 publication blocker |
+| Terminal retry exhaustion/DLQ, transaction-held locks, pre-commit metric semantics and production readiness | Fraud-service operational hardening | Deferred and documented; no production-ready claim |
+
+**Consumer contract for future implementation:** use the existing `FraudEvaluationCompleted.evaluationId` as the logical event identity, not Kafka offset, partition or delivery timestamp; preserve the existing Avro schema. On redelivery, a consumer must avoid applying the same evaluation outcome twice, including after consumer process restart and concurrent delivery. Where consumer effects involve a database, record the processed identity and apply the effect atomically; where effects involve external systems, use a documented idempotency mechanism and failure recovery. Verify duplicate delivery using TC-05-014's at-least-once scenario as motivation, but write the tests in the **owning consumer specification**. Do not invent a consumer or imply one is implemented.
+
+**Closure disposition:** Spec 05 **core P0 publication acceptance criteria are CI-verified and technically ready for user sign-off**, including both process crash windows. Consumer deduplication is an explicitly assigned downstream requirement, **not** an unfulfilled outbox guarantee. Operational hardening is deferred with stated limitations. Formal user acceptance and merging PR #3 remain separate; no automatic merge or production-readiness declaration.
+
+## Operational hardening workstream — 2026-11-14 (IN PROGRESS)
+
+The user requested completion of all previously deferred operational considerations. **Do not infer completion from implementation commits without CI and operational acceptance.**
+
+1. **Terminal retry handling (TC-05-015):** configurable `fraud.outbox.max-attempts` (environment `FRAUD_OUTBOX_MAX_ATTEMPTS`, default 20), persisted terminal `DEAD_LETTER` status, retained `last_error`, `fraud.outbox.exhausted` counter and `fraud.outbox.dead.letter` gauge. This is a **database dead-letter state**, not a Kafka dead-letter topic. Pending rows remain eligible for bounded backoff until exhaustion. Implementation and unit test committed; CI pending. Replaying a terminal record requires a controlled, audited operator procedure; do not automatically requeue.
+2. **Commit-aware metrics (TC-05-016):** `fraud.outbox.acknowledged` tracks broker-acknowledged send attempts, including attempts subsequently rolled back; `fraud.outbox.published` is now incremented only in a Spring `afterCommit` callback (or direct unit-test transaction stubs). The pre-commit crash fixture observes the acknowledged metric. CI pending; a real rollback metric assertion remains desirable.
+3. **Database lock duration (TC-05-017):** **NOT IMPLEMENTED.** The current worker still holds `FOR UPDATE SKIP LOCKED` locks during Kafka acknowledgement. A correct replacement must persist a claim/lease in a short transaction, publish without holding row locks, then fence finalisation by owner/token; recover expired leases and test concurrent workers plus JVM crashes. Design and production schema review are required; a simple transaction split without claim fencing is unsafe.
+4. **Production readiness (TC-05-018):** **NOT VERIFIED.** Complete a reviewed migration and rollback plan for existing data, Hibernate `validate` startup, deployment secret and network policy review, alert thresholds for PENDING age and DEAD_LETTER rows, controlled replay tooling with audit trail, Kafka failure/recovery drill, load/soak testing and operational sign-off. No production deployment or approval is claimed.
+
+**Operator safety:** Never delete a dead-letter row to hide a failure. Investigate `last_error`, verify the destination broker/schema and whether an event may already have been delivered, and use an approved audited replay process preserving the original evaluation identity. Consumer deduplication remains consumer-owned. The independent Spec 06 schema file is a test fixture and must not be executed as an unreviewed production migration.
+
+**Status:** Spec 05 P0 publisher acceptance remains CI-verified on #328; expanded operational-hardening acceptance remains **OPEN** until TC-05-015 through TC-05-018 are independently verified.
+
+## Time-boxed Spec 05 disposition — 2026-11-14 (supersedes earlier hardening-open checkpoint)
+
+**Decision:** Stop expanding Spec 05 and return to Spec 06 after stabilising the branch. The original/default outbox publisher has passed its core P0 recovery tests, including TC-05-013 and TC-05-014 on CI #328. Latest branch CI #380 ([run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43639919494), commit `15788084a7963e8c9cb903699109233b772a00bd`) **PASS** for the committed implementation and tests; #375–#379 also passed. These successes do **not** establish the new lease publisher's real multi-instance PostgreSQL/Kafka recovery guarantees.
+
+**Default behaviour:** `FRAUD_OUTBOX_LEASE_ENABLED=false` preserves the previously verified legacy outbox worker. The opt-in `FraudEvaluationOutboxLeasePublisher` is an **experimental, unaccepted** implementation, not production-ready. Do not enable it in deployments without its separate acceptance suite and reviewed schema migration.
+
+**Deferred by explicit scope decision:** TC-05-017 multi-instance claim/fencing and lease-expiry crash integration, database-clock alignment, stress/soak; TC-05-018 approved migration, operator-authorised replay tooling, rollout/rollback drills and operational sign-off. Unit-level lease tests and migration/runbook proposals remain as documented design evidence, not production acceptance. Consumer deduplication remains consumer-owned.
+
+**Completion meaning:** Core P0 Spec 05 **technically verified and suitable to proceed to Spec 06**; expanded operational hardening **DEFERRED**, not passed. No exactly-once, production-readiness, or PR-merge claim. Prior historical paragraphs retain their original time-of-writing statuses and are superseded for current planning by this decision.
 ## Formal merged-baseline closure reconciliation — 2026-11-14 (authoritative current status)
 
 **Status: CLOSED — accepted core P0 implementation on `main`; operational hardening explicitly excluded.** PR #2 was **merged** into `main` on 2026-11-13 at merge commit `4b1b0cd14abeeab53534cf844a9c067c20f9d2b2`. Historical paragraphs above saying PR #2 is unmerged, or that its merge is awaiting approval, describe an earlier checkpoint and are superseded by this section.

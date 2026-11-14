@@ -23,3 +23,9 @@
 ## Acceptance & Test Criteria
 - [ ] Unit/slice tests added or updated in matching JUnit 5 / Vitest test suites.
 - [ ] Edge cases covered (null inputs, duplicate events, boundary rule scores).
+
+- [ ] Verify sensitive payment/customer data is masked or omitted in application logs, contextual fields and exception paths; link automated tests and CI evidence, and document any limitations.
+
+## Mandatory specification closure gate
+
+Follow [SPEC-CLOSURE-GATE.md](SPEC-CLOSURE-GATE.md). A specification cannot be marked complete unless its test-case catalogue, automated tests, verification evidence, and known limitations accurately reflect the implementation on the target branch. Record the exact head SHA and latest CI run; do not equate green CI with complete acceptance.

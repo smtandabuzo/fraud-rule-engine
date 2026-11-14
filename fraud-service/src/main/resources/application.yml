@@ -61,6 +61,10 @@ spring:
           max-active: 10
           max-idle: 5
 fraud:
+  outbox:
+    max-attempts: ${FRAUD_OUTBOX_MAX_ATTEMPTS:20}
+    lease-enabled: ${FRAUD_OUTBOX_LEASE_ENABLED:false}
+    lease-seconds: ${FRAUD_OUTBOX_LEASE_SECONDS:180}
   rules:
     velocity-window-seconds: 60
     velocity-max-transactions: 5

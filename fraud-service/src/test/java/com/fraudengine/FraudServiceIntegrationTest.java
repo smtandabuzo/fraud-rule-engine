@@ -94,6 +94,8 @@ class FraudServiceIntegrationTest {
     @Autowired FraudEvaluationOutboxRepository outboxRepository;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired FraudEvaluationOutboxMetrics outboxMetrics;
+    @Autowired com.fraudengine.authorization.DurableSimulatedAuthorizationService authorizationService;
+    @Autowired com.fraudengine.authorization.AuthorizationReplayRepository authorizationReplayRepository;
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
@@ -116,6 +118,136 @@ class FraudServiceIntegrationTest {
 
         // Provide a raw key so ApiKeyDataSeeder creates a SYSTEM client on startup.
         registry.add("API_KEY_PAYMENT_GATEWAY", () -> TEST_API_KEY);
+    }
+
+
+    @Test
+    void simulatedAuthorizationIdenticalReplayUsesCommittedResponseWithoutDuplicateOutbox() {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
+                "0100", "010000", "000000012500", "123456", suffix, "ATM00001", "710");
+        var context = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", Instant.now(), 20000L);
+
+        var first = authorizationService.authorize(request, context);
+        var replay = authorizationService.authorize(request, context);
+        assertThat(replay).isEqualTo(first);
+        assertThat(authorizationReplayRepository.findById(request.replayKey())).isPresent();
+        assertThat(evaluationRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+        assertThat(outboxRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+
+        var altered = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                context.syntheticCustomerId(), context.syntheticAccountId(), "ZAR", "ZA",
+                context.occurredAt(), 100L);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> authorizationService.authorize(request, altered))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void simultaneousIdenticalAuthorizationsSerializeAndCreateOneEvaluation() throws Exception {
+        String rrn = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
+                "0100", "010000", "000000012500", "234567", rrn, "ATM00003", "710");
+        var context = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", Instant.now(), 20000L);
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Concurrent start timed out");
+                }
+                return authorizationService.authorize(request, context);
+            });
+            var second = executor.submit(() -> {
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Concurrent start timed out");
+                }
+                return authorizationService.authorize(request, context);
+            });
+            start.countDown();
+            var firstResponse = first.get(45, TimeUnit.SECONDS);
+            var secondResponse = second.get(45, TimeUnit.SECONDS);
+            assertThat(secondResponse).isEqualTo(firstResponse);
+        }
+        assertThat(authorizationReplayRepository.findById(request.replayKey())).isPresent();
+        assertThat(evaluationRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+        assertThat(outboxRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+    }
+
+    @Test
+    void simultaneousConflictingAuthorizationsRejectCollisionWithoutDuplicateEffects() throws Exception {
+        String rrn = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
+                "0100", "010000", "000000012500", "345678", rrn, "ATM00004", "710");
+        Instant occurredAt = Instant.now();
+        var firstContext = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", occurredAt, 20000L);
+        var conflictingContext = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", occurredAt, 100L);
+
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Concurrent start timed out");
+                }
+                try {
+                    return authorizationService.authorize(request, firstContext);
+                } catch (IllegalStateException collision) {
+                    return collision;
+                }
+            });
+            var second = executor.submit(() -> {
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Concurrent start timed out");
+                }
+                try {
+                    return authorizationService.authorize(request, conflictingContext);
+                } catch (IllegalStateException collision) {
+                    return collision;
+                }
+            });
+            start.countDown();
+            Object firstResult = first.get(45, TimeUnit.SECONDS);
+            Object secondResult = second.get(45, TimeUnit.SECONDS);
+            assertThat(java.util.List.of(firstResult, secondResult).stream()
+                    .filter(com.fraudengine.authorization.IsoAuthorizationResponse.class::isInstance))
+                    .hasSize(1);
+            assertThat(java.util.List.of(firstResult, secondResult).stream()
+                    .filter(IllegalStateException.class::isInstance))
+                    .hasSize(1);
+        }
+        assertThat(authorizationReplayRepository.findById(request.replayKey())).isPresent();
+        assertThat(evaluationRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+        assertThat(outboxRepository.findAll().stream()
+                .filter(row -> request.replayKey().equals(row.getTransactionId())).toList()).hasSize(1);
+    }
+
+    @Test
+    void simulatedAuthorizationOuterRollbackRemovesReplayEvaluationAndOutbox() {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        var request = new com.fraudengine.authorization.IsoAuthorizationRequest(
+                "0100", "010000", "000000012500", "654321", suffix, "ATM00002", "710");
+        var context = new com.fraudengine.authorization.SimulatedAuthorizationWorkflow.SimulationContext(
+                "synthetic-customer", "synthetic-account", "ZAR", "ZA", Instant.now(), 20000L);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            authorizationService.authorize(request, context);
+            assertThat(authorizationReplayRepository.findById(request.replayKey())).isPresent();
+            status.setRollbackOnly();
+        });
+
+        assertThat(authorizationReplayRepository.findById(request.replayKey())).isEmpty();
+        assertThat(evaluationRepository.findAll().stream()
+                .noneMatch(row -> request.replayKey().equals(row.getTransactionId()))).isTrue();
+        assertThat(outboxRepository.findAll().stream()
+                .noneMatch(row -> request.replayKey().equals(row.getTransactionId()))).isTrue();
     }
 
     @Test
