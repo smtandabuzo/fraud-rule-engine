@@ -129,3 +129,12 @@ Added focused unit assertions for outbox publication/failure counters, PostgreSQ
 ### Final Spec 05 CI verification — #189 (2026-11-13)
 
 [CI #189](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43412889345) **PASS**: all four jobs (backend/tests/coverage, PIT, frontend, Terraform). Fraud-service **261 tests, 0 failures, 0 errors, 1 skipped**; `FraudServiceIntegrationTest` **12 tests, 0 failures, 0 errors, 0 skipped**. Focused outbox metric counter/gauge/tag tests and bounded exponential retry/backoff assertions passed. Earlier notes saying CI or metrics assertions were pending are historical and superseded by this result. No full JVM restart or downstream completed-event deduplication test was added; no exactly-once or production-readiness claim. Core P0 scope verified, user acceptance and PR merge remain separate.
+
+
+## Merged Spec 05 core P0 closure — 2026-11-14
+
+**Disposition: CLOSED for the scope merged in PR #2** (merge commit `4b1b0cd14abeeab53534cf844a9c067c20f9d2b2`, 2026-11-13). Existing core P0 catalogue entries are supported by the pre-merge CI #189 and final PR-head CI #193; prior 'unmerged' or 'pending acceptance' notes are historical, not current merge status. This closure does **not** mark deferred tests PASS.
+
+**Branch-sensitive traceability:** TC-05-013 and TC-05-014 were later verified in CI #316/#328 on `spec/06-iso8583-authorization`, after PR #2 merged; they are additional branch evidence, not part of the merged commit. TC-05-015 (terminal retry), TC-05-016 (post-commit metrics), TC-05-017 (experimental lease publisher) and TC-05-018 (operational readiness) are deferred or partially verified **on that later branch**, not required for core P0 closure and not automatically incorporated into `main`.
+
+**Ownership:** `FraudEvaluationCompleted` delivery is at-least-once. A consuming service—not the outbox publisher—owns deduplication and atomic idempotent effects. Do not create duplicate TC-05 tests in Specs 06+; test only new authorization/consumer boundaries under their owning specifications.
