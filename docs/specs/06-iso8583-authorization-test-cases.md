@@ -236,3 +236,15 @@ Added `docs/sql/06-independent-test-schema.sql` (commit `3dd6f2051ce8d2efd4cd521
 Added child HTTP readiness marker in `AuthorizationCrashTestServer` (commit `b62821d44232cf475bd704b6add3e7b305b9f151`) and parent `AuthorizationJvmCrashRecoveryIntegrationTest` (commits `4e5410c01282fa06d74d43b65d121904f6f2f9b7`, `ab63b9f51c9cda5382a741259a00d57add7a805f`). Parent starts PostgreSQL/Redis Testcontainers, launches a real separate JVM using the test classpath, waits for its bound HTTP port, submits a synthetic authorization carrying the test-only pause header, waits for the after-commit response marker, verifies committed replay/evaluation/outbox rows through independent JDBC, forcibly terminates the child process, starts a fresh JVM against the retained PostgreSQL with Hibernate `validate`, retries the exact request, and verifies HTTP 200 and one row in each table.
 
 **Status: IMPLEMENTED / CI PENDING; not yet PASS.** This is a real-process kill test rather than the earlier same-JVM response gate, but child process startup, timing and restart must be confirmed by CI. The test does not establish Spec 05 outbox publication recovery, downstream Kafka deduplication, or production deployment readiness.
+
+## Resumption after Spec 05 scope freeze — 2026-11-14
+
+**Dependency baseline:** Spec 05 default transactional outbox P0 recovery verified (TC-05-013/014, CI #328), and branch CI #380 passed. The opt-in lease publisher remains disabled and its advanced hardening deferred; no Spec 06 acceptance depends on enabling it. Do not conflate Spec 05 consumer deduplication with Spec 06 authorization-request replay.
+
+**Next Spec 06 execution order (no new tests marked PASS by this note):**
+1. Reconcile exact implemented authorization REST endpoint and existing Spec 06 test method names against current source and CI logs; correct any outdated 'not implemented' historical status in a dated checkpoint rather than rewriting the audit trail.
+2. Identify remaining P0 acceptance gaps for authenticated request/response correlation, deterministic fraud/insufficient-funds precedence, durable replay, conflicting duplicate payloads and concurrency.
+3. Confirm separate-JVM authorization after-commit/pre-response crash test result and independently migrated PostgreSQL schema-validation test; preserve distinct failure boundaries.
+4. Only implement the next genuine missing P0 scenario; defer speculative protocol expansion and production integrations. Keep the PR draft pending explicit merge approval.
+
+**Status:** RESUMED / RECONCILIATION NEXT. This is a plan, not an assertion of test completion.
