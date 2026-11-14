@@ -77,7 +77,7 @@ public class FraudEvaluationOutboxLeasePublisher {
                         .get(Math.max(1, ackTimeoutSeconds), TimeUnit.SECONDS);
                 metrics.acknowledged();
                 transactions.executeWithoutResult(status -> {
-                    FraudEvaluationOutboxEntity row = repository.findById(claim.id()).orElse(null);
+                    FraudEvaluationOutboxEntity row = repository.lockById(claim.id()).orElse(null);
                     if (row == null || !"IN_FLIGHT".equals(row.getStatus())
                             || !claim.token().equals(row.getClaimToken())) return;
                     row.markPublished(Instant.now());
@@ -86,7 +86,7 @@ public class FraudEvaluationOutboxLeasePublisher {
             } catch (Exception error) {
                 if (error instanceof InterruptedException) Thread.currentThread().interrupt();
                 transactions.executeWithoutResult(status -> {
-                    FraudEvaluationOutboxEntity row = repository.findById(claim.id()).orElse(null);
+                    FraudEvaluationOutboxEntity row = repository.lockById(claim.id()).orElse(null);
                     if (row == null || !"IN_FLIGHT".equals(row.getStatus())
                             || !claim.token().equals(row.getClaimToken())) return;
                     int attempt = row.getAttempts() + 1;
