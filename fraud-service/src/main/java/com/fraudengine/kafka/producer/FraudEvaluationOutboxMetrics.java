@@ -13,15 +13,22 @@ import org.springframework.stereotype.Component;
 @Component
 public class FraudEvaluationOutboxMetrics {
     private final Counter published;
+    private final Counter acknowledged;
     private final Counter failed;
 
     public FraudEvaluationOutboxMetrics(MeterRegistry registry, FraudEvaluationOutboxRepository repository) {
         this.published = Counter.builder("fraud.outbox.published")
-                .description("Kafka-acknowledged outbox publications").register(registry);
+                .description("Committed outbox PUBLISHED transitions in this process").register(registry);
+        this.acknowledged = Counter.builder("fraud.outbox.acknowledged")
+                .description("Kafka-acknowledged outbox sends; may precede database commit").register(registry);
         this.failed = Counter.builder("fraud.outbox.failed")
                 .description("Outbox publication attempts deferred after an error").register(registry);
         Gauge.builder("fraud.outbox.pending", repository, r -> r.countByStatus("PENDING"))
                 .description("Current number of pending outbox records").register(registry);
+    }
+
+    public void acknowledged() {
+        acknowledged.increment();
     }
 
     public void published() {
