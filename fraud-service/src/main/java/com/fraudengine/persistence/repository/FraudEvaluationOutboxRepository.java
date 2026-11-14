@@ -3,6 +3,8 @@ package com.fraudengine.persistence.repository;
 import com.fraudengine.persistence.entity.FraudEvaluationOutboxEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.util.List;
@@ -11,6 +13,10 @@ import java.util.UUID;
 
 public interface FraudEvaluationOutboxRepository extends JpaRepository<FraudEvaluationOutboxEntity, UUID> {
     boolean existsByEvaluationId(UUID evaluationId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select row from FraudEvaluationOutboxEntity row where row.id = :id")
+    java.util.Optional<FraudEvaluationOutboxEntity> lockById(@Param("id") UUID id);
 
     long countByStatus(String status);
 
