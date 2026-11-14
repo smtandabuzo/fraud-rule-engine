@@ -40,6 +40,9 @@ public class FraudEvaluationOutboxWorker {
     @Value("${fraud.outbox.ack-timeout-seconds:10}")
     private int ackTimeoutSeconds;
 
+    @Value("${fraud.outbox.max-attempts:20}")
+    private int maxAttempts;
+
     @Scheduled(fixedDelayString = "${fraud.outbox.poll-ms:1000}")
     public void publishDue() {
         // Each batch is bounded. The database lock is held through broker acknowledgement,
@@ -75,8 +78,13 @@ public class FraudEvaluationOutboxWorker {
                     long capSeconds = Math.min(300L, 1L << Math.min(attempt, 8));
                     long jitterMs = ThreadLocalRandom.current().nextLong(250, 1000);
                     metrics.failed();
-                    row.scheduleRetry(Instant.now().plusMillis(capSeconds * 1000 + jitterMs),
-                            ex.getClass().getSimpleName());
+                    if (attempt >= Math.max(1, maxAttempts)) {
+                        row.markDeadLetter(ex.getClass().getSimpleName());
+                        metrics.exhausted();
+                    } else {
+                        row.scheduleRetry(Instant.now().plusMillis(capSeconds * 1000 + jitterMs),
+                                ex.getClass().getSimpleName());
+                    }
                     log.warn("Outbox publication deferred evaluationId={} attempt={}", row.getEvaluationId(), attempt);
                     if (ex instanceof InterruptedException) {
                         Thread.currentThread().interrupt();
