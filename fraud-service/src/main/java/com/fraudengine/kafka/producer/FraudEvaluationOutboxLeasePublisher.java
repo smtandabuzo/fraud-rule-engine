@@ -6,7 +6,7 @@ import com.fraudengine.persistence.entity.FraudEvaluationOutboxEntity;
 import com.fraudengine.persistence.repository.FraudEvaluationOutboxRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -26,8 +26,7 @@ import java.util.concurrent.TimeUnit;
  */
 @Component
 @RequiredArgsConstructor
-@ConditionalOnProperty(prefix = "fraud.outbox", name = "lease-enabled", havingValue = "true")
-@ConditionalOnProperty(prefix = "fraud.outbox", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnExpression("${fraud.outbox.lease-enabled:false} && ${fraud.outbox.enabled:true}")
 public class FraudEvaluationOutboxLeasePublisher {
     private final FraudEvaluationOutboxRepository repository;
     private final KafkaTemplate<String, FraudEvaluationCompleted> kafka;
