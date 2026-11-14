@@ -16,7 +16,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -76,7 +75,7 @@ class FraudEvaluationOutboxLeasePublisherTest {
         var row = row();
         when(repository.lockDue(any(Instant.class), eq(10))).thenReturn(List.of(row));
         when(repository.lockById(row.getId())).thenAnswer(invocation -> {
-            row.claim(UUID.randomUUID(), Instant.now().minusSeconds(1));
+            ReflectionTestUtils.setField(row, "claimToken", UUID.randomUUID());
             return Optional.of(row);
         });
         when(kafka.send(eq(Topics.FRAUD_EVALUATION_COMPLETED), eq(row.getTransactionId()),
