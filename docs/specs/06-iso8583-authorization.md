@@ -257,3 +257,25 @@ The SYSTEM-only synthetic JSON controller now distinguishes Spring database quer
 **Crash-recovery gate (S06-D04):** The context-restart test demonstrates persistence across Spring context lifecycles in one JVM, not SIGKILL. To establish the stronger property, use a separately launched process and an explicit test-only pause *after PostgreSQL commit and before HTTP response delivery*, terminate the process, start a fresh process against retained PostgreSQL, replay the identical request, and compare response and evaluation/outbox/replay counts. Such a pause cannot be accurately inserted inside the `@Transactional` method before its commit. Avoid shipping fault-injection endpoints or production switches. This remains OPEN pending an isolated test harness; do not relabel the existing context restart as process-crash proof.
 
 **Production schema gate (S06-D06):** Hibernate `create-drop` tests and review-only SQL do not validate production migration execution. A deployment-like PostgreSQL test must apply reviewed DDL independently, boot with `ddl-auto=validate`, exercise replay and rollback, and verify constraints. Until that passes, deployment readiness is NOT claimed. Inherited Spec 05 outbox limitations remain separately tracked.
+
+
+## Cross-specification ownership and no-duplicate-implementation gate (2026-11-14)
+
+**Baseline:** Specs 04 and 05 are merged into `main`; Spec 06 must consume their established behaviour. Before adding a feature or test, search the earlier spec, its test catalogue, and implementation, then classify the change as **REUSE**, **EXTEND WITH A DISTINCT REQUIREMENT**, **NEW IN OWNING SPEC**, or **DEFER**. A test added under a later spec must demonstrate a *new boundary* rather than repeat earlier acceptance evidence.
+
+| Capability | Owner / existing evidence | Spec 06 action |
+| --- | --- | --- |
+| Fraud rule evaluation, transaction identity, and existing REST/Kafka evaluation paths | Earlier fraud-evaluation specifications | REUSE via existing service; do not fork fraud scoring or evaluation persistence. |
+| Atomic evaluation and outbox creation, authentic Avro `FraudEvaluationCompleted`, broker ack/retry, at-least-once publication | Spec 05; TC-05-013/014, CI #316/#328 for default worker | REUSE. Authorization tests may assert one logical evaluation/outbox row as a *cross-boundary invariant*, but must not reimplement the publisher or claim new outbox delivery guarantees. |
+| Outbox terminal retries, metrics, lease publisher, operator recovery | Spec 05 TC-05-015 through TC-05-018; deferred limitations, lease mode disabled by default | DEFER to Spec 05 operational hardening; no opportunistic hardening in Spec 06. |
+| ISO-like request validation, correlation, fraud-to-authorization adapter, separate synthetic funds policy | Spec 06 | OWN and test; simulated authorization only, not real issuer or dispense permission. |
+| Durable authorization-response replay, conflict detection, authenticated JSON HTTP boundary | Spec 06; TC-06 catalogue | OWN and test. Authorization replay is distinct from Spec 05 outbox replay: it prevents duplicate authorization decisions, not duplicate Kafka deliveries. |
+| JVM crash after authorization DB commit but before HTTP response | Spec 06 TC-06-022, CI #309 | REUSE existing evidence; do not repeat the Spec 05 Kafka-ack/DB-status crash test. |
+| Independent test schema / Hibernate validation | Spec 06 TC-06-023, CI #306 | REUSE existing evidence; test fixture is not an approved production migration. |
+| ATM withdrawal state machine and cash dispense | Subsequent ATM-owning specification (planned Spec 07) | OUT OF SCOPE; never infer dispense from fraud APPROVED. |
+| Downstream `FraudEvaluationCompleted` consumer deduplication and business effects | Specification owning the *actual consuming service* | OUT OF SCOPE until consumer, durable dedup store and atomic effect boundary are named; Spec 05 does not promise exactly-once. |
+| Reversals and end-to-end ATM/payment scenario | Later owning integration/reversal specifications | OUT OF SCOPE except explicit contracts required for Spec 06. |
+
+**Regression discipline:** preserve existing passing tests; only add new tests for new contracts, integration boundaries or uncovered negative/security cases. If a failure reveals an earlier-spec regression, fix it at the original owning component and update that original test catalogue/evidence, with a cross-reference from Spec 06. Do not rename/reclassify old tests as new acceptance work. Avoid duplicating TC-05-013/014 or TC-06-022/023.
+
+**Current evidence:** Spec 06 branch head `50f1873ea1c7c7843300df9cd28333500ddfed16` passed standard CI #386 (GitHub Actions run 43641883662). This is a workflow-level PASS, not proof that every documented acceptance item is closed. PR #3 remains draft; no merge authorization. Historical status lines above are snapshots and may be superseded by the linked evidence register.
