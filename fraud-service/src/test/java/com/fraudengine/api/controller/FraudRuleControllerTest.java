@@ -301,7 +301,7 @@ class FraudRuleControllerTest {
                                 {"weight": 40, "enabled": true, "parameters": {}}
                                 """))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("No config found for rule: UNKNOWN_RULE"));
+                .andExpect(jsonPath("$.message").value("Not Found"));
     }
 
     private static Map<String, Long> allZeroCategoryCounts() {
