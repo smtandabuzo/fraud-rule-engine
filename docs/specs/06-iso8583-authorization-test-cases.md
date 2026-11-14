@@ -155,3 +155,11 @@ Added `SimulatedAuthorizationContextRestartIntegrationTest.committedReplaySurviv
 - **Expected:** JSON includes the allowed trace identifier, omits the unexpected key, and does not contain the sentinel.
 - **Implementation:** Commit `bebb9afdb16bcc0723f4731f5efbeeba80ae9432`. **CI PENDING.**
 - **Boundary:** The test configures the encoder with the same explicit key list as the XML; it does not load/verify the production XML, sanitize allowlisted values, or cover message/throwable contents. SEC-X02 remains partially verified pending broader review.
+
+## TC-06-021 — Global exception-handler sensitive path and message suppression (CI pending)
+
+- **Automation:** `GlobalExceptionHandlerPrivacyTest.unexpectedErrorDoesNotReflectUriOrExceptionDetails` and `invalidArgumentDoesNotReflectUriOrExceptionDetails`.
+- **Setup:** Mock request URI and thrown exception contain a synthetic sensitive sentinel.
+- **Expected:** Preserve HTTP 500/409 status respectively; use fixed `/api` error path; omit sentinel from response message.
+- **Implementation:** `GlobalExceptionHandler` updated at `a75c838be6aa30231a04534e63711db272919567` to avoid untrusted URI and raw exception detail in error bodies and log messages; focused test committed at `c0ea5ff734b1bf11bc4b98b5bc3fd973d82d9135`.
+- **Status:** IMPLEMENTED / CI PENDING. **Limitations:** Tests do not inspect emitted log events, complete JSON output, all handler branches, or other loggers. Replacing detailed validation/error messages with generic text may affect existing clients; compatibility regression review required. SEC-X01 remains open.
