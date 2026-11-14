@@ -274,7 +274,7 @@ class FraudEvaluationControllerTest {
         mockMvc.perform(get("/api/v1/evaluations/not-a-valid-uuid")
                         .header("X-API-Key", VALID_KEY))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Invalid value for parameter 'evaluationId': expected UUID"));
+                .andExpect(jsonPath("$.message").value("Invalid request parameter"));
     }
 
     // ── GET / (paginated list) ────────────────────────────────────────────────
