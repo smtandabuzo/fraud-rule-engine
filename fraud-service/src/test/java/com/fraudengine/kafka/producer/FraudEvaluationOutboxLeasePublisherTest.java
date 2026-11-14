@@ -52,6 +52,17 @@ class FraudEvaluationOutboxLeasePublisherTest {
                 "synthetic-lease-txn", "synthetic-customer", "APPROVED", 12, now, now);
     }
 
+
+    @Test
+    void rejectsLeaseShorterThanMaximumSequentialBatchAckBudgetBeforeClaiming() {
+        var publisher = publisher();
+        ReflectionTestUtils.setField(publisher, "leaseSeconds", 15);
+        org.assertj.core.api.Assertions.assertThatThrownBy(publisher::publishDue)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("required=40");
+        verifyNoInteractions(repository, kafka);
+    }
+
     @Test
     void acknowledgedClaimFinalizesWithSameTokenAndClearsLease() {
         var row = row();
