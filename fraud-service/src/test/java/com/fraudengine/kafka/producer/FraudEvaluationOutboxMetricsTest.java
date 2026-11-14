@@ -18,9 +18,11 @@ class FraudEvaluationOutboxMetricsTest {
             assertThat(registry.get("fraud.outbox.pending").gauge().value()).isEqualTo(3.0);
             metrics.failed();
             metrics.failed();
+            metrics.acknowledged();
             metrics.published();
             assertThat(registry.get("fraud.outbox.failed").counter().count()).isEqualTo(2.0);
             assertThat(registry.get("fraud.outbox.published").counter().count()).isEqualTo(1.0);
+            assertThat(registry.get("fraud.outbox.acknowledged").counter().count()).isEqualTo(1.0);
             assertThat(registry.get("fraud.outbox.pending").gauge().value()).isEqualTo(1.0);
             assertThat(registry.getMeters()).allSatisfy(meter ->
                     assertThat(meter.getId().getTags()).isEmpty());
