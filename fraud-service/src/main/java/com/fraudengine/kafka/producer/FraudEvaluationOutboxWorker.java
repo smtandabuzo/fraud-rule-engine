@@ -27,6 +27,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @Slf4j
 @Component
 @ConditionalOnProperty(prefix = "fraud.outbox", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "fraud.outbox", name = "lease-enabled", havingValue = "false", matchIfMissing = true)
 @RequiredArgsConstructor
 public class FraudEvaluationOutboxWorker {
     private final FraudEvaluationOutboxRepository repository;
