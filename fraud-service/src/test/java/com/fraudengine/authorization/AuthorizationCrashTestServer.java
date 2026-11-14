@@ -4,6 +4,7 @@ import com.fraudengine.FraudServiceApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -24,7 +25,8 @@ public final class AuthorizationCrashTestServer {
     private AuthorizationCrashTestServer() {}
 
     public static void main(String[] args) {
-        new SpringApplicationBuilder(FraudServiceApplication.class, CrashPauseConfig.class).run(args);
+        new SpringApplicationBuilder(FraudServiceApplication.class, CrashPauseConfig.class)
+                .profiles("spec06-crash-child").run(args);
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -35,6 +37,7 @@ public final class AuthorizationCrashTestServer {
         }
     }
 
+    @Profile("spec06-crash-child")
     @ControllerAdvice
     static class CrashPauseAdvice implements ResponseBodyAdvice<Object> {
         @Override
