@@ -218,3 +218,17 @@ Added `OutboxJvmRestartRecoveryIntegrationTest` (commits `05880ca7059ab3e13cd770
 - Added mutually exclusive publisher conditions and `FRAUD_OUTBOX_LEASE_ENABLED=false` default. **Do not enable the new publisher yet**: the independent test schema has lease fields but a reviewed production migration has not been created.
 - **Status: IMPLEMENTED PROTOTYPE / CI PENDING / NOT ACCEPTED.** No real concurrent publisher/lease-expiry/crash/soak acceptance tests have yet passed for the new worker. The old worker remains default. TC-05-013/014 currently target the old worker's transaction boundary and must be adapted or supplemented for the lease publisher.
 - **Safety checks still required:** lease duration relative to batch size and ack timeout; claim token fencing under race; committed retry/dead-letter transitions; consumer-owned deduplication; pending-age monitoring; production migration and operational sign-off.
+
+## Spec 05 scope freeze and CI reconciliation — 2026-11-14
+
+**Latest CI:** [#380](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43639919494) PASS at `15788084a7963e8c9cb903699109233b772a00bd`; #375–#379 PASS. #374 FAILED at an earlier test revision; later green runs supersede it. Original full-JVM outbox scenarios TC-05-013/014 were verified by [#328](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43630454924). The new lease-publisher unit tests passing in CI do not prove real concurrent PostgreSQL claims or new-mode crash recovery.
+
+| Case | Current disposition |
+| --- | --- |
+| TC-05-013 / TC-05-014 | PASS / CI VERIFIED for default outbox worker |
+| TC-05-015 | Implementation and unit tests committed; PostgreSQL exhaustion and authorised replay validation DEFERRED |
+| TC-05-016 | Separate ack/committed metrics implemented and regression CI green; focused rollback-specific integration proof DEFERRED |
+| TC-05-017 | Opt-in lease prototype and unit tests committed, disabled by default; multi-instance PostgreSQL/Kafka/crash acceptance DEFERRED |
+| TC-05-018 | Runbook, age metric and review-only migration proposal committed; operational approval/deployment/replay/load tests DEFERRED |
+
+**Decision:** Freeze Spec 05 scope and continue Spec 06. Do not introduce more Spec 05 scenarios unless a CI regression compromises default P0 behaviour. Keep all deferred cases discoverable for a later hardening phase. No user-approved PR #3 merge.
