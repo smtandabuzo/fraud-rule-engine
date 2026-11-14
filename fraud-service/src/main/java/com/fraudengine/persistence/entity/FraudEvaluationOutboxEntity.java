@@ -65,8 +65,29 @@ public class FraudEvaluationOutboxEntity {
     @Column(name = "last_error", length = 500)
     private String lastError;
 
+    @Column(name = "claim_token", columnDefinition = "uuid")
+    private UUID claimToken;
+
+    @Column(name = "lease_expires_at")
+    private Instant leaseExpiresAt;
+
+    public void claim(UUID token, Instant expiresAt) {
+        if (!"PENDING".equals(status) && !"IN_FLIGHT".equals(status)) {
+            throw new IllegalStateException("Only pending or expired claims can be leased");
+        }
+        this.status = "IN_FLIGHT";
+        this.claimToken = token;
+        this.leaseExpiresAt = expiresAt;
+    }
+
+    public void clearClaim() {
+        this.claimToken = null;
+        this.leaseExpiresAt = null;
+    }
+
     public void markPublished(Instant at) {
         this.status = "PUBLISHED";
+        clearClaim();
         this.publishedAt = at;
         this.lastError = null;
     }
@@ -74,11 +95,14 @@ public class FraudEvaluationOutboxEntity {
     public void markDeadLetter(String error) {
         this.attempts++;
         this.status = "DEAD_LETTER";
+        clearClaim();
         this.lastError = error == null ? "Publication exhausted" : error.substring(0, Math.min(error.length(), 500));
     }
 
     public void scheduleRetry(Instant at, String error) {
         this.attempts++;
+        this.status = "PENDING";
+        clearClaim();
         this.nextAttemptAt = at;
         this.lastError = error == null ? "Publication failed" : error.substring(0, Math.min(error.length(), 500));
     }
