@@ -14,6 +14,6 @@ public interface FraudEvaluationOutboxRepository extends JpaRepository<FraudEval
 
     long countByStatus(String status);
 
-    @Query(value = "SELECT * FROM fraud_evaluation_outbox WHERE status = 'PENDING' AND next_attempt_at <= :now ORDER BY created_at LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    @Query(value = "SELECT * FROM fraud_evaluation_outbox WHERE (status = 'PENDING' AND next_attempt_at <= :now) OR (status = 'IN_FLIGHT' AND lease_expires_at <= :now) ORDER BY created_at LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
     List<FraudEvaluationOutboxEntity> lockDue(@Param("now") Instant now, @Param("limit") int limit);
 }
