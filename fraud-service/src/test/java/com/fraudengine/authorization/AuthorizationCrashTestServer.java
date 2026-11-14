@@ -25,8 +25,17 @@ public final class AuthorizationCrashTestServer {
     private AuthorizationCrashTestServer() {}
 
     public static void main(String[] args) {
-        new SpringApplicationBuilder(FraudServiceApplication.class, CrashPauseConfig.class)
+        var application = new SpringApplicationBuilder(FraudServiceApplication.class, CrashPauseConfig.class)
                 .profiles("spec06-crash-child").run(args);
+        String ready = System.getProperty("spec06.server.ready");
+        if (ready != null && !ready.isBlank()) {
+            try {
+                var server = (org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext) application;
+                Files.writeString(Path.of(ready), Integer.toString(server.getWebServer().getPort()));
+            } catch (java.io.IOException failure) {
+                throw new IllegalStateException("Cannot signal child-JVM readiness", failure);
+            }
+        }
     }
 
     @TestConfiguration(proxyBeanMethods = false)
