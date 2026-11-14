@@ -40,6 +40,31 @@ class AuthorizationIndependentSchemaIntegrationTest {
                  var statement = connection.createStatement()) {
                 statement.execute(ddl);
             }
+            // Independently verify the replay table is transactional: an uncommitted
+            // response snapshot must not survive rollback or affect a later retry.
+            String rolledBackKey = "ATM00005:000000:ROLLBACK0001";
+            try (var connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+                connection.setAutoCommit(false);
+                try (var insert = connection.prepareStatement(
+                        "INSERT INTO simulated_authorization_replays " +
+                        "(replay_key,request_fingerprint,context_fingerprint,response_code,created_at) " +
+                        "VALUES (?, repeat('a',64), repeat('b',64), '00', now())")) {
+                    insert.setString(1, rolledBackKey);
+                    assertThat(insert.executeUpdate()).isEqualTo(1);
+                }
+                connection.rollback();
+            }
+            try (var connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                 var lookup = connection.prepareStatement(
+                         "SELECT count(*) FROM simulated_authorization_replays WHERE replay_key = ?")) {
+                lookup.setString(1, rolledBackKey);
+                try (var rows = lookup.executeQuery()) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getLong(1)).isZero();
+                }
+            }
             String rrn = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
             String key = "ATM00005:567895:" + rrn;
             String payload = """
