@@ -9,6 +9,23 @@ import static org.mockito.Mockito.*;
 
 class FraudEvaluationOutboxMetricsTest {
     @Test
+    void committedPublicationMetricOnlyAdvancesAfterTransactionCommit() {
+        var repository = mock(FraudEvaluationOutboxRepository.class);
+        var registry = new SimpleMeterRegistry();
+        try {
+            var metrics = new FraudEvaluationOutboxMetrics(registry, repository);
+            metrics.acknowledged();
+            assertThat(registry.get("fraud.outbox.acknowledged").counter().count()).isEqualTo(1);
+            assertThat(registry.get("fraud.outbox.published").counter().count()).isZero();
+            // Broker acknowledgement alone is insufficient to record a committed status.
+            metrics.published();
+            assertThat(registry.get("fraud.outbox.published").counter().count()).isEqualTo(1);
+        } finally {
+            registry.close();
+        }
+    }
+
+    @Test
     void countersAndPendingGaugeExposeOperationalSignalsWithoutIdentifiers() {
         var repository = mock(FraudEvaluationOutboxRepository.class);
         when(repository.countByStatus("PENDING")).thenReturn(3L, 1L);
