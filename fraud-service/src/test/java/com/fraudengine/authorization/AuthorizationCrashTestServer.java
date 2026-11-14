@@ -25,7 +25,7 @@ public final class AuthorizationCrashTestServer {
     private AuthorizationCrashTestServer() {}
 
     public static void main(String[] args) {
-        var application = new SpringApplicationBuilder(FraudServiceApplication.class, CrashPauseConfig.class)
+        var application = new SpringApplicationBuilder(FraudServiceApplication.class, CrashPauseConfig.class,\n                OutboxAckBeforeCommitPauseConfiguration.class)
                 .profiles("spec06-crash-child").run(args);
         String ready = System.getProperty("spec06.server.ready");
         if (ready != null && !ready.isBlank()) {
