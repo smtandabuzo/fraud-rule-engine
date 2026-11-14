@@ -248,3 +248,17 @@ Added child HTTP readiness marker in `AuthorizationCrashTestServer` (commit `b62
 4. Only implement the next genuine missing P0 scenario; defer speculative protocol expansion and production integrations. Keep the PR draft pending explicit merge approval.
 
 **Status:** RESUMED / RECONCILIATION NEXT. This is a plan, not an assertion of test completion.
+
+## Spec 06 P0 evidence reconciliation after Spec 05 freeze — 2026-11-14
+
+This checkpoint supersedes historical `CI PENDING` statements for the specific cases below, without erasing earlier failures or implying production deployment.
+
+| Case / decision | Exact evidence | Verified boundary | Remaining decision |
+| --- | --- | --- | --- |
+| TC-06-022 / S06-D04 | [CI #309](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43571359577), commit `ab63b9f51c9cda5382a741259a00d57add7a805f` | **PASS:** real child JVM terminated after PostgreSQL commit and before HTTP response, new JVM replays identical request, one replay/evaluation/outbox row | No live issuer or Kafka downstream deduplication claim |
+| TC-06-023 / S06-D06 | [CI #306](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43571208511), commit `208863186eab84d63079e4b8fae2246eca3f7aa6` | **PASS:** independent complete SQL test fixture, rollback assertion, Hibernate `validate`, authenticated authorization/replay | Fixture is not a reviewed production migration |
+| TC-06-017 / S06-D03 | [CI #286](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43567425935) and recorded MVC tests | **PASS within MVC contract:** DB timeout/lock errors map to HTTP 503 with safe `outcome unknown; retry identical request` | No real database/network fault injection |
+| S06-D05 | Documented indefinite reservation of terminal/STAN/RRN identity | **Scoped decision:** fail-closed HTTP 409 on reuse/conflict; no TTL purge | Generation-aware retention/reuse is deferred before production-like traffic |
+| Current branch baseline | [CI #380](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43639919494) at `15788084a7963e8c9cb903699109233b772a00bd` | **PASS** backend, frontend and Terraform for code through that SHA; PIT remains manual | Subsequent documentation commits #381–#384 were in progress at this review |
+
+**P0 next step:** Reconcile the actual Spec 06 acceptance checklist and remaining security/API contract risks; do not reimplement the verified JVM-crash and independent-schema tests. SEC-X01/SEC-X02, production migration approval and identity reuse remain distinct decisions. PR #3 remains draft and unmerged.
