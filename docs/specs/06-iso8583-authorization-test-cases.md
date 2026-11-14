@@ -147,3 +147,11 @@ Added `SimulatedAuthorizationContextRestartIntegrationTest.committedReplaySurviv
 ### TC-06-019 verification checkpoint — PASS
 
 [CI #263](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43453943839) **PASS**, tested commit `28341beaff9b8a6fd45a7d8d7891587724432270`. `SimulatedAuthorizationContextRestartIntegrationTest` executed 1 test with 0 failures/errors/skips; overall fraud-service suite 297 tests, 0 failures, 0 errors, 1 skipped. This supersedes the earlier CI-pending implementation note. **Boundary:** two application-context lifecycles within one JVM, not an abrupt JVM/process termination.
+
+## TC-06-020 — Encoded JSON MDC allowlist (CI pending)
+
+- **Automation:** `StructuredLoggingPrivacyTest.jsonEncoderOmitsUnexpectedMdcKeys`.
+- **Input:** A real `LogstashEncoder` encoding a Logback event with an allowlisted trace identifier and an unexpected MDC key containing a synthetic sensitive sentinel.
+- **Expected:** JSON includes the allowed trace identifier, omits the unexpected key, and does not contain the sentinel.
+- **Implementation:** Commit `bebb9afdb16bcc0723f4731f5efbeeba80ae9432`. **CI PENDING.**
+- **Boundary:** The test configures the encoder with the same explicit key list as the XML; it does not load/verify the production XML, sanitize allowlisted values, or cover message/throwable contents. SEC-X02 remains partially verified pending broader review.
