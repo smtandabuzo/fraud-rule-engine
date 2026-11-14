@@ -89,9 +89,9 @@ class OutboxAckBeforeCommitJvmCrashIntegrationTest {
                 props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
                 try (var consumer = new KafkaConsumer<String, byte[]>(props)) {
                     consumer.subscribe(List.of(Topics.FRAUD_EVALUATION_COMPLETED));
-                    boolean received = false;
+                    int received = 0;
                     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
-                    while (System.nanoTime() < deadline && !received) {
+                    while (System.nanoTime() < deadline && received < 2) {
                         for (var record : consumer.poll(Duration.ofMillis(500))) {
                             if (!transactionId.equals(record.key())) continue;
                             byte[] bytes = record.value();
@@ -105,10 +105,10 @@ class OutboxAckBeforeCommitJvmCrashIntegrationTest {
                             assertThat(event.getEvaluationId().toString()).isEqualTo(original.evaluationId());
                             assertThat(event.getDecision().toString()).isEqualTo(original.decision());
                             assertThat(event.getRiskScore()).isEqualTo(original.riskScore());
-                            received = true;
+                            received++;
                         }
                     }
-                    assertThat(received).as("Authentic outbox event must reach Kafka after JVM restart").isTrue();
+                    assertThat(received).as("Same authentic event must be delivered at least twice after ack-before-commit crash").isGreaterThanOrEqualTo(2);
                 }
                 Snapshot published = null;
                 for (int attempt = 0; attempt < 60; attempt++) {
