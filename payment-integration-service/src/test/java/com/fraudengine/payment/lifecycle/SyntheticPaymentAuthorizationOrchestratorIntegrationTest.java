@@ -1,0 +1,131 @@
+package com.fraudengine.payment.lifecycle;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SyntheticPaymentAuthorizationOrchestratorIntegrationTest {
+    private static SyntheticPaymentCommand command() {
+        return new SyntheticPaymentCommand("ATM00001", "SYN000000001", 123456,
+                "1115131025", 10000, "710", "010000");
+    }
+
+    private static SyntheticAtmFraudGate.TrustedAtmContext trusted() {
+        return new SyntheticAtmFraudGate.TrustedAtmContext(
+                "synthetic-account-1", "synthetic-customer-1", "ZA", "trusted-fixture-v1");
+    }
+
+    private static SyntheticPaymentCommandService payments(PostgreSQLContainer<?> pg) {
+        var ds = new PGSimpleDataSource();
+        ds.setURL(pg.getJdbcUrl());
+        ds.setUser(pg.getUsername());
+        ds.setPassword(pg.getPassword());
+        return new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+    }
+
+    private static void schema(PostgreSQLContainer<?> pg) throws Exception {
+        try (var connection=DriverManager.getConnection(pg.getJdbcUrl(),
+                pg.getUsername(), pg.getPassword());
+             var statement=connection.createStatement()) {
+            statement.execute(Files.readString(Path.of("../docs/sql/09-payment-lifecycle-postgresql.sql")));
+        }
+    }
+
+    private static SyntheticPaymentAuthorizationOrchestrator orchestrator(
+            SyntheticPaymentCommandService payments, SyntheticAtmFraudGate.Client fraud,
+            SyntheticPaymentAuthorizationOrchestrator.TrustedFundsResolver funds) {
+        return new SyntheticPaymentAuthorizationOrchestrator(
+                new SyntheticPaymentFraudAssessmentService(payments, fraud, Duration.ofMillis(250)),
+                payments, funds);
+    }
+
+    @Test void tc09003IssuerApprovalPersistedBeforeReturningAndReplayDoesNotReinvoke() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();
+            schema(pg);
+            var fraudCalls = new AtomicInteger();
+            var issuerCalls = new AtomicInteger();
+            SyntheticAtmFraudGate.Client approved=(a,d)->{
+                fraudCalls.incrementAndGet(); return SyntheticAtmFraudGate.Verdict.APPROVED;
+            };
+            SyntheticPaymentAuthorizationOrchestrator.TrustedFundsResolver funds=terminal->{
+                issuerCalls.incrementAndGet();
+                return new SyntheticIssuerAuthorization.TrustedFundsFixture("fixture-v1",10000);
+            };
+            var first=orchestrator(payments(pg),approved,funds);
+            var result=first.authorize(command(),trusted());
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.CREATED,result.status());
+            assertEquals(SyntheticPaymentLifecycle.Authorization.APPROVED,result.payment().authorization());
+            assertEquals("00",result.simulatedIssuerResponseCode());
+            assertEquals(result.payment(),payments(pg).find(command().paymentId()).orElseThrow(),
+                    "Approved response must reflect committed PostgreSQL state");
+
+            var repeat=orchestrator(payments(pg),approved,funds).authorize(command(),trusted());
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED,repeat.status());
+            assertEquals(result.payment(),repeat.payment());
+            assertNull(repeat.simulatedIssuerResponseCode(),
+                    "The synthetic response code isn't durably stored; replay must not invent it");
+            assertEquals(1,fraudCalls.get());
+            assertEquals(1,issuerCalls.get());
+        }
+    }
+
+    @Test void tc09003InsufficientFundsDeclinesWithDistinctIssuerCodeAndNoDispense() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();
+            schema(pg);
+            var svc=payments(pg);
+            var outcome=orchestrator(svc, (a,d)->SyntheticAtmFraudGate.Verdict.APPROVED,
+                    terminal->new SyntheticIssuerAuthorization.TrustedFundsFixture("fixture-v1",9999))
+                    .authorize(command(),trusted());
+            assertEquals("51",outcome.simulatedIssuerResponseCode());
+            assertEquals(SyntheticPaymentLifecycle.Authorization.DECLINED,outcome.payment().authorization());
+            assertEquals(outcome.payment(),payments(pg).find(command().paymentId()).orElseThrow());
+            assertThrows(IllegalStateException.class,
+                    () -> svc.beginDispense(command().paymentId(),1));
+        }
+    }
+
+    @Test void tc09003FraudDeclineOrMissingFixtureNeverInvokesUntrustedIssuer() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        for (var fraudVerdict:new SyntheticAtmFraudGate.Verdict[]{
+                SyntheticAtmFraudGate.Verdict.BLOCKED,
+                SyntheticAtmFraudGate.Verdict.UNAVAILABLE}) {
+            try (var pg = new PostgreSQLContainer<>("postgres:16-alpine")) {
+                pg.start(); schema(pg);
+                var fundsCalls=new AtomicInteger();
+                var outcome=orchestrator(payments(pg),(a,d)->fraudVerdict, terminal->{
+                    fundsCalls.incrementAndGet();
+                    return new SyntheticIssuerAuthorization.TrustedFundsFixture("fixture-v1",100000);
+                }).authorize(command(),trusted());
+                assertNull(outcome.simulatedIssuerResponseCode());
+                assertEquals(0,fundsCalls.get());
+                assertEquals(fraudVerdict==SyntheticAtmFraudGate.Verdict.BLOCKED
+                        ? SyntheticPaymentLifecycle.Authorization.DECLINED
+                        : SyntheticPaymentLifecycle.Authorization.UNKNOWN, outcome.payment().authorization());
+                assertEquals(outcome.payment(),payments(pg).find(command().paymentId()).orElseThrow());
+            }
+        }
+
+        try (var pg = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var outcome=orchestrator(payments(pg),(a,d)->SyntheticAtmFraudGate.Verdict.APPROVED,
+                    terminal->null).authorize(command(),trusted());
+            assertEquals(SyntheticPaymentLifecycle.Authorization.UNKNOWN,outcome.payment().authorization());
+            assertNull(outcome.simulatedIssuerResponseCode());
+            assertEquals(outcome.payment(),payments(pg).find(command().paymentId()).orElseThrow());
+        }
+    }
+}
