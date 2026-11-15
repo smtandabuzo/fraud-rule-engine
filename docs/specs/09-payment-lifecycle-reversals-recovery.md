@@ -159,3 +159,9 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - `SyntheticPaymentReplayCoordinator` optionally waits up to five seconds for a pending original payment's committed terminal authorization/issuer result, using read-only PostgreSQL polling and preserving the thread interrupt flag.
 - The orchestrator offers an opt-in bounded replay constructor; existing immediate-replay behavior is preserved. New cases check separate-connection outcome observation, deadline fail-closed PENDING and no repeat fraud/issuer calls.
 - **This is not a crash recovery mechanism**: a stale PENDING request remains unresolved, with no durable lease/retry election or reconciliation. New tests require CI confirmation.
+
+
+## CI #578 rerun — verified bounded duplicate request coordination
+
+- [CI #578](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43744684442) retried after unrelated pre-payment-module Testcontainers Kafka startup failure; **retry SUCCEEDED** at `28edc1eb93a5d1d1924694a6653830a0f14d8f94`, with **37 payment module tests executed and zero failures/errors/skips**. All three bounded polling and replay integration tests ran against PostgreSQL.
+- LIFE-09-05 read-only wait increment is verified within the stated scope; LIFE-09-09 remains OPEN/PARTIAL because no processing ownership lease, retry eligibility, source-of-truth reconciliation or actual crash/restart implementation exists.
