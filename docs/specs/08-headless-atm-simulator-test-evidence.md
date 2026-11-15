@@ -22,3 +22,9 @@
 - **TC-08-002 / TC-08-003:** `HeadlessAtmTcpClientTest` exercises loopback TCP `0200/0210` exchange, correlation failure, timeout, and explicitly unverified approval classification.
 - **TC-08-005 (format only):** `AtmSimulationReversalFactoryTest` exercises `0420` DE90/secondary bitmap and `0430` correlation, plus invalid inputs.
 - **Not verified by these tests:** a running payment-integration listener or Spec 06 service, durable request replay/financial effects, simulated dispense workflow, actual network reversal exchange, transaction recovery or production/TLS readiness. TC-07-007 remains OPEN/PARTIAL with its approved deferral.
+
+## Dispense scenario decision slice — CI pending
+
+- `AtmDispenseScenarioEngine` introduces deterministic simulated dispense outcome classification gated on both a correlated, protocol-level approval status and an **independent trusted synthetic financial-readiness fixture** matching terminal/RRN/STAN/amount.
+- `AtmDispenseScenarioEngineTest` adds four methods covering decline/unknown block, refusal of unverified approval, deterministic simulated success/failure with explicitly trusted fixtures, and invalid fixture rejection.
+- This code has **not** been verified by exact-head CI yet; prior CI #465 covers only earlier changes. It neither posts financial effects, changes ATM hardware state, nor sends reversal advice. Do not mark ATM-08-04 fully accepted until lifecycle and integration requirements are met.
