@@ -78,3 +78,14 @@
 - `InMemoryAtmScenarioReplayGuardTest` adds four executable cases for exact replay, conflicting identity, failure without automatic retry, and concurrent identical requests within one process. The runner is mocked; these are **not** live TCP or persistence tests.
 - **Exclusions:** This guard is not yet composed by an independent application/CLI entrypoint. State is not durable or distributed. A process restart loses replay state, so **do not** claim cross-restart idempotency, exactly-once dispensing/reversal or safe automatic retries. A durable Spec 09 state machine remains necessary.
 - CI status: new tests pending exact-head run.
+
+
+## CI #485 — process-local duplicate and replay guard (2026-11-15)
+
+- [CI #485](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43714037331) **SUCCESS** at exact SHA `52410333688d13f9f3589c93a170e3992900092f`.
+- **All reported jobs passed:** Build, Test & Coverage; Terraform Format & Validate; Frontend Build & Tests.
+- **TC-08-006-R:** `InMemoryAtmScenarioReplayGuardTest.tc08006ExactReplayReturnsStoredOutcomeWithoutSecondSideEffect` — identical same-process replay returns cached result without another runner invocation.
+- **TC-08-006-C:** `tc08006ConflictingIdentityCannotExecuteAnotherScenario` — same terminal/RRN/STAN with conflicting input returns `CONFLICT`.
+- **TC-08-006-U:** `tc08006UnexpectedFailureRemainsUnresolvedWithoutAutomaticRetry` — unexpected failure leaves an `UNRESOLVED` reservation rather than re-executing uncertain effects.
+- **TC-08-006-P:** `tc08006ConcurrentIdenticalRequestsExecuteOnlyOnceInSingleProcess` — eight concurrent identical submissions result in one execution and seven replays.
+- **Exclusions:** The runner in these tests is mocked and the guard's state exists only within one JVM. No cross-process/restart persistence, distributed coordination, durable financial posting or financial reversal effect is covered. An application entrypoint integration is still outstanding. TC-07-007 remains OPEN/PARTIAL under the approved cross-service deferral.
