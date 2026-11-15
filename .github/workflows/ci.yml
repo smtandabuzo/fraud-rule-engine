@@ -1,10 +1,31 @@
 name: CI
 
+# Cost controls: one CI check per source-changing branch push, not per
+# documentation-only PR synchronization. PRs still run on opening/reopening
+# or marking ready for review; manual workflow_dispatch remains available.
+# A required check may remain pending for a docs-only PR: use workflow_dispatch
+# or adjust branch-protection rules when documentation-only PRs are used.
 on:
   push:
-    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '**/*.adoc'
+      - '**/*.rst'
   pull_request:
     branches: [main]
+    types: [opened, reopened, ready_for_review]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '**/*.adoc'
+      - '**/*.rst'
+  workflow_dispatch:
+
+# Multiple rapid implementation commits are superseded by the latest run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   frontend-build-and-test:
