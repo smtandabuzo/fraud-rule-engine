@@ -107,3 +107,9 @@
 - **TC-08-006-V:** `AtmSimulatorTransportResilienceTest.tc08006ReversalTruncatedFrameAndDisconnectStayUnknown` — incomplete `0430` yields UNKNOWN.
 - **TC-08-006-S:** `InMemoryAtmScenarioReplayGuardTest.tc08006NewGuardInstanceDoesNotRetainReplayStateAcrossRestart` — confirms state loss between guard instances; **documents an unsafe restart limitation**, not successful durable deduplication.
 - **Limits:** Socket peers are synthetic protocol test servers; no production listener, Spec 09 lifecycle, durable replay, reconciliation, cross-instance idempotency or physical cash dispensing was verified. TC-07-007 remains OPEN/PARTIAL by approved deferral.
+
+## Runnable synthetic CLI and replay composition — CI pending
+
+- `HeadlessAtmSimulatorCli` adds a standalone Java `main` entrypoint to the existing `transaction-service` codebase. It parses explicit synthetic-only inputs, creates the bounded loopback TCP clients, wraps the scenario runner with the in-memory replay guard and supports 1–8 identical submissions.
+- `HeadlessAtmSimulatorCliTest` contains three executable tests for one `0200/0210` plus one `0420/0430` exchange across three replay submissions, no reversal without independent readiness, and rejection of invalid arguments without logging untrusted inputs.
+- **Not yet verified by CI:** CLI tests and latest composition changes. Running real service dependencies, durable identity/replay, safe multi-process restart, production secure transport and actual monetary reversal remain excluded. The loopback servers used in tests are protocol stubs.
