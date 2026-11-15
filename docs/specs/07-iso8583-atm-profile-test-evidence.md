@@ -19,3 +19,11 @@
 
 - [CI #399](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43645186445): **SUCCESS**, exact branch SHA `281f20a6e3c014deea9e75b2282fa1125bb906d7`. Verifies initial codec and first TC-07-001/002/004 tests under the repository workflow; do not infer independent golden-vector acceptance or production ISO compliance.
 - Subsequent streaming TCP frame reader/writer and TC-07-003 / additional TC-07-004 tests were committed **after #399**. They require a fresh exact-head CI run. No socket-level timeout/real network fragmentation claim yet; stream tests are deterministic in-memory.
+
+## CI #403 failure triage and correction — 2026-11-15
+
+- [CI #403](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43682661764) **FAILED** at `4af7cadac3c115d379c4f4e01496a75ba628e3b6` in `transaction-service` test compilation; frontend and Terraform jobs passed.
+- Exact compiler error: `AtmProfileFramingTest.java:[40,42] unreported exception java.io.IOException; must be caught or declared to be thrown`.
+- Root cause: `tc07003RejectsTruncatedAndOversizedFrames` invokes the checked-exception-declaring `AtmProfileFraming.read` inside an `assertNull` lambda without handling the exception.
+- Correction commit `da9303b5d05e2e18cb0cf2e638676eaf17c3b658`: test method declares `throws Exception`; production code unchanged.
+- **Verification:** fresh CI at corrected head is pending. Do not record TC-07-003/004 as PASS until the new run succeeds.
