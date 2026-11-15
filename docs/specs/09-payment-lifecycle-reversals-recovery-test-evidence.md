@@ -106,3 +106,11 @@
 - Added/updated PostgreSQL integration assertions for both approval (00) and issuer decline (51) replay; new cases verify that a fraud decline does **not** become issuer 51 and that a stale writer cannot replace the recorded issuer outcome.
 - **CI PENDING.** The 30 verified tests from #568 were executed against the earlier no-response-column source and cannot establish the new tests or schema behavior.
 - Still missing: persistent fraud-gate decision provenance, command processing lease/deadline, recovery procedure for pending/unknown, exact ISO wire response record, real authenticated versioned ATM fraud interface, financial posting and process crash verification.
+
+
+## CI #573 — committed issuer response replay verified (2026-11-15)
+
+- [CI #573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43742010361) **SUCCESS** at exact tested source commit `e0d4107de3f685775fe7e8c1afd4d705552ccd4b`. Java build passed; frontend/Terraform deliberately skipped on selective filter.
+- Completed Maven logs: **32 `payment-integration-service` tests executed, 0 failures, 0 errors, 0 skips**, including `SyntheticPaymentAuthorizationOrchestratorIntegrationTest` **5/5**, `PaymentLifecycleSchemaIntegrationTest` **2/2**, `JdbcPaymentLifecycleRepositoryIntegrationTest` **4/4**.
+- Verified newly introduced issuer-response DDL and atomic JDBC update: 00/51 returned from committed PostgreSQL state on replay, fraud decline never mislabelled as issuer 51, stale issuer writer cannot replace recorded outcome. No client reassessment on identical replay.
+- This source-level test verification **does not** prove ISO 8583 0210 wire response durability, process crash/restart, concurrent first requests, production schema rollout, fraud decision provenance, or financial effects. LIFE-09-04/05 remain **PARTIAL**.
