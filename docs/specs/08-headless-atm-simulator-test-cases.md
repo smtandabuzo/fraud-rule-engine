@@ -69,3 +69,14 @@
 | TC-08-006-P | `InMemoryAtmScenarioReplayGuardTest.tc08006ConcurrentIdenticalRequestsExecuteOnlyOnceInSingleProcess` | Eight concurrent identical submissions execute the single runner once; seven return a stored replay. |
 
 **Implementation:** `InMemoryAtmScenarioReplayGuard` reserves terminal/RRN/STAN identity before invoking the already implemented single-attempt `HeadlessAtmScenarioRunner`; the same identity with different input is rejected. **It is an optional wrapper, not yet wired into a runnable scenario entrypoint.** Its synchronized map guards one JVM only, does not survive restart and offers no multi-instance guarantee, durable ledger or recovery of `UNRESOLVED` attempts. Cross-service durable replay and duplicate financial-effect prevention remain Spec 09 responsibilities. Tests are committed but exact-head CI is pending.
+
+## TC-08-006 — Network fault and restart limitation verification (CI pending)
+
+| Case | Executable method | Acceptance / interpretation |
+| --- | --- | --- |
+| TC-08-006-D | `AtmSimulatorTransportResilienceTest.tc08006WithdrawalDisconnectedAfterRequestIsUnknown` | TCP peer disconnecting after reading `0200` returns UNKNOWN, never implicit approval or dispense. |
+| TC-08-006-M | `AtmSimulatorTransportResilienceTest.tc08006MalformedWithdrawalResponseIsUnknown` | Unsupported MTI in response yields UNKNOWN. |
+| TC-08-006-V | `AtmSimulatorTransportResilienceTest.tc08006ReversalTruncatedFrameAndDisconnectStayUnknown` | Truncated `0430` on disconnect yields UNKNOWN, never reversal success. |
+| TC-08-006-S | `InMemoryAtmScenarioReplayGuardTest.tc08006NewGuardInstanceDoesNotRetainReplayStateAcrossRestart` | Demonstrates a **known limitation**: an in-memory guard loses state on restart and can execute the same identity again. This is **not** evidence of safe restart recovery or durable idempotency. |
+
+These tests use actual IPv4 loopback TCP protocol stubs for network faults and mocked scenario-runner instances for the restart demonstration. **CI pending.** Durable deduplication, restart reconciliation, recovery and exactly-once business effects are still unimplemented and remain integration dependencies for Spec 09. No automatic retries have been added.
