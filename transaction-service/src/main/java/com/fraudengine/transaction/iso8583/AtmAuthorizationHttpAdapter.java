@@ -75,6 +75,9 @@ public final class AtmAuthorizationHttpAdapter implements AtmAuthorizationDecisi
                 return new Decision(DecisionStatus.UNKNOWN, null);
             String code = body.path("responseCode").asText();
             if ("00".equals(code)) return new Decision(DecisionStatus.APPROVED, null);
+            // Unavailable/indeterminate processing codes are not definitive declines.
+            if ("91".equals(code) || "96".equals(code))
+                return new Decision(DecisionStatus.UNKNOWN, null);
             if (code.matches("[0-9]{2}")) return new Decision(DecisionStatus.DECLINED, null);
             return new Decision(DecisionStatus.UNKNOWN, null);
         } catch (InterruptedException ex) {
