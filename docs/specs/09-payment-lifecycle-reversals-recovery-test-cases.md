@@ -207,3 +207,8 @@ Existing 4 `JdbcPaymentRecoveryRepositoryIntegrationTest` cases have been update
 | TC-09-009-ORPHAN-RACE | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009ConcurrentBackfillScannersCannotDoubleRegisterOrphan` | Two concurrent scanners cannot create duplicate recovery work for the same payment. |
 
 New `JdbcPaymentRecoveryRepository.registerOrphanedAuthorizations(Duration minimumAge, int maxBatch)` performs bounded (1–500) PostgreSQL candidate selection under `FOR UPDATE OF p SKIP LOCKED` with ON CONFLICT DO NOTHING. It selects only existing PENDING/UNKNOWN authorization records with no issuer code and no recovery row. A lease permits only inspection, never repeating a downstream effect. **CI PENDING**; prior #583 verified only 43 tests, not these 3. No automated scheduling, operator authorization, live source reconciliation or actual process crash test has been implemented.
+
+
+## Verification checkpoint — CI #585
+
+[CI #585](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43757152477) **SUCCESS** at exact code SHA `ff08ac701fc171a06fa47e28a5a8d5de3ba8cd86`: **46 payment-integration-service tests executed, 0 failures, 0 errors, 0 skips**. `JdbcPaymentRecoveryRepositoryIntegrationTest` executed **7/7**, including TC-09-009-ORPHAN-AGE, TC-09-009-ORPHAN-SAFE and TC-09-009-ORPHAN-RACE. These three cases are now **CI-VERIFIED within the bounded, inspection-only PostgreSQL backfill scope**. Earlier `CI PENDING` markings are superseded here. JVM crash/restart, authoritative reconciliation, full writer fencing and dispense/reversal recovery remain OPEN.
