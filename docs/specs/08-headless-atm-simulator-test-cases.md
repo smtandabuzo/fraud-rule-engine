@@ -80,3 +80,13 @@
 | TC-08-006-S | `InMemoryAtmScenarioReplayGuardTest.tc08006NewGuardInstanceDoesNotRetainReplayStateAcrossRestart` | Demonstrates a **known limitation**: an in-memory guard loses state on restart and can execute the same identity again. This is **not** evidence of safe restart recovery or durable idempotency. |
 
 These tests use actual IPv4 loopback TCP protocol stubs for network faults and mocked scenario-runner instances for the restart demonstration. **CI pending.** Durable deduplication, restart reconciliation, recovery and exactly-once business effects are still unimplemented and remain integration dependencies for Spec 09. No automatic retries have been added.
+
+## TC-08-009 / TC-08-004 / TC-08-007 — Runnable CLI entrypoint and guarded replay (CI pending)
+
+| Test ID | Executable test | Expected result |
+| --- | --- | --- |
+| TC-08-009-CLI | `HeadlessAtmSimulatorCliTest.tc08009CliRunsSyntheticWithdrawalThenReversalWithGuardedExactReplay` | A loopback `0200/0210` and conditional `0420/0430` exchange occurs **once** across three identical submissions; CLI reports `EXECUTED`, `REPLAYED`, `REPLAYED`. |
+| TC-08-004-CLI | `HeadlessAtmSimulatorCliTest.tc08004CliWithoutTrustedReadinessMustNotSendReversal` | A protocol-level approval with `--unconfirmed` readiness blocks simulated dispense and does not contact the reversal endpoint. |
+| TC-08-007-CLI | `HeadlessAtmSimulatorCliTest.tc08007CliRejectsInvalidArgumentsWithoutEchoingValues` | Invalid arguments are rejected without echoing untrusted input or synthetic identifiers. |
+
+**Scope and risks:** `HeadlessAtmSimulatorCli` is a Java `main` entrypoint within `transaction-service` and explicitly composes `HeadlessAtmScenarioRunner` with `InMemoryAtmScenarioReplayGuard`. No network listener or stub is embedded; loopback `0200/0210` and `0420/0430` peers must run separately. `--trusted-synthetic-ready` deliberately provides test-only readiness, not a trusted Spec 09 integration. In-process replay is not durable across restarts or replicas. This is not a complete ATM/payment integration. CI PENDING.
