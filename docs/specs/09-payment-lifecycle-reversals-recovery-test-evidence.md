@@ -163,3 +163,12 @@
 - `JdbcPaymentRecoveryRepositoryIntegrationTest`: **4 tests run, 0 failures/errors/skips**, on real PostgreSQL/Testcontainers; specifically covers competing workers, expired-lease replacement and old-token fencing, protection of a completed issuer response, and UNKNOWN payment review without reauthorization.
 - The remaining 37 payment module tests also executed. CI #580 establishes the reviewed **inspection-only recovery lease** behavior, not implementation of actual process crash/restart, payment insertion plus recovery registration in one transaction, orphan recovery work discovery, global lifecycle-write fencing or end-to-end authoritative downstream reconciliation.
 - LIFE-09-09 remains **PARTIAL**; PR #6 remains **open, draft and unmerged**. This documentation-only entry follows the tested SHA.
+
+
+## LIFE-09-09 recovery registration transaction atomicity — CI PENDING
+
+- `JdbcPaymentLifecycleRepository.createOrReplay` now inserts a payment and its AUTHORIZATION/READY `payment_recovery_work` record **on the same JDBC connection and before a single commit**. Failure to create the recovery record rolls back the payment INSERT; an identical request can retry once dependencies are restored.
+- Replays continue to return the existing payment without creating or overwriting recovery work. Existing recovery tests were revised to expect prior automatic registration.
+- Two new PostgreSQL/Testcontainers tests exercise commit of both rows, idempotent replay, and rollback when the recovery table is unavailable, then successful retry after schema restoration.
+- **CI PENDING**. Last verified checkpoint remains CI #580: 41 tests on the prior source SHA. Expect 43 tests if all execute after this increment.
+- **Gaps:** old/orphaned payments created before deployment or outside repository path still need a safe backfill; recovery claims still fence only review disposition, not regular payment writers; no actual process termination/restart, authoritative status reconciliation, dispense/reversal recovery or deployed migration.
