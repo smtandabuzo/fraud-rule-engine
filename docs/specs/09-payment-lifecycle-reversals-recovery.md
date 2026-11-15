@@ -1,8 +1,8 @@
 # Task 09: Payment Lifecycle, Reversals and Recovery
 
 ## Status
-- Design baseline recorded 2026-11-13; implementation and tests pending.
-- Target module: proposed `payment-integration-service`.
+- Design baseline recorded 2026-11-13; **first immutable lifecycle-model slice implemented, exact-head CI pending**. Specification remains **OPEN/PARTIAL**.
+- Target module: `payment-integration-service` scaffolded and included in Maven reactor, with no running integration service or database yet.
 - Depends on Tasks 05–08.
 
 ## Core model
@@ -51,3 +51,11 @@ Real banking authorization, clearing/settlement, cash device integration, full I
 
 ## Remaining implementation decisions
 Exact database schema, timeout budgets, simulator trust fixture, event naming/schema, reconciliation operator API, and transport security beyond isolated local demonstration.
+
+## First implementation slice — immutable transition policy (2026-11-15)
+
+- Created `payment-integration-service` as a Maven reactor module on branch `spec/09-payment-lifecycle-recovery` based on Spec 08's approved squash merge `4da45373a9508def8dfb15b2c8d3c43c035c5996`.
+- `SyntheticPaymentLifecycle` defines immutable synthetic payment identity, distinct authorization/dispense/reversal statuses, explicit permitted transitions and incrementing model version. Authorization must be APPROVED before dispense starts, reversal can only begin after a failed dispense, and UNKNOWN authorization cannot silently become APPROVED.
+- Added five pure unit tests covering successful flow, blocked/unknown authorization, failed-dispense reversal with unresolved acknowledgement, invalid transitions and malformed synthetic identity. See [test catalogue](09-payment-lifecycle-reversals-recovery-test-cases.md) and [verification evidence](09-payment-lifecycle-reversals-recovery-test-evidence.md).
+- **Not yet implemented:** any running application or listener, SQL schema, transactional persistence, database concurrency checks, replay deduplication, fraud-service integration, financial debit/compensation, durable reconciliation or operational metrics. The in-memory version does not provide optimistic DB concurrency; `CONFIRMED` is a status value and is not a completed real reversal.
+- **Verification status:** source and test code committed, CI pending. No acceptance checkbox above is marked complete.
