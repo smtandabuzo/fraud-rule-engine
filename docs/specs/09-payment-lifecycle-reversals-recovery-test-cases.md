@@ -29,3 +29,15 @@
 | TC-09-001-DB-2 | LIFE-09-01/04 | `PaymentLifecycleSchemaIntegrationTest.tc09001OptimisticVersionPreventsStaleTransitionAndStateConstraintsHold` | Invalid dispense without approved authorization rejected by database CHECK; first versioned update succeeds and stale update affects zero rows. |
 
 Tests require Docker/Testcontainers; JUnit skips when Docker is unavailable. A successful CI job alone is insufficient if integration tests are skipped. **No JDBC repository, service-level transaction, fingerprint computation, durable replay or payment outbox has been implemented.**
+
+
+## TC-09-005-JDBC — repository persistence and conflict detection (CI pending)
+
+| Test ID | Requirement | Executable test | Expected |
+| --- | --- | --- | --- |
+| TC-09-005-JDBC-R | LIFE-09-01/04/05 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09005CreateReplaysStoredOutcomeAcrossRepositoryInstances` | Pending payment inserted, approved status committed, fresh JDBC repository replays recorded outcome for same internal ID + complete canonical fingerprint. |
+| TC-09-005-JDBC-C | LIFE-09-05 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09005ConflictingIdentityOrFingerprintNeverOverridesExistingPayment` | Conflicting fingerprint or different internal ID against same external identity rejected without overwriting recorded payment. |
+| TC-09-001-JDBC-CAS | LIFE-09-01 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09001StaleVersionCannotOverwriteCommittedTransition` | Stale snapshot update changes zero rows and leaves committed decision unchanged. |
+| TC-09-001-JDBC-TRANSITION | LIFE-09-01 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09001ForgedStateJumpIsRejectedBeforeDatabaseWrite` | Caller-constructed authorization-to-dispensed shortcut rejected before JDBC write. |
+
+**Implementation boundary:** `JdbcPaymentLifecycleRepository` is a reusable library class receiving a supplied JDBC DataSource. Its create/replay operation uses a PostgreSQL uniqueness constraint with `ON CONFLICT DO NOTHING`, checks the request fingerprint, and returns a persisted snapshot. Its state update performs a single legal transition with optimistic-version compare-and-swap. There is **no Spring service runtime, account posting, fraud call, reversal ledger, durable outgoing event, settlement or actual restart recovery**. Request fingerprint computation, strict canonicalization, retention and external transaction correlation require additional engineering. Tests are Docker-dependent; record actual execution/skips after CI.
