@@ -1,18 +1,18 @@
 # Spec 07 — ISO 8583 ATM Demonstration Profile Test Catalogue
 
-**Status:** PLANNED — no Spec 07 executable test has passed yet. Source baseline: Spec 06 merged commit `0d94045d622b31c1716e642b375a702470ceaa42`. Preserve stable TC IDs and update this file with exact executable class/method, test fixture, expected result, CI run and limitations as implementation proceeds.
+**Status:** IMPLEMENTED IN PART — CI #453 SUCCESS at `a329b79c34da8493fcf428b0258be26890403727` and CI #454 SUCCESS at `d9c12a7b4c9cc80e96a96552d34c09a44436eed0`. The historical progress notes below retain their original timestamps; earlier “CI pending” labels describe the state at the time, not the current status. See `07-iso8583-atm-profile-test-evidence.md` for exact verification and exclusions. Source baseline: Spec 06 merged commit `0d94045d622b31c1716e642b375a702470ceaa42`.
 
 | ID | Requirement / scenario | Expected acceptance | Status |
 | --- | --- | --- | --- |
-| TC-07-001 | 0200/0210 golden-message codec | Deterministic round-trip and valid primary bitmap, fixed/variable lengths | IMPLEMENTED — CI PENDING |
+| TC-07-001 | 0200/0210 golden-message codec | Deterministic round-trip and valid primary bitmap, fixed/variable lengths | CI VERIFIED — scoped codec tests |
 | TC-07-002 | 0420/0430, DE90 | Secondary bitmap and original-data n42 round-trip, strict correlation fields | IMPLEMENTED — CI PENDING |
-| TC-07-003 | TCP stream framing | Unsigned 2-byte length; fragmented/coalesced frames; maximum-size rejection | PARTIAL — CI PENDING |
-| TC-07-004 | Strict malformed input | Invalid MTI, unsupported bit, date, amount, currency, length or missing DE rejected safely | NOT IMPLEMENTED |
-| TC-07-005 | Protocol correlation/retransmission | Response retains correct STAN/RRN/terminal/currency; identical replay preserves outcome, conflicting duplicate rejected by existing Spec 06 logic | PARTIAL — protocol correlation test added; CI PENDING |
-| TC-07-006 | Privacy/security | Synthetic-only fixtures; no raw frame or sensitive identifiers in logs; bounded timeouts | PARTIAL — error-suppression and unsupported DE tests added; CI PENDING |
-| TC-07-007 | Financial protocol/authorization boundary | Validated 0200 remains a financial message; explicitly typed internal authorization dependency; no financial completion or dispense inferred from authorization alone | PARTIAL — typed intent extraction and MTI separation tests added; CI PENDING |
+| TC-07-003 | TCP stream framing | Unsigned 2-byte length; fragmented/coalesced frames; maximum-size rejection | PARTIAL — CI verified framing; production listener excluded |
+| TC-07-004 | Strict malformed input | Invalid MTI, unsupported bit, date, amount, currency, length or missing DE rejected safely | PARTIAL — CI verified malformed-input tests |
+| TC-07-005 | Protocol correlation/retransmission | Response retains correct STAN/RRN/terminal/currency; identical replay preserves outcome, conflicting duplicate rejected by existing Spec 06 logic | PARTIAL — CI verified protocol correlation; durable replay owned by Spec 06 |
+| TC-07-006 | Privacy/security | Synthetic-only fixtures; no raw frame or sensitive identifiers in logs; bounded timeouts | PARTIAL — CI verified privacy tests; runtime logging audit excluded |
+| TC-07-007 | Financial protocol/authorization boundary | Validated 0200 remains a financial message; explicitly typed internal authorization dependency; no financial completion or dispense inferred from authorization alone | PARTIAL — CI verified handler, stub HTTP and failure tests; live Spec 06 excluded |
 
-**Excluded:** ATM client/scenario runner/dispense (Spec 08); durable payment lifecycle and reversal business effects (Spec 09); Spec 05 outbox crash/retry and Spec 06 replay implementation (reuse, no duplicate test IDs). All test methods and CI evidence are pending.
+**Excluded:** ATM client/scenario runner/dispense (Spec 08); durable payment lifecycle and reversal business effects (Spec 09); Spec 05 outbox crash/retry and Spec 06 replay implementation (reuse, no duplicate test IDs). Test methods and CI evidence are recorded in subsequent sections and the evidence file; cross-service and lifecycle acceptance remain outstanding.
 
 ## Implementation mapping — first codec slice
 
@@ -81,3 +81,11 @@
 - `AtmAuthorizationHttpAdapterTest.tc07007InvalidResponseAndTransientHttpStatusesRemainUnknown`: unauthorized/forbidden/rate-limited/server-error responses and malformed or incomplete JSON cannot produce approval.
 - `AtmAuthorizationHttpAdapterTest.tc07007BadRequestRemainsExplicitRejection`: HTTP 400 remains an explicit invalid-request rejection rather than a success or silent decline.
 - These tests use a mocked HTTP client and synthetic data; no live service, retry, or durable state guarantee is asserted. Await exact-head CI before marking verified.
+
+## Current verification and closure decision — CI #454
+
+- [CI #453](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43693916737) **SUCCESS** at `a329b79c34da8493fcf428b0258be26890403727`: includes the loopback TCP tests, real HTTP transport against a synthetic Spec 06 contract stub, and timeout/HTTP failure/malformed-response tests.
+- [CI #454](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43694119912) **SUCCESS** at `d9c12a7b4c9cc80e96a96552d34c09a44436eed0` (documentation evidence update). This is not a claim that the live Spec 06 service was started.
+- **Open integration gap:** A running Spec 06 service with authenticated request handling, durable replay and conflict behavior has not been exercised by Spec 07 tests. Keep TC-07-007 **PARTIAL** until covered or explicitly deferred by an approved cross-spec gate.
+- **Out of scope for Spec 07:** Physical or simulated ATM dispense (Spec 08), durable financial posting/reversal state machine (Spec 09), switch certification, production TCP/TLS listener.
+- **Closure:** No merge or final acceptance is implied by passing CI. Obtain explicit user approval after review of outstanding integration and deployment limitations.
