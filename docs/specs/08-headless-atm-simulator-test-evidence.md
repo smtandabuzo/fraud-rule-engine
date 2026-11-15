@@ -113,3 +113,13 @@
 - `HeadlessAtmSimulatorCli` adds a standalone Java `main` entrypoint to the existing `transaction-service` codebase. It parses explicit synthetic-only inputs, creates the bounded loopback TCP clients, wraps the scenario runner with the in-memory replay guard and supports 1–8 identical submissions.
 - `HeadlessAtmSimulatorCliTest` contains three executable tests for one `0200/0210` plus one `0420/0430` exchange across three replay submissions, no reversal without independent readiness, and rejection of invalid arguments without logging untrusted inputs.
 - **Not yet verified by CI:** CLI tests and latest composition changes. Running real service dependencies, durable identity/replay, safe multi-process restart, production secure transport and actual monetary reversal remain excluded. The loopback servers used in tests are protocol stubs.
+
+
+## CI #495 — runnable CLI and replay composition (2026-11-15)
+
+- [CI #495](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43716515137) **SUCCESS** at exact SHA `3b737f5aec7f4a28d1bd3c213f889574b67f4bff`.
+- **All reported jobs passed:** Build, Test & Coverage; Terraform Format & Validate; Frontend Build & Tests.
+- **TC-08-009-CLI:** `HeadlessAtmSimulatorCliTest.tc08009CliRunsSyntheticWithdrawalThenReversalWithGuardedExactReplay` verifies the runnable Java CLI composes the replay guard with actual loopback TCP protocol-stub withdrawal `0200/0210` and reversal `0420/0430` exchanges, with three identical submissions but one set of network exchanges.
+- **TC-08-004-CLI:** `tc08004CliWithoutTrustedReadinessMustNotSendReversal` verifies that `0210/00` without a separate trusted readiness fixture blocks simulated dispensing and reversal.
+- **TC-08-007-CLI:** `tc08007CliRejectsInvalidArgumentsWithoutEchoingValues` verifies invalid CLI inputs do not echo untrusted strings.
+- **Limits:** The CLI and guard remain process-local; no real Spec 06/09 service, durable state, restart replay protection, production/TLS listeners, financial posting or physical dispensing is verified. TC-07-007 remains OPEN/PARTIAL by the approved deferral. This evidence-only documentation update requires a subsequent CI check.
