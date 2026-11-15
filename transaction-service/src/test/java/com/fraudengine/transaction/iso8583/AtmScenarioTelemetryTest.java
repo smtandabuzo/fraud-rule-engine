@@ -49,7 +49,7 @@ class AtmScenarioTelemetryTest {
     @Test void tc08008GuardReportsExecutedReplayAndConflictWithoutSecondExecution() {
         var events = new ArrayList<AtmScenarioTelemetry.Event>();
         var runner = mock(HeadlessAtmScenarioRunner.class);
-        when(runner.run(any(), any(), any(), any())).thenReturn(completed());
+        when(runner.run(any(), isNull(), any(), isNull())).thenReturn(completed());
         var guard = new InMemoryAtmScenarioReplayGuard(runner,
                 new AtmScenarioTelemetry("unit-test-salt", events::add));
         var first = guard.execute(scenario(), null,
@@ -67,13 +67,13 @@ class AtmScenarioTelemetryTest {
         assertEquals(events.get(0).correlationRef(), events.get(1).correlationRef());
         assertEquals(events.get(0).correlationRef(), events.get(2).correlationRef());
         assertEquals("NOT_OBSERVED", events.get(2).withdrawalStatus());
-        verify(runner, times(1)).run(any(), any(), any(), any());
+        verify(runner, times(1)).run(any(), isNull(), any(), isNull());
     }
 
     @Test void tc08008ErrorAndFailedTelemetrySinkDoNotLeakOrRepeatSideEffects() {
         var events = new ArrayList<AtmScenarioTelemetry.Event>();
         var failingRunner = mock(HeadlessAtmScenarioRunner.class);
-        when(failingRunner.run(any(), any(), any(), any()))
+        when(failingRunner.run(any(), isNull(), any(), isNull()))
                 .thenThrow(new IllegalStateException("synthetic-sensitive-secret"));
         var guard = new InMemoryAtmScenarioReplayGuard(failingRunner,
                 new AtmScenarioTelemetry("unit-test-salt", events::add));
@@ -85,7 +85,7 @@ class AtmScenarioTelemetryTest {
         assertFalse(events.getFirst().json().contains("synthetic-sensitive-secret"));
 
         var validRunner = mock(HeadlessAtmScenarioRunner.class);
-        when(validRunner.run(any(), any(), any(), any())).thenReturn(completed());
+        when(validRunner.run(any(), isNull(), any(), isNull())).thenReturn(completed());
         var failedSink = new InMemoryAtmScenarioReplayGuard(validRunner,
                 new AtmScenarioTelemetry("unit-test-salt", event -> {
                     throw new IllegalStateException("event-sink-unavailable");
@@ -96,7 +96,7 @@ class AtmScenarioTelemetryTest {
         assertEquals(InMemoryAtmScenarioReplayGuard.Status.REPLAYED,
                 failedSink.execute(scenario(), null,
                         AtmDispenseScenarioEngine.DispenseFixture.FAILURE, null).status());
-        verify(validRunner, times(1)).run(any(), any(), any(), any());
+        verify(validRunner, times(1)).run(any(), isNull(), any(), isNull());
     }
 
     @Test void tc08008RejectsUnallowlistedFieldsAndInvalidTiming() {
