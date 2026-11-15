@@ -20,8 +20,10 @@ public final class AtmFinancialDecisionHandler {
 
     public AtmAuthorizationDecisionPort.Decision evaluate(AtmProfileCodec.Message financialRequest) {
         var intent = AtmFinancialAuthorizationBoundary.extract(financialRequest);
-        var context = Objects.requireNonNull(contextResolver.resolve(intent.terminalId()),
-                "Trusted ATM context not found");
+        var context = contextResolver.resolve(intent.terminalId());
+        if (context == null) {
+            throw new IllegalArgumentException("Trusted ATM context not found");
+        }
         if (!"710".equals(intent.currencyCode()))
             throw new IllegalArgumentException("Unsupported synthetic currency");
         try {
@@ -30,6 +32,9 @@ public final class AtmFinancialDecisionHandler {
                     ? new AtmAuthorizationDecisionPort.Decision(
                             AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN, null)
                     : decision;
+        } catch (IllegalArgumentException | IllegalStateException invalidOrConflictingRequest) {
+            // A conflicting replay or invalid request must not masquerade as an uncertain outcome.
+            throw new IllegalArgumentException("Synthetic authorization rejected invalid or conflicting input");
         } catch (RuntimeException exception) {
             // Never turn a timeout, unknown commit outcome, or transport failure into approval.
             // Do not echo exception details that could include synthetic identifiers.
