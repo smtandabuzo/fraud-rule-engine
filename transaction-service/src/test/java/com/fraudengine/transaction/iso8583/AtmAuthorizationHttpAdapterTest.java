@@ -57,8 +57,7 @@ class AtmAuthorizationHttpAdapterTest {
                 .thenReturn(conflict);
         var adapter = new AtmAuthorizationHttpAdapter(client, MAPPER, ENDPOINT, "SYNTHETIC-KEY", Duration.ofSeconds(2));
         assertThrows(IllegalArgumentException.class, () -> adapter.authorize(INTENT, CONTEXT));
-        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
-                .thenReturn(response(200, "{\"mti\":\"0110\",\"stan\":\"999999\",\"retrievalReferenceNumber\":\"ABC123456789\",\"terminalId\":\"ATM00001\",\"responseCode\":\"00\"}"));
+        HttpResponse<String> mismatched = response(200, "{\"mti\":\"0110\",\"stan\":\"999999\",\"retrievalReferenceNumber\":\"ABC123456789\",\"terminalId\":\"ATM00001\",\"responseCode\":\"00\"}"));
         assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN, adapter.authorize(INTENT, CONTEXT).status());
         when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new java.io.IOException("connection lost"));
