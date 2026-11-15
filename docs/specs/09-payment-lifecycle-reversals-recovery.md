@@ -59,3 +59,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - Added five pure unit tests covering successful flow, blocked/unknown authorization, failed-dispense reversal with unresolved acknowledgement, invalid transitions and malformed synthetic identity. See [test catalogue](09-payment-lifecycle-reversals-recovery-test-cases.md) and [verification evidence](09-payment-lifecycle-reversals-recovery-test-evidence.md).
 - **Not yet implemented:** any running application or listener, SQL schema, transactional persistence, database concurrency checks, replay deduplication, fraud-service integration, financial debit/compensation, durable reconciliation or operational metrics. The in-memory version does not provide optimistic DB concurrency; `CONFIRMED` is a status value and is not a completed real reversal.
 - **Verification status:** source and test code committed, CI pending. No acceptance checkbox above is marked complete.
+
+
+## PostgreSQL schema verification increment (CI pending)
+
+- Proposed independent [PostgreSQL DDL](../sql/09-payment-lifecycle-postgresql.sql) contains a synthetic composite request identity unique constraint, command fingerprint, separate state checks, unresolved-state index and version column. It is **not a production migration**.
+- Added two PostgreSQL/Testcontainers tests to exercise duplicate identity, rollback, re-opened connection durability, safety CHECK and compare-and-swap update.
+- **Important limitation:** no payment repository or transaction management code exists yet, and the query-level CAS is a test, not the running service implementation. Actual restart/recovery and conflict resolution remain OPEN.
