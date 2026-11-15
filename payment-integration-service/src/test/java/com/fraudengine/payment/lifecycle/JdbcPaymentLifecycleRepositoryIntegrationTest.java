@@ -75,6 +75,26 @@ class JdbcPaymentLifecycleRepositoryIntegrationTest {
         }
     }
 
+    @Test void tc09001ForgedStateJumpIsRejectedBeforeDatabaseWrite() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            postgres.start();
+            initialize(postgres);
+            var repository = repository(postgres);
+            var pending = payment(UUID.randomUUID());
+            repository.createOrReplay(pending, FINGERPRINT);
+            var forged = new SyntheticPaymentLifecycle(pending.paymentId(), pending.terminalId(),
+                    pending.rrn(), pending.stan(), pending.originalTransmissionTimestamp(),
+                    pending.amountMinorUnits(), pending.currency(), pending.processingCode(), 1,
+                    SyntheticPaymentLifecycle.Authorization.APPROVED,
+                    SyntheticPaymentLifecycle.Dispense.SUCCEEDED,
+                    SyntheticPaymentLifecycle.Reversal.NOT_REQUIRED);
+            assertThrows(IllegalArgumentException.class,
+                    () -> repository.saveTransition(pending, forged));
+            assertEquals(pending, repository.findById(pending.paymentId()).orElseThrow());
+        }
+    }
+
     @Test void tc09001StaleVersionCannotOverwriteCommittedTransition() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try (var postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
