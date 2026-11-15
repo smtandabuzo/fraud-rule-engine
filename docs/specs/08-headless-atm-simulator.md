@@ -1,10 +1,30 @@
 # Task 08: Headless ATM Simulator
 
 ## Status
-- Design baseline recorded 2026-11-13. **First implementation slice committed; CI verification pending.** See the separate test catalogue and evidence register.
-- Initial reusable components live in `transaction-service` under `com.fraudengine.transaction.iso8583`: `AtmSimulationRequestFactory` and `HeadlessAtmTcpClient`. A standalone simulator application and payment integration listener are **not yet implemented**.
+- Design baseline recorded 2026-11-13. **Current status: PARTIAL / OPEN, protocol-only demonstration verified through CI #495**; subsequent evidence-only commit under CI #496 was still pending at the time of this review. See the separate test catalogue and evidence register.
+- Runnable Java CLI `HeadlessAtmSimulatorCli` and reusable components live in `transaction-service` under `com.fraudengine.transaction.iso8583`. A separately packaged simulator service and actual payment integration listener are **not implemented**.
 - Builds on merged Spec 07 demonstration ISO 8583 codec/framing (PR #4); Spec 09 remains the owner of payment posting, durable withdrawal lifecycle and reversal effects.
 - **Cross-spec dependency:** TC-07-007 remains OPEN / PARTIAL with explicit owner-approved deferral of running Spec 06 integration. Revisit before integrated ATM/payment demo acceptance.
+
+## Closure review — 2026-11-15
+
+**Decision: OPEN / PARTIAL — do not merge solely on historical green CI.** The current branch implements a synthetic protocol-only ATM CLI and loopback socket tests; it does not implement a payment switch or a durable financial lifecycle. CI #495 succeeded at `3b737f5aec7f4a28d1bd3c213f889574b67f4bff`. Later commits require their own exact-head CI result.
+
+| Requirement | Assessment | Implementation and remaining boundary |
+| --- | --- | --- |
+| ATM-08-01 | VERIFIED (synthetic profile) | `AtmSimulationRequestFactory` deterministic framed `0200`; Spec 07 codec. |
+| ATM-08-02 | PARTIAL | Real loopback TCP `0200/0210` with stub listener; no actual payment integration listener. |
+| ATM-08-03 | VERIFIED (synthetic decision scope) | Decline/UNKNOWN and absent trusted readiness block simulated dispensing. |
+| ATM-08-04 | PARTIAL | Deterministic dispense success/failure under caller-provided trusted synthetic fixture; no authoritative Spec 09 readiness or completed withdrawal. |
+| ATM-08-05 | PARTIAL | `0420/0430` DE90 construction and loopback response classification; no durable financial reversal/reconciliation. |
+| ATM-08-06 | PARTIAL | Same-JVM exact replay, conflict, concurrency, TCP disconnect, malformed message and timeout tests; restart test **demonstrates unsafe state loss**. No durable recovery, distributed deduplication or supported auto-retry. |
+| ATM-08-07 | PARTIAL | Synthetic terminal and trusted institution inputs validated; live trusted account/customer registry and Spec 06 integration not verified. |
+| ATM-08-08 | NOT IMPLEMENTED | No dedicated redacted structured operational event/timing instrumentation for scenario runs. CLI prints only outcome labels, which does not satisfy this requirement. |
+| ATM-08-09 | PARTIAL | Repeatable explicit scenario inputs and CLI replay tests; deterministic seed-based scenario catalogue is not implemented. |
+
+**Remaining independent work:** implement redacted structured scenario telemetry with negative privacy tests, improve deterministic fixture/scenario coverage, reconcile current test catalogue statuses and perform exact-head CI review. **Integration-owned work:** actual running payment/fraud listener, Spec 09 durable financial readiness/reversal/recovery and cross-restart idempotency; TC-07-007 running Spec 06 integration remains OPEN/PARTIAL with approved deferral.
+
+**Merge gate:** This review is not approval to merge. Any acceptance with explicit deferred requirements must identify the owner, risk and target cross-spec gate; the user must separately approve PR #5 merge.
 
 ## Scope and requirements
 - **ATM-08-01** Build deterministic synthetic ATM withdrawal requests using exact ISO 8583:1987 project profile, including TCP length prefix, binary bitmap, supported fields and explicit terminal configuration.
