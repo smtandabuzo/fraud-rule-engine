@@ -121,3 +121,11 @@
 - Two PostgreSQL/Testcontainers concurrency tests added: eight simultaneous identical requests across independent service instances, and two concurrent requests with identical external identity but conflicting amount.
 - Expected: exactly one CREATED on identical requests (remaining seven REPLAYED), and exactly one conflict on different amounts, with committed winner unchanged.
 - **These are new tests, not yet verified** by CI #573. They do not test simultaneous fraud/issuer processing, exact response replay when requests arrive before terminal authorization, crash/restart or actual money movement.
+
+
+## CI #574 — concurrent PostgreSQL payment submissions verified (2026-11-15)
+
+- [CI #574](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43743170010) **SUCCESS** at exact source SHA `fbfdd6c4b6afdde97270e71aa40df105275e5e93`: change detector and Java build/test/coverage passed; unrelated frontend/Terraform skipped.
+- Inspected the completed Maven job logs: `payment-integration-service` **34 tests run, 0 failures, 0 errors, 0 skipped**. `SyntheticPaymentCommandServiceIntegrationTest` executed 4 tests, including the two new real PostgreSQL concurrency cases.
+- Eight simultaneous identical requests resulted in precisely one CREATED and seven REPLAYED at the database boundary. Two simultaneous conflicting-amount requests resulted in one CREATED and one explicit conflict, retaining the winner's immutable amount.
+- **Not verified by this test:** coordination of an in-progress first fraud/issuer request, terminal response convergence for a second caller, actual transaction process termination/restart, external client retry semantics, throughput under load or financial exactly-once effects. LIFE-09-05 remains PARTIAL.
