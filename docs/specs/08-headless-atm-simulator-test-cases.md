@@ -36,3 +36,15 @@
 | TC-08-007-V | `AtmDispenseScenarioEngineTest.tc08007RejectsMalformedReadinessFixtures` | Reject malformed synthetic trusted context. |
 
 **Scope:** Policy-only simulated dispense outcomes: `AtmDispenseScenarioEngine` is not wired to a live Spec 09 financial lifecycle or ATM device. Trusted readiness is a **caller-supplied synthetic fixture**, not proof of durable financial authorization. A dispense failure does **not yet automatically send `0420`**; network reversal and recovery remain open. CI verification pending.
+
+## TC-08-005 — Real loopback reversal exchange (CI pending)
+
+| Case | Executable test | Expected result |
+| --- | --- | --- |
+| TC-08-005-T | `AtmDispenseFailureReversalClientTest.tc08005DispenseFailureTransmitsCorrelated0420AndAccepts0430ProtocolAck` | Failed synthetic dispense sends framed `0420` over loopback TCP and receives fully correlated `0430/00`; classify **ACKNOWLEDGED_UNVERIFIED**, not durable reversal. |
+| TC-08-005-R | `AtmDispenseFailureReversalClientTest.tc08005ReversalRejectionCannotBeReportedAsSuccess` | Correlated `0430/94` is REJECTED. |
+| TC-08-005-C | `AtmDispenseFailureReversalClientTest.tc08005Mismatched0430CannotConfirmReversal` | Mismatched STAN in `0430/00` is UNKNOWN, never confirmed. |
+| TC-08-005-U | `AtmDispenseFailureReversalClientTest.tc08005TimeoutIsUnknownNotDurableReversalSuccess` | Timed-out response is UNKNOWN. |
+| TC-08-003-R | `AtmDispenseFailureReversalClientTest.tc08003BlockedOrSuccessfulDispenseMustNotTransmitReversal` | No reversal transport call unless outcome is SIMULATED_DISPENSE_FAILURE. |
+
+**Verification:** CI pending for this new slice; previous CI #469 verified the earlier decision-policy slice only. This TCP peer is a protocol stub, not a Spec 09 payment state service. The caller still supplies the dispense outcome and trusted institution fixture. No durable financial effect, retry/reconciliation, or running Spec 06 integration is verified.
