@@ -180,3 +180,12 @@
 - Completed Maven logs: `payment-integration-service` **43 tests executed, 0 failures, 0 errors, 0 skips**. `JdbcPaymentLifecycleRepositoryIntegrationTest` **6/6** (including two new atomicity cases); `JdbcPaymentRecoveryRepositoryIntegrationTest` **4/4**.
 - Verified one JDBC transaction commits both new PENDING payment and AUTHORIZATION/READY recovery row, and a failed recovery insert rolls back payment creation, allowing identical retry after schema restoration. Existing lease/review behavior still passes.
 - **Limitations:** this does not prove production schema rollout, handling pre-existing orphan payments, crash/restart of an actual JVM, global lease fencing for regular payment writers or authoritative reconciliation. LIFE-09-09 remains **PARTIAL**. This documentation-only entry follows the tested code SHA.
+
+
+## LIFE-09-09 legacy orphan backfill — CI PENDING
+
+- Added bounded, idempotent recovery registration for historical PENDING/UNKNOWN payments lacking `payment_recovery_work`, requiring no issuer response and an age gate based on the database's clock.
+- Uses `FOR UPDATE OF p SKIP LOCKED`, a batch cap and `ON CONFLICT DO NOTHING` so competing scanners cannot double register work. Does not overwrite LEASED/REVIEW records, invoke fraud or issuer, or modify payment lifecycle status.
+- Added three real PostgreSQL/Testcontainers tests covering age selection and repeat scans, finalized issuer exclusion and REVIEW preservation, and two concurrent scanners competing for one missing recovery row.
+- **CI PENDING**. Earlier #583 had 43 verified payment tests; expected count with this increment is 46.
+- **Not yet solved:** status eligibility semantics for DISPENSE/REVERSAL phases, cross-service outcome lookup, old schema migrations, runtime scheduling/security, process crash/restart and full lifecycle writer fencing. Existing payments with final authorization but unknown dispense/reversal are not in scope of this authorization-only backfill.
