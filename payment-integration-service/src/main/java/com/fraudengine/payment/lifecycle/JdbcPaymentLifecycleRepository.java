@@ -38,6 +38,72 @@ public final class JdbcPaymentLifecycleRepository {
               AND authorization_status=? AND dispense_status=? AND reversal_status=?
             """;
     private record Stored(SyntheticPaymentLifecycle payment, String fingerprint) {}
+    public record RecordedAuthorization(SyntheticPaymentLifecycle payment, String issuerResponseCode) {
+        public RecordedAuthorization {
+            Objects.requireNonNull(payment);
+            if (issuerResponseCode != null && !issuerResponseCode.matches("00|51"))
+                throw new IllegalArgumentException("Invalid synthetic issuer response code");
+        }
+    }
+
+    /**
+     * Reads the response code only if it was committed by the issuer decision path.
+     * Fraud declines have no issuer response code and must not be reconstructed as 51.
+     */
+    public Optional<RecordedAuthorization> findRecordedAuthorization(UUID paymentId) throws SQLException {
+        Objects.requireNonNull(paymentId);
+        try (Connection c = dataSource.getConnection();
+             PreparedStatement ps = c.prepareStatement(
+                     "SELECT " + COLUMNS + ",issuer_response_code FROM payment_lifecycle WHERE payment_id=?")) {
+            ps.setObject(1, paymentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(new RecordedAuthorization(
+                        read(rs).payment(), rs.getString("issuer_response_code"))) : Optional.empty();
+            }
+        }
+    }
+
+    /**
+     * Single SQL atomic state transition + issuer response write. A stale writer cannot
+     * change the persisted response, and no response is returned until commit succeeds.
+     */
+    public RecordedAuthorization saveIssuerDecision(SyntheticPaymentLifecycle before,
+                                                    SyntheticIssuerAuthorization.Decision decision)
+            throws SQLException {
+        Objects.requireNonNull(before);
+        Objects.requireNonNull(decision);
+        var after = before.resolveAuthorization(decision.authorization());
+        if (!permittedTransition(before, after).equals(after))
+            throw new IllegalArgumentException("Illegal issuer transition");
+        final String sql = """
+                UPDATE payment_lifecycle SET authorization_status=?,issuer_response_code=?,
+                version=?,updated_at=now()
+                WHERE payment_id=? AND version=? AND terminal_id=? AND rrn=? AND stan=?
+                  AND original_de7=? AND amount_minor=? AND currency_code=? AND processing_code=?
+                  AND authorization_status=? AND dispense_status=? AND reversal_status=?
+                  AND issuer_response_code IS NULL
+                """;
+        try (Connection c=dataSource.getConnection();
+             PreparedStatement ps=c.prepareStatement(sql)) {
+            ps.setString(1, after.authorization().name());
+            ps.setString(2, decision.responseCode());
+            ps.setLong(3, after.version());
+            ps.setObject(4, before.paymentId());
+            ps.setLong(5, before.version());
+            ps.setString(6, before.terminalId());
+            ps.setString(7, before.rrn());
+            ps.setInt(8, before.stan());
+            ps.setString(9, before.originalTransmissionTimestamp());
+            ps.setLong(10, before.amountMinorUnits());
+            ps.setString(11, before.currency());
+            ps.setString(12, before.processingCode());
+            ps.setString(13, before.authorization().name());
+            ps.setString(14, before.dispense().name());
+            ps.setString(15, before.reversal().name());
+            if (ps.executeUpdate()!=1) throw new StalePaymentVersionException();
+            return new RecordedAuthorization(after, decision.responseCode());
+        }
+    }
     private static void fingerprint(String value) {
         if (value == null || !value.matches("[0-9a-f]{64}"))
             throw new IllegalArgumentException("Expected canonical SHA-256 request fingerprint");
