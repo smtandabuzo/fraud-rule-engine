@@ -49,3 +49,10 @@
 - `AtmFinancialAuthorizationBoundary.extract` derives a typed internal `AuthorizationIntent` from a validated 0200 financial request, without altering its MTI or claiming approval/financial effects. The record intentionally excludes customer/account data and any dispense state.
 - `AtmFinancialAuthorizationBoundaryTest.tc07007ExtractsInternalIntentWithoutChangingFinancialMessageType` and `tc07007RejectsResponseAsRequestAndDoesNotCreatePaymentOutcome` are committed but not yet CI verified.
 - **Still outstanding:** trusted server-side context resolution, actual call to Spec 06 durable authorization capability, safe timeout/unknown-outcome behavior and protocol response orchestration. No end-to-end integration claim.
+
+## CI #417 and TC-07-007 decision port slice
+
+- [CI #417](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43684979750) **SUCCESS** at exact SHA `96e517367ed9c3662873590951fcbd8d7e4915d7`; typed intent extraction and MTI separation tests verified.
+- **New CI pending:** `AtmAuthorizationDecisionPort` defines a trusted server-side simulation context, authorization decision statuses and a narrow authorization dependency; `AtmFinancialDecisionHandler` invokes the dependency after resolving terminal context, without fabricating 0210 financial completion.
+- **Tests pending:** `AtmFinancialDecisionHandlerTest.tc07007UsesTrustedResolverAndSingleAuthorizationDependency`, `tc07007UnknownAuthorizationOutcomeCannotBeTreatedAsApproval`, `tc07007MissingTrustedContextRejectsBeforeAuthorization`.
+- **Not yet implemented:** real adapter invoking the Spec 06 durable service, trusted fixture lookup implementation, timeout wiring, financial state/response. Unit-test decision port uses fakes; **do not claim end-to-end integration**.
