@@ -27,3 +27,9 @@
 - Root cause: `tc07003RejectsTruncatedAndOversizedFrames` invokes the checked-exception-declaring `AtmProfileFraming.read` inside an `assertNull` lambda without handling the exception.
 - Correction commit `da9303b5d05e2e18cb0cf2e638676eaf17c3b658`: test method declares `throws Exception`; production code unchanged.
 - **Verification:** fresh CI at corrected head is pending. Do not record TC-07-003/004 as PASS until the new run succeeds.
+
+## CI #405 regression recovery — 2026-11-15
+
+- [CI #405](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43683121430): **SUCCESS**, exact head `c510e73584d92ff5035b9b988ebcedb3d2f46e72`; previous CI #403 test-compilation error corrected.
+- Verifies TC-07-003 stream framing tests and additional TC-07-004 malformed bitmap/date tests at that commit. In-memory one-byte reads are not a live TCP network fault-injection test; socket read-timeout configuration remains unverified.
+- Subsequent `AtmProfileCodecValidationTest` extends TC-07-004 and introduces partial protocol-only TC-07-005. **New exact-head CI pending**; do not claim these additional assertions passed yet.
