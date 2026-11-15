@@ -119,3 +119,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - `SyntheticPaymentAuthorizationOrchestrator` combines the injected ATM fraud gate and the independent issuer fixture: fraud APPROVED is a necessary but not sufficient condition; it then persists the simulated issuer outcome before returning the response code. Fraud BLOCKED/FLAGGED/UNKNOWN never invoke the issuer. Missing funds fixture commits UNKNOWN; replay neither reinvokes gate nor issuer.
 - Added three unit and three PostgreSQL/Testcontainers tests; **CI pending**.
 - **Important unresolved LIFE-09-04/05 gap:** response code and fraud/issuer provenance are **not stored**; an identical replay returns the stored authorization state with **null response code** rather than recreating proof of the initial response. A previous PENDING record may reflect an interrupted attempt and requires recovery, not auto-approval. Persisted response/recovery and Spec 06 channel-aware integration must precede complete acceptance.
+
+
+## CI #568 verified separate simulated issuer decision — 2026-11-15
+
+- [CI #568](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43740539184) **SUCCESS** at `79088429856097f92e28dcde6f76b710f1b15c50`: 30 payment module tests run, 0 failed/errors/skipped, including 3 issuer unit and 3 PostgreSQL/Testcontainers orchestrator integration tests.
+- Verified narrow slice: distinct injected fraud gate and deterministic trusted-fixture issuer simulation (00/51), no issuer call on fraud decline/UNKNOWN, persisted terminal authorization status before returning, and no repeated injected work on identical replay.
+- **LIFE-09-03/04/05 remain PARTIAL** because response code is not persisted/replayed, interrupted PENDING states lack reconciliation and the integration does not invoke any live issuer, payment/ATM hardware or authenticated Spec 06 ATM assessment endpoint.
