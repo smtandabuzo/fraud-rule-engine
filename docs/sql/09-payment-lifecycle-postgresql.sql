@@ -21,11 +21,18 @@ CREATE TABLE IF NOT EXISTS payment_lifecycle (
         CHECK (dispense_status IN ('NOT_STARTED', 'PENDING', 'SUCCEEDED', 'FAILED', 'UNKNOWN')),
     reversal_status VARCHAR(16) NOT NULL DEFAULT 'NOT_REQUIRED'
         CHECK (reversal_status IN ('NOT_REQUIRED', 'PENDING', 'CONFIRMED', 'FAILED', 'UNKNOWN')),
+    -- Only a definitively completed synthetic issuer decision receives a replayable DE39.
+    -- Never infer a code solely from the aggregate state (fraud declines share DECLINED).
+    issuer_response_code CHAR(2) NULL CHECK (issuer_response_code IN ('00', '51')),
     version BIGINT NOT NULL DEFAULT 0 CHECK (version >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT payment_lifecycle_identity_unique
         UNIQUE (terminal_id, rrn, stan, original_de7),
+    CONSTRAINT payment_lifecycle_issuer_response_matches_status
+        CHECK (issuer_response_code IS NULL
+               OR (issuer_response_code = '00' AND authorization_status = 'APPROVED')
+               OR (issuer_response_code = '51' AND authorization_status = 'DECLINED')),
     CONSTRAINT payment_lifecycle_dispense_requires_approval
         CHECK (authorization_status = 'APPROVED' OR dispense_status = 'NOT_STARTED'),
     CONSTRAINT payment_lifecycle_reversal_requires_failed_dispense
