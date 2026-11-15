@@ -1,14 +1,74 @@
 name: CI
 
+# Selective CI:
+# - Every push checks only files changed by that push (not the whole open PR).
+# - Opening/reopening a PR or marking it ready runs against the PR's complete diff.
+# - Documentation-only changes perform only lightweight change detection.
+# - Manual workflow_dispatch verifies all three jobs.
 on:
   push:
-    branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# Cancel stale runs for rapid commits on one branch, including PR-open events.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  detect-changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      java: ${{ steps.filter.outputs.java }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      terraform: ${{ steps.filter.outputs.terraform }}
+    steps:
+      - name: Checkout for push comparison
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect changed files
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          # On push, compare the previous commit(s) within THIS branch.
+          # Otherwise the entire feature branch would keep triggering all jobs
+          # for unrelated files changed earlier in the PR.
+          base: ${{ github.event_name == 'push' && github.ref || '' }}
+          filters: |
+            java:
+              - 'pom.xml'
+              - '.mvn/**'
+              - 'mvnw'
+              - 'mvnw.cmd'
+              - 'fraud-common/**'
+              - 'fraud-service/**'
+              - 'transaction-service/**'
+              - 'notification-service/**'
+              - 'rule-service/**'
+              - 'rules-engine/**'
+              - 'schemas/**'
+              - 'docker-compose*.yml'
+              - 'docker-compose*.yaml'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+            terraform:
+              - 'terraform/**'
+              - '.github/workflows/ci.yml'
+
   frontend-build-and-test:
     name: Frontend Build & Tests
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -40,6 +100,8 @@ jobs:
 
   terraform-validate:
     name: Terraform Format & Validate
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.terraform == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -65,6 +127,8 @@ jobs:
 
   build-and-test:
     name: Build, Test & Coverage
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.java == 'true' }}
     runs-on: ubuntu-latest
     env:
       PACT_BROKER_BASE_URL: ${{ secrets.PACT_BROKER_BASE_URL }}
