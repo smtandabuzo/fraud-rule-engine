@@ -141,3 +141,8 @@ Not yet proven: simultaneous same-key submission, crash recovery of PENDING/UNKN
 | TC-09-005-CONCURRENT-CONFLICT | LIFE-09-05 | `SyntheticPaymentCommandServiceIntegrationTest.tc09005ConcurrentConflictingSubmissionsDoNotReplaceWinner` | Two simultaneous commands with same external identity but conflicting amount result in one CREATED and one explicit conflict, without changing the winner's amount. |
 
 These integration tests run against real Testcontainers PostgreSQL and target uniqueness/transaction behavior only. They do **not** establish simultaneous end-to-end fraud/issuer execution safety, pending-state replay convergence, high-volume throughput, process-crash recovery or financial idempotency. **CI PENDING** for these two tests.
+
+
+## CI verification checkpoint — #574
+
+[CI #574](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43743170010) **SUCCESS** at `fbfdd6c4b6afdde97270e71aa40df105275e5e93`: all **34 payment-integration-service tests executed with 0 failures, 0 errors and 0 skips**. TC-09-005-CONCURRENT-SAME and TC-09-005-CONCURRENT-CONFLICT now **CI-VERIFIED** for concurrent PostgreSQL first-insert behavior. In-flight fraud/issuer coordination and interrupted-request recovery remain unimplemented.
