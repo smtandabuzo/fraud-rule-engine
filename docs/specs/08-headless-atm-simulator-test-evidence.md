@@ -38,3 +38,9 @@
 - `AtmDispenseScenarioEngineTest.tc08004DeterministicSuccessAndFailureRequireTrustedExactMatch`: explicit synthetic fixtures produce deterministic simulation-only success/failure.
 - `AtmDispenseScenarioEngineTest.tc08007RejectsMalformedReadinessFixtures`: malformed readiness rejected.
 - **Limitations:** The readiness fixture is supplied by the test, not the running Spec 09 financial lifecycle. No automatic reversal network transmission, durable settlement, physical dispense, production ATM listener, or end-to-end Spec 06 service verification. TC-07-007 remains OPEN / PARTIAL under the approved deferral.
+
+## TC-08-005 network reversal exchange (CI pending)
+
+- `AtmDispenseFailureReversalClient` sends a framed `0420` only on `SIMULATED_DISPENSE_FAILURE` and checks `0430` DE3/4/7/11/37/41/49/90 correlation.
+- Five new `AtmDispenseFailureReversalClientTest` cases cover real loopback protocol acknowledgement (`ACKNOWLEDGED_UNVERIFIED`), explicit rejection, identity mismatch, read timeout and bypass when dispense was blocked or successful.
+- No live payment service, authoritative reversal completion, durable settlement rollback, replay, crash recovery, or outbox assertion. Exact-head CI not yet verified; do not mark these cases PASS before a successful run.
