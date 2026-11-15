@@ -95,3 +95,12 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - [CI #560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43732916497) **SUCCESS**, source SHA `a0fc3933646f80cb0033ea5a3bb0bcc06271c4fb`. All four CI jobs passed. The payment integration module ran **16 tests: 0 failures, 0 errors, 0 skips**, including both new PostgreSQL-backed command service tests.
 - Accepted as a **verified synthetic command/repository slice**: deterministic identity/fingerprint, validated inputs, persisted create/replay and conflict checks, version-checked legal transitions and UNKNOWN dispensing safeguards.
 - **Full Spec 09 remains OPEN/PARTIAL.** No running trusted payment listener, authentic fraud/issuer processing, financial posting or reversal, actual JVM crash recovery, payment-owned outbox, or reconciliation workflow is verified.
+
+
+## LIFE-09-02 fraud gate policy increment (CI pending)
+
+- Introduced `SyntheticAtmFraudGate` as a **typed port** awaiting a Spec 06 channel-aware ATM assessment API. Unlike the existing merchant fraud endpoint, it accepts only separately resolved, trusted synthetic ATM context and never invents merchant ID or MCC.
+- Policy: fraud APPROVED permits **only** consideration of an independent issuer simulation; FLAGGED/BLOCKED become decline; missing trusted context, timeout/unavailable/unknown result or error must not authorize. `SyntheticPaymentFraudAssessmentService` first inserts a PENDING payment, persists DECLINED/UNKNOWN results and avoids re-running assessment on identical replay. Fraud APPROVED stays PENDING.
+- Five unit + three PostgreSQL integration tests added; CI not yet verified. The passed 16-test CI #560 is **historical evidence for the prior code**, not verification of this increment.
+- A deadline is passed to `Client`, but **the port does not enforce elapsed time**. Any live adapter must enforce bounded network/overall deadlines. A fraud-approved PENDING payment can remain unresolved on replay until a separate issuer integration/reconciliation handler exists.
+- **Outstanding:** versioned authenticated ATM assessment endpoint, all nine rule applicability controls, trusted context resolution, real simulated issuer separation, persisted assessment provenance, retry/crash recovery and cross-service integration. Spec 06 TC-07-007 remains OPEN/PARTIAL.
