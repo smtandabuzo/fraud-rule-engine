@@ -155,3 +155,14 @@
 - `AtmSyntheticScenarioCatalog` produces reproducible, bounded, synthetic-only fixtures for approved dispense success, approved dispense failure/reversal, explicit decline, approved but unconfirmed financial readiness, and unknown withdrawal outcome due to peer disconnect.
 - `AtmSyntheticScenarioCatalogTest` checks identical seed/case produces equal fixtures and framed `0200` bytes, rejects invalid seeds, and executes every catalogue case with actual IPv4 loopback protocol stub servers and expected dispense/reversal assertions.
 - **No CI PASS asserted yet** for these new tests. No production transaction sequence, financial ledger, external Spec 06/09 listener, bank account mapping, durable replay or multi-process demo acceptance is implied.
+
+
+## CI #512 — deterministic synthetic ATM scenario matrix (2026-11-15)
+
+- [CI #512](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43719138454) **SUCCESS**, exact SHA `51a9409f8ed902d1f2f4c53c4ade3b28011ce6fd`.
+- **All reported jobs passed:** Build, Test & Coverage; Frontend Build & Tests; Terraform Format & Validate.
+- **TC-08-009-SEED:** `AtmSyntheticScenarioCatalogTest.tc08009SameSeedAndCaseProduceIdenticalFixturesAndIsoBytes` — seed/case deterministic fixtures and byte-for-byte identical `0200`.
+- **TC-08-009-SEED-N:** `AtmSyntheticScenarioCatalogTest.tc08009RejectsSeedOutOfRange` — invalid seed and missing case rejected.
+- **TC-08-009-MATRIX:** `AtmSyntheticScenarioCatalogTest.tc08009EverySeededOutcomeRunsAgainstRealLoopbackProtocolStubs` — five cases cover approved/success, approved/dispense failure + reversal, decline, unconfirmed financial readiness and disconnected/unknown response.
+- **Scope:** ATM-08-009 seed-based fixture/test matrix **CI VERIFIED** at this SHA. ATM-08-008 application-level telemetry remains verified by CI #506 and the broader CI #512. Both are synthetic-only. These tests do not exercise a deployed payment listener or persistent account balances, financial reversal and restart recovery.
+- **Closure:** Spec 08 remains **OPEN/PARTIAL**; see its requirement matrix. TC-07-007 remains OPEN/PARTIAL with explicit deferral. This is documentation-only evidence added after the tested SHA, not proof of subsequent commits.
