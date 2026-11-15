@@ -97,3 +97,12 @@
 - Prior suites reran: lifecycle 5/5, schema 2/2, JDBC repository 4/4, command 3/3, command-service PostgreSQL 2/2, ATM fraud gate 5/5, fraud-gate PostgreSQL 3/3.
 - Verified scope: deterministic trusted *synthetic* funds decision independent of fraud; fraud decline/UNKNOWN never invokes issuer fixture; issuer result committed to PostgreSQL before the service returns 00 or 51; replay reuses stored state without reinvoking injected dependencies.
 - **Remaining gaps:** issuer response code not durably stored, replay returns null code rather than reproducing exact response; fraud gate is injected, not a running authenticated ATM-specific Spec 06 endpoint; no real funds movement, crash/restart reconciliation, durable reversal-attempt record, payment outbox, hardware dispense, or TCP end-to-end test. LIFE-09-03/04/05 and Spec 09 remain PARTIAL. This evidence-only documentation commit follows the tested source SHA.
+
+
+## Atomic issuer response persistence and replay — CI PENDING
+
+- Extended the proposed `docs/sql/09-payment-lifecycle-postgresql.sql` schema with nullable `issuer_response_code` constrained to 00/51 and matching the associated final authorization. This is **design/test DDL, not a production migration**.
+- `JdbcPaymentLifecycleRepository.saveIssuerDecision` now atomically updates issuer code, authorization status and version through one optimistic SQL UPDATE. The orchestrator returns only committed 00/51, and repeat requests load the stored code without rerunning fraud/issuer fixture calls.
+- Added/updated PostgreSQL integration assertions for both approval (00) and issuer decline (51) replay; new cases verify that a fraud decline does **not** become issuer 51 and that a stale writer cannot replace the recorded issuer outcome.
+- **CI PENDING.** The 30 verified tests from #568 were executed against the earlier no-response-column source and cannot establish the new tests or schema behavior.
+- Still missing: persistent fraud-gate decision provenance, command processing lease/deadline, recovery procedure for pending/unknown, exact ISO wire response record, real authenticated versioned ATM fraud interface, financial posting and process crash verification.
