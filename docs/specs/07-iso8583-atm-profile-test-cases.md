@@ -89,3 +89,13 @@
 - **Open integration gap:** A running Spec 06 service with authenticated request handling, durable replay and conflict behavior has not been exercised by Spec 07 tests. Keep TC-07-007 **PARTIAL** until covered or explicitly deferred by an approved cross-spec gate.
 - **Out of scope for Spec 07:** Physical or simulated ATM dispense (Spec 08), durable financial posting/reversal state machine (Spec 09), switch certification, production TCP/TLS listener.
 - **Closure:** No merge or final acceptance is implied by passing CI. Obtain explicit user approval after review of outstanding integration and deployment limitations.
+
+## Approved deferral — TC-07-007 live Spec 06 integration (2026-11-15)
+
+**Decision: APPROVED DEFERRED REQUIREMENT; TC-07-007 remains OPEN / PARTIAL.** The project owner explicitly approved deferring a test against the **running Spec 06 service** (authenticated HTTP request, durable authorization replay, conflict response and persistence) rather than treating the existing synthetic HTTP contract-stub test as full integration acceptance.
+
+**Current verified scope:** Typed financial intent, trusted allowlisted synthetic context, separate `0200` financial and `0100` internal authorization semantics, real loopback HTTP to a contract stub, safe negative/unknown outcomes and CI-verified tests.
+
+**Re-entry gate:** Before claiming end-to-end ATM/payment integration or closing TC-07-007, start the actual Spec 06 service with its required dependencies in an isolated synthetic test environment; verify authenticated request acceptance and rejection, correlated authorization outcomes, same-identity replay, conflicting-identity rejection, durable database effects and failure recovery. Record executable test names, environment, CI run and SHA. No live customer/payment credentials or data.
+
+**Ownership and timing:** Cross-service integration gate to be revisited during Spec 08/09 integration planning, before integrated demo acceptance. Spec 07 protocol-only PR may be reviewed for closure with this documented exception; deferral is **not** permission to mark TC-07-007 PASS, claim a completed withdrawal, or merge PR #4 without separate explicit merge approval.
