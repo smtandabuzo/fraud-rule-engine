@@ -10,12 +10,15 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class HeadlessAtmScenarioRunnerTest {
-    private static final InetAddress LOOPBACK = InetAddress.getLoopbackAddress();
+    private static final InetAddress LOOPBACK;
+    static {
+        try { LOOPBACK = InetAddress.getByName("127.0.0.1"); }
+        catch (java.net.UnknownHostException ex) { throw new ExceptionInInitializerError(ex); }
+    }
 
     private static AtmSimulationRequestFactory.Scenario scenario() {
         return new AtmSimulationRequestFactory.Scenario("ATM00001", "SYN000000001",
