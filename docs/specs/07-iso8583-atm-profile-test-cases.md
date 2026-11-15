@@ -62,3 +62,9 @@
 - `ConfiguredAtmTrustedContextResolver` provides an immutable, explicitly supplied terminal allowlist implementing `TrustedContextResolver`. It returns no account/customer context for unknown terminals, rejects malformed terminal identifiers and invalid fixture configuration, and copies its configuration defensively.
 - `ConfiguredAtmTrustedContextResolverTest.tc07007KnownTerminalResolvesOnlyExplicitTrustedFixture` and `tc07007DefensivelyCopiesFixturesAndRejectsUntrustedConfiguration` exercise allowlisted/unknown terminals and configuration isolation.
 - **Scope limit:** This is an in-memory trusted fixture resolver, not yet a Spring-wired authenticated end-to-end integration, a secret manager, or a deployed terminal registry. No financial outcome or cash dispensing is claimed. Await exact-head CI before marking PASS.
+
+## TC-07-003 real loopback TCP verification — CI pending
+
+- `AtmProfileSocketIntegrationTest.tc07003ActualLoopbackSocketAcceptsFragmentedAndCoalescedFrames` verifies two valid `0200` frames over an actual loopback TCP socket, including a deliberately split length prefix and consecutive frames.
+- `AtmProfileSocketIntegrationTest.tc07003ActualLoopbackSocketEnforcesReadTimeoutOnIncompleteFrame` verifies that a configured finite socket read timeout raises `SocketTimeoutException` when only one prefix byte arrives.
+- **Limitations:** This is loopback-only protocol framing, not a deployed TCP listener, TLS, network fault injection, service authorization integration or ATM simulation. Exact-head CI must pass before recording the tests as verified.
