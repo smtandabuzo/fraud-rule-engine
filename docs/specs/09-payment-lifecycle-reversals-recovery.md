@@ -126,3 +126,11 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - [CI #568](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43740539184) **SUCCESS** at `79088429856097f92e28dcde6f76b710f1b15c50`: 30 payment module tests run, 0 failed/errors/skipped, including 3 issuer unit and 3 PostgreSQL/Testcontainers orchestrator integration tests.
 - Verified narrow slice: distinct injected fraud gate and deterministic trusted-fixture issuer simulation (00/51), no issuer call on fraud decline/UNKNOWN, persisted terminal authorization status before returning, and no repeated injected work on identical replay.
 - **LIFE-09-03/04/05 remain PARTIAL** because response code is not persisted/replayed, interrupted PENDING states lack reconciliation and the integration does not invoke any live issuer, payment/ATM hardware or authenticated Spec 06 ATM assessment endpoint.
+
+
+## LIFE-09-04/05 persisted synthetic issuer response replay — CI pending
+
+- Added nullable `issuer_response_code` (synthetic 00/51) with PostgreSQL CHECK constraints aligned with final issuer-authorized states, in the existing independently applied test DDL (not a migration rollout).
+- The JDBC repository now uses one version-checked SQL UPDATE to commit issuer response code and authorization status together. New attempts to change the committed issuer decision must fail the CAS. `SyntheticPaymentAuthorizationOrchestrator` returns the stored code for identical replays without re-invoking injected fraud/issuer components.
+- A fraud decline remains DECLINED **without issuer code**; replay does not infer a 51. Tests assert same 00/51 on issuer replays, no 51 on fraud decline and no stale issuer overwrite. **CI pending** for this new increment.
+- Still out of scope: persisted fraud provenance, durable pending/unknown work orchestration and true crash recovery, complete ISO 8583 0210 response storage, authenticated online issuer or ATM fraud service, financial posting, concurrency stress and production DDL migration.
