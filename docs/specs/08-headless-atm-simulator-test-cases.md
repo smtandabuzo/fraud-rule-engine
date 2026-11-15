@@ -18,3 +18,10 @@
 - **NOT STARTED:** ATM-08-04 simulated dispense success/failure; ATM-08-05 correlated reversal; ATM-08-06 duplicate/replay, malformed, reconnection and process restart beyond read-timeout test; ATM-08-08 redacted structured operational telemetry.
 - **No full integration claim:** TC-07-007 remains OPEN / PARTIAL with owner-approved live Spec 06 integration deferral. Spec 09 owns durable withdrawal lifecycle, financial posting and reversal effects. These must not be implied by an HTTP authorization result or a received 0210.
 - **Verification gate:** Replace CI PENDING with exact passing run, SHA and scope in `08-headless-atm-simulator-test-evidence.md` only after successful CI. Do not merge without explicit user approval.
+
+## TC-08-005 — Reversal format-only slice (CI pending)
+
+- `AtmSimulationReversalFactoryTest.tc08005CorrelatedReversalAdviceUsesTrustedDe90Fixture`: deterministic `0420` with DE90 built from original `0200` identity and **explicit trusted** synthetic institution identifiers; secondary bitmap and framed round-trip validated.
+- `AtmSimulationReversalFactoryTest.tc08005Correlated0430IsOnlyProtocolAcknowledgement`: validates `0430` message format and DE3/4/7/11/37/41/49/90 correlation; deliberately **does not** imply durable reversal success even when DE39 is `00`.
+- `AtmSimulationReversalFactoryTest.tc08005RejectsMissingTrustedInstitutionIdentityAndNonFinancialOriginal`: rejects malformed/missing institution fixtures and non-`0200` original.
+- **Scope:** Partial ATM-08-05 format capability only. No dispense failure handler, actual `0420` network exchange, reversal state transition, persistence or Spec 09 verification. Await exact-head CI.
