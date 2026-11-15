@@ -138,3 +138,14 @@
 - `InMemoryAtmScenarioReplayGuard` now records one event per first execution, exact replay, conflict and unresolved outcome. Default sink writes the fixed-schema JSON through the existing SLF4J logging infrastructure; no exception objects or unchecked request fields are provided to the logger.
 - Four `AtmScenarioTelemetryTest` methods verify structured timing fields, deliberate sensitive-marker exclusions, per-submission replay/conflict instrumentation, error-path sanitization, sink failure isolation and allowlist validation.
 - **No exact-head CI PASS yet.** Restrictions: in-memory correlation salt is reset on restart; no durable audit storage, multi-instance correlation, log-retention/access-control checks, observability alerting or running Spec 06/09 service integration is demonstrated. The approved TC-07-007 deferral remains OPEN/PARTIAL.
+
+
+## CI #506 — ATM-08-008 structured telemetry verification (2026-11-15)
+
+- [CI #506](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43718193879) **SUCCESS** at exact SHA `79c2c7efaac607e8c515c4b1368fe4309a0af341`.
+- **All reported jobs completed successfully:** Build, Test & Coverage; Terraform Format & Validate; Frontend Build & Tests.
+- **TC-08-008-S:** `AtmScenarioTelemetryTest.tc08008EmitsStructuredOutcomeAndTimingWithoutRawTransactionData` — allowlisted JSON outcome fields, process-salted opaque correlation and nonnegative duration; no raw transaction values serialized.
+- **TC-08-008-R:** `AtmScenarioTelemetryTest.tc08008GuardReportsExecutedReplayAndConflictWithoutSecondExecution` — one event per submitted execution, replay and conflict; one runner invocation.
+- **TC-08-008-E:** `AtmScenarioTelemetryTest.tc08008ErrorAndFailedTelemetrySinkDoNotLeakOrRepeatSideEffects` — error paths sanitize underlying exception text; telemetry sink failures cannot cause repeated execution.
+- **TC-08-008-V:** `AtmScenarioTelemetryTest.tc08008RejectsUnallowlistedFieldsAndInvalidTiming` — invalid event names and negative durations rejected.
+- **Acceptance boundary:** ATM-08-008 is **CI-VERIFIED for application-level synthetic telemetry** at the SHA above. It is **not** a durable financial audit log, does not verify log retention/access governance, independent sink-failure alerting or live Spec 06/09 processing. TC-07-007 remains OPEN/PARTIAL. This documentation-only commit is later than the verified SHA, so exact-head CI will need checking separately.
