@@ -62,3 +62,12 @@
 - The PostgreSQL/Testcontainers integration cases were executed (not skipped), including persisted replay across new service instances, conflict detection, stale-version checks and fail-closed UNKNOWN authorization.
 - CI #560 also verifies the updated Java-path detection and documentation-only push ignore configuration. **This is source/CI verification, not a deployed service or actual payment integration.**
 - Remaining unimplemented: running payment listener and authenticated trusted context; fraud/issuer orchestration; durability across actual JVM/process termination; persisted reversal-attempt/DE90 lifecycle; payment-specific outbox; recovery operator/metrics. **Spec 09 remains OPEN / PARTIAL; PR #6 remains unmerged.** This documentation-only evidence commit follows the tested SHA.
+
+
+## LIFE-09-02 ATM-specific fraud gate + persisted state — CI PENDING
+
+- Implemented `SyntheticAtmFraudGate` with trusted synthetic account/customer/country context; APPROVED means **continue to separate simulated issuer**, FLAGGED/BLOCKED means DECLINED, missing critical context/unavailable/exception/interruption means UNKNOWN. It never fabricates merchant ID or MCC.
+- Implemented `SyntheticPaymentFraudAssessmentService`: records a PENDING payment before invoking the injected fraud-gate client; persists fraud declines or UNKNOWN before returning; fraud-approved payment remains PENDING. An identical replay returns stored payment without invoking fraud again.
+- Added 5 policy unit tests and 3 PostgreSQL/Testcontainers integration tests for the mapped outcomes, missing critical context, persistence, safety and replay suppression.
+- **CI PENDING**: these eight tests are not yet claimed as passed.
+- **Critical boundaries:** no running Spec 06 ATM-specific API adapter or service authentication; no strict enforced timeout in the port (timeout supplied to client); no trusted provenance beyond caller-supplied synthetic fixture; no atomic cross-service processing, separate issuer authorization, funding/dispense, payment outbox, recovery operator or actual process restart.
