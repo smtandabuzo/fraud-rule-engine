@@ -71,3 +71,10 @@
 - **TC-08-004-O:** `HeadlessAtmScenarioRunnerTest.tc08004UnverifiedReadinessBlocksDispenseAndReversal` confirms a protocol approval without separate trusted financial readiness cannot dispense or reverse.
 - **Assessor-facing diagram:** `docs/specs/08-headless-atm-simulator.md` now contains a GitHub-renderable Mermaid flowchart under `Synthetic ATM withdrawal and conditional reversal flow` documenting both loopback TCP exchanges and all safety decision branches.
 - **Exclusions:** The peer servers are protocol stubs, not an integrated Spec 06/09 service. No durable balance effects, reversal completion, crash recovery, live payment authorization, physical dispense or production transport security. TC-07-007 remains OPEN / PARTIAL by approved deferral.
+
+## Process-local replay and duplicate guard — CI pending
+
+- `InMemoryAtmScenarioReplayGuard` is an explicit wrapper around `HeadlessAtmScenarioRunner`, implementing same-JVM identity reservation, exact-input cached result replay, conflicting-input rejection and fail-closed unresolved state on runtime failure.
+- `InMemoryAtmScenarioReplayGuardTest` adds four executable cases for exact replay, conflicting identity, failure without automatic retry, and concurrent identical requests within one process. The runner is mocked; these are **not** live TCP or persistence tests.
+- **Exclusions:** This guard is not yet composed by an independent application/CLI entrypoint. State is not durable or distributed. A process restart loses replay state, so **do not** claim cross-restart idempotency, exactly-once dispensing/reversal or safe automatic retries. A durable Spec 09 state machine remains necessary.
+- CI status: new tests pending exact-head run.
