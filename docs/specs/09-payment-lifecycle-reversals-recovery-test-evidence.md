@@ -129,3 +129,11 @@
 - Inspected the completed Maven job logs: `payment-integration-service` **34 tests run, 0 failures, 0 errors, 0 skipped**. `SyntheticPaymentCommandServiceIntegrationTest` executed 4 tests, including the two new real PostgreSQL concurrency cases.
 - Eight simultaneous identical requests resulted in precisely one CREATED and seven REPLAYED at the database boundary. Two simultaneous conflicting-amount requests resulted in one CREATED and one explicit conflict, retaining the winner's immutable amount.
 - **Not verified by this test:** coordination of an in-progress first fraud/issuer request, terminal response convergence for a second caller, actual transaction process termination/restart, external client retry semantics, throughput under load or financial exactly-once effects. LIFE-09-05 remains PARTIAL.
+
+
+## In-flight replay read-only coordination — CI PENDING
+
+- Added `SyntheticPaymentReplayCoordinator` with bounded, interrupt-safe PostgreSQL polling of recorded authorization and issuer response (no reprocessing). Integrated as an opt-in wait strategy in `SyntheticPaymentAuthorizationOrchestrator`, preserving zero-wait behavior in existing constructor.
+- Three new PostgreSQL/Testcontainers tests cover observing a distinct connection's committed 00, keeping PENDING/null after deadline, and orchestrator duplicate waiting for 00 without duplicate injected fraud/issuer calls.
+- **CI PENDING:** no claim of execution or passing until exact-source logs are inspected.
+- **Limits:** this is **not** crash recovery or a processing lease. Timeouts and interrupted readers remain unresolved; there is no retry ownership election, durable recovery metadata or persisted external side-effect receipt. No issuer or fraud production adapter.
