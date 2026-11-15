@@ -61,3 +61,10 @@ Tests require Docker/Testcontainers; JUnit skips when Docker is unavailable. A s
 | TC-09-004-SERVICE | LIFE-09-01/04/09 | `SyntheticPaymentCommandServiceIntegrationTest.tc09001ServiceEnforcesVersionAndNoDispenseForUnknown` | Version mismatch rejected; UNKNOWN blocks dispense and cannot silently become APPROVED. |
 
 **Boundary:** `SyntheticPaymentCommand` defines an application-owned deterministic identity and fingerprint from explicitly supplied, validated synthetic fields. It is not authentication, proof of trusted terminal/account context, message signing, or a bank-quality idempotency scheme. `SyntheticPaymentCommandService` delegates to the JDBC repository (individual SQL transactions); there is no atomic fraud call/financial posting/reversal outbox, running listener, transport security, operator reconciliation or process crash test. Test execution is not claimed before exact-sha CI logs.
+
+
+## Verification checkpoint — CI #560
+
+[CI #560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43732916497) **SUCCESS** at exact source SHA `a0fc3933646f80cb0033ea5a3bb0bcc06271c4fb`. All **16 Spec 09 tests executed** with zero failures, zero errors and zero skips (11 previously verified domain/schema/JDBC tests + 3 new command identity/validation tests + 2 PostgreSQL-backed command-service tests). `TC-09-005-KEY`, `TC-09-005-CONFLICT`, `TC-09-001-VALIDATE`, `TC-09-005-SERVICE`, `TC-09-004-SERVICE` are now **CI-VERIFIED for their documented synthetic-only scope**. Prior `CI PENDING` labels are historical snapshots and superseded by this checkpoint.
+
+**Not covered:** authenticated trust provenance, external fraud/issuer integration, actual funds/cash operations, persisted reversal-attempt and recovery scheduling, true JVM crash/restart and multi-instance load tests.
