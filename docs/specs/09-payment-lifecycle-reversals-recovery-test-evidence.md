@@ -9,3 +9,13 @@
 - **Tests:** `SyntheticPaymentLifecycleTest` covers five methods catalogued as TC-09-001-A/D/N, TC-09-006-F and TC-09-004-U.
 - **CI:** PENDING. No current-head PASS asserted.
 - **Limits:** no transactional persistence, unique identity enforcement, durable idempotency, financial debit/reversal, authoritative fraud decision, crash/restart recovery, operator reconciliation, outbox or end-to-end processing. In-memory state is a design foundation only.
+
+
+## CI #531 — initial model compilation failure (2026-11-15)
+
+- [CI #531](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43725899957) **FAILURE** at initial head `c6af71c8b2fec02463bfe2e880f274a24166f181`.
+- **Job outcomes:** Detect changed areas SUCCESS; Build, Test & Coverage FAILURE; Frontend Build & Tests SKIPPED; Terraform Format & Validate SKIPPED.
+- **Precise failure:** `payment-integration-service/.../SyntheticPaymentLifecycleTest.java:53` used an invalid no-argument method reference `unknown::resolveReversal`; the record method requires a `Reversal` parameter. Maven compiler failed in `testCompile`, so no Spec 09 domain test result can be inferred.
+- **Fix committed:** replaced the invalid reference with `() -> unknown.resolveReversal(Reversal.CONFIRMED)`, preserving the intended negative assertion that UNKNOWN cannot become CONFIRMED without a reconciliation transition.
+- **Additional design-only artifact:** `docs/sql/09-payment-lifecycle-postgresql.sql` proposes PostgreSQL composite request identity, fingerprint, CHECK constraints, partial unresolved index, and compare-and-swap versioning. It has **not** been executed against PostgreSQL; no persistence tests or durability claims apply.
+- **Verification:** fix and proposed schema require a new successful exact-SHA CI run and database integration tests before any LIFE-09-01 durable acceptance.
