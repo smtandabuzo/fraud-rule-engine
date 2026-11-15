@@ -99,3 +99,16 @@ These tests use actual IPv4 loopback TCP protocol stubs for network faults and m
 - **Open independent requirement:** ATM-08-008 structured redacted event/timing instrumentation, including no sensitive fields in success, failure and exception paths. Additional scenario seeds/catalogue (ATM-08-09) remain partial.
 - **Open integration dependencies:** actual payment listener and live Spec 06 authentication (TC-07-007 approved deferral), authoritative Spec 09 financial readiness/posting/reversal, durable deduplication, restart reconciliation, and a cross-service integration test environment.
 - **Safety:** No claims of physical dispense, durable financial reversal, exactly-once behavior, or production readiness. Green CI verifies only what the scoped executable tests assert. PR #5 stays open pending explicit merge approval.
+
+## ATM-08-008 — Structured, redacted operational telemetry (CI pending)
+
+| Test ID | Executable method | Expected outcome |
+| --- | --- | --- |
+| TC-08-008-S | `AtmScenarioTelemetryTest.tc08008EmitsStructuredOutcomeAndTimingWithoutRawTransactionData` | JSON event contains only allowlisted event name, process-salted opaque correlation reference, enumerated replay/withdrawal/dispense/reversal statuses and bounded elapsed milliseconds; no raw ISO frame, STAN, RRN, terminal, account or institution values. |
+| TC-08-008-R | `AtmScenarioTelemetryTest.tc08008GuardReportsExecutedReplayAndConflictWithoutSecondExecution` | Every `EXECUTED`, `REPLAYED` and `CONFLICT` submission emits its own structured event sharing an opaque same-process correlation reference; replay and conflict do not re-execute the runner. |
+| TC-08-008-E | `AtmScenarioTelemetryTest.tc08008ErrorAndFailedTelemetrySinkDoNotLeakOrRepeatSideEffects` | Unresolved failure produces `UNRESOLVED` with `NOT_OBSERVED` result fields without exposing underlying exception text; telemetry sink failure does not change outcome or retry external effects. |
+| TC-08-008-V | `AtmScenarioTelemetryTest.tc08008RejectsUnallowlistedFieldsAndInvalidTiming` | Invalid event names and negative durations cannot be emitted as valid events. |
+
+**Implementation:** `AtmScenarioTelemetry` is invoked by the synchronized `InMemoryAtmScenarioReplayGuard` on each submitted synthetic scenario. The default sink emits fixed-schema JSON through SLF4J, with a random process salt used to hash terminal/RRN/STAN into a 24-hex-character opaque reference. All input identifiers, wire fields, raw ISO frames, customer/account data, credentials and exception details are intentionally excluded. The CLI uses the instrumented guard by default. **CI PENDING** for this slice.
+
+**Boundary:** This telemetry is a synthetic demonstration audit aid only, not a durable financial audit log. The correlation reference intentionally changes after process restart; there is no cross-instance tracing guarantee. Telemetry sink failures are suppressed to avoid changing processing semantics and currently have no independent failure alert. Full operational monitoring, persistence, access controls and financial audit requirements belong to later deployment/integration work.
