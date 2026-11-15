@@ -1,14 +1,14 @@
 # Task 08: Headless ATM Simulator
 
 ## Status
-- Design baseline recorded 2026-11-13. **Current status: PARTIAL / OPEN, protocol-only demonstration verified through CI #495**; subsequent evidence-only commit under CI #496 was still pending at the time of this review. See the separate test catalogue and evidence register.
+- Design baseline recorded 2026-11-13. **Current status: PARTIAL / OPEN, synthetic protocol demonstration verified through CI #512** (SHA `51a9409f8ed902d1f2f4c53c4ade3b28011ce6fd`). Further documentation commits require their own CI verification. See the separate test catalogue and evidence register.
 - Runnable Java CLI `HeadlessAtmSimulatorCli` and reusable components live in `transaction-service` under `com.fraudengine.transaction.iso8583`. A separately packaged simulator service and actual payment integration listener are **not implemented**.
 - Builds on merged Spec 07 demonstration ISO 8583 codec/framing (PR #4); Spec 09 remains the owner of payment posting, durable withdrawal lifecycle and reversal effects.
 - **Cross-spec dependency:** TC-07-007 remains OPEN / PARTIAL with explicit owner-approved deferral of running Spec 06 integration. Revisit before integrated ATM/payment demo acceptance.
 
 ## Closure review — 2026-11-15
 
-**Decision: OPEN / PARTIAL — do not merge solely on historical green CI.** The current branch implements a synthetic protocol-only ATM CLI and loopback socket tests; it does not implement a payment switch or a durable financial lifecycle. CI #495 succeeded at `3b737f5aec7f4a28d1bd3c213f889574b67f4bff`. Later commits require their own exact-head CI result.
+**Decision: OPEN / PARTIAL — do not merge solely on historical green CI.** The current branch implements a synthetic protocol-only ATM CLI and loopback socket tests; it does not implement a payment switch or a durable financial lifecycle. CI #512 succeeded at `51a9409f8ed902d1f2f4c53c4ade3b28011ce6fd`, including the telemetry and seeded scenario catalogue. Later documentation commits require their own exact-head CI result.
 
 | Requirement | Assessment | Implementation and remaining boundary |
 | --- | --- | --- |
@@ -19,10 +19,10 @@
 | ATM-08-05 | PARTIAL | `0420/0430` DE90 construction and loopback response classification; no durable financial reversal/reconciliation. |
 | ATM-08-06 | PARTIAL | Same-JVM exact replay, conflict, concurrency, TCP disconnect, malformed message and timeout tests; restart test **demonstrates unsafe state loss**. No durable recovery, distributed deduplication or supported auto-retry. |
 | ATM-08-07 | PARTIAL | Synthetic terminal and trusted institution inputs validated; live trusted account/customer registry and Spec 06 integration not verified. |
-| ATM-08-08 | IMPLEMENTED — CI PENDING | `AtmScenarioTelemetry` emits fixed-schema redacted JSON with process-salted opaque correlation and elapsed duration on first execution, replay, conflict and unresolved outcomes. Four tests added; verify exact-head CI before acceptance. No durable audit/retention or telemetry-failure alerting. |
-| ATM-08-09 | IMPLEMENTED — CI PENDING | `AtmSyntheticScenarioCatalog` supplies bounded seeded fixtures and five outcome cases; three test methods cover reproducible wire bytes, invalid seeds and loopback protocol scenario matrix. CLI still accepts explicit fixtures rather than a seed flag. |
+| ATM-08-08 | VERIFIED — synthetic telemetry scope (CI #506/#512) | `AtmScenarioTelemetry` emits fixed-schema redacted JSON with process-salted opaque correlation and elapsed duration on first execution, replay, conflict and unresolved outcomes. Four tests passed under CI #506 and were included in successful CI #512. No durable audit/retention or telemetry-failure alerting. |
+| ATM-08-09 | VERIFIED — seeded test-fixture scope (CI #512) | `AtmSyntheticScenarioCatalog` supplies bounded seeded fixtures and five outcome cases; three test methods cover reproducible wire bytes, invalid seeds and loopback protocol scenario matrix. CLI still accepts explicit fixtures rather than a seed flag. |
 
-**Remaining independent work:** verify new redacted structured telemetry and privacy tests in exact-head CI; review deterministic fixture/scenario coverage and reconcile statuses. Full log-retention/access-control policies and independent sink-failure alerting remain operational/deployment work. **Integration-owned work:** actual running payment/fraud listener, Spec 09 durable financial readiness/reversal/recovery and cross-restart idempotency; TC-07-007 running Spec 06 integration remains OPEN/PARTIAL with approved deferral.
+**Remaining independent work:** the synthetic telemetry and seeded scenario matrix have passed CI. Review the runnable demonstration's usability, validate the closure gate's privacy/audit evidence scope, and reconcile any operational limitations before a proposed narrowed acceptance. Full log-retention/access-control policies and independent sink-failure alerting remain operational/deployment work. **Integration-owned work:** actual running payment/fraud listener, Spec 09 durable financial readiness/reversal/recovery and cross-restart idempotency; TC-07-007 running Spec 06 integration remains OPEN/PARTIAL with approved deferral.
 
 **Merge gate:** This review is not approval to merge. Any acceptance with explicit deferred requirements must identify the owner, risk and target cross-spec gate; the user must separately approve PR #5 merge.
 
@@ -135,11 +135,11 @@ flowchart TD
 - `AtmScenarioTelemetry` provides **fixed-schema structured JSON events** via the existing SLF4J logger for every synthetic scenario submission made through the replay guard, including first execution, duplicate replay, conflict and unresolved result. The CLI uses this instrumented guard by default.
 - Event fields are strictly limited to `event`, `correlationRef`, `replayStatus`, `withdrawalStatus`, `dispenseStatus`, `reversalStatus` and `durationMillis`. Statuses are closed enums; duration is nonnegative. The scenario's terminal/RRN/STAN identity is transformed into a 24-character **process-salted opaque correlation reference**. Raw identity values, customer/account data, institution IDs, API credentials, full wire frames, ISO fields and exception messages are not logged by this component.
 - An event is generated on `EXECUTED`, `REPLAYED`, `CONFLICT` and `UNRESOLVED`. Telemetry sink exceptions are contained and cannot cause a duplicate financial/protocol side effect. **Operational caveat:** suppressed telemetry-sink failures are not independently alerted; production monitoring, audit storage and retention are not implemented.
-- Four executable `AtmScenarioTelemetryTest` cases validate allowed fields, elapsed duration, replay/conflict correlation, failure-path sanitization and non-retry behavior on sink failure. Exact-head CI still pending for this slice.
+- Four executable `AtmScenarioTelemetryTest` cases validate allowed fields, elapsed duration, replay/conflict correlation, failure-path sanitization and non-retry behavior on sink failure. **CI #506 and CI #512 passed**.
 - **Scope:** This satisfies the synthetic scenario's application-level structured/redacted event emission requirement subject to passing CI, but is **not** a durable financial audit trail. Opaque references are deliberately not stable across process restarts, and real Spec 06/09 integration remains outstanding.
 
 ## Implementation slice 10 — ATM-08-009 deterministic seed-based scenario matrix
 
 - `AtmSyntheticScenarioCatalog` maps bounded integer seed plus a named case to repeatable synthetic identities, amount, clock, dispense fixture, trusted readiness fixture (only when permitted), protocol-stub response and expected outcomes. Cases: `APPROVED_DISPENSE_SUCCESS`, `APPROVED_DISPENSE_FAILURE`, `DECLINED`, `APPROVED_READINESS_UNCONFIRMED`, `UNKNOWN_RESPONSE`.
 - `AtmSyntheticScenarioCatalogTest` proves identical inputs produce byte-for-byte identical framed `0200` requests and exercises all five cases through real loopback protocol stubs, asserting appropriate reversal suppression or conditional `0420/0430` exchange. Test identities are **synthetic and not safe production transaction identifiers**.
-- **Current boundary:** This is a test and demo fixture catalogue; the separate CLI still takes explicit inputs and is not yet driven by this catalogue. Spec 09 durable financial readiness and actual Spec 06 integration remain outstanding. CI pending.
+- **Current boundary:** This is a test and demo fixture catalogue; the separate CLI still takes explicit inputs and is not yet driven by this catalogue. Spec 09 durable financial readiness and actual Spec 06 integration remain outstanding. **CI #512 passed**.
