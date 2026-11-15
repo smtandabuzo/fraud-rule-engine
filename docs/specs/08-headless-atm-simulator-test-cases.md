@@ -25,3 +25,14 @@
 - `AtmSimulationReversalFactoryTest.tc08005Correlated0430IsOnlyProtocolAcknowledgement`: validates `0430` message format and DE3/4/7/11/37/41/49/90 correlation; deliberately **does not** imply durable reversal success even when DE39 is `00`.
 - `AtmSimulationReversalFactoryTest.tc08005RejectsMissingTrustedInstitutionIdentityAndNonFinancialOriginal`: rejects malformed/missing institution fixtures and non-`0200` original.
 - **Scope:** Partial ATM-08-05 format capability only. No dispense failure handler, actual `0420` network exchange, reversal state transition, persistence or Spec 09 verification. Await exact-head CI.
+
+## TC-08-003 / TC-08-004 / TC-08-007 — simulated dispense policy (CI pending)
+
+| Case | Executable method | Acceptance and boundary |
+| --- | --- | --- |
+| TC-08-003-D | `AtmDispenseScenarioEngineTest.tc08003DeclineAndUnknownBlockDispenseRegardlessOfFixtures` | Declined or unknown authorization never triggers simulated dispensing, even if a positive readiness fixture is present. |
+| TC-08-004-G | `AtmDispenseScenarioEngineTest.tc08004ApprovalWithoutTrustedFinancialReadinessMustNotDispense` | `0210/00` alone is insufficient; require separately confirmed readiness matching exact terminal/RRN/STAN/amount. Missing, unconfirmed or mismatched readiness is blocked. |
+| TC-08-004-SF | `AtmDispenseScenarioEngineTest.tc08004DeterministicSuccessAndFailureRequireTrustedExactMatch` | Given *explicit synthetic* readiness fixture, deterministic success/failure outcomes are selected. **No physical dispense or financial posting occurs.** |
+| TC-08-007-V | `AtmDispenseScenarioEngineTest.tc08007RejectsMalformedReadinessFixtures` | Reject malformed synthetic trusted context. |
+
+**Scope:** Policy-only simulated dispense outcomes: `AtmDispenseScenarioEngine` is not wired to a live Spec 09 financial lifecycle or ATM device. Trusted readiness is a **caller-supplied synthetic fixture**, not proof of durable financial authorization. A dispense failure does **not yet automatically send `0420`**; network reversal and recovery remain open. CI verification pending.
