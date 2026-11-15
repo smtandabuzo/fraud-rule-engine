@@ -1,0 +1,61 @@
+-- Spec 09, LIFE-09-01/04/05/06/07/09: proposed PostgreSQL persistence contract.
+-- REVIEW-ONLY DDL: NOT APPLIED to any database, not a migration rollout, and not
+-- evidence of transactional implementation, restart recovery or financial effect.
+-- Separate from the fraud-service database/outbox; payment integration owns this schema.
+-- All identities below refer to synthetic transactions only.
+
+CREATE TABLE IF NOT EXISTS payment_lifecycle (
+    payment_id UUID PRIMARY KEY,
+    terminal_id VARCHAR(8) NOT NULL CHECK (terminal_id ~ '^[A-Z0-9]{8}$'),
+    rrn VARCHAR(12) NOT NULL CHECK (rrn ~ '^[A-Z0-9]{12}$'),
+    stan INTEGER NOT NULL CHECK (stan BETWEEN 0 AND 999999),
+    original_de7 CHAR(10) NOT NULL CHECK (original_de7 ~ '^[0-9]{10}$'),
+    amount_minor BIGINT NOT NULL CHECK (amount_minor BETWEEN 1 AND 999999999999),
+    currency_code CHAR(3) NOT NULL CHECK (currency_code = '710'),
+    processing_code CHAR(6) NOT NULL CHECK (processing_code = '010000'),
+    -- SHA-256 of canonically encoded trusted command data, NOT raw ISO/card/customer fields.
+    request_fingerprint CHAR(64) NOT NULL CHECK (request_fingerprint ~ '^[0-9a-f]{64}$'),
+    authorization_status VARCHAR(16) NOT NULL DEFAULT 'PENDING'
+        CHECK (authorization_status IN ('PENDING', 'APPROVED', 'DECLINED', 'UNKNOWN')),
+    dispense_status VARCHAR(16) NOT NULL DEFAULT 'NOT_STARTED'
+        CHECK (dispense_status IN ('NOT_STARTED', 'PENDING', 'SUCCEEDED', 'FAILED', 'UNKNOWN')),
+    reversal_status VARCHAR(16) NOT NULL DEFAULT 'NOT_REQUIRED'
+        CHECK (reversal_status IN ('NOT_REQUIRED', 'PENDING', 'CONFIRMED', 'FAILED', 'UNKNOWN')),
+    version BIGINT NOT NULL DEFAULT 0 CHECK (version >= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT payment_lifecycle_identity_unique
+        UNIQUE (terminal_id, rrn, stan, original_de7),
+    CONSTRAINT payment_lifecycle_dispense_requires_approval
+        CHECK (authorization_status = 'APPROVED' OR dispense_status = 'NOT_STARTED'),
+    CONSTRAINT payment_lifecycle_reversal_requires_failed_dispense
+        CHECK (dispense_status = 'FAILED' OR reversal_status = 'NOT_REQUIRED')
+);
+
+CREATE INDEX IF NOT EXISTS payment_lifecycle_unresolved_idx
+    ON payment_lifecycle (updated_at, payment_id)
+    WHERE authorization_status = 'UNKNOWN'
+       OR dispense_status = 'UNKNOWN'
+       OR reversal_status = 'UNKNOWN';
+
+-- Example compare-and-swap persistence operation; implement within one database
+-- transaction with current-state transition validation, status/event persistence,
+-- and exact-one-row update outcome checking. This statement is not executed here:
+--
+-- UPDATE payment_lifecycle
+--    SET authorization_status = :new_authorization,
+--        dispense_status = :new_dispense,
+--        reversal_status = :new_reversal,
+--        version = version + 1,
+--        updated_at = now()
+--  WHERE payment_id = :payment_id AND version = :expected_version;
+--
+-- 0 updated rows => stale writer, absent payment or competing update. Re-read
+-- and compare complete immutable request fingerprint; never silently overwrite.
+-- The unique key is scoped to the synthetic integration profile, not a universal
+-- ISO 8583 idempotency scheme. Define retention/window and institution context
+-- before exposing it to real networking.
+--
+-- Future expansion: separate durable reversal-attempt/correlation ledger with
+-- DE90/trusted acquiring-forwarding context, recovery scheduling/leases and
+-- payment-owned transactional outbox. Do not infer these from this table.
