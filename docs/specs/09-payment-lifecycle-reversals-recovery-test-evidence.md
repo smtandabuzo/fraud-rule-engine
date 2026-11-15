@@ -19,3 +19,11 @@
 - **Fix committed:** replaced the invalid reference with `() -> unknown.resolveReversal(Reversal.CONFIRMED)`, preserving the intended negative assertion that UNKNOWN cannot become CONFIRMED without a reconciliation transition.
 - **Additional design-only artifact:** `docs/sql/09-payment-lifecycle-postgresql.sql` proposes PostgreSQL composite request identity, fingerprint, CHECK constraints, partial unresolved index, and compare-and-swap versioning. It has **not** been executed against PostgreSQL; no persistence tests or durability claims apply.
 - **Verification:** fix and proposed schema require a new successful exact-SHA CI run and database integration tests before any LIFE-09-01 durable acceptance.
+
+
+## PostgreSQL schema integration tests — awaiting CI
+
+- Added `PaymentLifecycleSchemaIntegrationTest` with two Docker/Testcontainers PostgreSQL tests against the independently applied `docs/sql/09-payment-lifecycle-postgresql.sql`.
+- Scope: database enforcement of identity uniqueness, transaction rollback, committed row retrieval from a newly opened connection, invalid dispense rejection and version-CAS stale update prevention.
+- These verify **schema behavior only**, not an application repository, concurrent multi-instance orchestration, persisted fraud decision, durable reversal or recovery after application crash.
+- **CI PENDING**, and any run with Docker-triggered assumptions/skips must be recorded as SKIPPED rather than PASS for these cases.
