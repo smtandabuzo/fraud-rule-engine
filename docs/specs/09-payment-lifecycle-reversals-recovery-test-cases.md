@@ -91,3 +91,17 @@ Tests require Docker/Testcontainers; JUnit skips when Docker is unavailable. A s
 [CI #564](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43738942529) **SUCCESS**, exact tested source SHA `aea99e5fba7569c06f9339ca8ea408b243d69859`. All **24 payment-integration-service tests executed, 0 failures/errors/skips**. The eight LIFE-09-02 tests TC-09-002-GATE-A/D/U/V/I and TC-09-002-DB-A/D/C are **CI-VERIFIED within the synthetic injected-client scope**, including three real PostgreSQL-backed integration tests. Earlier `CI PENDING` labels in those sections describe pre-verification state and are superseded here.
 
 The test results do **not** evidence a running versioned ATM fraud assessment API, enforced timeout, authenticated trusted-context provenance, real issuer authorization, funds movement, process termination/restart or recovery scheduling. Overall LIFE-09-02 and Spec 09 stay PARTIAL.
+
+
+## TC-09-003 — independent synthetic issuer simulation (CI PENDING)
+
+| ID | Requirement | Executable method | Expected |
+| --- | --- | --- | --- |
+| TC-09-003-FUNDS-A | LIFE-09-03 | `SyntheticIssuerAuthorizationTest.tc09003SufficientSyntheticFundsApprovesOnlyIssuerDecision` | Funds fixture >= payment amount returns synthetic 00/APPROVED. |
+| TC-09-003-FUNDS-D | LIFE-09-03 | `SyntheticIssuerAuthorizationTest.tc09003InsufficientSyntheticFundsDeclinesIndependentlyOfFraud` | Insufficient synthetic funds returns 51/DECLINED. |
+| TC-09-003-FUNDS-V | LIFE-09-03/10 | `SyntheticIssuerAuthorizationTest.tc09003MissingOrInvalidTrustedFundsNeverApprove` | Reject missing/negative/unversioned fixtures. |
+| TC-09-003-DB-A | LIFE-09-03/04/05 | `SyntheticPaymentAuthorizationOrchestratorIntegrationTest.tc09003IssuerApprovalPersistedBeforeReturningAndReplayDoesNotReinvoke` | Fraud approval plus sufficient funds commits issuer APPROVED before returning 00; replay loads committed state and repeats no injected work. |
+| TC-09-003-DB-D | LIFE-09-03/04 | `SyntheticPaymentAuthorizationOrchestratorIntegrationTest.tc09003InsufficientFundsDeclinesWithDistinctIssuerCodeAndNoDispense` | Fraud approves but insufficient synthetic funds commits issuer decline, 51, blocks dispense. |
+| TC-09-003-DB-U | LIFE-09-02/03/04 | `SyntheticPaymentAuthorizationOrchestratorIntegrationTest.tc09003FraudDeclineOrMissingFixtureNeverInvokesUntrustedIssuer` | Fraud decline/UNKNOWN skips issuer; missing fixture commits UNKNOWN, without issuer code. |
+
+**Boundaries and open correctness risks:** The orchestrator uses injected synthetic fraud and funds fixtures, **not** real issuer communication. The response code is **not persisted** as part of the replay record, so an identical replay returns the stored authorization state with a null response code rather than asserting exact wire-response equivalence. PENDING on replay may indicate in-flight processing or an interrupted request; the service does not reprocess it. Fraud APPROVED evidence, funding fixture version, decision provenance and recovery scheduling are not persisted. No balance debit or dispensing. The application must not claim LIFE-09-04/05 complete until response persistence and recovery are designed. **CI PENDING.**
