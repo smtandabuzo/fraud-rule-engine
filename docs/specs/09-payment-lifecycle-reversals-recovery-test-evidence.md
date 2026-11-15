@@ -146,3 +146,11 @@
 - Inspected completed retry Java job `132912088410` Maven logs: `payment-integration-service` **37 tests executed, 0 failures, 0 errors, 0 skipped**. `SyntheticPaymentReplayCoordinatorIntegrationTest` **3/3**, real PostgreSQL/Testcontainers execution.
 - Verified the new bounded read-only in-flight replay behavior: committed issuer 00 becomes visible across connections, unchanged PENDING/null is returned at a deadline when original hasn't completed, duplicate orchestrator replays the original stored code without re-invoking fraud/issuer ports.
 - **Limits:** Not an application JVM restart, process-death recovery lease, exactly-once payment side effect, production network replay or live fraud/issuer call. LIFE-09-05 and LIFE-09-09 remain PARTIAL; PR #6 remains draft/unmerged. This is an evidence-only commit after tested source SHA.
+
+
+## Durable recovery work-lease initial slice — CI PENDING
+
+- Added test/review PostgreSQL `payment_recovery_work` table with payment FK, phase, status, lease token/expiration, attempt counter, `next_check_at`, evidence reference and non-sensitive error category.
+- `JdbcPaymentRecoveryRepository` supports idempotent authorization work registration for PENDING/UNKNOWN only, atomic lease claim using DB clock, `FOR UPDATE OF w SKIP LOCKED`, and token+expiry-gated transition to manual REVIEW. Claims do not invoke fraud, issuer, reversal, cash or any other payment effect.
+- Four PostgreSQL/Testcontainers integration tests added: competing claims, expired lease fencing and attempt increment, committed issuer outcome cannot be reopened, and UNKNOWN remains unresolved while marked for review. **CI PENDING; prior verified baseline 37 tests in #578**.
+- **Known gaps:** registration currently separate from initial payment INSERT; recovery scan/backfill needed for crash gap. Stale-token fencing protects only `flagForReview`, not all payment status updates. No cross-service status lookup, durable provenance validation, disposition retry schedule, actual JVM termination/restart, authenticated operator path, dispense/reversal recovery or deployed migration.
