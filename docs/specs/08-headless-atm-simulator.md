@@ -38,3 +38,9 @@ Real ATM devices, proprietary device protocols, PIN processing, cardholder data,
 - A correlated `0210` with DE39=`00` yields `RESPONSE_APPROVED_UNVERIFIED`, **not** a completed withdrawal or dispense permission. More lifecycle checks are required before any simulated dispense behavior can be implemented.
 - Loopback integration tests use a **protocol stub**, not a live payment integration listener. Current tests do not prove payment/fraud processing, durability or reversal.
 - Tracked tests: `docs/specs/08-headless-atm-simulator-test-cases.md`; evidence: `docs/specs/08-headless-atm-simulator-test-evidence.md`. No accepted Spec 08 requirement is marked completed until exact-head CI evidence and the closure gate support it.
+
+## Implementation slice 2 — reversal advice format, NOT financial reversal
+
+- `AtmSimulationReversalFactory` constructs a deterministically correlated `0420` using the validated original `0200` and explicit trusted synthetic 11-digit institution identifiers. DE90 preserves the original MTI/STAN/transmission timestamp and both trusted institution identifiers.
+- The current `0430` helper checks full protocol correlation but **never treats an acknowledgement as proof of balance restoration or completion**. The original Spec 08 requirement to send reversal on dispense failure, handle unknown outcomes and persist financial effects remains outstanding, with financial effects owned by Spec 09.
+- Executable unit tests and exact CI acceptance are tracked in the Spec 08 test catalogue/evidence register.
