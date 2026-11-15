@@ -86,4 +86,46 @@ class SyntheticPaymentReplayCoordinatorIntegrationTest {
             assertEquals(snapshot.payment(), original.find(command().paymentId()).orElseThrow());
         }
     }
+
+    @Test void tc09005OrchestratorReplayWaitReturnsOriginalIssuer00WithoutSecondCalls() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();
+            schema(pg);
+            var original = payments(pg);
+            original.submit(command());
+            var calls = new java.util.concurrent.atomic.AtomicInteger();
+            var replay = new SyntheticPaymentAuthorizationOrchestrator(
+                    new SyntheticPaymentFraudAssessmentService(payments(pg), (a,d) -> {
+                        calls.incrementAndGet();
+                        return SyntheticAtmFraudGate.Verdict.APPROVED;
+                    }, Duration.ofMillis(250)),
+                    payments(pg), terminal -> {
+                        calls.incrementAndGet();
+                        return new SyntheticIssuerAuthorization.TrustedFundsFixture("v1",10000);
+                    }, Duration.ofSeconds(3), Duration.ofMillis(20));
+            var pool = Executors.newSingleThreadExecutor();
+            try {
+                var submitted = new CountDownLatch(1);
+                var future = pool.submit(() -> {
+                    submitted.countDown();
+                    return replay.authorize(command(), new SyntheticAtmFraudGate.TrustedAtmContext(
+                            "synthetic-account-1", "synthetic-customer-1", "ZA", "fixture-v1"));
+                });
+                assertTrue(submitted.await(2, TimeUnit.SECONDS));
+                Thread.sleep(100);
+                original.saveIssuerDecision(command().paymentId(), 0,
+                        new SyntheticIssuerAuthorization.Decision(
+                                SyntheticPaymentLifecycle.Authorization.APPROVED, "00"));
+                var response = future.get(5, TimeUnit.SECONDS);
+                assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED, response.status());
+                assertEquals("00", response.simulatedIssuerResponseCode());
+                assertEquals(SyntheticPaymentLifecycle.Authorization.APPROVED,
+                        response.payment().authorization());
+                assertEquals(0, calls.get(), "Replay must not re-invoke fraud or issuer dependencies");
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+    }
 }
