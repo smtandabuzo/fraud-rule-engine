@@ -131,3 +131,13 @@ The test results do **not** evidence a running versioned ATM fraud assessment AP
 [CI #573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43742010361) **SUCCESS** at exact tested SHA `e0d4107de3f685775fe7e8c1afd4d705552ccd4b`. All **32 Spec 09 module tests executed, 0 failures/errors/skips**. The updated PostgreSQL issuer-replay cases TC-09-005-REPLAY-00/51 and new TC-09-005-REPLAY-FRAUD/CAS are **CI-VERIFIED within their synthetic-only scope**. Earlier CI PENDING wording is historical and superseded by this checkpoint.
 
 Not yet proven: simultaneous same-key submission, crash recovery of PENDING/UNKNOWN state, issuer response wire bytes, live versioned ATM fraud service and actual financial processing.
+
+
+## TC-09-005-CONCURRENT — simultaneous submissions (CI PENDING)
+
+| Test ID | Requirement | Executable method | Expected |
+| --- | --- | --- | --- |
+| TC-09-005-CONCURRENT-SAME | LIFE-09-05 | `SyntheticPaymentCommandServiceIntegrationTest.tc09005ConcurrentIdenticalSubmissionsHaveOneCreatorAndSevenReplays` | Eight simultaneous commands via independent service instances result in exactly one CREATED and seven REPLAYED responses; same persisted identity. |
+| TC-09-005-CONCURRENT-CONFLICT | LIFE-09-05 | `SyntheticPaymentCommandServiceIntegrationTest.tc09005ConcurrentConflictingSubmissionsDoNotReplaceWinner` | Two simultaneous commands with same external identity but conflicting amount result in one CREATED and one explicit conflict, without changing the winner's amount. |
+
+These integration tests run against real Testcontainers PostgreSQL and target uniqueness/transaction behavior only. They do **not** establish simultaneous end-to-end fraud/issuer execution safety, pending-state replay convergence, high-volume throughput, process-crash recovery or financial idempotency. **CI PENDING** for these two tests.
