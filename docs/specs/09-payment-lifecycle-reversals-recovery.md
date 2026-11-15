@@ -200,3 +200,9 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - Added a bounded PostgreSQL registration pass for legacy authorization PENDING/UNKNOWN records missing a recovery row. The scan is read-only against `payment_lifecycle` and inserts only inspection work; completed issuer responses and preexisting work are excluded.
 - The batch has configurable minimum age (0–30 days) and capped size (1–500); row locking and unique-key conflict handling prevent concurrent duplicate registration. Three PostgreSQL tests added for age/eligibility, protected final/REVIEW states and concurrent scanners.
 - This does not reissue fraud, issuer, cash, or reversal operations. It requires later scheduling, operational authorization and authoritative reconciliation logic. **CI PENDING; LIFE-09-09 remains PARTIAL**.
+
+
+## CI #585 — verified historical orphan recovery backfill
+
+- [CI #585](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43757152477) **SUCCESS** at code SHA `ff08ac701fc171a06fa47e28a5a8d5de3ba8cd86`: **46 payment module tests executed with zero failures/errors/skips**. All seven PostgreSQL recovery repository tests passed, including age-gated orphan registration, finalized outcome/review protection and competing scanner idempotency.
+- **LIFE-09-09 remains PARTIAL.** Backfill creates only inspection work. Live authoritative status lookup, JVM process crash/restart proof, lifecycle writer fencing and dispense/reversal recovery remain unimplemented.
