@@ -27,3 +27,11 @@
 - Scope: database enforcement of identity uniqueness, transaction rollback, committed row retrieval from a newly opened connection, invalid dispense rejection and version-CAS stale update prevention.
 - These verify **schema behavior only**, not an application repository, concurrent multi-instance orchestration, persisted fraud decision, durable reversal or recovery after application crash.
 - **CI PENDING**, and any run with Docker-triggered assumptions/skips must be recorded as SKIPPED rather than PASS for these cases.
+
+
+## JDBC lifecycle repository implementation — CI pending
+
+- Added `JdbcPaymentLifecycleRepository` with PostgreSQL-backed insert-or-replay, identity/fingerprint conflict rejection, persisted status reads and state-machine-validated versioned compare-and-swap updates.
+- Added four PostgreSQL/Testcontainers cases covering replay through a new repository instance, conflicting identity and fingerprint, stale writer rejection and illegal state jumps.
+- **CI PENDING** at this writing; no assertion of execution or passing integration tests. Existing CI #531 failed for an earlier test compile error and does not verify this increment.
+- **Limitations:** PostgreSQL transaction/uniqueness applies only to this repository and synthetic domain state; no live application wiring, authoritative fraud/issuer control, payment-owned outbox, persisted reversal-attempt ledger, multiple simultaneous external requests stress test, process termination/restart reconciliation or genuine financial effect.
