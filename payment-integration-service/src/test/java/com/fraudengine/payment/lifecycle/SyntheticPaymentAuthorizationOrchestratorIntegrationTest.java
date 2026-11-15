@@ -74,8 +74,10 @@ class SyntheticPaymentAuthorizationOrchestratorIntegrationTest {
             var repeat=orchestrator(payments(pg),approved,funds).authorize(command(),trusted());
             assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED,repeat.status());
             assertEquals(result.payment(),repeat.payment());
-            assertNull(repeat.simulatedIssuerResponseCode(),
-                    "The synthetic response code isn't durably stored; replay must not invent it");
+            assertEquals("00", repeat.simulatedIssuerResponseCode(),
+                    "Replay must return the committed original synthetic issuer response");
+            assertEquals("00", payments(pg).findRecordedAuthorization(command().paymentId())
+                    .orElseThrow().issuerResponseCode());
             assertEquals(1,fraudCalls.get());
             assertEquals(1,issuerCalls.get());
         }
@@ -93,6 +95,17 @@ class SyntheticPaymentAuthorizationOrchestratorIntegrationTest {
             assertEquals("51",outcome.simulatedIssuerResponseCode());
             assertEquals(SyntheticPaymentLifecycle.Authorization.DECLINED,outcome.payment().authorization());
             assertEquals(outcome.payment(),payments(pg).find(command().paymentId()).orElseThrow());
+            assertEquals("51", payments(pg).findRecordedAuthorization(command().paymentId())
+                    .orElseThrow().issuerResponseCode());
+            var replay = orchestrator(payments(pg), (a,d) -> {
+                fail("Replay must not call fraud again");
+                return SyntheticAtmFraudGate.Verdict.APPROVED;
+            }, terminal -> {
+                fail("Replay must not call simulated issuer again");
+                return null;
+            }).authorize(command(), trusted());
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED, replay.status());
+            assertEquals("51", replay.simulatedIssuerResponseCode());
             assertThrows(IllegalStateException.class,
                     () -> svc.beginDispense(command().paymentId(),1));
         }
