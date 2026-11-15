@@ -78,6 +78,56 @@ class AtmAuthorizationHttpAdapterTest {
         }
     }
 
+    @Test void tc07007TimeoutAndInterruptedCallRemainUnknown() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        var adapter = new AtmAuthorizationHttpAdapter(client, MAPPER, ENDPOINT,
+                "SYNTHETIC-KEY", Duration.ofMillis(250));
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new java.net.http.HttpTimeoutException("synthetic timeout"));
+        assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN,
+                adapter.authorize(INTENT, CONTEXT).status());
+
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new InterruptedException("synthetic interrupted"));
+        try {
+            assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN,
+                    adapter.authorize(INTENT, CONTEXT).status());
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted(); // restore test runner thread state
+        }
+    }
+
+    @Test void tc07007InvalidResponseAndTransientHttpStatusesRemainUnknown() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        var adapter = new AtmAuthorizationHttpAdapter(client, MAPPER, ENDPOINT,
+                "SYNTHETIC-KEY", Duration.ofSeconds(2));
+        for (int status : new int[]{401, 403, 429, 500, 503, 504}) {
+            HttpResponse<String> unavailable = response(status, "{}");
+            when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                    .thenReturn(unavailable);
+            assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN,
+                    adapter.authorize(INTENT, CONTEXT).status());
+        }
+        for (String malformed : new String[]{"not-json", "{}", "{\\"mti\\":\\"0110\\",\\"responseCode\\":\\"00\\"}"}) {
+            HttpResponse<String> invalid = response(200, malformed);
+            when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                    .thenReturn(invalid);
+            assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN,
+                    adapter.authorize(INTENT, CONTEXT).status());
+        }
+    }
+
+    @Test void tc07007BadRequestRemainsExplicitRejection() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        HttpResponse<String> invalid = response(400, "{}");
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(invalid);
+        var adapter = new AtmAuthorizationHttpAdapter(client, MAPPER, ENDPOINT,
+                "SYNTHETIC-KEY", Duration.ofSeconds(2));
+        assertThrows(IllegalArgumentException.class, () -> adapter.authorize(INTENT, CONTEXT));
+    }
+
     @Test void tc07006RejectsInsecureRemoteEndpoint() {
         assertThrows(IllegalArgumentException.class,
                 () -> new AtmAuthorizationHttpAdapter(mock(HttpClient.class), MAPPER,
