@@ -14,3 +14,8 @@
 | TC-07-001–007 | Pending | Pending | Pending | NOT RUN | No protocol implementation yet |
 
 **Closure:** requires exact-head CI, source/test mapping, negative/timeout/security coverage, documented exclusions, reviewer approval and explicit PR merge authorization. No production ISO interoperability claim.
+
+## CI checkpoint — 2026-11-15
+
+- [CI #399](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43645186445): **SUCCESS**, exact branch SHA `281f20a6e3c014deea9e75b2282fa1125bb906d7`. Verifies initial codec and first TC-07-001/002/004 tests under the repository workflow; do not infer independent golden-vector acceptance or production ISO compliance.
+- Subsequent streaming TCP frame reader/writer and TC-07-003 / additional TC-07-004 tests were committed **after #399**. They require a fresh exact-head CI run. No socket-level timeout/real network fragmentation claim yet; stream tests are deterministic in-memory.
