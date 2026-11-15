@@ -146,3 +146,9 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 
 - Added PostgreSQL integration tests for eight simultaneous identical create/replay submissions and two simultaneous conflicting commands sharing one external identity. The unique constraint and transactional repository are expected to elect one creator and reject conflicts.
 - This covers the first-write database race only, not concurrent completion of fraud/issuer work or immediate full-response replay while a winning request remains PENDING. **CI PENDING**; do not extend previous #573 success to these tests.
+
+
+## CI #574 — concurrent insert/replay test verification
+
+- [CI #574](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43743170010) **SUCCESS**, source SHA `fbfdd6c4b6afdde97270e71aa40df105275e5e93`; payment module **34 tests passed, 0 failures/errors/skips**. The eight-same-key and two-conflicting-key PostgreSQL concurrency tests passed.
+- **LIFE-09-05 remains PARTIAL**: the unique constraint provides first-insert idempotency but does not yet coordinate waiting callers while fraud/issuer processing is still pending or recover a process crash.
