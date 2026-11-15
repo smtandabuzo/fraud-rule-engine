@@ -154,3 +154,12 @@
 - `JdbcPaymentRecoveryRepository` supports idempotent authorization work registration for PENDING/UNKNOWN only, atomic lease claim using DB clock, `FOR UPDATE OF w SKIP LOCKED`, and token+expiry-gated transition to manual REVIEW. Claims do not invoke fraud, issuer, reversal, cash or any other payment effect.
 - Four PostgreSQL/Testcontainers integration tests added: competing claims, expired lease fencing and attempt increment, committed issuer outcome cannot be reopened, and UNKNOWN remains unresolved while marked for review. **CI PENDING; prior verified baseline 37 tests in #578**.
 - **Known gaps:** registration currently separate from initial payment INSERT; recovery scan/backfill needed for crash gap. Stale-token fencing protects only `flagForReview`, not all payment status updates. No cross-service status lookup, durable provenance validation, disposition retry schedule, actual JVM termination/restart, authenticated operator path, dispense/reversal recovery or deployed migration.
+
+
+## CI #580 — payment recovery lease/fencing tests verified (2026-11-15)
+
+- [CI #580](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43753738161) **SUCCESS**, exact tested code SHA `250508a0fd2a372c1bc7a52574d8899d51914a49`. Change detection and Build, Test & Coverage completed successfully; unrelated frontend and Terraform jobs were selectively skipped.
+- Verified from completed Maven logs, not inferred from the workflow badge: `payment-integration-service` **41 tests executed, 0 failures, 0 errors, 0 skipped**.
+- `JdbcPaymentRecoveryRepositoryIntegrationTest`: **4 tests run, 0 failures/errors/skips**, on real PostgreSQL/Testcontainers; specifically covers competing workers, expired-lease replacement and old-token fencing, protection of a completed issuer response, and UNKNOWN payment review without reauthorization.
+- The remaining 37 payment module tests also executed. CI #580 establishes the reviewed **inspection-only recovery lease** behavior, not implementation of actual process crash/restart, payment insertion plus recovery registration in one transaction, orphan recovery work discovery, global lifecycle-write fencing or end-to-end authoritative downstream reconciliation.
+- LIFE-09-09 remains **PARTIAL**; PR #6 remains **open, draft and unmerged**. This documentation-only entry follows the tested SHA.
