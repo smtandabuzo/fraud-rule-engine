@@ -1,0 +1,20 @@
+# Spec 08 — Headless ATM Simulator Test Catalogue
+
+**Status:** Implementation slice 1 committed on `spec/08-headless-atm-simulator`; CI verification pending. Stable identifiers are linked to original ATM-08 requirements.
+
+| Test ID | Requirement | Executable test | Expected behavior | Current status |
+| --- | --- | --- | --- | --- |
+| TC-08-001 | ATM-08-01, ATM-08-07, ATM-08-09 | `AtmSimulationRequestFactoryTest.tc08001GeneratesDeterministicFramed0200WithExactProtocolFields` | Exact deterministic framed `0200` over the merged Spec 07 codec; repeat generates identical wire bytes | CI PENDING |
+| TC-08-001-N | ATM-08-01, ATM-08-07 | `AtmSimulationRequestFactoryTest.tc08001RejectedInvalidFixturesNeverGenerateWireMessages` | Reject invalid terminal, RRN, STAN, amount and missing clock | CI PENDING |
+| TC-08-002 | ATM-08-02 | `HeadlessAtmTcpClientTest.tc08002SendsRealFramed0200AndValidatesCorrelated0210` | Real loopback TCP exchange; 0200 request, correlated 0210 decline | CI PENDING |
+| TC-08-002-A | ATM-08-02 / ATM-08-03 | `HeadlessAtmTcpClientTest.tc08002ApprovalRemainsUnverifiedFinancialOutcome` | Correlated 0210 code 00 is explicitly **RESPONSE_APPROVED_UNVERIFIED**, not completed withdrawal or cash dispense | CI PENDING |
+| TC-08-002-N | ATM-08-02 | `HeadlessAtmTcpClientTest.tc08002RejectsUnboundedOrInvalidNetworkConfiguration` | Reject unbounded timeouts or invalid port | CI PENDING |
+| TC-08-003 | ATM-08-03 | `HeadlessAtmTcpClientTest.tc08003UncorrelatedApprovalCannotAuthorizeDispensing` | Mismatched response correlation yields UNKNOWN | CI PENDING |
+| TC-08-003-T | ATM-08-03, ATM-08-06 | `HeadlessAtmTcpClientTest.tc08003TimeoutOrDisconnectedSessionCannotBecomeApproval` | Network timeout yields UNKNOWN | CI PENDING |
+
+## Requirement coverage and deferred work
+
+- **PARTIAL:** ATM-08-01/02/03/07/09. Factory and network client implemented as reusable code within `transaction-service`, not as a separately runnable simulator. A real loopback socket test server is **a synthetic protocol stub**, not the running integration/payment service.
+- **NOT STARTED:** ATM-08-04 simulated dispense success/failure; ATM-08-05 correlated reversal; ATM-08-06 duplicate/replay, malformed, reconnection and process restart beyond read-timeout test; ATM-08-08 redacted structured operational telemetry.
+- **No full integration claim:** TC-07-007 remains OPEN / PARTIAL with owner-approved live Spec 06 integration deferral. Spec 09 owns durable withdrawal lifecycle, financial posting and reversal effects. These must not be implied by an HTTP authorization result or a received 0210.
+- **Verification gate:** Replace CI PENDING with exact passing run, SHA and scope in `08-headless-atm-simulator-test-evidence.md` only after successful CI. Do not merge without explicit user approval.
