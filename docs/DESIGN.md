@@ -1,84 +1,28 @@
-# Fraud Rule Engine — Design Document
+# Fraud Rule Engine — System Design and Engineering Decisions
 
-> See also: [README.md](../README.md) for quick-start, API examples, and running instructions.
+> **Assessor navigation:** [README and end-to-end project map](../README.md) → this design → [implementation status and CI evidence](CURRENT-IMPLEMENTATION-STATUS.md) → [Specs 05–07](specs/07-iso8583-atm-profile.md). This document explains the merchant fraud-screening baseline **and** the synthetic authorization/ATM evolution; it does not claim a deployed payment switch.
 
-## Table of Contents
+## How to read this design
 
-- [Business Context](#business-context)
-- [SDLC and Team Workflow](#sdlc-and-team-workflow)
-  - [API Contracts](#api-contracts)
-  - [Deployment Steps](#deployment-steps)
-- [System Overview](#system-overview)
-- [Module Responsibilities](#module-responsibilities)
-- [Fraud Rule Engine Design](#fraud-rule-engine-design)
-  - [Concurrent Evaluation via Virtual Threads](#concurrent-evaluation-via-virtual-threads)
-  - [Weighted Composite Scoring](#weighted-composite-scoring)
-  - [Rule Inventory](#rule-inventory)
-- [Layering (Separation of Concerns)](#layering-separation-of-concerns)
-- [API Gateway](#api-gateway)
-  - [Why a Gateway](#why-a-gateway)
-  - [Gateway vs Direct ALB](#gateway-vs-direct-alb)
-  - [Cross-Cutting Filters](#cross-cutting-filters)
-  - [Rate Limiting Strategy](#rate-limiting-strategy)
-  - [Circuit Breaking](#circuit-breaking)
-- [Load Balancing](#load-balancing)
-  - [AWS ALB to api-gateway](#aws-alb-to-api-gateway)
-  - [api-gateway to fraud-service](#api-gateway-to-fraud-service)
-  - [Why Spring Cloud LoadBalancer was not added](#why-spring-cloud-loadbalancer-was-not-added)
-- [Event-Driven Design](#event-driven-design)
-  - [Past-Tense Naming](#past-tense-naming)
-  - [Kafka Configuration](#kafka-configuration)
-  - [Ordering, Out-of-Order Delivery, and Eventual Consistency](#ordering-out-of-order-delivery-and-eventual-consistency)
-- [Virtual Threads](#virtual-threads)
-- [Distributed Tracing](#distributed-tracing)
-  - [Stack](#stack)
-  - [Propagation](#propagation)
-  - [Log Correlation](#log-correlation)
-  - [Configuration](#configuration)
-- [Metrics and Monitoring](#metrics-and-monitoring)
-  - [Stack](#stack-1)
-  - [What Is Scraped](#what-is-scraped)
-  - [Grafana Dashboard](#grafana-dashboard)
-  - [Running on Kubernetes](#running-on-kubernetes)
-- [Event Schema Contract](#event-schema-contract)
-  - [Why Avro and Schema Registry](#why-avro-and-schema-registry)
-  - [Schema Registry Wire Format](#schema-registry-wire-format)
-  - [Registered Schemas](#registered-schemas)
-  - [Schema Evolution Contract](#schema-evolution-contract)
-  - [Amount as a Decimal String](#amount-as-a-decimal-string)
-  - [Checking Registered Schemas](#checking-registered-schemas)
-- [Resilience](#resilience)
-  - [Redis Circuit Breaker (fraud-service)](#redis-circuit-breaker-fraud-service)
-  - [Gateway Circuit Breaker (api-gateway)](#gateway-circuit-breaker-api-gateway)
-- [Security](#security)
-  - [API Key Authentication](#api-key-authentication)
-  - [Role-Based Access Control](#role-based-access-control)
-  - [Request Validation](#request-validation)
-  - [Defense in Depth](#defense-in-depth)
-- [Scalability](#scalability)
-- [ORM and Schema Management](#orm-and-schema-management)
-  - [Audit Trail Immutability](#audit-trail-immutability)
-- [Trade-Off Table](#trade-off-table)
-- [Testing](#testing)
-- [Design Patterns](#design-patterns)
-  - [Template Method — AbstractFraudRule](#template-method--abstractfraudrule)
-  - [Specification — FraudEvaluationSpecifications](#specification--fraudevaluationspecifications)
-  - [Null Object — RedisCircuitBreakerFacade](#null-object--rediscircuitbreakerfacade)
-  - [Builder — FraudEvaluationEntity](#builder--fraudevaluationentity)
-- [Code Quality](#code-quality)
-  - [Test Pyramid](#test-pyramid)
-  - [Coverage Gate](#coverage-gate)
-  - [CI Enforcement](#ci-enforcement)
-  - [What Is Intentionally Not Covered](#what-is-intentionally-not-covered)
-- [Performance Results](#performance-results)
-  - [Test Scenarios](#test-scenarios)
-  - [Findings and Production Mitigations](#findings-and-production-mitigations)
-- [What I Would Add With More Time](#what-i-would-add-with-more-time)
-- [Architecture Decision Records](#architecture-decision-records)
+The system has a reusable **fraud evaluation core** and two distinct callers: merchant transaction screening over REST/Kafka, and synthetic payment authorization through the Spec 06 API. The draft Spec 07 ATM profile provides a separate ISO-inspired financial-message boundary and can invoke authorization as a subordinate decision. Specs 08–09 remain planned.
 
----
+**Flow A — merchant screening:** merchant/event client → gateway or Kafka → fraud-service rule evaluation → PostgreSQL evaluation + transactional outbox → Kafka publication (at least once; downstream deduplication).
 
-## Business Context
+**Flow B — synthetic authorization:** trusted internal client → Spec 06 `0100` JSON authorization request → fraud rules and synthetic funds decision → PostgreSQL replay identity and outbox → `0110` authorization response.
+
+**Flow C — ATM financial profile (draft):** future ATM simulator → Spec 07 `0200` codec/framing in transaction-service → typed financial intent and trusted synthetic context → **separate** Spec 06 authorization call → decision. Financial lifecycle, `0210` processing semantics, reversal effects and cash dispense are **not** implemented.
+
+## Design navigation
+
+- **System purpose and evolution:** [Business Context](#business-context) · [Implementation baseline and design evolution — 15 November 2026](#implementation-baseline-and-design-evolution--15-november-2026) · [System Overview](#system-overview) · [Module Responsibilities](#module-responsibilities)
+- **End-to-end application and payment flows:** [Fraud Rule Engine Design](#fraud-rule-engine-design) · [Event-Driven Design](#event-driven-design) · [Event Schema Contract](#event-schema-contract) · [ORM and Schema Management](#orm-and-schema-management)
+- **Service boundaries and platform architecture:** [Layering (Separation of Concerns)](#layering-separation-of-concerns) · [API Gateway](#api-gateway) · [Load Balancing](#load-balancing) · [Security](#security) · [Resilience](#resilience) · [Scalability](#scalability)
+- **Engineering choices and delivery:** [Why Java Fits This System](#why-java-fits-this-system) · [Virtual Threads](#virtual-threads) · [Design Patterns](#design-patterns) · [Trade-Off Table](#trade-off-table) · [Architecture Decision Records](#architecture-decision-records) · [SDLC and Team Workflow](#sdlc-and-team-workflow)
+- **Verification, operability and future work:** [Testing](#testing) · [Performance Results](#performance-results) · [Metrics and Monitoring](#metrics-and-monitoring) · [Distributed Tracing](#distributed-tracing) · [Code Quality](#code-quality) · [What I Would Add With More Time](#what-i-would-add-with-more-time)
+
+## System purpose and evolution
+
+### Business Context
 
 The fraud engine is designed for a payment or lending platform that needs to make immediate risk decisions on incoming transactions. Its job is to protect the business from fraud, support compliance and audit requirements, and keep customer friction low by approving low-risk traffic quickly while escalating suspicious activity.
 
@@ -97,153 +41,56 @@ The system therefore balances three goals: fast decisioning, a traceable audit t
 | Low-friction UX | Safe transactions should pass quickly so legitimate customers are not delayed. |
 | Multiple ingestion paths | The platform must support both synchronous API calls and Kafka-based event processing. |
 
-## SDLC and Team Workflow
+### Implementation baseline and design evolution — 15 November 2026
 
-This project fits a real-time engineering team by treating the SDLC as a visible workflow rather than an afterthought. In practice, a feature starts as a Jira epic or story, is broken into implementation tasks and bugs, and is refined with acceptance criteria, operational impact, and test expectations before any code is written.
+> [Current implementation and CI evidence](CURRENT-IMPLEMENTATION-STATUS.md) distinguishes merged code, draft-branch implementation, target infrastructure and deferred scope. This design document retains the original core fraud-engine design; the newer authorization and ATM demonstration work **extends** it rather than replacing the existing architecture.
 
-Confluence is used to hold the stable project knowledge: business context, architecture decisions, API contracts, deployment steps, operational runbooks, and postmortems. Jira tracks the work as it moves through refinement, implementation, code review, testing, release, and support, so the team can see what is planned, in progress, blocked, or done.
+### Implemented architectural increments
 
-For this fraud engine, that means:
+1. **Spec 05 — transactional outbox (merged):** Fraud evaluation and corresponding outbox event are persisted transactionally. A publisher provides at-least-once Kafka publication; downstream consumers own deduplication. A committed outbox record remains recoverable if the process stops before publication, subject to documented verification limits. Exactly-once delivery is **not** claimed.
+2. **Spec 06 — durable synthetic authorization (merged):** A distinct `0100/0110` authorization request/response contract is implemented in `fraud-service`. The durable service serializes replay keys with PostgreSQL advisory transaction locks, checks request and trusted-context fingerprints, reuses the existing fraud evaluation/outbox workflow and persists replay responses. It is a synthetic authorization demonstration, not an issuer or funds ledger.
+3. **Spec 07 — ATM protocol demonstration (draft PR #4):** `transaction-service` contains an ISO 8583-inspired, restricted financial-message codec and stream framing for `0200/0210` and reversal advice `0420/0430`. It validates supported data elements, bitmap/DE90, lengths and safe synthetic-only fields. A typed decision boundary extracts intent from `0200` and may invoke Spec 06 through a separate authenticated HTTP JSON authorization request. The financial message's MTI is **never relabelled as authorization**.
+4. **Future Spec 08:** Headless ATM simulator and dispense success/failure scenarios.
+5. **Future Spec 09:** Durable financial transaction lifecycle, reversal effects, recovery and reconciliation. Neither an authorization approval nor a `0210` message format alone proves funds movement or simulated dispense.
 
-| Stage | Jira | Confluence |
-|---|---|---|
-| Discovery | Epic/story creation | Problem statement, business goals, scope |
-| Refinement | Acceptance criteria, subtasks, estimates | API contracts, rule behavior, edge cases |
-| Build | Tasks, bugs, spikes | Technical notes, design decisions, rollout plan |
-| Release | Release ticket, deployment task | Runbook, rollback steps, support notes |
-| Operate | Incident and bug tickets | Postmortem, lessons learned, follow-up actions |
+### Decision boundaries and data flow
 
-### Jira Epic and Story Example
+```text
+Synthetic ATM client (Spec 08 — planned)
+       |
+       | ISO-inspired 0200 financial request (Spec 07 protocol)
+       v
+Transaction service: strict frame/bitmap/field validation
+       |
+       +-- typed financial intent + trusted server-side synthetic context
+       |          |
+       |          v
+       |    Spec 06 authorization capability (fraud-service)
+       |    separate authenticated JSON request with internal 0100 contract
+       |          |
+       |          +-- fraud decision + durable replay + transactional outbox
+       |          |
+       |          v
+       |    internal 0110 authorization result / unknown / conflict
+       |
+       +-- Spec 09 payment lifecycle (planned, NOT implemented)
+       |          |
+       |          +-- financial outcome, durable state and reversal effects
+       |
+       +-- 0210 financial response and simulated dispense (future integration)
+```
 
-**Epic:** Real-time transaction screening with auditable fraud decisions
+**Current execution limit:** The HTTP adapter and its mocked contract tests are committed in the draft branch, but actual service-to-service integration, trusted context fixture provisioning and end-to-end payment processing are not yet verified. No production ISO switch interoperability, PAN/PIN/track processing or physical ATM operation is supported.
 
-**Story:** As a fraud analyst, I want suspicious transactions to be assessed automatically and stored with a rule-by-rule explanation so that I can review why a decision was made and respond quickly to risk events.
+**Verification discipline:** See [Spec 07 test cases](specs/07-iso8583-atm-profile-test-cases.md) and [evidence](specs/07-iso8583-atm-profile-test-evidence.md) for exact CI SHA and exclusions. A passing build verifies the exercised tests, not production readiness. The earlier deployment and infrastructure sections below represent design/configuration unless separately evidenced by a deployed environment.
 
-Acceptance criteria for this story:
-
-| Acceptance criterion | What it proves |
-|---|---|
-| A valid transaction request returns a decision and a full rule breakdown. | The API is useful to fraud analysts and downstream systems. |
-| A transaction is persisted with its associated rule results. | The system provides an audit trail for compliance and review. |
-| Duplicate transaction IDs are rejected with a conflict response. | Idempotency and data integrity are enforced. |
-| Requests without a valid API key are rejected at the gateway. | Access control is explicit and enforced at the edge. |
-| A `FRAUD_ANALYST` key can submit assessments but cannot access `/stats`. | Role-based access enforces least-privilege. |
-| The decision is available through the REST API and the Kafka event flow. | The same business rule works across both ingestion paths. |
-| The acceptance criteria are documented in Confluence with the API contract and rollout notes. | The team has a single source of truth for delivery and operations. |
-
-### API Contracts
-
-API contracts are treated as shared delivery artifacts, not just controller signatures. In Confluence, the team documents the request and response schema, required headers, status codes, filtering semantics, and error behavior. Swagger/OpenAPI is the living contract published from the codebase, so the reviewed documentation and the actual API metadata stay aligned.
-
-For `POST /api/v1/evaluations/assess`:
-
-| Contract item | Detail |
-|---|---|
-| Required header | `X-API-Key` (enforced at gateway; validated and role-checked in fraud-service) |
-| Required roles | `FRAUD_ANALYST`, `RISK_MANAGER`, `ADMIN`, or `SYSTEM` |
-| Request fields | All eleven transaction fields; `ipAddress` is optional (`@ValidIpAddress` null-safe) |
-| Validation | `amount` 0.01–99,999,999.99 with 2 dp; `currency` ISO 4217 uppercase; `countryCode` ISO 3166-1 alpha-2; `merchantCategory` 4-digit MCC; `occurredAt` not in future |
-| Success response | `decision`, `riskScore`, `ruleResults`, `evaluatedAt` |
-| Duplicate | `409 Conflict` for already-processed `transactionId` |
-| Validation failure | `400 Bad Request` — structured field-level errors |
-| Missing key | `401 Unauthorized` — returned by gateway before fraud-service is reached |
-| Insufficient role | `403 Forbidden` |
-
-### Deployment Steps
-
-AWS infrastructure (VPC, EKS cluster, RDS Multi-AZ, WAF ACL, ACM certificate) is provisioned separately via Terraform — see [`terraform/README.md`](../terraform/README.md). Once the cluster exists, a typical production rollout:
-
-1. Merge the approved Jira story after code review and CI success.
-2. Build service images (`api-gateway`, `fraud-service`) and publish artifacts.
-3. Apply updated `configmap.yaml` and `external-secrets.yaml` if configuration changed.
-4. Deploy `api-gateway` first, then `fraud-service` — NetworkPolicy gates traffic at each step.
-5. Verify health checks, gateway circuit breaker state, and Kafka connectivity.
-6. Confirm API key secrets are present in Vault and ESO has synced them.
-7. Run a smoke test through the ingress: `POST /api/v1/evaluations/assess`.
-8. Monitor gateway rate-limit counters, circuit breaker state, and fraud-service HikariCP metrics for the first release window.
-
-### Example Scenario
-
-Consider `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`): `74,500 ZAR`, new account, country `NG`, at `02:13 SAST`. This single transaction exercises the design well because several independent rules fire together — blocked country, amount threshold, merchant risk, new-account high value, and time-of-day — and the engine still returns one decision with a full per-rule audit trail. For the full request payload and curl command, see [README § High-risk example](../README.md#assess-a-transaction-synchronous).
-
-## System Overview
+### System Overview
 
 The Fraud Rule Engine processes financial transactions from two entry points — a synchronous REST API and an asynchronous Kafka consumer — evaluates each transaction against nine configurable fraud rules concurrently, persists the full evaluation audit trail to PostgreSQL, and publishes the result as a domain event to a downstream Kafka topic.
 
 All external HTTP traffic enters through the API gateway, which handles edge-level concerns (rate limiting, correlation IDs, circuit breaking) before forwarding to fraud-service.
 
-## Why Java Fits This System
-
-Java fits this architecture because the service is enterprise-oriented, stateful, and integration-heavy. The architecture depends on a typed domain model, concurrent rule evaluation, durable persistence, messaging, and operational controls; Java gives us a stable way to express all of those concerns in one codebase.
-
-### Clear domain model
-
-The architecture maps cleanly to the code:
-
-- `Transaction` captures the inbound business event.
-- `FraudRule` and `FraudRuleEngine` model the decision process.
-- `RuleResult` records each rule's outcome.
-- `FraudEvaluation` persists the full decision trail.
-- `FraudDecision` expresses the final outcome as a sealed type.
-
-That structure keeps the API, rule engine, and persistence model aligned, and it makes the business meaning of each object obvious to the team.
-
-### Predictable runtime behavior
-
-Java's runtime model fits the service's mix of REST, Kafka, Redis, and PostgreSQL. Spring Boot provides a consistent request lifecycle, virtual threads keep the concurrent rule evaluation readable without callback-heavy code, and the service boundaries stay explicit through transactions and repositories. That makes the system easier to reason about under load and easier to support when a rule or integration fails.
-
-### Proven ecosystem for this exact stack
-
-The architecture is built from mature Java libraries that already solve the production concerns this service has:
-
-| Concern | Java library | Why it matters |
-|---|---|---|
-| HTTP and lifecycle | Spring Boot | Production-ready web runtime and configuration model |
-| Persistence | Spring Data JPA / Hibernate | ORM mapping, repository abstraction, lazy loading, validation |
-| Messaging | Spring Kafka | Typed producers/consumers and observability integration |
-| Resilience | Resilience4j | Circuit breaking around Redis dependencies |
-| Metrics and tracing | Micrometer + OpenTelemetry bridge | Operational visibility across the full request path |
-| API contract | SpringDoc OpenAPI | Published contract for review and testing |
-
-This is why Java is a fit for the architecture: it provides a clear domain model, predictable runtime behavior, and a large ecosystem of proven libraries for the exact infrastructure this service uses.
-
-```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                          fraud-rule-engine                                   │
-│                                                                              │
-│  ┌──────────────────┐    transaction.received    ┌──────────────────────┐   │
-│  │  transaction-    │───────────────────────────▶│  Kafka Consumer      │   │
-│  │  service         │                            │  (fraud-service)     │   │
-│  │  (event source)  │                            └──────────┬───────────┘   │
-│  └──────────────────┘                                       │               │
-│                                                             ▼               │
-│  ┌──────────────────┐    POST /api/v1/            ┌──────────────────────┐  │
-│  │  REST Client     │──▶ AWS ALB ──▶              │  api-gateway         │  │
-│  └──────────────────┘    (TLS, WAF)               │  (rate limit,        │  │
-│                                                   │   circuit breaker,   │  │
-│                                                   │   correlation ID)    │  │
-│                                                   └──────────┬───────────┘  │
-│                                                              │              │
-│                                                             ▼               │
-│                                                   ┌──────────────────────┐  │
-│                                                   │  fraud-service       │  │
-│                                                   │  REST API + engine   │  │
-│                                                   └──────────┬───────────┘  │
-│                                                              │              │
-│                                                   ┌──────────┼──────────┐  │
-│                                                   ▼          ▼          ▼  │
-│                                             ┌──────────┐ ┌───────┐ ┌──────┐│
-│                                             │ Amazon   │ │ Redis │ │Kafka ││
-│                                             │ RDS      │ │(state,│ │event ││
-│                                             │(audit   │ │rate   │ │out)  ││
-│                                             │ trail)  │ │limit) │ └──────┘│
-│                                             └──────────┘ └───────┘         │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Module Responsibilities
+### Module Responsibilities
 
 | Module | Responsibility |
 |---|---|
@@ -254,7 +101,9 @@ This is why Java is a fit for the architecture: it provides a clear domain model
 
 ---
 
-## Fraud Rule Engine Design
+## End-to-end application and payment flows
+
+### Fraud Rule Engine Design
 
 ### Concurrent Evaluation via Virtual Threads
 
@@ -306,7 +155,141 @@ Rule weights and threshold parameters are stored in the `rule_config` and `rule_
 
 ---
 
-## Layering (Separation of Concerns)
+### Event-Driven Design
+
+### Past-Tense Naming
+
+Events represent facts that have already occurred:
+- `TransactionReceived` — a transaction was received by the upstream payment system
+- `FraudEvaluationCompleted` — a fraud evaluation finished
+
+Noun-based names (`TransactionEvent`) are avoided because they are ambiguous — they don't communicate whether the event is a command, a query result, or a domain fact.
+
+### Kafka Configuration
+
+- **KRaft mode** — no Zookeeper. Single combined broker+controller node in both Docker Compose and Kubernetes; scales to a multi-node cluster in production with no config changes other than `KAFKA_CONTROLLER_QUORUM_VOTERS`.
+- **Kubernetes StatefulSet** (`k8s/kafka.yaml`) uses `apache/kafka:latest` (official ASF image). The Bitnami Kafka image is no longer freely available — Bitnami Secure Images require a paid subscription (gated since August 2025). SCRAM-SHA-512 credentials are bootstrapped in the init container via `kafka-storage.sh --add-scram` before the broker starts, so no PLAINTEXT listener is needed.
+- **Producer**: `acks=all`, `retries=3`, `enable.idempotence=true` — strongest durability guarantee; producer-side deduplication prevents retry-induced duplicates.
+- **Consumer**: DLT (Dead Letter Topic) with 3 retries + 1s fixed backoff for transient failures. `DeserializationException` and `IllegalArgumentException` bypass retries entirely and go straight to `transaction.received.DLT`, preventing a poison pill from stalling the partition.
+- **DLT consumer** (`DltConsumer`): a separate `@KafkaListener` on `transaction.received.DLT` using a `ByteArrayDeserializer` consumer factory so it can receive any payload — including messages that failed deserialization in the first place. Extracts `kafka_dlt-original-topic`, `kafka_dlt-exception-fqcn`, and `kafka_dlt-exception-message` headers and logs a structured ERROR for alerting.
+- **Idempotent consumer**: duplicate `TransactionReceived` events (Kafka at-least-once delivery) are detected at the service layer via `existsByTransactionId` and silently acknowledged without re-processing.
+
+### Ordering, Out-of-Order Delivery, and Eventual Consistency
+
+**Partition ordering guarantee.** Kafka guarantees ordering within a partition, not across partitions. `transaction-service` publishes `TransactionReceived` events with `transactionId` as the message key; Kafka routes all events for the same key to the same partition, so events for a single transaction are always consumed in publish order.
+
+**Out-of-order delivery between partitions.** If two transactions for the same customer land on different partitions, the consumer may process the higher-amount transaction before the lower-amount one. The fraud engine is stateless per-evaluation — each transaction is scored independently — so cross-partition reordering does not affect correctness. Rules that require time-windowed state (velocity check, duplicate detection) read from Redis at evaluation time, not from the event stream, so their correctness depends on Redis consistency, not Kafka ordering.
+
+**At-least-once delivery and redelivery.** Spring Kafka commits offsets only after successful processing. A pod crash between processing and offset commit causes the event to be redelivered. The idempotency check (`existsByTransactionId` with a `UNIQUE` constraint) ensures redelivered events are discarded rather than producing a duplicate evaluation record.
+
+**Eventual consistency between REST and Kafka paths.** A transaction submitted via REST is evaluated and persisted synchronously — the response carries the decision. A transaction ingested via Kafka is evaluated asynchronously; there is a window (typically < 200 ms on a healthy consumer) between the event being published and the evaluation appearing in the REST read path. Callers that need the fraud decision immediately must use the synchronous REST endpoint. The Kafka path is for post-processing, audit, and cross-system propagation where eventual consistency is acceptable.
+
+**DLT and the consistency boundary.** A message that exhausts retries and lands on the DLT is never evaluated. The transaction is not persisted. The operations team must decide whether to replay the DLT event or treat it as a missed evaluation — there is no automatic recovery. This is a deliberate design choice: silent fallback evaluation (e.g., auto-approve a failed event) would create a fraud vector.
+
+---
+
+### Event Schema Contract
+
+### Why Avro and Schema Registry
+
+Both Kafka events — `TransactionReceived` and `FraudEvaluationCompleted` — are encoded as **Apache Avro** with schemas registered in **Confluent Schema Registry** (port 8081).
+
+1. **Schema-first discipline** — the `.avsc` files in `fraud-common/src/main/avro/` are the authoritative contract. Both services compile against the generated classes; you cannot publish a field that does not exist in the schema.
+2. **Wire efficiency** — Avro binary is roughly 3–10× smaller than equivalent JSON for a typical financial transaction payload.
+3. **Schema evolution enforcement** — Schema Registry rejects registrations that break the declared compatibility mode. A downstream consumer is protected from unexpected payload changes even if the upstream team does not coordinate.
+
+### Schema Registry Wire Format
+
+```
+[ 0x00 ][ 4-byte schema ID ][ Avro binary payload ]
+```
+
+### Registered Schemas
+
+#### `TransactionReceived` — `transaction.received`
+
+| Field | Avro type | Java type | Notes |
+|---|---|---|---|
+| `transactionId` | `string` | `String` | UUID |
+| `externalRef` | `string` | `String` | Upstream reference |
+| `customerId` | `string` | `String` | |
+| `accountId` | `string` | `String` | |
+| `merchantId` | `string` | `String` | |
+| `merchantCategory` | `string` | `String` | ISO MCC |
+| `amount` | `string` | `String` | Decimal string — preserves precision |
+| `currency` | `string` | `String` | ISO 4217 |
+| `countryCode` | `string` | `String` | ISO 3166-1 alpha-2 |
+| `ipAddress` | `["null","string"]` | `String` (nullable) | Optional |
+| `occurredAt` | `long` / `timestamp-millis` | `Instant` | Epoch milliseconds |
+
+#### `FraudEvaluationCompleted` — `fraud.evaluation.completed`
+
+| Field | Avro type | Java type | Notes |
+|---|---|---|---|
+| `evaluationId` | `string` | `String` | UUID |
+| `transactionId` | `string` | `String` | Correlates to `TransactionReceived` |
+| `customerId` | `string` | `String` | |
+| `decision` | `string` | `String` | `APPROVED`, `FLAGGED`, or `BLOCKED` |
+| `riskScore` | `int` | `int` | Composite weighted score |
+| `evaluatedAt` | `long` / `timestamp-millis` | `Instant` | |
+
+### Schema Evolution Contract
+
+Both schemas are registered with **BACKWARD** compatibility.
+
+| Change | BACKWARD compatible? |
+|---|---|
+| Add optional field with `default` | ✅ |
+| Remove a field | ✅ |
+| Add required field (no `default`) | ❌ |
+| Rename a field | ❌ |
+| Change field type | ❌ |
+
+### Amount as a Decimal String
+
+`amount` is typed as `string` rather than Avro `bytes` + a custom decimal logical type. Avro's built-in `decimal` type requires all consumers to understand the precision/scale metadata — a mismatch silently produces wrong values. `string` round-trips through `new BigDecimal(event.getAmount())` without precision loss.
+
+### Checking Registered Schemas
+
+```bash
+curl -s http://localhost:8081/subjects | jq
+curl -s http://localhost:8081/subjects/transaction.received-value/versions/latest | jq .schema | python3 -m json.tool
+```
+
+---
+
+### ORM and Schema Management
+
+Schema management uses **Hibernate DDL** rather than a migration tool (Flyway). Entity definitions in Java (`@Column`, `@Index`, `@Table`) are the single source of truth for schema structure — there is no risk of a migration/entity mismatch because the entity model and the schema are the same artifact.
+
+### `ddl-auto` by environment
+
+| Environment | Value | Behaviour |
+|---|---|---|
+| Production (K8s) | `validate` (default) | Hibernate verifies the DB schema matches the JPA model; fails fast on any mismatch. The schema is never modified on startup. |
+| Local development (Docker Compose) | `update` (via `DDL_AUTO=update` env var) | Hibernate adds missing columns and tables automatically, allowing schema evolution without a manual step. |
+
+`validate` is the correct production setting: it surfaces schema mismatches immediately at startup rather than allowing the service to run against an incorrect schema, and it prevents concurrent pod startups from racing to modify a shared database.
+
+### Applying schema changes in production
+
+When an entity field is added, the entity change is the change — no SQL is written separately. To apply it in production:
+
+1. Add the `@Column` annotation to the entity. Development (`update` mode) confirms the change works.
+2. Before the production deployment, run a short-lived K8s `Job` using the same service image with `DDL_AUTO=update`. The job applies the schema change via Hibernate and exits.
+3. Deploy the main pods. `validate` mode confirms the schema is now correct and the service starts cleanly.
+
+This keeps the entity model as the authoritative schema definition while maintaining the production discipline of explicit, observable schema changes before traffic-serving pods start.
+
+### Audit trail immutability
+
+`FraudEvaluationEntity` is annotated with Hibernate's `@Immutable`. This instructs Hibernate to never issue `UPDATE` statements for this entity — fraud evaluations are an append-only audit record. Any attempt to dirty and flush an existing evaluation at runtime will throw rather than silently mutate a compliance record. The API exposes no `PUT`, `PATCH`, or `DELETE` endpoints on evaluation resources; the annotation is a defence-in-depth guard against accidental writes from within the service layer.
+
+---
+
+## Service boundaries and platform architecture
+
+### Layering (Separation of Concerns)
 
 The system has five distinct layers from outermost to innermost:
 
@@ -324,7 +307,7 @@ Violations of this contract (e.g., a controller calling a repository directly, b
 
 ---
 
-## API Gateway
+### API Gateway
 
 ### Why a Gateway
 
@@ -400,7 +383,7 @@ GET requests are additionally retried up to 2 times with exponential backoff (50
 
 ---
 
-## Load Balancing
+### Load Balancing
 
 Load balancing operates at two distinct layers in the architecture, each serving a different scope.
 
@@ -436,270 +419,7 @@ Adding Spring Cloud LoadBalancer would require resolving individual pod IPs and 
 
 ---
 
-## Event-Driven Design
-
-### Past-Tense Naming
-
-Events represent facts that have already occurred:
-- `TransactionReceived` — a transaction was received by the upstream payment system
-- `FraudEvaluationCompleted` — a fraud evaluation finished
-
-Noun-based names (`TransactionEvent`) are avoided because they are ambiguous — they don't communicate whether the event is a command, a query result, or a domain fact.
-
-### Kafka Configuration
-
-- **KRaft mode** — no Zookeeper. Single combined broker+controller node in both Docker Compose and Kubernetes; scales to a multi-node cluster in production with no config changes other than `KAFKA_CONTROLLER_QUORUM_VOTERS`.
-- **Kubernetes StatefulSet** (`k8s/kafka.yaml`) uses `apache/kafka:latest` (official ASF image). The Bitnami Kafka image is no longer freely available — Bitnami Secure Images require a paid subscription (gated since August 2025). SCRAM-SHA-512 credentials are bootstrapped in the init container via `kafka-storage.sh --add-scram` before the broker starts, so no PLAINTEXT listener is needed.
-- **Producer**: `acks=all`, `retries=3`, `enable.idempotence=true` — strongest durability guarantee; producer-side deduplication prevents retry-induced duplicates.
-- **Consumer**: DLT (Dead Letter Topic) with 3 retries + 1s fixed backoff for transient failures. `DeserializationException` and `IllegalArgumentException` bypass retries entirely and go straight to `transaction.received.DLT`, preventing a poison pill from stalling the partition.
-- **DLT consumer** (`DltConsumer`): a separate `@KafkaListener` on `transaction.received.DLT` using a `ByteArrayDeserializer` consumer factory so it can receive any payload — including messages that failed deserialization in the first place. Extracts `kafka_dlt-original-topic`, `kafka_dlt-exception-fqcn`, and `kafka_dlt-exception-message` headers and logs a structured ERROR for alerting.
-- **Idempotent consumer**: duplicate `TransactionReceived` events (Kafka at-least-once delivery) are detected at the service layer via `existsByTransactionId` and silently acknowledged without re-processing.
-
-### Ordering, Out-of-Order Delivery, and Eventual Consistency
-
-**Partition ordering guarantee.** Kafka guarantees ordering within a partition, not across partitions. `transaction-service` publishes `TransactionReceived` events with `transactionId` as the message key; Kafka routes all events for the same key to the same partition, so events for a single transaction are always consumed in publish order.
-
-**Out-of-order delivery between partitions.** If two transactions for the same customer land on different partitions, the consumer may process the higher-amount transaction before the lower-amount one. The fraud engine is stateless per-evaluation — each transaction is scored independently — so cross-partition reordering does not affect correctness. Rules that require time-windowed state (velocity check, duplicate detection) read from Redis at evaluation time, not from the event stream, so their correctness depends on Redis consistency, not Kafka ordering.
-
-**At-least-once delivery and redelivery.** Spring Kafka commits offsets only after successful processing. A pod crash between processing and offset commit causes the event to be redelivered. The idempotency check (`existsByTransactionId` with a `UNIQUE` constraint) ensures redelivered events are discarded rather than producing a duplicate evaluation record.
-
-**Eventual consistency between REST and Kafka paths.** A transaction submitted via REST is evaluated and persisted synchronously — the response carries the decision. A transaction ingested via Kafka is evaluated asynchronously; there is a window (typically < 200 ms on a healthy consumer) between the event being published and the evaluation appearing in the REST read path. Callers that need the fraud decision immediately must use the synchronous REST endpoint. The Kafka path is for post-processing, audit, and cross-system propagation where eventual consistency is acceptable.
-
-**DLT and the consistency boundary.** A message that exhausts retries and lands on the DLT is never evaluated. The transaction is not persisted. The operations team must decide whether to replay the DLT event or treat it as a missed evaluation — there is no automatic recovery. This is a deliberate design choice: silent fallback evaluation (e.g., auto-approve a failed event) would create a fraud vector.
-
----
-
-## Virtual Threads
-
-`spring.threads.virtual.enabled=true` applies virtual threads to all Tomcat request threads. The Kafka listener container factory is additionally configured with a `SimpleAsyncTaskExecutor` with `setVirtualThreads(true)`, ensuring Kafka consumer threads are also virtual.
-
-`FraudRuleEngine` submits each rule to a `newVirtualThreadPerTaskExecutor()` — each rule runs as a virtual thread. Because virtual threads are cheap to create, concurrent rule evaluation adds no meaningful overhead even at high throughput.
-
-The api-gateway is Spring WebFlux (reactive Netty), so it does not use virtual threads — its concurrency model is non-blocking I/O. This is the correct model for a proxy: it never blocks on business logic.
-
----
-
-## Distributed Tracing
-
-### Stack
-
-OpenTelemetry traces are exported via the OTLP/HTTP protocol to Jaeger all-in-one (`jaegertracing/all-in-one:1.62`). The Spring Boot integration uses the Micrometer Tracing bridge (`micrometer-tracing-bridge-otel`) which converts Micrometer `Observation` spans to OTel SDK spans transparently. No Java agent is required.
-
-Both `api-gateway` and `fraud-service` export traces. The `X-Correlation-ID` header complements the OTel `traceparent` — it is human-readable in logs and survives hops that do not propagate OTel context (e.g., legacy systems, scripts).
-
-```
-api-gateway                          fraud-service
-      │                                    │
-      │  ┌────────────────────────────────┴───────────────────────┐
-      │  │                 Trace: e2e-transaction                  │
-      │  │                                                         │
-gateway span         receive span            evaluate span         │
-(route filter)   → (transaction.received) → (fraud.evaluation)    │
-                                                  │                │
-                                                  └── publish span │
-                                                  (fraud.evaluation│
-                                                   .completed)     │
-      └─────────────────────────────────────────────────────────┘
-                       all spans share one traceId
-```
-
-### Propagation
-
-Trace context is carried as a W3C `traceparent` header in HTTP and Kafka message metadata.
-
-| Instrumentation point | How |
-|---|---|
-| HTTP request into `api-gateway` | Auto-instrumented by Spring WebFlux observation |
-| Gateway → fraud-service | Spring Cloud Gateway propagates `traceparent` in the forwarded request |
-| HTTP request into `fraud-service` | Auto-instrumented by Spring MVC observation |
-| `transaction-service` → Kafka publish | `KafkaTemplate.setObservationEnabled(true)` injects `traceparent` |
-| `fraud-service` Kafka consumer | `ContainerProperties.setObservationEnabled(true)` reads `traceparent` |
-| `FraudEvaluationService.evaluate()` | `@Observed(name = "fraud.evaluation")` creates a named child span |
-| Correlation ID | `CorrelationIdFilter` in gateway propagates `X-Correlation-ID` to fraud-service and back to caller |
-
-### Log Correlation
-
-`traceId` and `spanId` are automatically injected into MDC by Micrometer Tracing and appear in every log line:
-
-```
-2026-07-27 14:00:01.123 [virtual-thread-1] INFO  traceId=4bf92f3577b34da6a3ce929d0e0e4736 spanId=00f067aa0ba902b7 ...
-```
-
-### Configuration
-
-| Property | Default | Local override | Notes |
-|---|---|---|---|
-| `management.tracing.sampling.probability` | `0.05` | `1.0` (Docker Compose) | 5% in production. At 1,000 RPS, 100% sampling generates ~86M spans/day. |
-| `management.otlp.tracing.endpoint` | `http://${OTEL_COLLECTOR_HOST:localhost}:4318/v1/traces` | — | `OTEL_COLLECTOR_HOST=jaeger` in Docker/K8s |
-
----
-
-## Metrics and Monitoring
-
-### Stack
-
-Metrics are collected via **Micrometer** and scraped by **Prometheus** every 15 seconds from `/actuator/prometheus`. **Grafana** visualises them in a pre-provisioned dashboard that auto-loads on startup.
-
-```
-api-gateway / fraud-service            Prometheus                  Grafana
-  :8080/actuator/prometheus  ←  scrape every 15s  →  visualise (port 3000)
-```
-
-### What is scraped
-
-| Metric family | Example metric | Why it matters |
-|---|---|---|
-| HTTP server | `http_server_requests_seconds_{count,sum,bucket}` | Latency percentiles (p50/p95/p99) and error rate |
-| HikariCP | `hikaricp_connections_{active,idle,pending,max}` | DB pool saturation — the bottleneck found in load testing |
-| HikariCP timeouts | `hikaricp_connections_timeout_total` | Leading indicator of connection pool exhaustion |
-| JVM heap | `jvm_memory_{used,max}_bytes{area="heap"}` | Memory leak detection over soak period |
-| JVM threads | `jvm_threads_live_threads` | Virtual thread count; should be much higher than platform threads |
-| GC | `jvm_gc_pause_seconds_{sum,count}` | Latency impact of garbage collection |
-| Resilience4j (gateway) | `resilience4j_circuitbreaker_state{name="fraud-service"}` | Gateway circuit breaker state |
-| Resilience4j (fraud-service) | `resilience4j_circuitbreaker_state{name="redis"}` | Redis circuit breaker state |
-| Kafka consumer | `kafka_consumer_fetch_manager_records_lag` | Consumer lag — unprocessed events building up |
-| Fraud decisions | `fraud_decisions_total{decision="APPROVED\|FLAGGED\|BLOCKED"}` | Decision mix — shift in ratio is an early fraud-wave signal |
-| Fraud risk score | `fraud_risk_score_bucket` | Score distribution histogram; p95/p99 drift indicates rule weight changes |
-
-Custom meters are registered in `FraudMetrics` (`domain/service/FraudMetrics.java`). All three decision outcomes are pre-registered at startup so they appear in Prometheus before the first evaluation, avoiding gaps in dashboards and alert rules.
-
-### Grafana Dashboard
-
-The pre-provisioned dashboard (`docker/grafana/dashboards/fraud-engine.json`) loads automatically in Grafana. It has five panel rows:
-
-1. **HTTP** — request rate by status, latency percentiles, error rate %
-2. **Database** — HikariCP active / idle / pending / max connections, connection timeouts
-3. **JVM** — heap utilisation %, live threads, GC pause time
-4. **Infrastructure** — Redis circuit breaker state, Kafka consumer lag
-5. **Fraud domain** — decision rate by outcome (APPROVED / FLAGGED / BLOCKED), risk score p50/p95/p99
-
-### Grafana Alert Rules
-
-Two unified alert rules are provisioned via `docker/grafana/provisioning/alerting/fraud-engine-alerts.yaml` and load automatically on Grafana startup (no manual configuration required):
-
-| Alert | PromQL condition | For | Severity | Rationale |
-|---|---|---|---|---|
-| **Blocked Transaction Rate High** | `sum(rate(fraud_decisions_total{job="fraud-service",decision="BLOCKED"}[5m])) > 0.05` | 2 min | warning | A rate above 3 blocks/minute sustained for 2 minutes is either an active fraud wave or a miscalibrated rule. The 2-minute window prevents false positives from a single batch of flagged test transactions. |
-| **Risk Score p99 Elevated** | `histogram_quantile(0.99, sum(rate(fraud_risk_score_bucket{job="fraud-service"}[5m])) by (le)) > 80` | 5 min | critical | A p99 above 80 for 5 minutes means 1 in 100 evaluations is scoring in the extreme risk band. Isolated spikes are expected; persistence at this level indicates either a new fraud pattern or a scoring rule weight regression. |
-
-The Prometheus datasource is pinned with `uid: prometheus` in `provisioning/datasources/prometheus.yaml` so alert rule references are deterministic across restarts. Both rules use `noDataState: NoData` — a scrape gap does not auto-resolve an alert.
-
-### Running on Kubernetes
-
-```bash
-kubectl port-forward svc/grafana    3000:3000 -n fraud-engine &
-kubectl port-forward svc/prometheus 9090:9090 -n fraud-engine &
-open http://localhost:3000
-```
-
-Prometheus uses Kubernetes endpoint service discovery — it picks up both `api-gateway` and `fraud-service` pods automatically via the `prometheus.io/scrape: "true"` annotation.
-
----
-
-## Event Schema Contract
-
-### Why Avro and Schema Registry
-
-Both Kafka events — `TransactionReceived` and `FraudEvaluationCompleted` — are encoded as **Apache Avro** with schemas registered in **Confluent Schema Registry** (port 8081).
-
-1. **Schema-first discipline** — the `.avsc` files in `fraud-common/src/main/avro/` are the authoritative contract. Both services compile against the generated classes; you cannot publish a field that does not exist in the schema.
-2. **Wire efficiency** — Avro binary is roughly 3–10× smaller than equivalent JSON for a typical financial transaction payload.
-3. **Schema evolution enforcement** — Schema Registry rejects registrations that break the declared compatibility mode. A downstream consumer is protected from unexpected payload changes even if the upstream team does not coordinate.
-
-### Schema Registry Wire Format
-
-```
-[ 0x00 ][ 4-byte schema ID ][ Avro binary payload ]
-```
-
-### Registered Schemas
-
-#### `TransactionReceived` — `transaction.received`
-
-| Field | Avro type | Java type | Notes |
-|---|---|---|---|
-| `transactionId` | `string` | `String` | UUID |
-| `externalRef` | `string` | `String` | Upstream reference |
-| `customerId` | `string` | `String` | |
-| `accountId` | `string` | `String` | |
-| `merchantId` | `string` | `String` | |
-| `merchantCategory` | `string` | `String` | ISO MCC |
-| `amount` | `string` | `String` | Decimal string — preserves precision |
-| `currency` | `string` | `String` | ISO 4217 |
-| `countryCode` | `string` | `String` | ISO 3166-1 alpha-2 |
-| `ipAddress` | `["null","string"]` | `String` (nullable) | Optional |
-| `occurredAt` | `long` / `timestamp-millis` | `Instant` | Epoch milliseconds |
-
-#### `FraudEvaluationCompleted` — `fraud.evaluation.completed`
-
-| Field | Avro type | Java type | Notes |
-|---|---|---|---|
-| `evaluationId` | `string` | `String` | UUID |
-| `transactionId` | `string` | `String` | Correlates to `TransactionReceived` |
-| `customerId` | `string` | `String` | |
-| `decision` | `string` | `String` | `APPROVED`, `FLAGGED`, or `BLOCKED` |
-| `riskScore` | `int` | `int` | Composite weighted score |
-| `evaluatedAt` | `long` / `timestamp-millis` | `Instant` | |
-
-### Schema Evolution Contract
-
-Both schemas are registered with **BACKWARD** compatibility.
-
-| Change | BACKWARD compatible? |
-|---|---|
-| Add optional field with `default` | ✅ |
-| Remove a field | ✅ |
-| Add required field (no `default`) | ❌ |
-| Rename a field | ❌ |
-| Change field type | ❌ |
-
-### Amount as a Decimal String
-
-`amount` is typed as `string` rather than Avro `bytes` + a custom decimal logical type. Avro's built-in `decimal` type requires all consumers to understand the precision/scale metadata — a mismatch silently produces wrong values. `string` round-trips through `new BigDecimal(event.getAmount())` without precision loss.
-
-### Checking Registered Schemas
-
-```bash
-curl -s http://localhost:8081/subjects | jq
-curl -s http://localhost:8081/subjects/transaction.received-value/versions/latest | jq .schema | python3 -m json.tool
-```
-
----
-
-## Resilience
-
-### Redis Circuit Breaker (fraud-service)
-
-All three Redis operations — velocity recording, duplicate fingerprint check, and geographic location update — are routed through `RedisCircuitBreakerFacade`, which wraps every call in a Resilience4j `CircuitBreaker("redis")`.
-
-| Operation | Safe default on open circuit |
-|---|---|
-| `velocityRecord` | Returns `null` (treated as count 0) — velocity rule does not trigger |
-| `isDuplicate` | Returns `false` — duplicate detection does not trigger |
-| `getAndSetLocation` | Returns `null` (treated as "no prior location") — geo anomaly does not trigger |
-
-A Redis outage degrades gracefully: stateless rules continue, stateful rules become permissive. No evaluation fails with a 500 error because of Redis unavailability.
-
-#### Redis cache key lifecycle
-
-| Key prefix | TTL | Purpose |
-|---|---|---|
-| `velocity:<accountId>` | 120 s (2× velocity window) | ZSet sliding window; entries outside the window are pruned on each write |
-| `dup:<fingerprint>` | 300 s (= duplicate window) | Fingerprint presence flag; expires when the detection window closes |
-| `geo:<accountId>` | 30 days | Last known country; long TTL preserves baseline across restarts and quiet periods |
-| `rule-configs::all` | 5 min | Spring Cache entry; lazily repopulated on first evaluation after expiry |
-
-TTLs are calibrated to each rule's detection window — retaining state beyond it serves no fraud-detection purpose and wastes memory. `geo:*` carries a 30-day TTL because geographic baseline is a slow-changing attribute; expiring it on every restart would produce false positives for legitimate multi-country cardholders.
-
-**Duplicate detection scope.** `DuplicateDetectionRule` fingerprints transactions as `(accountId, merchantId, amount)`. This targets card-present replay attacks where a stolen card replicates an exact prior transaction. It does not flag split transactions (same merchant, different amount) or high-frequency spend — both handled by `VelocityRule`. The boundary is intentional: duplicate detection stops exact replays; velocity detection stops rapid fraud regardless of amount variation.
-
-### Gateway Circuit Breaker (api-gateway)
-
-The Resilience4j reactive circuit breaker on the fraud-service route opens after 50% failures in a 10-request sliding window. While open, clients receive a structured 503 from `FallbackController` rather than waiting for a connection timeout. The circuit transitions to half-open automatically after 10 seconds and re-closes if 3 consecutive test calls succeed.
-
----
-
-## Security
+### Security
 
 ### API Key Authentication
 
@@ -770,7 +490,40 @@ No single layer failure bypasses all others. fraud-service's NetworkPolicy addit
 
 ---
 
-## Scalability
+### Resilience
+
+### Redis Circuit Breaker (fraud-service)
+
+All three Redis operations — velocity recording, duplicate fingerprint check, and geographic location update — are routed through `RedisCircuitBreakerFacade`, which wraps every call in a Resilience4j `CircuitBreaker("redis")`.
+
+| Operation | Safe default on open circuit |
+|---|---|
+| `velocityRecord` | Returns `null` (treated as count 0) — velocity rule does not trigger |
+| `isDuplicate` | Returns `false` — duplicate detection does not trigger |
+| `getAndSetLocation` | Returns `null` (treated as "no prior location") — geo anomaly does not trigger |
+
+A Redis outage degrades gracefully: stateless rules continue, stateful rules become permissive. No evaluation fails with a 500 error because of Redis unavailability.
+
+#### Redis cache key lifecycle
+
+| Key prefix | TTL | Purpose |
+|---|---|---|
+| `velocity:<accountId>` | 120 s (2× velocity window) | ZSet sliding window; entries outside the window are pruned on each write |
+| `dup:<fingerprint>` | 300 s (= duplicate window) | Fingerprint presence flag; expires when the detection window closes |
+| `geo:<accountId>` | 30 days | Last known country; long TTL preserves baseline across restarts and quiet periods |
+| `rule-configs::all` | 5 min | Spring Cache entry; lazily repopulated on first evaluation after expiry |
+
+TTLs are calibrated to each rule's detection window — retaining state beyond it serves no fraud-detection purpose and wastes memory. `geo:*` carries a 30-day TTL because geographic baseline is a slow-changing attribute; expiring it on every restart would produce false positives for legitimate multi-country cardholders.
+
+**Duplicate detection scope.** `DuplicateDetectionRule` fingerprints transactions as `(accountId, merchantId, amount)`. This targets card-present replay attacks where a stolen card replicates an exact prior transaction. It does not flag split transactions (same merchant, different amount) or high-frequency spend — both handled by `VelocityRule`. The boundary is intentional: duplicate detection stops exact replays; velocity detection stops rapid fraud regardless of amount variation.
+
+### Gateway Circuit Breaker (api-gateway)
+
+The Resilience4j reactive circuit breaker on the fraud-service route opens after 50% failures in a 10-request sliding window. While open, clients receive a structured 503 from `FallbackController` rather than waiting for a connection timeout. The circuit transitions to half-open automatically after 10 seconds and re-closes if 3 consecutive test calls succeed.
+
+---
+
+### Scalability
 
 - All collection endpoints are paginated — `Page<T>` responses, no unbounded queries.
 - Stateful fraud rules (`VelocityRule`, `DuplicateDetectionRule`, `GeographicAnomalyRule`) use Redis, not in-process state. The service scales horizontally without breaking rule correctness.
@@ -782,36 +535,148 @@ No single layer failure bypasses all others. fraud-service's NetworkPolicy addit
 
 ---
 
-## ORM and Schema Management
+## Engineering choices and delivery
 
-Schema management uses **Hibernate DDL** rather than a migration tool (Flyway). Entity definitions in Java (`@Column`, `@Index`, `@Table`) are the single source of truth for schema structure — there is no risk of a migration/entity mismatch because the entity model and the schema are the same artifact.
+### Why Java Fits This System
 
-### `ddl-auto` by environment
+Java fits this architecture because the service is enterprise-oriented, stateful, and integration-heavy. The architecture depends on a typed domain model, concurrent rule evaluation, durable persistence, messaging, and operational controls; Java gives us a stable way to express all of those concerns in one codebase.
 
-| Environment | Value | Behaviour |
+### Clear domain model
+
+The architecture maps cleanly to the code:
+
+- `Transaction` captures the inbound business event.
+- `FraudRule` and `FraudRuleEngine` model the decision process.
+- `RuleResult` records each rule's outcome.
+- `FraudEvaluation` persists the full decision trail.
+- `FraudDecision` expresses the final outcome as a sealed type.
+
+That structure keeps the API, rule engine, and persistence model aligned, and it makes the business meaning of each object obvious to the team.
+
+### Predictable runtime behavior
+
+Java's runtime model fits the service's mix of REST, Kafka, Redis, and PostgreSQL. Spring Boot provides a consistent request lifecycle, virtual threads keep the concurrent rule evaluation readable without callback-heavy code, and the service boundaries stay explicit through transactions and repositories. That makes the system easier to reason about under load and easier to support when a rule or integration fails.
+
+### Proven ecosystem for this exact stack
+
+The architecture is built from mature Java libraries that already solve the production concerns this service has:
+
+| Concern | Java library | Why it matters |
 |---|---|---|
-| Production (K8s) | `validate` (default) | Hibernate verifies the DB schema matches the JPA model; fails fast on any mismatch. The schema is never modified on startup. |
-| Local development (Docker Compose) | `update` (via `DDL_AUTO=update` env var) | Hibernate adds missing columns and tables automatically, allowing schema evolution without a manual step. |
+| HTTP and lifecycle | Spring Boot | Production-ready web runtime and configuration model |
+| Persistence | Spring Data JPA / Hibernate | ORM mapping, repository abstraction, lazy loading, validation |
+| Messaging | Spring Kafka | Typed producers/consumers and observability integration |
+| Resilience | Resilience4j | Circuit breaking around Redis dependencies |
+| Metrics and tracing | Micrometer + OpenTelemetry bridge | Operational visibility across the full request path |
+| API contract | SpringDoc OpenAPI | Published contract for review and testing |
 
-`validate` is the correct production setting: it surfaces schema mismatches immediately at startup rather than allowing the service to run against an incorrect schema, and it prevents concurrent pod startups from racing to modify a shared database.
+This is why Java is a fit for the architecture: it provides a clear domain model, predictable runtime behavior, and a large ecosystem of proven libraries for the exact infrastructure this service uses.
 
-### Applying schema changes in production
-
-When an entity field is added, the entity change is the change — no SQL is written separately. To apply it in production:
-
-1. Add the `@Column` annotation to the entity. Development (`update` mode) confirms the change works.
-2. Before the production deployment, run a short-lived K8s `Job` using the same service image with `DDL_AUTO=update`. The job applies the schema change via Hibernate and exits.
-3. Deploy the main pods. `validate` mode confirms the schema is now correct and the service starts cleanly.
-
-This keeps the entity model as the authoritative schema definition while maintaining the production discipline of explicit, observable schema changes before traffic-serving pods start.
-
-### Audit trail immutability
-
-`FraudEvaluationEntity` is annotated with Hibernate's `@Immutable`. This instructs Hibernate to never issue `UPDATE` statements for this entity — fraud evaluations are an append-only audit record. Any attempt to dirty and flush an existing evaluation at runtime will throw rather than silently mutate a compliance record. The API exposes no `PUT`, `PATCH`, or `DELETE` endpoints on evaluation resources; the annotation is a defence-in-depth guard against accidental writes from within the service layer.
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                          fraud-rule-engine                                   │
+│                                                                              │
+│  ┌──────────────────┐    transaction.received    ┌──────────────────────┐   │
+│  │  transaction-    │───────────────────────────▶│  Kafka Consumer      │   │
+│  │  service         │                            │  (fraud-service)     │   │
+│  │  (event source)  │                            └──────────┬───────────┘   │
+│  └──────────────────┘                                       │               │
+│                                                             ▼               │
+│  ┌──────────────────┐    POST /api/v1/            ┌──────────────────────┐  │
+│  │  REST Client     │──▶ AWS ALB ──▶              │  api-gateway         │  │
+│  └──────────────────┘    (TLS, WAF)               │  (rate limit,        │  │
+│                                                   │   circuit breaker,   │  │
+│                                                   │   correlation ID)    │  │
+│                                                   └──────────┬───────────┘  │
+│                                                              │              │
+│                                                             ▼               │
+│                                                   ┌──────────────────────┐  │
+│                                                   │  fraud-service       │  │
+│                                                   │  REST API + engine   │  │
+│                                                   └──────────┬───────────┘  │
+│                                                              │              │
+│                                                   ┌──────────┼──────────┐  │
+│                                                   ▼          ▼          ▼  │
+│                                             ┌──────────┐ ┌───────┐ ┌──────┐│
+│                                             │ Amazon   │ │ Redis │ │Kafka ││
+│                                             │ RDS      │ │(state,│ │event ││
+│                                             │(audit   │ │rate   │ │out)  ││
+│                                             │ trail)  │ │limit) │ └──────┘│
+│                                             └──────────┘ └───────┘         │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
 
 ---
 
-## Trade-Off Table
+### Virtual Threads
+
+`spring.threads.virtual.enabled=true` applies virtual threads to all Tomcat request threads. The Kafka listener container factory is additionally configured with a `SimpleAsyncTaskExecutor` with `setVirtualThreads(true)`, ensuring Kafka consumer threads are also virtual.
+
+`FraudRuleEngine` submits each rule to a `newVirtualThreadPerTaskExecutor()` — each rule runs as a virtual thread. Because virtual threads are cheap to create, concurrent rule evaluation adds no meaningful overhead even at high throughput.
+
+The api-gateway is Spring WebFlux (reactive Netty), so it does not use virtual threads — its concurrency model is non-blocking I/O. This is the correct model for a proxy: it never blocks on business logic.
+
+---
+
+### Design Patterns
+
+Three GoF patterns were introduced to address specific structural problems in the codebase, not for pattern coverage.
+
+### Template Method — AbstractFraudRule
+
+**Problem.** Each of the nine rule classes had an identical prologue: call `ruleConfigService.getWeight(name())`, decide, then construct a `RuleResult` with the same four-argument signature. The duplication was ~30 lines scattered across nine files — a single refactor to `RuleResult`'s signature would require touching all nine.
+
+**Solution.** `AbstractFraudRule` implements the `FraudRule` interface. Its `evaluate()` method is marked `final` and acts as the template: it fetches the weight, calls `doEvaluate(transaction, weight)`, and returns the result. Each concrete rule implements only `doEvaluate()` and uses the inherited `result(triggered, weight, triggeredReason, clearedReason)` helper. `maxScore()` also moves to the base class (delegates to `getWeight()`).
+
+**Why Template Method and not Strategy.** Strategy would move the varying part (rule logic) into a separate object, leaving the host unchanged. Here the host *is* the rule — the varying logic belongs inside the same class. Template Method keeps it that way while eliminating the boilerplate from all nine subclasses.
+
+**`GeographicAnomalyRule` exception.** This rule has an early-return guard (`"No prior location — establishing baseline"`) that must fire before `doEvaluate()` receives a weight. The guard is a domain constraint, not boilerplate, so the rule retains it as the first line of `doEvaluate()`.
+
+---
+
+### Specification — FraudEvaluationSpecifications
+
+**Problem.** `FraudEvaluationQueryService.findAll()` contained an 8-branch if/else tree routing each filter combination to a different named repository method (`findByDecision`, `findByCustomerId`, `findByCustomerIdAndDecision`, `findAllInScope`, `findByDecisionInScope`, …). Adding a third filter would require four new repository methods and four new branches.
+
+**Solution.** `FraudEvaluationRepository` now extends `JpaSpecificationExecutor<FraudEvaluationEntity>`. `FraudEvaluationSpecifications` holds three static factory methods (`hasDecision`, `hasCustomerId`, `customerInScope`). `findAll()` builds a composed spec by chaining `.and()` — the repository call is always a single `findAll(spec, pageable)`. Adding a new filter is one static method and one line in `findAll()`.
+
+**N+1 prevention.** The `findAll(Specification, Pageable)` override on the repository carries `@EntityGraph(attributePaths = {"ruleResults"})`. Without this, paging would produce N additional SELECT queries for `ruleResults` — one per returned entity. The `@EntityGraph` on the Specification overload is the only effective place to attach it, because the named-query methods had individual `@Query` annotations that are now gone.
+
+**Why not QueryDSL.** QueryDSL provides similar composition but requires an annotation-processor-generated `Q`-class at build time. Specification is part of Spring Data's core API, does not require extra build tooling, and is sufficient for three composable predicates.
+
+---
+
+### Null Object — RedisCircuitBreakerFacade
+
+**Problem.** `GeographicAnomalyRule`, `VelocityRule`, and `DuplicateDetectionRule` all needed to handle Redis unavailability. The alternative was a try/catch in each rule, or a nullable return threaded through the rule engine — both spread error-handling across unrelated classes.
+
+**Solution.** `RedisCircuitBreakerFacade` wraps every Redis call in Resilience4j's circuit breaker and catches any exception at the facade boundary. The three method return types define a safe neutral value:
+
+| Method | Neutral value | Caller behaviour |
+|---|---|---|
+| `velocityRecord()` | `null` | treated as count = 0, no flag |
+| `isDuplicate()` | `false` | treated as not a duplicate, no block |
+| `getAndSetLocation()` | `null` | treated as no prior location, baseline |
+
+Callers — `VelocityRule`, `DuplicateDetectionRule`, `GeographicAnomalyRule` — each have existing null/zero guards that handle the degraded case without knowing Redis is absent. The `RedisCircuitBreakerFacade` class-level Javadoc names the pattern explicitly so future maintainers understand this is an intentional design choice, not missing error handling.
+
+**Why Null Object and not Optional.** `Optional<Long>` and `Optional<String>` would surface the absence to every caller and require `.orElse(0L)`/`.orElse(null)` at each call site. The Null Object encapsulates the neutral default inside the facade — the rules stay clean and the degradation policy is in one place.
+
+---
+
+### Builder — FraudEvaluationEntity
+
+**Problem.** `FraudEvaluationEntity` had both `@Setter` and `@Immutable`. `@Immutable` tells Hibernate never to issue an `UPDATE` for this table — it is an append-only audit record. `@Setter` told every reader the entity is mutable, and generated setters that would silently do nothing (Hibernate ignores dirty-checking on immutable entities). The combination was contradictory.
+
+**Why not a positional constructor.** The entity has eleven fields, several of the same type (`transactionId`, `externalRef`, `customerId`, `accountId`, `merchantId`, `currency`, `decision` are all `String`). With a positional constructor, swapping any two adjacent same-type arguments compiles cleanly. The bug would surface only at runtime, and only if the swapped fields are actually observed.
+
+**Solution.** `@Builder` with `@NoArgsConstructor(access = PROTECTED)` (for JPA) and `@AllArgsConstructor(access = PRIVATE)` (for the builder). Every construction site now uses named field assignment — passing `transactionId` where `externalRef` is expected becomes a compiler error, not a runtime mystery. `@Builder.Default` on `ruleResults = new ArrayList<>()` ensures the collection is always initialised regardless of which fields are set.
+
+**Why Builder and not a static factory method.** A static factory would hide the positional constructor behind a method name but the argument list would still be positional. Builder eliminates positional assignment entirely at the call site.
+
+---
+
+### Trade-Off Table
 
 | Decision | Chosen approach | Alternative | Why |
 |---|---|---|---|
@@ -833,7 +698,89 @@ This keeps the entity model as the authoritative schema definition while maintai
 
 ---
 
-## Testing
+### Architecture Decision Records
+
+Key decisions are recorded as ADRs in `docs/adr/`. Each ADR documents the context at the time of the decision, the alternatives considered, and the consequences accepted.
+
+| ADR | Title | Status |
+|---|---|---|
+| [ADR-0001](adr/0001-avro-schema-registry.md) | Use Apache Avro with Confluent Schema Registry for Kafka event serialization | Accepted |
+| [ADR-0002](adr/0002-redis-rate-limiting.md) | Use Redis-backed token bucket for API rate limiting | Accepted |
+| [ADR-0003](adr/0003-append-only-evaluation-entity.md) | Append-only `FraudEvaluationEntity` with Hibernate `@Immutable` | Accepted |
+| [ADR-0004](adr/0004-command-query-separation.md) | Separate `FraudEvaluationService` (commands) from `FraudEvaluationQueryService` (queries) | Accepted |
+
+### SDLC and Team Workflow
+
+This project fits a real-time engineering team by treating the SDLC as a visible workflow rather than an afterthought. In practice, a feature starts as a Jira epic or story, is broken into implementation tasks and bugs, and is refined with acceptance criteria, operational impact, and test expectations before any code is written.
+
+Confluence is used to hold the stable project knowledge: business context, architecture decisions, API contracts, deployment steps, operational runbooks, and postmortems. Jira tracks the work as it moves through refinement, implementation, code review, testing, release, and support, so the team can see what is planned, in progress, blocked, or done.
+
+For this fraud engine, that means:
+
+| Stage | Jira | Confluence |
+|---|---|---|
+| Discovery | Epic/story creation | Problem statement, business goals, scope |
+| Refinement | Acceptance criteria, subtasks, estimates | API contracts, rule behavior, edge cases |
+| Build | Tasks, bugs, spikes | Technical notes, design decisions, rollout plan |
+| Release | Release ticket, deployment task | Runbook, rollback steps, support notes |
+| Operate | Incident and bug tickets | Postmortem, lessons learned, follow-up actions |
+
+### Jira Epic and Story Example
+
+**Epic:** Real-time transaction screening with auditable fraud decisions
+
+**Story:** As a fraud analyst, I want suspicious transactions to be assessed automatically and stored with a rule-by-rule explanation so that I can review why a decision was made and respond quickly to risk events.
+
+Acceptance criteria for this story:
+
+| Acceptance criterion | What it proves |
+|---|---|
+| A valid transaction request returns a decision and a full rule breakdown. | The API is useful to fraud analysts and downstream systems. |
+| A transaction is persisted with its associated rule results. | The system provides an audit trail for compliance and review. |
+| Duplicate transaction IDs are rejected with a conflict response. | Idempotency and data integrity are enforced. |
+| Requests without a valid API key are rejected at the gateway. | Access control is explicit and enforced at the edge. |
+| A `FRAUD_ANALYST` key can submit assessments but cannot access `/stats`. | Role-based access enforces least-privilege. |
+| The decision is available through the REST API and the Kafka event flow. | The same business rule works across both ingestion paths. |
+| The acceptance criteria are documented in Confluence with the API contract and rollout notes. | The team has a single source of truth for delivery and operations. |
+
+### API Contracts
+
+API contracts are treated as shared delivery artifacts, not just controller signatures. In Confluence, the team documents the request and response schema, required headers, status codes, filtering semantics, and error behavior. Swagger/OpenAPI is the living contract published from the codebase, so the reviewed documentation and the actual API metadata stay aligned.
+
+For `POST /api/v1/evaluations/assess`:
+
+| Contract item | Detail |
+|---|---|
+| Required header | `X-API-Key` (enforced at gateway; validated and role-checked in fraud-service) |
+| Required roles | `FRAUD_ANALYST`, `RISK_MANAGER`, `ADMIN`, or `SYSTEM` |
+| Request fields | All eleven transaction fields; `ipAddress` is optional (`@ValidIpAddress` null-safe) |
+| Validation | `amount` 0.01–99,999,999.99 with 2 dp; `currency` ISO 4217 uppercase; `countryCode` ISO 3166-1 alpha-2; `merchantCategory` 4-digit MCC; `occurredAt` not in future |
+| Success response | `decision`, `riskScore`, `ruleResults`, `evaluatedAt` |
+| Duplicate | `409 Conflict` for already-processed `transactionId` |
+| Validation failure | `400 Bad Request` — structured field-level errors |
+| Missing key | `401 Unauthorized` — returned by gateway before fraud-service is reached |
+| Insufficient role | `403 Forbidden` |
+
+### Deployment Steps
+
+AWS infrastructure (VPC, EKS cluster, RDS Multi-AZ, WAF ACL, ACM certificate) is provisioned separately via Terraform — see [`terraform/README.md`](../terraform/README.md). Once the cluster exists, a typical production rollout:
+
+1. Merge the approved Jira story after code review and CI success.
+2. Build service images (`api-gateway`, `fraud-service`) and publish artifacts.
+3. Apply updated `configmap.yaml` and `external-secrets.yaml` if configuration changed.
+4. Deploy `api-gateway` first, then `fraud-service` — NetworkPolicy gates traffic at each step.
+5. Verify health checks, gateway circuit breaker state, and Kafka connectivity.
+6. Confirm API key secrets are present in Vault and ESO has synced them.
+7. Run a smoke test through the ingress: `POST /api/v1/evaluations/assess`.
+8. Monitor gateway rate-limit counters, circuit breaker state, and fraud-service HikariCP metrics for the first release window.
+
+### Example Scenario
+
+Consider `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`): `74,500 ZAR`, new account, country `NG`, at `02:13 SAST`. This single transaction exercises the design well because several independent rules fire together — blocked country, amount threshold, merchant risk, new-account high value, and time-of-day — and the engine still returns one decision with a full per-rule audit trail. For the full request payload and curl command, see [README § High-risk example](../README.md#assess-a-transaction-synchronous).
+
+## Verification, operability and future work
+
+### Testing
 
 ### Test Pyramid
 
@@ -955,87 +902,7 @@ Record fraud-service deployment                   (pact-broker record-deployment
 
 ---
 
-## Design Patterns
-
-Three GoF patterns were introduced to address specific structural problems in the codebase, not for pattern coverage.
-
-### Template Method — AbstractFraudRule
-
-**Problem.** Each of the nine rule classes had an identical prologue: call `ruleConfigService.getWeight(name())`, decide, then construct a `RuleResult` with the same four-argument signature. The duplication was ~30 lines scattered across nine files — a single refactor to `RuleResult`'s signature would require touching all nine.
-
-**Solution.** `AbstractFraudRule` implements the `FraudRule` interface. Its `evaluate()` method is marked `final` and acts as the template: it fetches the weight, calls `doEvaluate(transaction, weight)`, and returns the result. Each concrete rule implements only `doEvaluate()` and uses the inherited `result(triggered, weight, triggeredReason, clearedReason)` helper. `maxScore()` also moves to the base class (delegates to `getWeight()`).
-
-**Why Template Method and not Strategy.** Strategy would move the varying part (rule logic) into a separate object, leaving the host unchanged. Here the host *is* the rule — the varying logic belongs inside the same class. Template Method keeps it that way while eliminating the boilerplate from all nine subclasses.
-
-**`GeographicAnomalyRule` exception.** This rule has an early-return guard (`"No prior location — establishing baseline"`) that must fire before `doEvaluate()` receives a weight. The guard is a domain constraint, not boilerplate, so the rule retains it as the first line of `doEvaluate()`.
-
----
-
-### Specification — FraudEvaluationSpecifications
-
-**Problem.** `FraudEvaluationQueryService.findAll()` contained an 8-branch if/else tree routing each filter combination to a different named repository method (`findByDecision`, `findByCustomerId`, `findByCustomerIdAndDecision`, `findAllInScope`, `findByDecisionInScope`, …). Adding a third filter would require four new repository methods and four new branches.
-
-**Solution.** `FraudEvaluationRepository` now extends `JpaSpecificationExecutor<FraudEvaluationEntity>`. `FraudEvaluationSpecifications` holds three static factory methods (`hasDecision`, `hasCustomerId`, `customerInScope`). `findAll()` builds a composed spec by chaining `.and()` — the repository call is always a single `findAll(spec, pageable)`. Adding a new filter is one static method and one line in `findAll()`.
-
-**N+1 prevention.** The `findAll(Specification, Pageable)` override on the repository carries `@EntityGraph(attributePaths = {"ruleResults"})`. Without this, paging would produce N additional SELECT queries for `ruleResults` — one per returned entity. The `@EntityGraph` on the Specification overload is the only effective place to attach it, because the named-query methods had individual `@Query` annotations that are now gone.
-
-**Why not QueryDSL.** QueryDSL provides similar composition but requires an annotation-processor-generated `Q`-class at build time. Specification is part of Spring Data's core API, does not require extra build tooling, and is sufficient for three composable predicates.
-
----
-
-### Null Object — RedisCircuitBreakerFacade
-
-**Problem.** `GeographicAnomalyRule`, `VelocityRule`, and `DuplicateDetectionRule` all needed to handle Redis unavailability. The alternative was a try/catch in each rule, or a nullable return threaded through the rule engine — both spread error-handling across unrelated classes.
-
-**Solution.** `RedisCircuitBreakerFacade` wraps every Redis call in Resilience4j's circuit breaker and catches any exception at the facade boundary. The three method return types define a safe neutral value:
-
-| Method | Neutral value | Caller behaviour |
-|---|---|---|
-| `velocityRecord()` | `null` | treated as count = 0, no flag |
-| `isDuplicate()` | `false` | treated as not a duplicate, no block |
-| `getAndSetLocation()` | `null` | treated as no prior location, baseline |
-
-Callers — `VelocityRule`, `DuplicateDetectionRule`, `GeographicAnomalyRule` — each have existing null/zero guards that handle the degraded case without knowing Redis is absent. The `RedisCircuitBreakerFacade` class-level Javadoc names the pattern explicitly so future maintainers understand this is an intentional design choice, not missing error handling.
-
-**Why Null Object and not Optional.** `Optional<Long>` and `Optional<String>` would surface the absence to every caller and require `.orElse(0L)`/`.orElse(null)` at each call site. The Null Object encapsulates the neutral default inside the facade — the rules stay clean and the degradation policy is in one place.
-
----
-
-### Builder — FraudEvaluationEntity
-
-**Problem.** `FraudEvaluationEntity` had both `@Setter` and `@Immutable`. `@Immutable` tells Hibernate never to issue an `UPDATE` for this table — it is an append-only audit record. `@Setter` told every reader the entity is mutable, and generated setters that would silently do nothing (Hibernate ignores dirty-checking on immutable entities). The combination was contradictory.
-
-**Why not a positional constructor.** The entity has eleven fields, several of the same type (`transactionId`, `externalRef`, `customerId`, `accountId`, `merchantId`, `currency`, `decision` are all `String`). With a positional constructor, swapping any two adjacent same-type arguments compiles cleanly. The bug would surface only at runtime, and only if the swapped fields are actually observed.
-
-**Solution.** `@Builder` with `@NoArgsConstructor(access = PROTECTED)` (for JPA) and `@AllArgsConstructor(access = PRIVATE)` (for the builder). Every construction site now uses named field assignment — passing `transactionId` where `externalRef` is expected becomes a compiler error, not a runtime mystery. `@Builder.Default` on `ruleResults = new ArrayList<>()` ensures the collection is always initialised regardless of which fields are set.
-
-**Why Builder and not a static factory method.** A static factory would hide the positional constructor behind a method name but the argument list would still be positional. Builder eliminates positional assignment entirely at the call site.
-
----
-
-## Code Quality
-
-A post-implementation audit identified seven Java anti-patterns. Each entry records the root cause and the reasoning behind the chosen fix.
-
-- **Command/query conflation** (`FraudEvaluationService`) — `evaluate()` (write path: run rules, persist, publish Kafka event, record metrics) shared a class with `findById()` and `findAll()` (read path: query, scope-check, paginate). Any change to the write path required pulling in `FraudEvaluationRepository`, `FraudEvaluationSpecifications`, and scope-enforcement logic as constructor dependencies, and vice versa. Extracted the read methods into `FraudEvaluationQueryService`; `FraudEvaluationService` now depends only on `FraudRuleEngine`, mapper, repository (write-only), event publisher, and `FraudMetrics`. Scope enforcement for queries lives exclusively in `FraudEvaluationQueryService`.
-
-- **`@Lazy @Autowired` self-injection** (`RuleConfigService`) — self-injection routes internal calls through the Spring proxy to honour `@Cacheable`, but it breaks unit tests without `ReflectionTestUtils` patching and signals unclear ownership. Extracted `loadAll()` into a dedicated `RuleConfigCache` bean; Spring proxies it normally, and the dependency is testable with a plain mock.
-
-- **`List<Object[]>` JPQL result** (`FraudEvaluationAnalyticsRepository`) — positional casts `(String) r[0]`, `(Long) r[1]` are silently wrong if the column order ever changes. Replaced with a JPQL constructor expression and a typed `DecisionCount` record; access is now by name and compiler-checked.
-
-- **`@Setter` contradicting `@Immutable`** (`FraudEvaluationEntity`) — `@Immutable` tells Hibernate never to UPDATE this table; `@Setter` told readers every field is mutable and generated setters that silently do nothing. Fixed with the Builder pattern — see [Design Patterns](#design-patterns) above.
-
-- **`BCryptPasswordEncoder` instantiated directly** (`ApiKeyValidator`, `ApiKeyAdminService`, `ApiKeyDataSeeder`) — three separate instances bypass the Spring lifecycle and make the work factor impossible to change in one place. A dedicated `PasswordEncoderConfig` bean puts `PasswordEncoder` under container management; it could not go in `SecurityConfig` due to a circular dependency (`SecurityConfig → ApiKeyAuthFilter → ApiKeyValidator → PasswordEncoder`).
-
-- **Redundant `toEntity()` in `assess()`** — the controller called `toEntity()` a second time on the domain object returned by `evaluate()` (which had already persisted the entity) purely to satisfy the mapper's method signature. Added a `toResponse(FraudEvaluation)` overload that maps directly from the domain model; the transient entity allocation is gone.
-
-- **User input echoed in 400 response** (`GlobalExceptionHandler`) — `MethodArgumentTypeMismatchException` included `ex.getValue()` in the error message. Reflecting submitted values in error responses can assist injection probing. The message now describes the expected type only.
-
-- **`Object[][]` with `@SuppressWarnings("unchecked")`** (`RuleConfigSeeder`) — a suppressed cast is a compiler telling you the type system cannot help here. Replaced with a private `record RuleDefault(String name, int weight, Map<String, String> params)`; the cast disappears and the suppression is unnecessary.
-
----
-
-## Performance Results
+### Performance Results
 
 All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm64) with 6 GB VM RAM. Locust accessed the service via `kubectl port-forward` — the port-forward proxy adds ~5–15 ms overhead that would not be present in a real ingress path. The api-gateway was not in the path for these tests (direct port-forward to fraud-service); results therefore represent the fraud-service baseline, not the full production path.
 
@@ -1066,7 +933,146 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 
 ---
 
-## What I Would Add With More Time
+### Metrics and Monitoring
+
+### Stack
+
+Metrics are collected via **Micrometer** and scraped by **Prometheus** every 15 seconds from `/actuator/prometheus`. **Grafana** visualises them in a pre-provisioned dashboard that auto-loads on startup.
+
+```
+api-gateway / fraud-service            Prometheus                  Grafana
+  :8080/actuator/prometheus  ←  scrape every 15s  →  visualise (port 3000)
+```
+
+### What is scraped
+
+| Metric family | Example metric | Why it matters |
+|---|---|---|
+| HTTP server | `http_server_requests_seconds_{count,sum,bucket}` | Latency percentiles (p50/p95/p99) and error rate |
+| HikariCP | `hikaricp_connections_{active,idle,pending,max}` | DB pool saturation — the bottleneck found in load testing |
+| HikariCP timeouts | `hikaricp_connections_timeout_total` | Leading indicator of connection pool exhaustion |
+| JVM heap | `jvm_memory_{used,max}_bytes{area="heap"}` | Memory leak detection over soak period |
+| JVM threads | `jvm_threads_live_threads` | Virtual thread count; should be much higher than platform threads |
+| GC | `jvm_gc_pause_seconds_{sum,count}` | Latency impact of garbage collection |
+| Resilience4j (gateway) | `resilience4j_circuitbreaker_state{name="fraud-service"}` | Gateway circuit breaker state |
+| Resilience4j (fraud-service) | `resilience4j_circuitbreaker_state{name="redis"}` | Redis circuit breaker state |
+| Kafka consumer | `kafka_consumer_fetch_manager_records_lag` | Consumer lag — unprocessed events building up |
+| Fraud decisions | `fraud_decisions_total{decision="APPROVED\|FLAGGED\|BLOCKED"}` | Decision mix — shift in ratio is an early fraud-wave signal |
+| Fraud risk score | `fraud_risk_score_bucket` | Score distribution histogram; p95/p99 drift indicates rule weight changes |
+
+Custom meters are registered in `FraudMetrics` (`domain/service/FraudMetrics.java`). All three decision outcomes are pre-registered at startup so they appear in Prometheus before the first evaluation, avoiding gaps in dashboards and alert rules.
+
+### Grafana Dashboard
+
+The pre-provisioned dashboard (`docker/grafana/dashboards/fraud-engine.json`) loads automatically in Grafana. It has five panel rows:
+
+1. **HTTP** — request rate by status, latency percentiles, error rate %
+2. **Database** — HikariCP active / idle / pending / max connections, connection timeouts
+3. **JVM** — heap utilisation %, live threads, GC pause time
+4. **Infrastructure** — Redis circuit breaker state, Kafka consumer lag
+5. **Fraud domain** — decision rate by outcome (APPROVED / FLAGGED / BLOCKED), risk score p50/p95/p99
+
+### Grafana Alert Rules
+
+Two unified alert rules are provisioned via `docker/grafana/provisioning/alerting/fraud-engine-alerts.yaml` and load automatically on Grafana startup (no manual configuration required):
+
+| Alert | PromQL condition | For | Severity | Rationale |
+|---|---|---|---|---|
+| **Blocked Transaction Rate High** | `sum(rate(fraud_decisions_total{job="fraud-service",decision="BLOCKED"}[5m])) > 0.05` | 2 min | warning | A rate above 3 blocks/minute sustained for 2 minutes is either an active fraud wave or a miscalibrated rule. The 2-minute window prevents false positives from a single batch of flagged test transactions. |
+| **Risk Score p99 Elevated** | `histogram_quantile(0.99, sum(rate(fraud_risk_score_bucket{job="fraud-service"}[5m])) by (le)) > 80` | 5 min | critical | A p99 above 80 for 5 minutes means 1 in 100 evaluations is scoring in the extreme risk band. Isolated spikes are expected; persistence at this level indicates either a new fraud pattern or a scoring rule weight regression. |
+
+The Prometheus datasource is pinned with `uid: prometheus` in `provisioning/datasources/prometheus.yaml` so alert rule references are deterministic across restarts. Both rules use `noDataState: NoData` — a scrape gap does not auto-resolve an alert.
+
+### Running on Kubernetes
+
+```bash
+kubectl port-forward svc/grafana    3000:3000 -n fraud-engine &
+kubectl port-forward svc/prometheus 9090:9090 -n fraud-engine &
+open http://localhost:3000
+```
+
+Prometheus uses Kubernetes endpoint service discovery — it picks up both `api-gateway` and `fraud-service` pods automatically via the `prometheus.io/scrape: "true"` annotation.
+
+---
+
+### Distributed Tracing
+
+### Stack
+
+OpenTelemetry traces are exported via the OTLP/HTTP protocol to Jaeger all-in-one (`jaegertracing/all-in-one:1.62`). The Spring Boot integration uses the Micrometer Tracing bridge (`micrometer-tracing-bridge-otel`) which converts Micrometer `Observation` spans to OTel SDK spans transparently. No Java agent is required.
+
+Both `api-gateway` and `fraud-service` export traces. The `X-Correlation-ID` header complements the OTel `traceparent` — it is human-readable in logs and survives hops that do not propagate OTel context (e.g., legacy systems, scripts).
+
+```
+api-gateway                          fraud-service
+      │                                    │
+      │  ┌────────────────────────────────┴───────────────────────┐
+      │  │                 Trace: e2e-transaction                  │
+      │  │                                                         │
+gateway span         receive span            evaluate span         │
+(route filter)   → (transaction.received) → (fraud.evaluation)    │
+                                                  │                │
+                                                  └── publish span │
+                                                  (fraud.evaluation│
+                                                   .completed)     │
+      └─────────────────────────────────────────────────────────┘
+                       all spans share one traceId
+```
+
+### Propagation
+
+Trace context is carried as a W3C `traceparent` header in HTTP and Kafka message metadata.
+
+| Instrumentation point | How |
+|---|---|
+| HTTP request into `api-gateway` | Auto-instrumented by Spring WebFlux observation |
+| Gateway → fraud-service | Spring Cloud Gateway propagates `traceparent` in the forwarded request |
+| HTTP request into `fraud-service` | Auto-instrumented by Spring MVC observation |
+| `transaction-service` → Kafka publish | `KafkaTemplate.setObservationEnabled(true)` injects `traceparent` |
+| `fraud-service` Kafka consumer | `ContainerProperties.setObservationEnabled(true)` reads `traceparent` |
+| `FraudEvaluationService.evaluate()` | `@Observed(name = "fraud.evaluation")` creates a named child span |
+| Correlation ID | `CorrelationIdFilter` in gateway propagates `X-Correlation-ID` to fraud-service and back to caller |
+
+### Log Correlation
+
+`traceId` and `spanId` are automatically injected into MDC by Micrometer Tracing and appear in every log line:
+
+```
+2026-07-27 14:00:01.123 [virtual-thread-1] INFO  traceId=4bf92f3577b34da6a3ce929d0e0e4736 spanId=00f067aa0ba902b7 ...
+```
+
+### Configuration
+
+| Property | Default | Local override | Notes |
+|---|---|---|---|
+| `management.tracing.sampling.probability` | `0.05` | `1.0` (Docker Compose) | 5% in production. At 1,000 RPS, 100% sampling generates ~86M spans/day. |
+| `management.otlp.tracing.endpoint` | `http://${OTEL_COLLECTOR_HOST:localhost}:4318/v1/traces` | — | `OTEL_COLLECTOR_HOST=jaeger` in Docker/K8s |
+
+---
+
+### Code Quality
+
+A post-implementation audit identified seven Java anti-patterns. Each entry records the root cause and the reasoning behind the chosen fix.
+
+- **Command/query conflation** (`FraudEvaluationService`) — `evaluate()` (write path: run rules, persist, publish Kafka event, record metrics) shared a class with `findById()` and `findAll()` (read path: query, scope-check, paginate). Any change to the write path required pulling in `FraudEvaluationRepository`, `FraudEvaluationSpecifications`, and scope-enforcement logic as constructor dependencies, and vice versa. Extracted the read methods into `FraudEvaluationQueryService`; `FraudEvaluationService` now depends only on `FraudRuleEngine`, mapper, repository (write-only), event publisher, and `FraudMetrics`. Scope enforcement for queries lives exclusively in `FraudEvaluationQueryService`.
+
+- **`@Lazy @Autowired` self-injection** (`RuleConfigService`) — self-injection routes internal calls through the Spring proxy to honour `@Cacheable`, but it breaks unit tests without `ReflectionTestUtils` patching and signals unclear ownership. Extracted `loadAll()` into a dedicated `RuleConfigCache` bean; Spring proxies it normally, and the dependency is testable with a plain mock.
+
+- **`List<Object[]>` JPQL result** (`FraudEvaluationAnalyticsRepository`) — positional casts `(String) r[0]`, `(Long) r[1]` are silently wrong if the column order ever changes. Replaced with a JPQL constructor expression and a typed `DecisionCount` record; access is now by name and compiler-checked.
+
+- **`@Setter` contradicting `@Immutable`** (`FraudEvaluationEntity`) — `@Immutable` tells Hibernate never to UPDATE this table; `@Setter` told readers every field is mutable and generated setters that silently do nothing. Fixed with the Builder pattern — see [Design Patterns](#design-patterns) above.
+
+- **`BCryptPasswordEncoder` instantiated directly** (`ApiKeyValidator`, `ApiKeyAdminService`, `ApiKeyDataSeeder`) — three separate instances bypass the Spring lifecycle and make the work factor impossible to change in one place. A dedicated `PasswordEncoderConfig` bean puts `PasswordEncoder` under container management; it could not go in `SecurityConfig` due to a circular dependency (`SecurityConfig → ApiKeyAuthFilter → ApiKeyValidator → PasswordEncoder`).
+
+- **Redundant `toEntity()` in `assess()`** — the controller called `toEntity()` a second time on the domain object returned by `evaluate()` (which had already persisted the entity) purely to satisfy the mapper's method signature. Added a `toResponse(FraudEvaluation)` overload that maps directly from the domain model; the transient entity allocation is gone.
+
+- **User input echoed in 400 response** (`GlobalExceptionHandler`) — `MethodArgumentTypeMismatchException` included `ex.getValue()` in the error message. Reflecting submitted values in error responses can assist injection probing. The message now describes the expected type only.
+
+- **`Object[][]` with `@SuppressWarnings("unchecked")`** (`RuleConfigSeeder`) — a suppressed cast is a compiler telling you the type system cannot help here. Replaced with a private `record RuleDefault(String name, int weight, Map<String, String> params)`; the cast disappears and the suppression is unnecessary.
+
+---
+
+### What I Would Add With More Time
 
 - ~~**Per-client resource authorization**~~ — implemented: `ApiKeyEntity.allowedCustomerIds` (`@ElementCollection`); null = unrestricted (ADMIN/RISK_MANAGER), non-null = restricted; enforced in `FraudEvaluationQueryService`; out-of-scope requests return 403; see `§ Customer Scope Enforcement`.
 - ~~**Contract tests**~~ — implemented: pact-jvm 4.6 consumer-driven contract tests for `TransactionReceived`; two interactions (with and without `ipAddress`); full PactFlow round-trip wired (consumer publishes, provider publishes verification result, `can-i-deploy` is a hard gate); see `§ Consumer-Driven Contract Tests`.
@@ -1078,13 +1084,3 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 
 ---
 
-## Architecture Decision Records
-
-Key decisions are recorded as ADRs in `docs/adr/`. Each ADR documents the context at the time of the decision, the alternatives considered, and the consequences accepted.
-
-| ADR | Title | Status |
-|---|---|---|
-| [ADR-0001](adr/0001-avro-schema-registry.md) | Use Apache Avro with Confluent Schema Registry for Kafka event serialization | Accepted |
-| [ADR-0002](adr/0002-redis-rate-limiting.md) | Use Redis-backed token bucket for API rate limiting | Accepted |
-| [ADR-0003](adr/0003-append-only-evaluation-entity.md) | Append-only `FraudEvaluationEntity` with Hibernate `@Immutable` | Accepted |
-| [ADR-0004](adr/0004-command-query-separation.md) | Separate `FraudEvaluationService` (commands) from `FraudEvaluationQueryService` (queries) | Accepted |
