@@ -140,3 +140,9 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 
 - [CI #573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43742010361), tested code SHA `e0d4107de3f685775fe7e8c1afd4d705552ccd4b`: **32 payment-integration-service tests run, 0 failures, 0 errors, 0 skipped**. PostgreSQL integration tests verified persisted issuer 00/51 replay, fraud decline separate from issuer decline, and stale-version update rejection.
 - **LIFE-09-04/05 retain PARTIAL status** pending simultaneous retries, crash/restart, full ISO response provenance and remaining external service integration.
+
+
+## LIFE-09-05 concurrent command race verification — CI pending
+
+- Added PostgreSQL integration tests for eight simultaneous identical create/replay submissions and two simultaneous conflicting commands sharing one external identity. The unique constraint and transactional repository are expected to elect one creator and reject conflicts.
+- This covers the first-write database race only, not concurrent completion of fraud/issuer work or immediate full-response replay while a winning request remains PENDING. **CI PENDING**; do not extend previous #573 success to these tests.
