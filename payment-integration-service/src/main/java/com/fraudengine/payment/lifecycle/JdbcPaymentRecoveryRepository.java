@@ -54,6 +54,46 @@ public final class JdbcPaymentRecoveryRepository {
     }
 
     /**
+     * Bounded repair for historical orphaned authorization records, never an
+     * authorization retry. Only PENDING/UNKNOWN payments with no issuer response,
+     * no recovery record, and an old enough updated_at can be registered.
+     *
+     * The database clock determines age and FOR UPDATE SKIP LOCKED prevents
+     * competing scanners from selecting the same payment concurrently.
+     * The unique payment_id key provides a second idempotency guard.
+     */
+    public int registerOrphanedAuthorizations(Duration minimumAge, int maxBatch)
+            throws SQLException {
+        if (minimumAge == null || minimumAge.isNegative()
+                || minimumAge.compareTo(Duration.ofDays(30)) > 0)
+            throw new IllegalArgumentException("Orphan minimum age must be within [0,30d]");
+        if (maxBatch < 1 || maxBatch > 500)
+            throw new IllegalArgumentException("Recovery backfill batch must be within [1,500]");
+        String sql = """
+                WITH candidates AS (
+                    SELECT p.payment_id
+                      FROM payment_lifecycle p
+                     WHERE p.authorization_status IN ('PENDING','UNKNOWN')
+                       AND p.issuer_response_code IS NULL
+                       AND p.updated_at <= now() - (? * INTERVAL '1 millisecond')
+                       AND NOT EXISTS (SELECT 1 FROM payment_recovery_work w
+                                        WHERE w.payment_id=p.payment_id)
+                     ORDER BY p.updated_at,p.payment_id
+                     LIMIT ?
+                     FOR UPDATE OF p SKIP LOCKED
+                )
+                INSERT INTO payment_recovery_work(payment_id,phase,status)
+                SELECT payment_id,'AUTHORIZATION','READY' FROM candidates
+                ON CONFLICT (payment_id) DO NOTHING
+                """;
+        try(var c=dataSource.getConnection();var ps=c.prepareStatement(sql)) {
+            ps.setLong(1,minimumAge.toMillis());
+            ps.setInt(2,maxBatch);
+            return ps.executeUpdate();
+        }
+    }
+
+    /**
      * Atomically claims one expired/ready row using database clock and row locks.
      * Previously leased claims that expire are fenced by replacing their token.
      * Never reissues any downstream request.
