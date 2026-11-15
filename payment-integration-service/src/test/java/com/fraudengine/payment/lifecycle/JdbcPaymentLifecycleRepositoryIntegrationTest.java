@@ -1,0 +1,98 @@
+package com.fraudengine.payment.lifecycle;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class JdbcPaymentLifecycleRepositoryIntegrationTest {
+    private static final String FINGERPRINT = "a".repeat(64);
+    private static final String OTHER_FINGERPRINT = "b".repeat(64);
+
+    private static SyntheticPaymentLifecycle payment(UUID id) {
+        return SyntheticPaymentLifecycle.pending(id, "ATM00001",
+                "SYN000000001", 123456, "1115131025", 10000);
+    }
+
+    private static JdbcPaymentLifecycleRepository repository(PostgreSQLContainer<?> postgres) {
+        var dataSource = new PGSimpleDataSource();
+        dataSource.setURL(postgres.getJdbcUrl());
+        dataSource.setUser(postgres.getUsername());
+        dataSource.setPassword(postgres.getPassword());
+        return new JdbcPaymentLifecycleRepository(dataSource);
+    }
+
+    private static void initialize(PostgreSQLContainer<?> postgres) throws Exception {
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(),
+                postgres.getUsername(), postgres.getPassword());
+             var statement = connection.createStatement()) {
+            statement.execute(Files.readString(Path.of("../docs/sql/09-payment-lifecycle-postgresql.sql")));
+        }
+    }
+
+    @Test void tc09005CreateReplaysStoredOutcomeAcrossRepositoryInstances() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            postgres.start();
+            initialize(postgres);
+            var first = repository(postgres);
+            var pending = payment(UUID.randomUUID());
+            var created = first.createOrReplay(pending, FINGERPRINT);
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.CREATED, created.status());
+            var authorized = first.saveTransition(pending,
+                    pending.resolveAuthorization(SyntheticPaymentLifecycle.Authorization.APPROVED));
+            assertEquals(1, authorized.version());
+            // A fresh JDBC repository/connection replays the *persisted* status.
+            var restartedRepository = repository(postgres);
+            var replay = restartedRepository.createOrReplay(pending, FINGERPRINT);
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED, replay.status());
+            assertEquals(authorized, replay.payment());
+            assertEquals(authorized, restartedRepository.findById(pending.paymentId()).orElseThrow());
+        }
+    }
+
+    @Test void tc09005ConflictingIdentityOrFingerprintNeverOverridesExistingPayment() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            postgres.start();
+            initialize(postgres);
+            var repository = repository(postgres);
+            var original = payment(UUID.randomUUID());
+            repository.createOrReplay(original, FINGERPRINT);
+            assertThrows(JdbcPaymentLifecycleRepository.ConflictingRequestException.class,
+                    () -> repository.createOrReplay(original, OTHER_FINGERPRINT));
+            assertThrows(JdbcPaymentLifecycleRepository.ConflictingRequestException.class,
+                    () -> repository.createOrReplay(payment(UUID.randomUUID()), FINGERPRINT));
+            assertEquals(original, repository.findById(original.paymentId()).orElseThrow());
+        }
+    }
+
+    @Test void tc09001StaleVersionCannotOverwriteCommittedTransition() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            postgres.start();
+            initialize(postgres);
+            var first = repository(postgres);
+            var competing = repository(postgres);
+            var original = payment(UUID.randomUUID());
+            first.createOrReplay(original, FINGERPRINT);
+            var approved = first.saveTransition(original,
+                    original.resolveAuthorization(SyntheticPaymentLifecycle.Authorization.APPROVED));
+            assertThrows(JdbcPaymentLifecycleRepository.StalePaymentVersionException.class,
+                    () -> competing.saveTransition(original,
+                            original.resolveAuthorization(SyntheticPaymentLifecycle.Authorization.DECLINED)));
+            assertEquals(approved, competing.findById(original.paymentId()).orElseThrow());
+            assertThrows(IllegalArgumentException.class,
+                    () -> first.saveTransition(original, payment(UUID.randomUUID())
+                            .resolveAuthorization(SyntheticPaymentLifecycle.Authorization.APPROVED)));
+        }
+    }
+}
