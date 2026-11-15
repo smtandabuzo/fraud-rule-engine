@@ -104,3 +104,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - Five unit + three PostgreSQL integration tests added; CI not yet verified. The passed 16-test CI #560 is **historical evidence for the prior code**, not verification of this increment.
 - A deadline is passed to `Client`, but **the port does not enforce elapsed time**. Any live adapter must enforce bounded network/overall deadlines. A fraud-approved PENDING payment can remain unresolved on replay until a separate issuer integration/reconciliation handler exists.
 - **Outstanding:** versioned authenticated ATM assessment endpoint, all nine rule applicability controls, trusted context resolution, real simulated issuer separation, persisted assessment provenance, retry/crash recovery and cross-service integration. Spec 06 TC-07-007 remains OPEN/PARTIAL.
+
+
+## Verified LIFE-09-02 synthetic fraud boundary — CI #564
+
+- [CI #564](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43738942529), source SHA `aea99e5fba7569c06f9339ca8ea408b243d69859`: **SUCCESS**, 24 payment-integration-service tests executed with **0 failures, 0 errors and 0 skips**. All five ATM fraud policy unit tests and three PostgreSQL-backed fraud assessment persistence tests passed.
+- Verified synthetic behavior: fraud-approved request remains issuer-PENDING, FLAGGED/BLOCKED decline, unavailable/missing context persists UNKNOWN and prevents dispensing, and replayed existing payment does not re-invoke the injected fraud client.
+- **LIFE-09-02 remains PARTIAL.** No running authenticated ATM fraud-service adapter or enforceable elapsed-time budget; the existing merchant assessment endpoint must not be repurposed through fabricated merchant/MCC fields. Separate issuer authorization, replay recovery, actual JVM restart and financial effects remain open.
