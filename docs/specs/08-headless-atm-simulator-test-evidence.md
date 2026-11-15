@@ -55,3 +55,9 @@
 - **TC-08-005-U:** `tc08005TimeoutIsUnknownNotDurableReversalSuccess` — timeout produces `UNKNOWN`.
 - **TC-08-003-R:** `tc08003BlockedOrSuccessfulDispenseMustNotTransmitReversal` — no reversal when dispense was not a simulated failure.
 - **Boundaries:** Loopback protocol stub only; no verified running Spec 06 or Spec 09 financial service, durable posting or reversal state, recovery, production/TLS listener or physical dispense. The deferred TC-07-007 cross-service integration remains OPEN/PARTIAL.
+
+## Orchestrated synthetic end-to-end protocol scenario — CI pending
+
+- `HeadlessAtmScenarioRunner` sequences `0200/0210` submission, trusted fixture-gated synthetic dispense decision, and conditional `0420/0430` exchange only on simulated dispense failure.
+- `HeadlessAtmScenarioRunnerTest` verifies real loopback TCP messages on separate withdrawal and reversal protocol stubs; a decline and an unverified approval each block dispensing and reversal.
+- **Not proven:** Actual payment/fraud service execution, Spec 09 durable financial readiness and reversal effects, crash-safe replay/idempotency, physical cash dispensing or production security. No new CI result verified for this slice yet.
