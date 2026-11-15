@@ -115,4 +115,54 @@ class JdbcPaymentLifecycleRepositoryIntegrationTest {
                             .resolveAuthorization(SyntheticPaymentLifecycle.Authorization.APPROVED)));
         }
     }
+
+    @Test void tc09009CreationCommitsPaymentAndRecoveryWorkTogether() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg);
+            var pending=payment(UUID.randomUUID());
+            var repository=repository(pg);
+            var created=repository.createOrReplay(pending,FINGERPRINT);
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.CREATED, created.status());
+            var recoverySource=new PGSimpleDataSource();
+            recoverySource.setURL(pg.getJdbcUrl());
+            recoverySource.setUser(pg.getUsername());
+            recoverySource.setPassword(pg.getPassword());
+            var work=new JdbcPaymentRecoveryRepository(recoverySource);
+            assertEquals(JdbcPaymentRecoveryRepository.Status.READY,
+                    work.status(pending.paymentId()).orElseThrow());
+            assertFalse(work.registerAuthorization(pending.paymentId()),
+                    "Replay/manual registration cannot overwrite already committed work");
+            var replay=repository.createOrReplay(pending,FINGERPRINT);
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED,replay.status());
+            assertEquals(JdbcPaymentRecoveryRepository.Status.READY,
+                    work.status(pending.paymentId()).orElseThrow());
+        }
+    }
+
+    @Test void tc09009FailedRecoveryRegistrationRollsBackNewPaymentCreation() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg);
+            var pending=payment(UUID.randomUUID());
+            try (var connection=DriverManager.getConnection(pg.getJdbcUrl(),
+                    pg.getUsername(),pg.getPassword());
+                 var statement=connection.createStatement()) {
+                statement.execute("DROP TABLE payment_recovery_work");
+            }
+            var repository=repository(pg);
+            assertThrows(java.sql.SQLException.class,
+                    ()->repository.createOrReplay(pending,FINGERPRINT));
+            assertTrue(repository.findById(pending.paymentId()).isEmpty(),
+                    "Payment INSERT must not survive failed recovery registration");
+            try(var connection=DriverManager.getConnection(pg.getJdbcUrl(),
+                    pg.getUsername(),pg.getPassword());
+                var statement=connection.createStatement()) {
+                statement.execute(Files.readString(Path.of("../docs/sql/09-payment-lifecycle-postgresql.sql")));
+            }
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.CREATED,
+                    repository.createOrReplay(pending,FINGERPRINT).status(),
+                    "Same request can safely retry once dependent schema is restored");
+        }
+    }
 }
