@@ -137,6 +137,18 @@ public final class JdbcPaymentLifecycleRepository {
                     count=ps.executeUpdate();
                 }
                 if(count==1){
+                    // Register inspection work in the SAME transaction as payment creation.
+                    // An exception (missing recovery schema, constraint failure, etc.)
+                    // rolls back the payment INSERT as well; no orphaned PENDING payment.
+                    // This registration never grants permission to repeat downstream effects.
+                    try (PreparedStatement recovery = connection.prepareStatement("""
+                            INSERT INTO payment_recovery_work(payment_id,phase,status)
+                            VALUES (?,'AUTHORIZATION','READY')
+                            """)) {
+                        recovery.setObject(1, pending.paymentId());
+                        if (recovery.executeUpdate()!=1)
+                            throw new SQLException("Recovery work registration failed");
+                    }
                     connection.commit();
                     return new CreateResult(CreateStatus.CREATED,pending);
                 }
