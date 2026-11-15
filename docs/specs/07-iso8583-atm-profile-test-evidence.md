@@ -61,3 +61,9 @@
 - [CI #425](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43685792972): **SUCCESS**, exact SHA `be79c4edfb556e76ff0249e284c3b4891b94af3b`. TC-07-007 decision-handler conflict vs UNKNOWN semantics verified.
 - Subsequent `AtmAuthorizationHttpAdapter` calls the existing authenticated Spec 06 `POST /api/v1/simulated-authorizations` JSON contract using `X-API-Key`, bounded per-request timeout, HTTPS (localhost HTTP allowed for local testing), and validates the returned 0110 correlation fields. It sends a *separate internal* synthetic authorization request (0100) as a subordinate decision; **does not reclassify the original 0200 financial MTI**. Response 409/400 rejects; transport failure/non-200/invalid correlation produces UNKNOWN.
 - `AtmAuthorizationHttpAdapterTest` mocks HTTP client responses and validates headers, request timeout, correlation, conflicting replay, transport uncertainty, and insecure remote endpoint rejection. **New CI pending**. No live authenticated integration, server-side context fixture implementation, full financial completion, or cash dispense. Credentials must be provisioned securely outside source control.
+
+## CI #435 — HTTP adapter test fix verified (2026-11-15)
+
+- [CI #435](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43689798318) **SUCCESS** at exact commit `9f703edaf19777b9a311b46c0314615d4a515d73` after fixing Mockito nested-stubbing and an extra parenthesis in `AtmAuthorizationHttpAdapterTest`.
+- The GitHub Actions workflow passed including the transaction-service test suite. This verifies the HTTP adapter's **mocked** contract cases, not an authenticated live call to Spec 06, production security, a completed financial `0210` response, or cash dispensing.
+- PR #4 remains open; trusted synthetic context provisioning, real cross-service integration and remaining Spec 07 network verification are outstanding.
