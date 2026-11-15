@@ -68,3 +68,9 @@
 - `AtmProfileSocketIntegrationTest.tc07003ActualLoopbackSocketAcceptsFragmentedAndCoalescedFrames` verifies two valid `0200` frames over an actual loopback TCP socket, including a deliberately split length prefix and consecutive frames.
 - `AtmProfileSocketIntegrationTest.tc07003ActualLoopbackSocketEnforcesReadTimeoutOnIncompleteFrame` verifies that a configured finite socket read timeout raises `SocketTimeoutException` when only one prefix byte arrives.
 - **Limitations:** This is loopback-only protocol framing, not a deployed TCP listener, TLS, network fault injection, service authorization integration or ATM simulation. Exact-head CI must pass before recording the tests as verified.
+
+## TC-07-007 executable loopback HTTP contract path — CI pending
+
+- `AtmFinancialHttpIntegrationTest.tc07007RealHttpTransportUsesTrustedContextAndSeparateAuthorizationMti` starts a loopback HTTP stub, calls `AtmFinancialDecisionHandler` with a validated `0200`, resolves an explicitly allowlisted synthetic terminal, and exercises `AtmAuthorizationHttpAdapter` over a real HTTP connection.
+- The stub checks the SYSTEM API-key header, separate internal `0100` authorization request, trusted synthetic account context, and responds with correlated `0110` decline; the handler must return `DECLINED` without changing the original financial MTI or claiming financial completion.
+- **Scope limit:** The server is a contract stub, **not the running Spec 06 fraud-service**. This verifies transport, payload and orchestration, not durable replay, persistence, role enforcement, or an end-to-end payment lifecycle. CI pending.
