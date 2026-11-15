@@ -189,3 +189,11 @@
 - Added three real PostgreSQL/Testcontainers tests covering age selection and repeat scans, finalized issuer exclusion and REVIEW preservation, and two concurrent scanners competing for one missing recovery row.
 - **CI PENDING**. Earlier #583 had 43 verified payment tests; expected count with this increment is 46.
 - **Not yet solved:** status eligibility semantics for DISPENSE/REVERSAL phases, cross-service outcome lookup, old schema migrations, runtime scheduling/security, process crash/restart and full lifecycle writer fencing. Existing payments with final authorization but unknown dispense/reversal are not in scope of this authorization-only backfill.
+
+
+## CI #585 — historical orphan authorization recovery registration verified (2026-11-15)
+
+- [CI #585](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43757152477) **SUCCESS** for exact code SHA `ff08ac701fc171a06fa47e28a5a8d5de3ba8cd86`. Change detection and Build, Test & Coverage succeeded; unrelated frontend/Terraform jobs were correctly skipped.
+- Verified the completed Maven job logs: `payment-integration-service` **46 tests executed, 0 failures, 0 errors, 0 skips**. `JdbcPaymentRecoveryRepositoryIntegrationTest`: **7/7**, including all three new PostgreSQL/Testcontainers orphan-backfill tests.
+- Verified age-gated and idempotent registration of historical PENDING records missing recovery work, exclusion of completed issuer responses and preservation of existing review rows, and concurrency-safe registration across competing scanners.
+- **Only recovery inspection work is registered.** No authorization/financial effects, automatic UNKNOWN resolution, operational scheduling, genuine JVM crash/restart, global lifecycle writer fencing, or dispense/reversal recovery is established by this CI run. LIFE-09-09 remains **PARTIAL**; PR #6 remains draft/unmerged. This evidence entry follows the tested source commit.
