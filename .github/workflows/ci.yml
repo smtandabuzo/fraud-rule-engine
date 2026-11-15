@@ -51,6 +51,7 @@ jobs:
               - 'fraud-common/**'
               - 'fraud-service/**'
               - 'transaction-service/**'
+              - 'payment-integration-service/**'
               - 'notification-service/**'
               - 'rule-service/**'
               - 'rules-engine/**'
