@@ -61,3 +61,13 @@
 - `HeadlessAtmScenarioRunner` sequences `0200/0210` submission, trusted fixture-gated synthetic dispense decision, and conditional `0420/0430` exchange only on simulated dispense failure.
 - `HeadlessAtmScenarioRunnerTest` verifies real loopback TCP messages on separate withdrawal and reversal protocol stubs; a decline and an unverified approval each block dispensing and reversal.
 - **Not proven:** Actual payment/fraud service execution, Spec 09 durable financial readiness and reversal effects, crash-safe replay/idempotency, physical cash dispensing or production security. No new CI result verified for this slice yet.
+
+## CI #480 — orchestrated TCP scenario and Mermaid workflow (2026-11-15)
+
+- [CI #480](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43712973223) **SUCCESS** at exact SHA `f1afb237ebf4b120ae1285871d94445c6e92aaa9`.
+- **All three jobs passed:** Build, Test & Coverage; Frontend Build & Tests; Terraform Format & Validate.
+- **TC-08-009-O:** `HeadlessAtmScenarioRunnerTest.tc08009OrchestratesApprovedSyntheticWithdrawalFailureAndCorrelatedReversal` exercises a single synthetic withdrawal `0200/0210`, fixture-gated dispense failure and correlated reversal `0420/0430` over actual loopback TCP protocol stubs.
+- **TC-08-003-O:** `HeadlessAtmScenarioRunnerTest.tc08003DeclinedWithdrawalNeverTriggersReversalOrDispense` confirms a declined response does not trigger dispense or reversal.
+- **TC-08-004-O:** `HeadlessAtmScenarioRunnerTest.tc08004UnverifiedReadinessBlocksDispenseAndReversal` confirms a protocol approval without separate trusted financial readiness cannot dispense or reverse.
+- **Assessor-facing diagram:** `docs/specs/08-headless-atm-simulator.md` now contains a GitHub-renderable Mermaid flowchart under `Synthetic ATM withdrawal and conditional reversal flow` documenting both loopback TCP exchanges and all safety decision branches.
+- **Exclusions:** The peer servers are protocol stubs, not an integrated Spec 06/09 service. No durable balance effects, reversal completion, crash recovery, live payment authorization, physical dispense or production transport security. TC-07-007 remains OPEN / PARTIAL by approved deferral.
