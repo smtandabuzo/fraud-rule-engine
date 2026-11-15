@@ -83,6 +83,26 @@ class InMemoryAtmScenarioReplayGuardTest {
         verify(runner, times(1)).run(any(), any(), any(), any());
     }
 
+    @Test void tc08006NewGuardInstanceDoesNotRetainReplayStateAcrossRestart() {
+        var runner = mock(HeadlessAtmScenarioRunner.class);
+        when(runner.run(any(), any(), any(), any())).thenReturn(completed());
+
+        var originalProcess = new InMemoryAtmScenarioReplayGuard(runner);
+        assertEquals(InMemoryAtmScenarioReplayGuard.Status.EXECUTED,
+                originalProcess.execute(scenario(1000), readiness(),
+                        AtmDispenseScenarioEngine.DispenseFixture.FAILURE, institutions()).status());
+
+        // A fresh instance models loss of process-local memory on restart.
+        var restartedProcess = new InMemoryAtmScenarioReplayGuard(runner);
+        assertEquals(InMemoryAtmScenarioReplayGuard.Status.EXECUTED,
+                restartedProcess.execute(scenario(1000), readiness(),
+                        AtmDispenseScenarioEngine.DispenseFixture.FAILURE, institutions()).status());
+
+        verify(runner, times(2)).run(any(), any(), any(), any());
+        // Explicitly demonstrates the unsafe cross-restart gap; this is NOT a
+        // passing durable-idempotency or safe-retry acceptance test.
+    }
+
     @Test void tc08006ConcurrentIdenticalRequestsExecuteOnlyOnceInSingleProcess() throws Exception {
         var runner = mock(HeadlessAtmScenarioRunner.class);
         AtomicInteger invoked = new AtomicInteger();
