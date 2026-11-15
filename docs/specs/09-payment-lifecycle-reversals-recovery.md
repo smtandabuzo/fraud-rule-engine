@@ -66,3 +66,11 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - Proposed independent [PostgreSQL DDL](../sql/09-payment-lifecycle-postgresql.sql) contains a synthetic composite request identity unique constraint, command fingerprint, separate state checks, unresolved-state index and version column. It is **not a production migration**.
 - Added two PostgreSQL/Testcontainers tests to exercise duplicate identity, rollback, re-opened connection durability, safety CHECK and compare-and-swap update.
 - **Important limitation:** no payment repository or transaction management code exists yet, and the query-level CAS is a test, not the running service implementation. Actual restart/recovery and conflict resolution remain OPEN.
+
+
+## First JDBC persistence implementation — CI pending
+
+- `JdbcPaymentLifecycleRepository` now accepts an externally supplied `DataSource`; records initial synthetic payment state with PostgreSQL uniqueness and SHA-256 canonical fingerprint **supplied by caller**, rejects conflicts, replays already recorded state, and updates one legal domain transition with optimistic-version CAS. It does **not** yet compute or authenticate the fingerprint.
+- Four new PostgreSQL/Testcontainers integration tests cover recorded replay from a distinct repository instance, conflicting replay payload/internal ID, stale writers and forged state jump prevention.
+- The database DDL remains independently applied in tests, not a production migration; there is no running service adapter or explicit connection to Spec 06/08 yet. Distinguish stored lifecycle state from actual funds movement, issuer authorization, cash dispensing or financial reversal.
+- **CI PENDING**; requirements LIFE-09-01/04/05 remain **PARTIAL**, not complete, until exact-head passing evidence plus required recovery/concurrency/security integrations.
