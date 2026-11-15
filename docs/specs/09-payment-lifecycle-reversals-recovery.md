@@ -111,3 +111,11 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - [CI #564](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43738942529), source SHA `aea99e5fba7569c06f9339ca8ea408b243d69859`: **SUCCESS**, 24 payment-integration-service tests executed with **0 failures, 0 errors and 0 skips**. All five ATM fraud policy unit tests and three PostgreSQL-backed fraud assessment persistence tests passed.
 - Verified synthetic behavior: fraud-approved request remains issuer-PENDING, FLAGGED/BLOCKED decline, unavailable/missing context persists UNKNOWN and prevents dispensing, and replayed existing payment does not re-invoke the injected fraud client.
 - **LIFE-09-02 remains PARTIAL.** No running authenticated ATM fraud-service adapter or enforceable elapsed-time budget; the existing merchant assessment endpoint must not be repurposed through fabricated merchant/MCC fields. Separate issuer authorization, replay recovery, actual JVM restart and financial effects remain open.
+
+
+## LIFE-09-03 independent simulated issuer increment — CI pending
+
+- `SyntheticIssuerAuthorization` decides 00/APPROVED or 51/DECLINED using a versioned **server-side synthetic funds fixture**, distinct from fraud approval. It does not model a bank account, hold, debit or issuer connectivity.
+- `SyntheticPaymentAuthorizationOrchestrator` combines the injected ATM fraud gate and the independent issuer fixture: fraud APPROVED is a necessary but not sufficient condition; it then persists the simulated issuer outcome before returning the response code. Fraud BLOCKED/FLAGGED/UNKNOWN never invoke the issuer. Missing funds fixture commits UNKNOWN; replay neither reinvokes gate nor issuer.
+- Added three unit and three PostgreSQL/Testcontainers tests; **CI pending**.
+- **Important unresolved LIFE-09-04/05 gap:** response code and fraud/issuer provenance are **not stored**; an identical replay returns the stored authorization state with **null response code** rather than recreating proof of the initial response. A previous PENDING record may reflect an interrupted attempt and requires recovery, not auto-approval. Persisted response/recovery and Spec 06 channel-aware integration must precede complete acceptance.
