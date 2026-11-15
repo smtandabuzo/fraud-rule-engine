@@ -157,3 +157,10 @@ These integration tests run against real Testcontainers PostgreSQL and target un
 | TC-09-005-INFLIGHT-ORCHESTRATOR | LIFE-09-04/05 | `SyntheticPaymentReplayCoordinatorIntegrationTest.tc09005OrchestratorReplayWaitReturnsOriginalIssuer00WithoutSecondCalls` | Duplicate orchestration waits for original committed code and does not call fraud/issuer fixture a second time. |
 
 **Scope:** Read-only database polling, opt-in bounded wait (0–5 seconds, poll 0–1 seconds). Existing three-argument orchestrator constructor retains immediate replay behavior; the five-argument constructor opts in. No distributed processing lease, ownership transfer, durable retry schedule, actual crash recovery, financial idempotency or high-load proof. The timeout returns unresolved PENDING, never approval. CI PENDING; #574 does not verify the new code.
+
+
+## CI verification checkpoint — #578 failed-jobs rerun
+
+[CI #578](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43744684442) failed in unrelated `fraud-service` Kafka Testcontainers startup on its first attempt; rerun of the failed job **SUCCESS** on exact source SHA `28edc1eb93a5d1d1924694a6653830a0f14d8f94`. Java logs show **37 payment module tests run, 0 failures/errors/skips**. TC-09-005-INFLIGHT-COMMIT, TC-09-005-INFLIGHT-DEADLINE and TC-09-005-INFLIGHT-ORCHESTRATOR are now **CI-VERIFIED** within bounded read-only database polling scope. Earlier CI PENDING claims are superseded by this checkpoint.
+
+No processing lease, external effect proof, actual process crash/restart, operator reconciliation or end-to-end ATM test has been verified.
