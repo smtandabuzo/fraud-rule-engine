@@ -66,6 +66,18 @@ class AtmAuthorizationHttpAdapterTest {
         assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN, adapter.authorize(INTENT, CONTEXT).status());
     }
 
+    @Test void tc07007TreatsIssuerUnavailableAndSystemErrorAsUnknown() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        var adapter = new AtmAuthorizationHttpAdapter(client, MAPPER, ENDPOINT, "SYNTHETIC-KEY", Duration.ofSeconds(2));
+        for (String code : new String[]{"91", "96"}) {
+            HttpResponse<String> unavailable = response(200,
+                    "{\\"mti\\":\\"0110\\",\\"stan\\":\\"123456\\",\\"retrievalReferenceNumber\\":\\"ABC123456789\\",\\"terminalId\\":\\"ATM00001\\",\\"responseCode\\":\\"" + code + "\\"}");
+            when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(unavailable);
+            assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN,
+                    adapter.authorize(INTENT, CONTEXT).status());
+        }
+    }
+
     @Test void tc07006RejectsInsecureRemoteEndpoint() {
         assertThrows(IllegalArgumentException.class,
                 () -> new AtmAuthorizationHttpAdapter(mock(HttpClient.class), MAPPER,
