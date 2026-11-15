@@ -42,10 +42,18 @@ class AtmFinancialDecisionHandlerTest {
     @Test void tc07007UnknownAuthorizationOutcomeCannotBeTreatedAsApproval() {
         AtmFinancialDecisionHandler handler = new AtmFinancialDecisionHandler(
                 terminal -> trustedContext(),
-                (intent, context) -> { throw new IllegalStateException("sensitive simulated identifier"); });
+                (intent, context) -> { throw new java.util.concurrent.CompletionException("sensitive simulated identifier", new java.io.IOException("timeout")); });
         var result = handler.evaluate(request());
         assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN, result.status());
         assertNull(result.authorizationReference());
+    }
+
+    @Test void tc07007ConflictingAuthorizationDoesNotBecomeUnknown() {
+        AtmFinancialDecisionHandler handler = new AtmFinancialDecisionHandler(
+                terminal -> trustedContext(),
+                (intent, context) -> { throw new IllegalStateException("conflicting replay"); });
+        var error = assertThrows(IllegalArgumentException.class, () -> handler.evaluate(request()));
+        assertFalse(error.getMessage().contains("conflicting replay"));
     }
 
     @Test void tc07007MissingTrustedContextRejectsBeforeAuthorization() {
@@ -57,7 +65,7 @@ class AtmFinancialDecisionHandlerTest {
                     return new AtmAuthorizationDecisionPort.Decision(
                             AtmAuthorizationDecisionPort.DecisionStatus.APPROVED, null);
                 });
-        assertThrows(NullPointerException.class, () -> handler.evaluate(request()));
+        assertThrows(IllegalArgumentException.class, () -> handler.evaluate(request()));
         assertEquals(0, calls.get());
     }
 }
