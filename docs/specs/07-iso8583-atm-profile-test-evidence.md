@@ -67,3 +67,11 @@
 - [CI #435](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43689798318) **SUCCESS** at exact commit `9f703edaf19777b9a311b46c0314615d4a515d73` after fixing Mockito nested-stubbing and an extra parenthesis in `AtmAuthorizationHttpAdapterTest`.
 - The GitHub Actions workflow passed including the transaction-service test suite. This verifies the HTTP adapter's **mocked** contract cases, not an authenticated live call to Spec 06, production security, a completed financial `0210` response, or cash dispensing.
 - PR #4 remains open; trusted synthetic context provisioning, real cross-service integration and remaining Spec 07 network verification are outstanding.
+
+## CI #453 — Spec 07 loopback transport and negative-path verification (2026-11-15)
+
+- [CI #453](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43693916737) **SUCCESS** at exact SHA `a329b79c34da8493fcf428b0258be26890403727`. Build, Test & Coverage, Frontend Build & Tests, and Terraform Format & Validate all passed.
+- **TC-07-003:** `AtmProfileSocketIntegrationTest.tc07003ActualLoopbackSocketAcceptsFragmentedAndCoalescedFrames` and `tc07003ActualLoopbackSocketEnforcesReadTimeoutOnIncompleteFrame` verify actual loopback TCP framing and bounded socket read timeout.
+- **TC-07-007:** `AtmFinancialHttpIntegrationTest.tc07007RealHttpTransportUsesTrustedContextAndSeparateAuthorizationMti` verifies handler → trusted fixture resolver → HTTP adapter → synthetic Spec 06 contract stub, with distinct `0200` and `0100` message semantics.
+- **TC-07-007 negative paths:** `AtmAuthorizationHttpAdapterTest.tc07007TimeoutAndInterruptedCallRemainUnknown`, `tc07007InvalidResponseAndTransientHttpStatusesRemainUnknown`, and `tc07007BadRequestRemainsExplicitRejection` verify safe handling of timeout, interruption, HTTP failures, malformed responses and explicit rejection.
+- **Exclusions:** This is not a live fraud-service integration, database replay test, production TCP/TLS listener, Spec 09 financial lifecycle or Spec 08 ATM dispense. Spec 07 integration acceptance remains partial.
