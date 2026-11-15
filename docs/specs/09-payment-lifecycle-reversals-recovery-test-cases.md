@@ -19,3 +19,13 @@
 - Spec 06 `TC-07-007` remains OPEN/PARTIAL by approved deferral. Spec 08 protocol stubs are **not** evidence of running Spec 09 processing.
 
 **Design constraint:** This first slice deliberately has no external I/O or financial effects. Never interpret statuses `APPROVED` or `CONFIRMED` as actual funds authorization or reversal. Update evidence only after CI checks exact commits.
+
+
+## TC-09-001-DB — Real PostgreSQL schema constraints and version CAS (CI pending)
+
+| Test ID | Requirement | Executable test | Expected |
+| --- | --- | --- | --- |
+| TC-09-001-DB-1 | LIFE-09-01/05 | `PaymentLifecycleSchemaIntegrationTest.tc09001SqlUniquenessRollbackAndRestartDurability` | Independently apply design DDL to ephemeral PostgreSQL; verify rollback removes uncommitted entry, composite request identity rejects duplicate, and committed row survives connection restart. **Does not restart the application/process.** |
+| TC-09-001-DB-2 | LIFE-09-01/04 | `PaymentLifecycleSchemaIntegrationTest.tc09001OptimisticVersionPreventsStaleTransitionAndStateConstraintsHold` | Invalid dispense without approved authorization rejected by database CHECK; first versioned update succeeds and stale update affects zero rows. |
+
+Tests require Docker/Testcontainers; JUnit skips when Docker is unavailable. A successful CI job alone is insufficient if integration tests are skipped. **No JDBC repository, service-level transaction, fingerprint computation, durable replay or payment outbox has been implemented.**
