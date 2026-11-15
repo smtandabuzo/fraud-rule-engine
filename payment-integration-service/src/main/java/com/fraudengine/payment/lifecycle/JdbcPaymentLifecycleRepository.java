@@ -115,6 +115,11 @@ public final class JdbcPaymentLifecycleRepository {
                 || !before.processingCode().equals(after.processingCode())
                 || after.version()!=before.version()+1)
             throw new IllegalArgumentException("Immutable payment identity or transition version changed");
+        // Do not accept a caller-constructed jump around the domain state machine.
+        // The repository must only commit a single legal transition.
+        SyntheticPaymentLifecycle expected = permittedTransition(before, after);
+        if (!expected.equals(after))
+            throw new IllegalArgumentException("Illegal lifecycle transition");
         try(Connection connection=dataSource.getConnection();
             PreparedStatement ps=connection.prepareStatement(UPDATE)){
             ps.setString(1,after.authorization().name());
@@ -136,6 +141,32 @@ public final class JdbcPaymentLifecycleRepository {
             if(ps.executeUpdate()!=1) throw new StalePaymentVersionException();
             return after;
         }
+    }
+
+
+    private static SyntheticPaymentLifecycle permittedTransition(
+            SyntheticPaymentLifecycle before, SyntheticPaymentLifecycle after) {
+        if (before.authorization() != after.authorization()) {
+            if (before.dispense() != after.dispense()
+                    || before.reversal() != after.reversal())
+                throw new IllegalArgumentException("Authorization transition cannot change other dimensions");
+            return before.resolveAuthorization(after.authorization());
+        }
+        if (before.dispense() != after.dispense()) {
+            if (before.reversal() != after.reversal())
+                throw new IllegalArgumentException("Dispense transition cannot also change reversal");
+            if (before.dispense() == SyntheticPaymentLifecycle.Dispense.NOT_STARTED
+                    && after.dispense() == SyntheticPaymentLifecycle.Dispense.PENDING)
+                return before.beginDispense();
+            return before.resolveDispense(after.dispense());
+        }
+        if (before.reversal() != after.reversal()) {
+            if (before.reversal() == SyntheticPaymentLifecycle.Reversal.NOT_REQUIRED
+                    && after.reversal() == SyntheticPaymentLifecycle.Reversal.PENDING)
+                return before.beginReversal();
+            return before.resolveReversal(after.reversal());
+        }
+        throw new IllegalArgumentException("No lifecycle state transition");
     }
 
     private static Optional<Stored> selectIdentity(Connection c, SyntheticPaymentLifecycle value)
