@@ -84,3 +84,10 @@ Tests require Docker/Testcontainers; JUnit skips when Docker is unavailable. A s
 | TC-09-002-DB-C | LIFE-09-02/04 | `SyntheticPaymentFraudAssessmentServiceIntegrationTest.tc09002MissingTrustedContextNeverCallsFraudClientAndPersistsUnknown` | Missing context persists UNKNOWN and never calls fraud client. |
 
 **Limitations:** `SyntheticAtmFraudGate.Client` is a typed **future channel-aware ATM assessment interface**, not an implementation of the proposed Spec 06 v2 HTTP service. The legacy merchant API requires merchant/MCC fields and cannot be reused without fabricating context. The supplied timeout parameter is validated but **not an enforced wall-clock deadline**; an eventual network implementation must enforce connect/request/response and overall deadline. Fraud APPROVED leaves payment PENDING and replay does not reassess; without durable fraud assessment evidence and reconciliation, this can require operator intervention. No issuer-simulator call, real account lookup, funds movement, reversal or end-to-end TCP integration. CI PENDING.
+
+
+## CI verification checkpoint — #564
+
+[CI #564](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43738942529) **SUCCESS**, exact tested source SHA `aea99e5fba7569c06f9339ca8ea408b243d69859`. All **24 payment-integration-service tests executed, 0 failures/errors/skips**. The eight LIFE-09-02 tests TC-09-002-GATE-A/D/U/V/I and TC-09-002-DB-A/D/C are **CI-VERIFIED within the synthetic injected-client scope**, including three real PostgreSQL-backed integration tests. Earlier `CI PENDING` labels in those sections describe pre-verification state and are superseded here.
+
+The test results do **not** evidence a running versioned ATM fraud assessment API, enforced timeout, authenticated trusted-context provenance, real issuer authorization, funds movement, process termination/restart or recovery scheduling. Overall LIFE-09-02 and Spec 09 stay PARTIAL.
