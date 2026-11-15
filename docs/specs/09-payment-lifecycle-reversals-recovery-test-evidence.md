@@ -137,3 +137,12 @@
 - Three new PostgreSQL/Testcontainers tests cover observing a distinct connection's committed 00, keeping PENDING/null after deadline, and orchestrator duplicate waiting for 00 without duplicate injected fraud/issuer calls.
 - **CI PENDING:** no claim of execution or passing until exact-source logs are inspected.
 - **Limits:** this is **not** crash recovery or a processing lease. Timeouts and interrupted readers remain unresolved; there is no retry ownership election, durable recovery metadata or persisted external side-effect receipt. No issuer or fraud production adapter.
+
+
+## CI #578 rerun — in-flight bounded replay verified (2026-11-15)
+
+- [CI #578](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43744684442), exact tested code SHA `28edc1eb93a5d1d1924694a6653830a0f14d8f94`. First attempt FAILED before payment module due to pre-existing fraud-service Kafka Testcontainers startup error `sh: /tmp/testcontainers_start.sh: Text file busy` (container exit 126); no Spec 09 test verdict could be inferred from that attempt.
+- The explicitly requested **failed-jobs rerun SUCCEEDED** without application code changes. Detect changed areas and Java Build, Test & Coverage passed; unrelated frontend/Terraform skipped.
+- Inspected completed retry Java job `132912088410` Maven logs: `payment-integration-service` **37 tests executed, 0 failures, 0 errors, 0 skipped**. `SyntheticPaymentReplayCoordinatorIntegrationTest` **3/3**, real PostgreSQL/Testcontainers execution.
+- Verified the new bounded read-only in-flight replay behavior: committed issuer 00 becomes visible across connections, unchanged PENDING/null is returned at a deadline when original hasn't completed, duplicate orchestrator replays the original stored code without re-invoking fraud/issuer ports.
+- **Limits:** Not an application JVM restart, process-death recovery lease, exactly-once payment side effect, production network replay or live fraud/issuer call. LIFE-09-05 and LIFE-09-09 remain PARTIAL; PR #6 remains draft/unmerged. This is an evidence-only commit after tested source SHA.
