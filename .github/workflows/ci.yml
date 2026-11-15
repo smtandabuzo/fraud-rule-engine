@@ -3,10 +3,15 @@ name: CI
 # Selective CI:
 # - Every push checks only files changed by that push (not the whole open PR).
 # - Opening/reopening a PR or marking it ready runs against the PR's complete diff.
-# - Documentation-only changes perform only lightweight change detection.
+# - Documentation-only pushes start no run, avoiding cancellation of code verification.
 # - Manual workflow_dispatch verifies all three jobs.
 on:
   push:
+    # Pure documentation commits must not cancel a still-running Java CI run.
+    # Workflow files and application sources always remain eligible for CI.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
     branches: [main]
     types: [opened, reopened, ready_for_review]
