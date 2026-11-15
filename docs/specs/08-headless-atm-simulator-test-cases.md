@@ -58,3 +58,14 @@
 | TC-08-004-O | `HeadlessAtmScenarioRunnerTest.tc08004UnverifiedReadinessBlocksDispenseAndReversal` | `0210/00` without separately trusted financial readiness cannot trigger simulated dispense or reversal. |
 
 **Implementation:** `HeadlessAtmScenarioRunner` orchestrates the existing bounded loopback TCP clients and dispense decision policy, without automatic retry, event logging, persistence or live payment-service integrations. All new tests use synthetic protocol servers, not Spec 06/09 services. **Status: CI PENDING**; TC-07-007 remains OPEN/PARTIAL with approved cross-service deferral.
+
+## TC-08-006 — In-process replay and duplicate-request guard (CI pending)
+
+| Case | Executable test | Expected result |
+| --- | --- | --- |
+| TC-08-006-R | `InMemoryAtmScenarioReplayGuardTest.tc08006ExactReplayReturnsStoredOutcomeWithoutSecondSideEffect` | Repeating the exact scenario returns stored result with `REPLAYED`; the runner is invoked once. |
+| TC-08-006-C | `InMemoryAtmScenarioReplayGuardTest.tc08006ConflictingIdentityCannotExecuteAnotherScenario` | Reusing terminal/RRN/STAN with a changed amount or dispense fixture returns `CONFLICT`, with no second runner call. |
+| TC-08-006-U | `InMemoryAtmScenarioReplayGuardTest.tc08006UnexpectedFailureRemainsUnresolvedWithoutAutomaticRetry` | An unexpected failure after reservation produces `UNRESOLVED`; an exact replay does not re-execute potentially completed external effects. |
+| TC-08-006-P | `InMemoryAtmScenarioReplayGuardTest.tc08006ConcurrentIdenticalRequestsExecuteOnlyOnceInSingleProcess` | Eight concurrent identical submissions execute the single runner once; seven return a stored replay. |
+
+**Implementation:** `InMemoryAtmScenarioReplayGuard` reserves terminal/RRN/STAN identity before invoking the already implemented single-attempt `HeadlessAtmScenarioRunner`; the same identity with different input is rejected. **It is an optional wrapper, not yet wired into a runnable scenario entrypoint.** Its synchronized map guards one JVM only, does not survive restart and offers no multi-instance guarantee, durable ledger or recovery of `UNRESOLVED` attempts. Cross-service durable replay and duplicate financial-effect prevention remain Spec 09 responsibilities. Tests are committed but exact-head CI is pending.
