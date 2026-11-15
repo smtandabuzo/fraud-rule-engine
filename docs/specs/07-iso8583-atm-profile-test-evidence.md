@@ -38,3 +38,8 @@
 
 - [CI #408](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43683775742) **SUCCESS** at exact SHA `353d85e50fcf5f4b3babd06c4d902758e1b46a1c`. TC-07-004 extended malformed profile and TC-07-005 protocol response-correlation assertions passed as part of repository CI.
 - New TC-07-006 `AtmProfilePrivacyTest` tests reject unsupported PAN/track/PIN data elements and ensure malformed profile/stream error messages do not echo synthetic identifiers or raw payload. **Not included in #408**; new CI pending. No blanket logging privacy or real TCP timeout certification.
+
+## CI #411 and distinct MTI contract — 2026-11-15
+
+- [CI #411](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43684404974): **SUCCESS** at exact SHA `ce601cc620cac9c7d399297ae45cdce10f846027`. TC-07-006 privacy negative tests included. Socket timeouts, full structured-log audit and live network fault-injection remain unverified.
+- Accepted architecture: preserve Spec 06 `0100/0110` authorization and Spec 07 `0200/0210` financial MTIs as separate message contracts. A financial handler may reuse authorization decisions through a typed internal dependency, not wire-MTI rewriting. TC-07-007 implementation and end-to-end acceptance remain pending.
