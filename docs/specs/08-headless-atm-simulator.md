@@ -1,7 +1,7 @@
 # Task 08: Headless ATM Simulator
 
 ## Status
-- Design baseline recorded 2026-11-13. **Current status: PARTIAL / OPEN, synthetic protocol demonstration verified through CI #512** (SHA `51a9409f8ed902d1f2f4c53c4ade3b28011ce6fd`). Further documentation commits require their own CI verification. See the separate test catalogue and evidence register.
+- Design baseline recorded 2026-11-13. **Current status: PARTIAL / OPEN, synthetic protocol demonstration.** CI #512 verified the seeded scenario matrix at SHA `51a9409f8ed902d1f2f4c53c4ade3b28011ce6fd`. CI #517 independently passed at SHA `a414ed343167eb3d1f71556015654970837bbe67` (Java tests and selective CI: change detection/Java passed; frontend/Terraform skipped). Later documentation-only commits require evidence of their own workflow outcome and cannot be represented as code-test passes. See the separate test catalogue and evidence register.
 - Runnable Java CLI `HeadlessAtmSimulatorCli` and reusable components live in `transaction-service` under `com.fraudengine.transaction.iso8583`. A separately packaged simulator service and actual payment integration listener are **not implemented**.
 - Builds on merged Spec 07 demonstration ISO 8583 codec/framing (PR #4); Spec 09 remains the owner of payment posting, durable withdrawal lifecycle and reversal effects.
 - **Cross-spec dependency:** TC-07-007 remains OPEN / PARTIAL with explicit owner-approved deferral of running Spec 06 integration. Revisit before integrated ATM/payment demo acceptance.
@@ -25,6 +25,18 @@
 **Remaining independent work:** the synthetic telemetry and seeded scenario matrix have passed CI. Review the runnable demonstration's usability, validate the closure gate's privacy/audit evidence scope, and reconcile any operational limitations before a proposed narrowed acceptance. Full log-retention/access-control policies and independent sink-failure alerting remain operational/deployment work. **Integration-owned work:** actual running payment/fraud listener, Spec 09 durable financial readiness/reversal/recovery and cross-restart idempotency; TC-07-007 running Spec 06 integration remains OPEN/PARTIAL with approved deferral.
 
 **Merge gate:** This review is not approval to merge. Any acceptance with explicit deferred requirements must identify the owner, risk and target cross-spec gate; the user must separately approve PR #5 merge.
+
+## Final scoped acceptance review — 2026-11-15
+
+**Recommendation: eligible for owner review as a synthetic-only protocol demonstration; full Spec 08 remains OPEN/PARTIAL.** CI #517 ([run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43722983241)) passed for exact code SHA `a414ed343167eb3d1f71556015654970837bbe67`, including the added seed-boundary test. Its `Detect changed areas` and `Build, Test & Coverage` jobs passed; frontend and Terraform were intentionally skipped. Earlier full CI #512 verifies the five-scenario matrix, and #506 verifies telemetry tests.
+
+**Scoped synthetic acceptance results (not claims of actual money movement):**
+- **PASS / synthetic-only:** deterministic framed `0200`; loopback `0200/0210` response parsing; decline/unknown block; explicit synthetic-readiness gating; simulated dispense success/failure; conditional correlated `0420/0430` protocol exchange; identity validation; same-process duplicate replay/conflict protection; allowlisted JSON telemetry; seeded fixture matrix and seed-boundary validity.
+- **LIMITED:** reversal code `0430/00` is only `ACKNOWLEDGED_UNVERIFIED`; no proof of financial reversal. Same-JVM replay guard is volatile; the test demonstrating state loss across restart is **not** a durable recovery PASS. CLI uses explicit arguments; seeded catalogue is exercised by tests but is not a CLI seed option.
+- **OPEN / external integration:** ATM-08-02 running payment integration listener; ATM-08-04 authoritative, persisted financial readiness; ATM-08-05 durable reversal/settlement effects and reconciliation; ATM-08-06 crash-safe and distributed idempotency/recovery; ATM-08-07 trusted account/customer/terminal-country mapping; end-to-end running fraud/payment services and persisted DE90 lifecycle correlation. Spec 09 owns financial processing/recovery; Spec 06 running-service integration remains deferred under **TC-07-007 (OPEN/PARTIAL)**.
+- **OPEN / operational maturation:** durable/auditable log retention, access governance, independent telemetry-sink-failure alerting, production transport and environment. Existing telemetry tests verify the allowlisted event component, **not** all MDC, infrastructure-side or third-party logging paths.
+
+**Review-only decision:** Do not mark full Spec 08 COMPLETE and do not merge PR #5 without explicit owner approval of the narrowed protocol-only scope and its accepted integration deferrals. This record is an acceptance review, not a claim of integrated financial correctness.
 
 ## Scope and requirements
 - **ATM-08-01** Build deterministic synthetic ATM withdrawal requests using exact ISO 8583:1987 project profile, including TCP length prefix, binary bitmap, supported fields and explicit terminal configuration.
