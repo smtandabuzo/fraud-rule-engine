@@ -66,3 +66,27 @@ CREATE INDEX IF NOT EXISTS payment_lifecycle_unresolved_idx
 -- Future expansion: separate durable reversal-attempt/correlation ledger with
 -- DE90/trusted acquiring-forwarding context, recovery scheduling/leases and
 -- payment-owned transactional outbox. Do not infer these from this table.
+
+-- LIFE-09-09: payment-owned recovery work queue; review/test DDL, not deployed.
+-- A lease grants exclusive permission to inspect/reconcile, NOT permission to repeat
+-- any external authorization, debit, reversal or dispense effect.
+CREATE TABLE IF NOT EXISTS payment_recovery_work (
+    payment_id UUID PRIMARY KEY REFERENCES payment_lifecycle(payment_id),
+    phase VARCHAR(16) NOT NULL CHECK (phase IN ('AUTHORIZATION','DISPENSE','REVERSAL')),
+    status VARCHAR(16) NOT NULL DEFAULT 'READY'
+        CHECK (status IN ('READY','LEASED','REVIEW','RESOLVED')),
+    lease_token UUID NULL,
+    lease_until TIMESTAMPTZ NULL,
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_check_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    evidence_reference VARCHAR(128) NULL,
+    last_error_category VARCHAR(32) NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT payment_recovery_lease_consistency
+        CHECK ((status = 'LEASED' AND lease_token IS NOT NULL AND lease_until IS NOT NULL)
+            OR (status <> 'LEASED' AND lease_token IS NULL AND lease_until IS NULL))
+);
+CREATE INDEX IF NOT EXISTS payment_recovery_claim_idx
+    ON payment_recovery_work(status, next_check_at, lease_until)
+    WHERE status IN ('READY','LEASED');
