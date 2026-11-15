@@ -48,8 +48,14 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
 
         // Replays must use persisted state and NEVER repeat external gate/funds work.
         // A PENDING replay might be an in-flight or crashed request; it is NOT approval.
-        if (gate.submissionStatus() == JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED
-                || gate.fraudOutcome() != SyntheticAtmFraudGate.Outcome.CONTINUE_TO_SIMULATED_ISSUER)
+        if (gate.submissionStatus() == JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED) {
+            var recorded = payments.findRecordedAuthorization(current.paymentId())
+                    .orElseThrow(JdbcPaymentLifecycleRepository.StalePaymentVersionException::new);
+            // Never synthesize issuer DE39 from a decline that may have come from the fraud gate.
+            return new Result(gate.submissionStatus(), recorded.payment(),
+                    recorded.issuerResponseCode());
+        }
+        if (gate.fraudOutcome() != SyntheticAtmFraudGate.Outcome.CONTINUE_TO_SIMULATED_ISSUER)
             return new Result(gate.submissionStatus(), current, null);
 
         SyntheticIssuerAuthorization.Decision decision;
@@ -69,8 +75,7 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
         }
 
         // Do not send response code 00/51 before the final state is committed.
-        current = payments.resolveAuthorization(current.paymentId(), current.version(),
-                decision.authorization());
-        return new Result(gate.submissionStatus(), current, decision.responseCode());
+        var recorded = payments.saveIssuerDecision(current.paymentId(), current.version(), decision);
+        return new Result(gate.submissionStatus(), recorded.payment(), recorded.issuerResponseCode());
     }
 }
