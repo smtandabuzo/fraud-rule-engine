@@ -196,3 +196,14 @@ Existing 4 `JdbcPaymentRecoveryRepositoryIntegrationTest` cases have been update
 ## CI verification checkpoint — #583
 
 [CI #583](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43755765485) **SUCCESS** on source SHA `6eba30579749f5d36fe532ac14657a2b0a7bae66`: **43 payment-integration-service tests executed, 0 failures/errors/skips**. TC-09-009-ATOMIC-COMMIT and TC-09-009-ATOMIC-ROLLBACK are now **CI-VERIFIED**, along with 4 existing lease tests after automatic registration changes. Previous `CI PENDING` is superseded. Legacy orphan backfill, full payment writer fencing, genuine JVM crash/restart and authoritative outcome reconciliation remain OPEN.
+
+
+## TC-09-009-ORPHAN — historical orphaned-payment recovery registration (CI PENDING)
+
+| Test ID | Requirement | Executable test | Expected result |
+| --- | --- | --- | --- |
+| TC-09-009-ORPHAN-AGE | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009BackfillFindsOnlyOldOrphanedPendingPaymentsAndIsIdempotent` | Old PENDING payment with missing recovery row is registered once after a configurable age; fresh record is not selected; work is claimable for inspection. |
+| TC-09-009-ORPHAN-SAFE | LIFE-09-09/04 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009BackfillExcludesCompletedIssuerAndPreservesExistingReview` | Existing REVIEW rows unchanged, finalized 00 issuer payment not registered. |
+| TC-09-009-ORPHAN-RACE | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009ConcurrentBackfillScannersCannotDoubleRegisterOrphan` | Two concurrent scanners cannot create duplicate recovery work for the same payment. |
+
+New `JdbcPaymentRecoveryRepository.registerOrphanedAuthorizations(Duration minimumAge, int maxBatch)` performs bounded (1–500) PostgreSQL candidate selection under `FOR UPDATE OF p SKIP LOCKED` with ON CONFLICT DO NOTHING. It selects only existing PENDING/UNKNOWN authorization records with no issuer code and no recovery row. A lease permits only inspection, never repeating a downstream effect. **CI PENDING**; prior #583 verified only 43 tests, not these 3. No automated scheduling, operator authorization, live source reconciliation or actual process crash test has been implemented.
