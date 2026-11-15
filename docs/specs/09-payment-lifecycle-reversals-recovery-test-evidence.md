@@ -45,3 +45,11 @@
 - Other module test summaries from the same build: `fraud-service` 320 tests (0 failures/errors, 1 skipped); `transaction-service` 80 tests (0 failures/errors, 1 skipped); `api-gateway` 20 tests (0 failures/errors/skips). The two skips are outside Spec 09.
 - **Scoped verification:** Java model transitions, JDBC insert/replay and conflict rejection, PostgreSQL unique/constraint enforcement, transaction rollback, persisted read from new connection, version-CAS stale writer prevention and forged state jump rejection. These tests do not establish a real process crash/restart, multi-instance stress safety, production DDL rollout, legitimate fingerprint generation, payment/issuer balance posting, payment outbox, live fraud/ISO integration or a persisted reversal-attempt ledger.
 - This entry is committed after the tested source SHA as a **documentation-only evidence delta**. The exact-source tests are covered by #549; documentation-only changes should not be mistaken for a second build of a later SHA. Spec 09 remains **OPEN / PARTIAL**, PR #6 remains unmerged.
+
+
+## Canonical command and service increment — CI PENDING
+
+- Added `SyntheticPaymentCommand` with validated synthetic ISO-profile inputs, length-delimited domain-separated UUID identity and SHA-256 request fingerprint. The computed fingerprint covers amount, processing code and currency, while the stable identity covers terminal, RRN, STAN and DE7.
+- Added `SyntheticPaymentCommandService` with `submit`, persisted read, and authorization/dispense/reversal transitions. The JDBC repository enforces legal transitions and compares expected committed version; no network listener or real financial effect.
+- Added three pure command unit tests and two PostgreSQL/Testcontainers service integration tests. These are **not yet verified** at a passing source SHA; subsequent CI evidence will record failures/skips/counts.
+- **Limits:** authenticated/trusted command provenance, cross-process crash recovery, true contention/load testing, external fraud/issuer orchestration, DE90 reversal attempts, and payment-owned outbox all remain unimplemented.
