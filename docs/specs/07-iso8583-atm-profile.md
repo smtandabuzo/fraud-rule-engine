@@ -1,17 +1,18 @@
 # Task 07: ISO 8583 ATM Demonstration Profile
 
 ## Status and scope
-- **Design baseline:** ISO 8583:1987 **project-specific demonstration profile**; finalized as the proposed implementation contract, subject to user approval of the profile.
+- **Design baseline:** ISO 8583:1987 **project-specific demonstration profile**, implemented as a synthetic-only codec, framing library and authorization-decision boundary; profile acceptance and PR merge remain subject to review.
 - **Not** a certification of interoperability with a bank switch, Postilion, NDC/Diebold, or a full ISO 8583 standard implementation.
-- **Modules:** proposed `payment-integration-service` and headless ATM simulator.
-- **No implementation or tests yet.**
+- **Implemented module:** `transaction-service` (`com.fraudengine.transaction.iso8583`); no standalone `payment-integration-service` or headless ATM simulator is deployed.
+- **Verification:** CI #453 SUCCESS on `a329b79c34da8493fcf428b0258be26890403727`; CI #454 SUCCESS on the subsequent evidence-only commit `d9c12a7b4c9cc80e96a96552d34c09a44436eed0`. See the test catalogue and test-evidence document.
+- **Current limitations:** The HTTP test targets a loopback Spec 06 contract stub, not the running fraud service; no production TCP listener, authenticated end-to-end persistence/replay validation, ATM dispense or financial posting/reversal effects.
 
 ## Transport and encoding (explicit project choices)
 - TCP stream with unsigned **2-byte big-endian length prefix** (length excludes prefix).
 - Message body: **4 ASCII digits MTI**, then **8-byte binary primary bitmap**, followed by data elements in ascending order.
 - Support a secondary bitmap **only when DE90 is present**; reject other unsupported secondary data elements.
 - Data elements are ASCII numeric or ASCII alphanumeric unless specified; fixed-length fields padded/validated per field contract.
-- Variable length data elements use **2 ASCII digits length (LLVAR)**; no PAN or track data in the v1 profile.
+- **Current v1 field set is fixed-length only.** No LLVAR field is defined or implemented. A future LLVAR extension would require an explicit field contract, implementation and tests; no PAN or track data is supported.
 - Strict maximum frame size, read timeout and malformed-frame rejection; never log raw frames.
 - Demo transport is not encrypted by this profile; use loopback/isolated test environment. A deployed network would require an approved transport-security design.
 
@@ -58,6 +59,8 @@ DE90 institution IDs are **profile-defined synthetic identifiers**, consistently
 - Use bounded timeouts, frame length limits, validation, masked structured logs, no raw sensitive payload logging.
 
 ## Acceptance criteria
+
+**Verification snapshot:** Codec/bitmap/DE90 format, framing (including loopback socket timeout), malformed input, protocol correlation, privacy exception handling and synthetic authorization-boundary tests are CI verified. Cross-service persistence/replay, production listener security and payment/ATM lifecycle remain outside the verified slice. The checklist below is the original target contract, not a declaration that all items are complete; see the test catalogue for per-case status.
 - [ ] Golden-message encode/decode tests for all four MTIs.
 - [ ] Primary/secondary bitmap and DE90 round-trip tests.
 - [ ] Length-prefix fragmentation/coalescing tests on TCP.
@@ -75,7 +78,7 @@ DE90 institution IDs are **profile-defined synthetic identifiers**, consistently
 
 ## Implementation kickoff and cross-spec ownership gate — 2026-11-14
 
-**Starting baseline:** Spec 06 PR #3 merged into `main` at `0d94045d622b31c1716e642b375a702470ceaa42`. This specification proceeds on branch `spec/07-iso8583-atm-profile`. The earlier text 'no implementation or tests yet' remains accurate at kickoff; this appendix is design/test planning, not a claim of executable functionality.
+**Starting baseline:** Spec 06 PR #3 merged into `main` at `0d94045d622b31c1716e642b375a702470ceaa42`. This specification proceeds on branch `spec/07-iso8583-atm-profile`. The kickoff baseline had no implementation or tests; later sections and the current status above supersede that historical state.
 
 **Spec 07 owns:** strict project-specific binary-bitmap/ASCII-field codec, 2-byte big-endian TCP framing, supported MTI/DE profile validation, correlated 0200/0210 and 0420/0430 message contracts, bounded frame and read timeouts, rejection of unsupported fields, safe synthetic-only diagnostics. Implement the smallest testable protocol library and loopback transport adapter before any ATM state machine.
 
