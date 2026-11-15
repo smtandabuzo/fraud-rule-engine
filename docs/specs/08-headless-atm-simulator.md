@@ -60,6 +60,32 @@ Real ATM devices, proprietary device protocols, PIN processing, cardholder data,
 
 ## Implementation slice 5 — single-attempt orchestrated synthetic ATM scenario
 
+
+### Synthetic ATM withdrawal and conditional reversal flow
+
+The following flowchart corresponds to `HeadlessAtmScenarioRunner` and its loopback TCP tests. The `0210` and `0430` responses come from **synthetic protocol stubs in the tests**, not a deployed payment switch or an integrated Spec 06/09 service.
+
+```mermaid
+flowchart TD
+    A["Synthetic ATM scenario"] --> B["Withdrawal request (0200)"]
+    B -->|"Loopback TCP — Spec 07 framing"| C["Withdrawal response (0210)"]
+    C --> D{"Response correlated and approved?"}
+    D -->|"Declined or unknown"| E["No dispensing; no reversal"]
+    D -->|"Approved — protocol response only"| F{"Trusted financial readiness confirmed and correlated?"}
+    F -->|"No, missing or mismatched"| G["No dispensing; no reversal"]
+    F -->|"Yes — explicit synthetic fixture"| H{"Simulated dispense outcome"}
+    H -->|"Success"| I["Simulated dispense success; no reversal"]
+    H -->|"Failure"| J["Reversal advice (0420)"]
+    J -->|"Loopback TCP — Spec 07 framing"| K["Reversal response (0430)"]
+    K --> L{"Response correlated and code 00?"}
+    L -->|"Yes"| M["ACKNOWLEDGED_UNVERIFIED — not a durable financial reversal"]
+    L -->|"Explicit rejection"| N["REJECTED — reversal unresolved"]
+    L -->|"Timeout, malformed or mismatched"| O["UNKNOWN — reversal unresolved"]
+```
+
+**Safety and responsibility boundaries:** A `0210/00` alone never authorizes dispensing: the scenario requires a separately supplied, matching trusted synthetic financial-readiness fixture. A `0430/00` confirms only a correlated protocol acknowledgement; it does not establish durable reversal, restoration of funds, or withdrawal completion. Financial lifecycle and reversal business effects belong to Spec 09. Live Spec 06 integration remains deferred under OPEN/PARTIAL TC-07-007.
+
+
 - `HeadlessAtmScenarioRunner` combines `HeadlessAtmTcpClient`, `AtmDispenseScenarioEngine` and `AtmDispenseFailureReversalClient`. It first sends `0200` and validates `0210`, checks a separate trusted synthetic financial-readiness fixture, and sends `0420` only if deterministic simulated dispensing fails.
 - Three test methods cover full loopback protocol-stub orchestration, decline/no-dispense/no-reversal and approved-but-unconfirmed/no-dispense/no-reversal. The `0430/00` result remains **ACKNOWLEDGED_UNVERIFIED**, not durable reversal completion.
 - **Still missing:** a runnable independent simulator application, an actual integrated payment listener/Spec 06–09 workflow, persistent scenario/reversal state, crash-safe replay/retries, operational redacted telemetry, and robust malformed/disconnect/restart scenarios. This is an isolated synthetic protocol demonstration, not production payment processing. CI pending.
