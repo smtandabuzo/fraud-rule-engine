@@ -191,3 +191,8 @@ No processing lease, external effect proof, actual process crash/restart, operat
 | TC-09-009-ATOMIC-ROLLBACK | LIFE-09-01/09 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09009FailedRecoveryRegistrationRollsBackNewPaymentCreation` | Missing recovery table causes the entire payment create transaction to roll back; after restoring schema identical command can create both records. |
 
 Existing 4 `JdbcPaymentRecoveryRepositoryIntegrationTest` cases have been updated to assert recovery work already exists on payment creation, rather than registering it again. This is **application repository transaction atomicity only**, not evidence of actual JVM process kill/restart, recovery for legacy orphan payments, or payment lifecycle writer fencing. New tests and updated regression tests are **CI PENDING**.
+
+
+## CI verification checkpoint — #583
+
+[CI #583](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43755765485) **SUCCESS** on source SHA `6eba30579749f5d36fe532ac14657a2b0a7bae66`: **43 payment-integration-service tests executed, 0 failures/errors/skips**. TC-09-009-ATOMIC-COMMIT and TC-09-009-ATOMIC-ROLLBACK are now **CI-VERIFIED**, along with 4 existing lease tests after automatic registration changes. Previous `CI PENDING` is superseded. Legacy orphan backfill, full payment writer fencing, genuine JVM crash/restart and authoritative outcome reconciliation remain OPEN.
