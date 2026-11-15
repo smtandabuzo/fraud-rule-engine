@@ -164,3 +164,15 @@ These integration tests run against real Testcontainers PostgreSQL and target un
 [CI #578](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43744684442) failed in unrelated `fraud-service` Kafka Testcontainers startup on its first attempt; rerun of the failed job **SUCCESS** on exact source SHA `28edc1eb93a5d1d1924694a6653830a0f14d8f94`. Java logs show **37 payment module tests run, 0 failures/errors/skips**. TC-09-005-INFLIGHT-COMMIT, TC-09-005-INFLIGHT-DEADLINE and TC-09-005-INFLIGHT-ORCHESTRATOR are now **CI-VERIFIED** within bounded read-only database polling scope. Earlier CI PENDING claims are superseded by this checkpoint.
 
 No processing lease, external effect proof, actual process crash/restart, operator reconciliation or end-to-end ATM test has been verified.
+
+
+## TC-09-009 — recovery inspection lease and fenced review (CI PENDING)
+
+| ID | Requirement | Executable test | Expected |
+| --- | --- | --- | --- |
+| TC-09-009-CLAIM | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009CompetingWorkersCannotClaimOneUnexpiredLeaseTwice` | Two independent PostgreSQL workers competing for one row: exactly one current lease; registration idempotent. |
+| TC-09-009-FENCE | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009ExpiredLeaseCanBeReclaimedButStaleTokenIsFenced` | Expired lease replaced by distinct token/attempt count; stale worker cannot mark work REVIEW; current lease can. |
+| TC-09-009-COMMITTED | LIFE-09-04/09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009CompletedAuthorizationCannotBeClaimedOrReopened` | A committed issuer 00 cannot be claimed or marked unresolved by an existing lease; prior response intact. |
+| TC-09-009-UNKNOWN | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009RecoveryNeverReauthorizesAnUnknownPayment` | Recovery inspection of UNKNOWN does not reauthorize/dispense; claim only flags for manual/source review. |
+
+**Scope:** Durable PostgreSQL recovery work queue, database-time lease, `SKIP LOCKED` claims and stale-token fencing for the **review disposition only**. No external operation or automated retry is triggered by recovery claims. The row is separately registered after payment creation, so a crash between payment INSERT and registration leaves it unregistered until a future backfill/reconciliation scan. No lease-aware guard exists yet on the legacy payment transition methods, so the token is **not** global fencing of all payment writers. The workload is AUTHORIZATION-only, not dispense/reversal. Tests are CI PENDING.
