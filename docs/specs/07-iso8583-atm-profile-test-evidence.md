@@ -43,3 +43,8 @@
 
 - [CI #411](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43684404974): **SUCCESS** at exact SHA `ce601cc620cac9c7d399297ae45cdce10f846027`. TC-07-006 privacy negative tests included. Socket timeouts, full structured-log audit and live network fault-injection remain unverified.
 - Accepted architecture: preserve Spec 06 `0100/0110` authorization and Spec 07 `0200/0210` financial MTIs as separate message contracts. A financial handler may reuse authorization decisions through a typed internal dependency, not wire-MTI rewriting. TC-07-007 implementation and end-to-end acceptance remain pending.
+
+## CI #417 and pending decision-port integration — 2026-11-15
+
+- [CI #417](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43684979750): **SUCCESS** at `96e517367ed9c3662873590951fcbd8d7e4915d7`. Typed financial-intent extraction verified; authorization and financial MTIs remain separate.
+- Subsequent `AtmAuthorizationDecisionPort`, `AtmFinancialDecisionHandler`, and `AtmFinancialDecisionHandlerTest` are **CI pending**. They use a test double for the authorization port; no invocation of the real Spec 06 durable service yet. Decision handler returns UNKNOWN on a thrown authorization-port runtime failure, never approval; missing trusted context is rejected before invoking authorization. No 0210 financial completion, withdrawal posting or dispense behavior implemented.
