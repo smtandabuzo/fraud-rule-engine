@@ -193,3 +193,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 
 - [CI #583](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43755765485) **SUCCESS**, code SHA `6eba30579749f5d36fe532ac14657a2b0a7bae66`: **43 payment module tests passed, 0 failures/errors/skips**, including 2 PostgreSQL atomic create/rollback tests and 4 regression-tested recovery lease cases.
 - The initial new-payment/no-recovery-row crash gap is addressed by committing both rows in one database transaction. **LIFE-09-09 remains PARTIAL**: historical orphaned payment records still need backfill, regular writers are not globally lease-fenced, and no real process-death/restart or authoritative reconciliation has been verified.
+
+
+## LIFE-09-09 historical orphan recovery backfill — CI pending
+
+- Added a bounded PostgreSQL registration pass for legacy authorization PENDING/UNKNOWN records missing a recovery row. The scan is read-only against `payment_lifecycle` and inserts only inspection work; completed issuer responses and preexisting work are excluded.
+- The batch has configurable minimum age (0–30 days) and capped size (1–500); row locking and unique-key conflict handling prevent concurrent duplicate registration. Three PostgreSQL tests added for age/eligibility, protected final/REVIEW states and concurrent scanners.
+- This does not reissue fraud, issuer, cash, or reversal operations. It requires later scheduling, operational authorization and authoritative reconciliation logic. **CI PENDING; LIFE-09-09 remains PARTIAL**.
