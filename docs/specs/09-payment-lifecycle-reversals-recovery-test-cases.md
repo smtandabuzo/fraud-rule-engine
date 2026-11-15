@@ -112,3 +112,15 @@ The test results do **not** evidence a running versioned ATM fraud assessment AP
 [CI #568](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43740539184), exact source SHA `79088429856097f92e28dcde6f76b710f1b15c50`, **SUCCESS**. Maven logs show **30 Spec 09 tests executed, 0 failures, 0 errors, 0 skipped**, including `SyntheticIssuerAuthorizationTest` 3/3 and PostgreSQL-backed `SyntheticPaymentAuthorizationOrchestratorIntegrationTest` 3/3. TC-09-003-FUNDS-A/D/V and TC-09-003-DB-A/D/U are now **CI-VERIFIED for their expressly synthetic-only scopes**. Earlier `CI PENDING` labels in their introduction are historical, superseded by this checkpoint.
 
 **Not complete:** persisting response code for byte-equivalent/deterministic replay, durable provenance, unresolved-in-flight recovery, real channel-aware Spec 06 ATM API, genuine issuer authorization, account posting and physical ATM dispense.
+
+
+## TC-09-005-RESPONSE — committed issuer response replay (CI PENDING)
+
+| Test ID | Requirement | Executable test | Expected |
+| --- | --- | --- | --- |
+| TC-09-005-REPLAY-00 | LIFE-09-04/05 | `SyntheticPaymentAuthorizationOrchestratorIntegrationTest.tc09003IssuerApprovalPersistedBeforeReturningAndReplayDoesNotReinvoke` | 00 persisted atomically with APPROVED/version, fresh replay returns same 00 without fraud/issuer invocation. |
+| TC-09-005-REPLAY-51 | LIFE-09-04/05 | `SyntheticPaymentAuthorizationOrchestratorIntegrationTest.tc09003InsufficientFundsDeclinesWithDistinctIssuerCodeAndNoDispense` | 51 persisted atomically with issuer DECLINED, replay returns same 51 without fraud/issuer invocation. |
+| TC-09-005-REPLAY-FRAUD | LIFE-09-02/05 | `SyntheticPaymentAuthorizationOrchestratorIntegrationTest.tc09005FraudDeclineNeverMasqueradesAsIssuer51OnReplay` | Fraud decline remains DECLINED but has no synthetic issuer code; replay never invents 51. |
+| TC-09-005-REPLAY-CAS | LIFE-09-01/04/05 | `SyntheticPaymentAuthorizationOrchestratorIntegrationTest.tc09005StaleIssuerDecisionCannotOverwriteCommittedResponse` | Stale conflicting issuer decision cannot alter committed response or authorization. |
+
+**Design notes:** `issuer_response_code` is nullable and constrained to issuer-specific 00/51 consistent with APPROVED/DECLINED. `JdbcPaymentLifecycleRepository.saveIssuerDecision` performs one SQL UPDATE of the issuer response, state and version using optimistic compare-and-swap; `findRecordedAuthorization` exposes the committed result for response replay. The DDL remains demonstration-only, not a deployed migration. **Open:** fraud decline provenance, crash/recovery of prior PENDING outcomes, incoming ISO message/response correlation and transport response bytes, audit history, authenticated issuer/fraud trust context, retention and concurrent multi-instance stress. CI PENDING for this increment; the previous 30-test CI #568 does not verify this change.
