@@ -28,3 +28,13 @@
 - `AtmDispenseScenarioEngine` introduces deterministic simulated dispense outcome classification gated on both a correlated, protocol-level approval status and an **independent trusted synthetic financial-readiness fixture** matching terminal/RRN/STAN/amount.
 - `AtmDispenseScenarioEngineTest` adds four methods covering decline/unknown block, refusal of unverified approval, deterministic simulated success/failure with explicitly trusted fixtures, and invalid fixture rejection.
 - This code has **not** been verified by exact-head CI yet; prior CI #465 covers only earlier changes. It neither posts financial effects, changes ATM hardware state, nor sends reversal advice. Do not mark ATM-08-04 fully accepted until lifecycle and integration requirements are met.
+
+## CI #469 — deterministic dispense policy (2026-11-15)
+
+- [CI #469](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43710425499) **SUCCESS** at exact branch-head SHA `5471e312ddd37a607b6122862498d8ce0698f7eb`.
+- Jobs **Build, Test & Coverage**, **Terraform Format & Validate**, and **Frontend Build & Tests** all completed successfully.
+- `AtmDispenseScenarioEngineTest.tc08003DeclineAndUnknownBlockDispenseRegardlessOfFixtures`: DECLINED and UNKNOWN cannot result in simulated dispense.
+- `AtmDispenseScenarioEngineTest.tc08004ApprovalWithoutTrustedFinancialReadinessMustNotDispense`: `0210/00` is insufficient without matching independently trusted readiness.
+- `AtmDispenseScenarioEngineTest.tc08004DeterministicSuccessAndFailureRequireTrustedExactMatch`: explicit synthetic fixtures produce deterministic simulation-only success/failure.
+- `AtmDispenseScenarioEngineTest.tc08007RejectsMalformedReadinessFixtures`: malformed readiness rejected.
+- **Limitations:** The readiness fixture is supplied by the test, not the running Spec 09 financial lifecycle. No automatic reversal network transmission, durable settlement, physical dispense, production ATM listener, or end-to-end Spec 06 service verification. TC-07-007 remains OPEN / PARTIAL under the approved deferral.
