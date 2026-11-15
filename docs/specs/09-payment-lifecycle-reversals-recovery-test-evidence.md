@@ -114,3 +114,10 @@
 - Completed Maven logs: **32 `payment-integration-service` tests executed, 0 failures, 0 errors, 0 skips**, including `SyntheticPaymentAuthorizationOrchestratorIntegrationTest` **5/5**, `PaymentLifecycleSchemaIntegrationTest` **2/2**, `JdbcPaymentLifecycleRepositoryIntegrationTest` **4/4**.
 - Verified newly introduced issuer-response DDL and atomic JDBC update: 00/51 returned from committed PostgreSQL state on replay, fraud decline never mislabelled as issuer 51, stale issuer writer cannot replace recorded outcome. No client reassessment on identical replay.
 - This source-level test verification **does not** prove ISO 8583 0210 wire response durability, process crash/restart, concurrent first requests, production schema rollout, fraud decision provenance, or financial effects. LIFE-09-04/05 remain **PARTIAL**.
+
+
+## Concurrent payment command submissions — CI PENDING
+
+- Two PostgreSQL/Testcontainers concurrency tests added: eight simultaneous identical requests across independent service instances, and two concurrent requests with identical external identity but conflicting amount.
+- Expected: exactly one CREATED on identical requests (remaining seven REPLAYED), and exactly one conflict on different amounts, with committed winner unchanged.
+- **These are new tests, not yet verified** by CI #573. They do not test simultaneous fraud/issuer processing, exact response replay when requests arrive before terminal authorization, crash/restart or actual money movement.
