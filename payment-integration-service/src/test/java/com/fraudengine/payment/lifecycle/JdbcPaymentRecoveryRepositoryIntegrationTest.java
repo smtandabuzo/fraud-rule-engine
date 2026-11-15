@@ -47,7 +47,7 @@ class JdbcPaymentRecoveryRepositoryIntegrationTest {
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
             pg.start(); initialize(pg); initialPayment(pg);
             var recovery=new JdbcPaymentRecoveryRepository(source(pg));
-            assertTrue(recovery.registerAuthorization(command().paymentId()));
+            assertFalse(recovery.registerAuthorization(command().paymentId()), "Recovery work is already registered atomically with payment");
             assertFalse(recovery.registerAuthorization(command().paymentId()));
             var pool=Executors.newFixedThreadPool(2);
             try {
@@ -77,7 +77,7 @@ class JdbcPaymentRecoveryRepositoryIntegrationTest {
             pg.start(); initialize(pg); initialPayment(pg);
             var workerA=new JdbcPaymentRecoveryRepository(source(pg));
             var workerB=new JdbcPaymentRecoveryRepository(source(pg));
-            assertTrue(workerA.registerAuthorization(command().paymentId()));
+            assertFalse(workerA.registerAuthorization(command().paymentId()), "Recovery work is already registered atomically with payment");
             var old=workerA.claimNext(Duration.ofMillis(120)).orElseThrow();
             Thread.sleep(190);
             var current=workerB.claimNext(Duration.ofSeconds(2)).orElseThrow();
@@ -99,7 +99,7 @@ class JdbcPaymentRecoveryRepositoryIntegrationTest {
             pg.start(); initialize(pg); initialPayment(pg);
             var recovery=new JdbcPaymentRecoveryRepository(source(pg));
             var payments=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(source(pg)));
-            assertTrue(recovery.registerAuthorization(command().paymentId()));
+            assertFalse(recovery.registerAuthorization(command().paymentId()), "Recovery work is already registered atomically with payment");
             var claim=recovery.claimNext(Duration.ofSeconds(2)).orElseThrow();
             payments.saveIssuerDecision(command().paymentId(),0,
                     new SyntheticIssuerAuthorization.Decision(
@@ -120,7 +120,7 @@ class JdbcPaymentRecoveryRepositoryIntegrationTest {
             var unknown=payments.resolveAuthorization(command().paymentId(),0,
                     SyntheticPaymentLifecycle.Authorization.UNKNOWN);
             var recovery=new JdbcPaymentRecoveryRepository(source(pg));
-            assertTrue(recovery.registerAuthorization(command().paymentId()));
+            assertFalse(recovery.registerAuthorization(command().paymentId()), "Recovery work is already registered atomically with payment");
             var lease=recovery.claimNext(Duration.ofSeconds(2)).orElseThrow();
             assertTrue(recovery.flagForReview(lease,null,"SOURCE_UNAVAILABLE"));
             assertEquals(JdbcPaymentRecoveryRepository.Status.REVIEW,
