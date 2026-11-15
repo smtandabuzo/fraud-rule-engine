@@ -48,3 +48,13 @@
 | TC-08-003-R | `AtmDispenseFailureReversalClientTest.tc08003BlockedOrSuccessfulDispenseMustNotTransmitReversal` | No reversal transport call unless outcome is SIMULATED_DISPENSE_FAILURE. |
 
 **Verification:** CI pending for this new slice; previous CI #469 verified the earlier decision-policy slice only. This TCP peer is a protocol stub, not a Spec 09 payment state service. The caller still supplies the dispense outcome and trusted institution fixture. No durable financial effect, retry/reconciliation, or running Spec 06 integration is verified.
+
+## Orchestrated synthetic ATM scenario — CI pending
+
+| Test case | Executable method | Assertion |
+| --- | --- | --- |
+| TC-08-009-O | `HeadlessAtmScenarioRunnerTest.tc08009OrchestratesApprovedSyntheticWithdrawalFailureAndCorrelatedReversal` | A real loopback `0200/0210` exchange, explicitly trusted synthetic financial-readiness fixture and simulated dispense failure produce one framed `0420/0430` exchange. Correlated `0430/00` is `ACKNOWLEDGED_UNVERIFIED`, never proof of durable reversal. |
+| TC-08-003-O | `HeadlessAtmScenarioRunnerTest.tc08003DeclinedWithdrawalNeverTriggersReversalOrDispense` | Declined `0210` blocks dispense, and no reversal is required. |
+| TC-08-004-O | `HeadlessAtmScenarioRunnerTest.tc08004UnverifiedReadinessBlocksDispenseAndReversal` | `0210/00` without separately trusted financial readiness cannot trigger simulated dispense or reversal. |
+
+**Implementation:** `HeadlessAtmScenarioRunner` orchestrates the existing bounded loopback TCP clients and dispense decision policy, without automatic retry, event logging, persistence or live payment-service integrations. All new tests use synthetic protocol servers, not Spec 06/09 services. **Status: CI PENDING**; TC-07-007 remains OPEN/PARTIAL with approved cross-service deferral.
