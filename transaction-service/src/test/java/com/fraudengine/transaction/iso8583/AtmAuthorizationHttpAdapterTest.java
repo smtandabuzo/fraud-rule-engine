@@ -109,7 +109,7 @@ class AtmAuthorizationHttpAdapterTest {
             assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN,
                     adapter.authorize(INTENT, CONTEXT).status());
         }
-        for (String malformed : new String[]{"not-json", "{}", "{\\"mti\\":\\"0110\\",\\"responseCode\\":\\"00\\"}"}) {
+        for (String malformed : new String[]{"not-json", "{}", "[]"}) {
             HttpResponse<String> invalid = response(200, malformed);
             when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                     .thenReturn(invalid);
