@@ -35,6 +35,25 @@ class AtmSyntheticScenarioCatalogTest {
         assertThrows(NullPointerException.class, () -> AtmSyntheticScenarioCatalog.fromSeed(1, null));
     }
 
+    @Test void tc08009BoundarySeedsMaintainValidDistinctWireCorrelation() {
+        var lowest = AtmSyntheticScenarioCatalog.fromSeed(
+                0, AtmSyntheticScenarioCatalog.Case.APPROVED_DISPENSE_SUCCESS);
+        var highest = AtmSyntheticScenarioCatalog.fromSeed(
+                999999, AtmSyntheticScenarioCatalog.Case.APPROVED_DISPENSE_SUCCESS);
+        assertEquals("SYN000000000", lowest.scenario().rrn());
+        assertEquals("SYN000999999", highest.scenario().rrn());
+        assertEquals("000000", AtmSimulationRequestFactory.withdrawal(lowest.scenario()).fields().get(11));
+        assertEquals("999999", AtmSimulationRequestFactory.withdrawal(highest.scenario()).fields().get(11));
+        assertNotEquals(AtmSimulationRequestFactory.withdrawal(lowest.scenario()).fields().get(37),
+                AtmSimulationRequestFactory.withdrawal(highest.scenario()).fields().get(37));
+        assertEquals("710", AtmSimulationRequestFactory.withdrawal(lowest.scenario()).fields().get(49));
+        assertEquals("710", AtmSimulationRequestFactory.withdrawal(highest.scenario()).fields().get(49));
+        assertArrayEquals(AtmSimulationRequestFactory.framedWithdrawal(lowest.scenario()),
+                AtmSimulationRequestFactory.framedWithdrawal(
+                        AtmSyntheticScenarioCatalog.fromSeed(
+                                0, AtmSyntheticScenarioCatalog.Case.APPROVED_DISPENSE_SUCCESS).scenario()));
+    }
+
     @Test void tc08009EverySeededOutcomeRunsAgainstRealLoopbackProtocolStubs() throws Exception {
         for (var scenarioCase : AtmSyntheticScenarioCatalog.Case.values()) {
             var fixture = AtmSyntheticScenarioCatalog.fromSeed(271828, scenarioCase);
