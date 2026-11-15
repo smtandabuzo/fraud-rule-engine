@@ -50,3 +50,10 @@ Real ATM devices, proprietary device protocols, PIN processing, cardholder data,
 - `AtmDispenseScenarioEngine` blocks dispense on DECLINED and UNKNOWN outcomes and also blocks a correlated `0210/00` unless **independent, explicitly trusted** financial-readiness context confirms the exact same synthetic terminal, RRN, STAN and amount. DE39 alone does not prove financial readiness.
 - A confirmed synthetic readiness fixture permits selection of `SIMULATED_DISPENSE_SUCCESS` or `SIMULATED_DISPENSE_FAILURE` without moving money or cash. This is a testable scenario decision component, **not** a complete ATM client workflow or trusted Spec 09 lifecycle integration.
 - Dispense-failure-triggered `0420` transmission, `0430` acknowledgement classification, retries/recovery, and live Spec 06/09 execution remain open. New test methods and outstanding scope are tracked in the catalogue; CI pending.
+
+## Implementation slice 4 — simulated dispense failure to reversal TCP exchange
+
+- `AtmDispenseFailureReversalClient` accepts a `SIMULATED_DISPENSE_FAILURE` outcome and an explicit trusted institution fixture, constructs `0420` using the validated original `0200`, sends it over bounded IPv4 loopback TCP, and checks a `0430` response.
+- Correlated `0430/00` yields `ACKNOWLEDGED_UNVERIFIED`; rejection yields `REJECTED`; no reply, timeout, invalid MTI, or mismatched correlation yields `UNKNOWN`. A dispense outcome other than failure yields `NOT_REQUIRED`, with no reversal transmission.
+- **Boundary:** `ACKNOWLEDGED_UNVERIFIED` is not proof of a durable financial reversal. This is a testable protocol exchange against a loopback stub, not an integrated ATM/payment lifecycle. Persistent reversal effects, deduplication, settlement and recovery remain Spec 09 responsibilities. Cross-service TC-07-007 remains deferred and OPEN.
+- Five new test methods are registered in the test catalogue. Exact-head CI pending.
