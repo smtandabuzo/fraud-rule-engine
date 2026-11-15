@@ -131,3 +131,10 @@
 - **Remaining independently addressable:** ATM-08-008 redacted, structured per-scenario event/timing telemetry with log privacy testing; stronger scenario catalogue coverage (ATM-08-009).
 - **External integration gates:** real Spec 06 service authentication and durable replay (TC-07-007 approved deferral), actual payment-integration listener, Spec 09 authoritative financial-readiness, durable lifecycle/reversal, and crash-safe recovery. The process-local guard's restart limitation is demonstrated by a test and remains an open risk, not a completed recovery feature.
 - **No merge approval:** This closure review does not mark Spec 08 PASS and does not authorize merging PR #5. All remaining exclusions must be explicitly accepted before a narrowed protocol-only merge can be considered.
+
+## ATM-08-008 — Structured operational telemetry implementation (CI pending)
+
+- `AtmScenarioTelemetry` emits an allowlisted fixed-schema synthetic ATM event (`atm.synthetic.scenario.completed`) with **opaque salted correlation**, replay status, withdrawal response status, dispense decision, reversal response classification and elapsed duration in milliseconds. No raw transaction or identity data is serialized.
+- `InMemoryAtmScenarioReplayGuard` now records one event per first execution, exact replay, conflict and unresolved outcome. Default sink writes the fixed-schema JSON through the existing SLF4J logging infrastructure; no exception objects or unchecked request fields are provided to the logger.
+- Four `AtmScenarioTelemetryTest` methods verify structured timing fields, deliberate sensitive-marker exclusions, per-submission replay/conflict instrumentation, error-path sanitization, sink failure isolation and allowlist validation.
+- **No exact-head CI PASS yet.** Restrictions: in-memory correlation salt is reset on restart; no durable audit storage, multi-instance correlation, log-retention/access-control checks, observability alerting or running Spec 06/09 service integration is demonstrated. The approved TC-07-007 deferral remains OPEN/PARTIAL.
