@@ -35,3 +35,13 @@
 - Added four PostgreSQL/Testcontainers cases covering replay through a new repository instance, conflicting identity and fingerprint, stale writer rejection and illegal state jumps.
 - **CI PENDING** at this writing; no assertion of execution or passing integration tests. Existing CI #531 failed for an earlier test compile error and does not verify this increment.
 - **Limitations:** PostgreSQL transaction/uniqueness applies only to this repository and synthetic domain state; no live application wiring, authoritative fraud/issuer control, payment-owned outbox, persisted reversal-attempt ledger, multiple simultaneous external requests stress test, process termination/restart reconciliation or genuine financial effect.
+
+
+## CI #549 — Spec 09 PostgreSQL/JDBC verification (2026-11-15)
+
+- [CI #549](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43730672808) **SUCCESS** for exact tested commit `9c034f66ca6445b78b2a6c363c9a9732b7ad3e87`. Workflow triggered by branch push; `Detect changed areas`, `Build, Test & Coverage`, `Frontend Build & Tests`, and `Terraform Format & Validate` all **SUCCESS**.
+- Read the completed `Build, Test & Coverage` job logs, not only the workflow summary. **Spec 09 `payment-integration-service`: 11 tests executed, 0 failures, 0 errors, 0 skipped**, including `JdbcPaymentLifecycleRepositoryIntegrationTest` **4/4**, `PaymentLifecycleSchemaIntegrationTest` **2/2**, and `SyntheticPaymentLifecycleTest` **5/5**.
+- The CI environment had a working Docker socket; Testcontainers connected to Docker and the PostgreSQL-backed test suites actually executed. Module reactor build reported **SUCCESS**.
+- Other module test summaries from the same build: `fraud-service` 320 tests (0 failures/errors, 1 skipped); `transaction-service` 80 tests (0 failures/errors, 1 skipped); `api-gateway` 20 tests (0 failures/errors/skips). The two skips are outside Spec 09.
+- **Scoped verification:** Java model transitions, JDBC insert/replay and conflict rejection, PostgreSQL unique/constraint enforcement, transaction rollback, persisted read from new connection, version-CAS stale writer prevention and forged state jump rejection. These tests do not establish a real process crash/restart, multi-instance stress safety, production DDL rollout, legitimate fingerprint generation, payment/issuer balance posting, payment outbox, live fraud/ISO integration or a persisted reversal-attempt ledger.
+- This entry is committed after the tested source SHA as a **documentation-only evidence delta**. The exact-source tests are covered by #549; documentation-only changes should not be mistaken for a second build of a later SHA. Spec 09 remains **OPEN / PARTIAL**, PR #6 remains unmerged.
