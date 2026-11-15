@@ -74,3 +74,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - Four new PostgreSQL/Testcontainers integration tests cover recorded replay from a distinct repository instance, conflicting replay payload/internal ID, stale writers and forged state jump prevention.
 - The database DDL remains independently applied in tests, not a production migration; there is no running service adapter or explicit connection to Spec 06/08 yet. Distinguish stored lifecycle state from actual funds movement, issuer authorization, cash dispensing or financial reversal.
 - **CI PENDING**; requirements LIFE-09-01/04/05 remain **PARTIAL**, not complete, until exact-head passing evidence plus required recovery/concurrency/security integrations.
+
+
+## CI verification checkpoint — 2026-11-15
+
+- [CI #549](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43730672808) **SUCCESS** at `9c034f66ca6445b78b2a6c363c9a9732b7ad3e87`. All four CI jobs passed; the backend log shows **11 payment-integration-service tests, 0 failures/errors/skips** (5 lifecycle, 2 PostgreSQL schema, 4 JDBC repository tests). Docker/Testcontainers was available and PostgreSQL tests actually ran.
+- **Verified subset:** domain-level legal transitions, PostgreSQL uniqueness and checks, JDBC persistent create/replay/conflict handling and version-based stale writer rejection. **LIFE-09-01/04/05 remain PARTIAL**: no deployed running service, source-generated canonical fingerprint, durable command-to-response integration, genuine crash restart, financial processing or recovery operator.
+- Document-only evidence updates do not rerun tests; preserve exact tested code SHA. PR #6 remains draft/unmerged.
