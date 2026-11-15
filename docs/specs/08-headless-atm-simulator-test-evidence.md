@@ -166,3 +166,13 @@
 - **TC-08-009-MATRIX:** `AtmSyntheticScenarioCatalogTest.tc08009EverySeededOutcomeRunsAgainstRealLoopbackProtocolStubs` — five cases cover approved/success, approved/dispense failure + reversal, decline, unconfirmed financial readiness and disconnected/unknown response.
 - **Scope:** ATM-08-009 seed-based fixture/test matrix **CI VERIFIED** at this SHA. ATM-08-008 application-level telemetry remains verified by CI #506 and the broader CI #512. Both are synthetic-only. These tests do not exercise a deployed payment listener or persistent account balances, financial reversal and restart recovery.
 - **Closure:** Spec 08 remains **OPEN/PARTIAL**; see its requirement matrix. TC-07-007 remains OPEN/PARTIAL with explicit deferral. This is documentation-only evidence added after the tested SHA, not proof of subsequent commits.
+
+
+## CI #517 — selective Java-only workflow and seed-boundary coverage (2026-11-15)
+
+- [CI #517](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43722983241) **SUCCESS** at exact source SHA `a414ed343167eb3d1f71556015654970837bbe67` (push on `spec/08-headless-atm-simulator`; run shown in repository Actions UI).
+- **Observed execution:** `Detect changed areas` passed (7 seconds); `Build, Test & Coverage` passed (6m 44s); `Frontend Build & Tests` **SKIPPED** (0 seconds); `Terraform Format & Validate` **SKIPPED** (0 seconds). Overall elapsed 6m 56s. Selective job execution behaved as intended for a Java test-only commit.
+- **TC-08-009-BOUNDARY:** `AtmSyntheticScenarioCatalogTest.tc08009BoundarySeedsMaintainValidDistinctWireCorrelation` verifies seed 0 and 999999 produce valid distinct synthetic RRN/STAN identities, DE49=`710` and reproducible seed-0 wire bytes.
+- **Earlier broader evidence:** [CI #512](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43719138454) passed all three build jobs for the five-case seeded matrix; [CI #506](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43718193879) passed telemetry-related tests. CI #517 does not re-run frontend or Terraform, and must not be described as a three-job full verification.
+- **Spec 08 review:** eligible for owner review **only as a synthetic-only protocol demonstration**; full completion remains OPEN/PARTIAL pending actual running Spec 06/09 integration, durable financial posting/reversal, process-restart reconciliation, and production audit/logging controls.
+- **Evidence discipline:** CI #517 verifies its exact source SHA; this evidence entry and subsequent documentation-only commits are not themselves Java CI verifications. PR #5 remains open and must not be merged without explicit owner approval.
