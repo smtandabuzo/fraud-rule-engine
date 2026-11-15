@@ -181,3 +181,13 @@ No processing lease, external effect proof, actual process crash/restart, operat
 ## Verification checkpoint — CI #580
 
 [CI #580](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43753738161) **SUCCESS** at exact code SHA `250508a0fd2a372c1bc7a52574d8899d51914a49`. Maven logs confirm **41 payment-integration-service tests executed, 0 failures, 0 errors, 0 skipped**, including all 4 `JdbcPaymentRecoveryRepositoryIntegrationTest` PostgreSQL tests. TC-09-009-CLAIM, TC-09-009-FENCE, TC-09-009-COMMITTED and TC-09-009-UNKNOWN are now **CI-VERIFIED for recovery-lease inspection and review-only fencing**; earlier `CI PENDING` labels are historical and superseded by this entry. Real JVM process termination, atomic insert/registration, legacy-writer fencing and authoritative outcome reconciliation are **not yet verified**.
+
+
+## TC-09-009-ATOMIC — payment/recovery registration in one transaction (CI PENDING)
+
+| ID | Requirement | Test | Expected |
+| --- | --- | --- | --- |
+| TC-09-009-ATOMIC-COMMIT | LIFE-09-01/09 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09009CreationCommitsPaymentAndRecoveryWorkTogether` | A newly committed PENDING payment has its own READY authorization recovery row; repeated submission/registration does not overwrite work. |
+| TC-09-009-ATOMIC-ROLLBACK | LIFE-09-01/09 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09009FailedRecoveryRegistrationRollsBackNewPaymentCreation` | Missing recovery table causes the entire payment create transaction to roll back; after restoring schema identical command can create both records. |
+
+Existing 4 `JdbcPaymentRecoveryRepositoryIntegrationTest` cases have been updated to assert recovery work already exists on payment creation, rather than registering it again. This is **application repository transaction atomicity only**, not evidence of actual JVM process kill/restart, recovery for legacy orphan payments, or payment lifecycle writer fencing. New tests and updated regression tests are **CI PENDING**.
