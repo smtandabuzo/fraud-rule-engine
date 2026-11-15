@@ -71,3 +71,12 @@
 - Added 5 policy unit tests and 3 PostgreSQL/Testcontainers integration tests for the mapped outcomes, missing critical context, persistence, safety and replay suppression.
 - **CI PENDING**: these eight tests are not yet claimed as passed.
 - **Critical boundaries:** no running Spec 06 ATM-specific API adapter or service authentication; no strict enforced timeout in the port (timeout supplied to client); no trusted provenance beyond caller-supplied synthetic fixture; no atomic cross-service processing, separate issuer authorization, funding/dispense, payment outbox, recovery operator or actual process restart.
+
+
+## CI #564 — ATM fraud-gate and PostgreSQL persistence verified (2026-11-15)
+
+- [CI #564](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43738942529) **SUCCESS**, exact tested source SHA `aea99e5fba7569c06f9339ca8ea408b243d69859`. `Detect changed areas` and `Build, Test & Coverage` succeeded; unrelated frontend and Terraform jobs were skipped as intended.
+- Inspected Maven logs, not only workflow summary: `payment-integration-service` **24 tests executed, 0 failures, 0 errors, 0 skipped**.
+- Newly verified: `SyntheticAtmFraudGateTest` **5/5** and `SyntheticPaymentFraudAssessmentServiceIntegrationTest` **3/3**. Previously verified suites also executed: `SyntheticPaymentCommandServiceIntegrationTest` 2/2, `JdbcPaymentLifecycleRepositoryIntegrationTest` 4/4, `SyntheticPaymentCommandTest` 3/3, `PaymentLifecycleSchemaIntegrationTest` 2/2 and `SyntheticPaymentLifecycleTest` 5/5.
+- PostgreSQL/Testcontainers integration tests ran; the fraud gate persists DECLINED/UNKNOWN as tested, preserves PENDING for an APPROVED fraud decision awaiting separate issuer simulation, and does not re-assess identical replayed commands.
+- **Scope boundary:** `SyntheticAtmFraudGate.Client` remains an injected test/client contract. No live authenticated channel-aware Spec 06 ATM endpoint or wall-clock timeout enforcement, no issuer approval, financial effect, reversal attempt ledger or crash/restart recovery. LIFE-09-02 remains **PARTIAL**; PR #6 remains draft/unmerged. This later documentation-only change does not itself rerun Java tests.
