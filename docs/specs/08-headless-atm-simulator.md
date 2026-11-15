@@ -44,3 +44,9 @@ Real ATM devices, proprietary device protocols, PIN processing, cardholder data,
 - `AtmSimulationReversalFactory` constructs a deterministically correlated `0420` using the validated original `0200` and explicit trusted synthetic 11-digit institution identifiers. DE90 preserves the original MTI/STAN/transmission timestamp and both trusted institution identifiers.
 - The current `0430` helper checks full protocol correlation but **never treats an acknowledgement as proof of balance restoration or completion**. The original Spec 08 requirement to send reversal on dispense failure, handle unknown outcomes and persist financial effects remains outstanding, with financial effects owned by Spec 09.
 - Executable unit tests and exact CI acceptance are tracked in the Spec 08 test catalogue/evidence register.
+
+## Implementation slice 3 — deterministic simulated dispense policy
+
+- `AtmDispenseScenarioEngine` blocks dispense on DECLINED and UNKNOWN outcomes and also blocks a correlated `0210/00` unless **independent, explicitly trusted** financial-readiness context confirms the exact same synthetic terminal, RRN, STAN and amount. DE39 alone does not prove financial readiness.
+- A confirmed synthetic readiness fixture permits selection of `SIMULATED_DISPENSE_SUCCESS` or `SIMULATED_DISPENSE_FAILURE` without moving money or cash. This is a testable scenario decision component, **not** a complete ATM client workflow or trusted Spec 09 lifecycle integration.
+- Dispense-failure-triggered `0420` transmission, `0430` acknowledgement classification, retries/recovery, and live Spec 06/09 execution remain open. New test methods and outstanding scope are tracked in the catalogue; CI pending.
