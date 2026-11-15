@@ -43,6 +43,9 @@ The deployment targets AWS EKS with an AWS Application Load Balancer (ACM TLS, A
 
 ## Documentation Guide
 
+> **Current implementation status:** [Read the current architecture and verification status](docs/CURRENT-IMPLEMENTATION-STATUS.md) before interpreting this README as a production-readiness claim. Specs 05 and 06 are merged into `main`; Spec 07 is under development in draft PR #4. The existing infrastructure sections describe the intended deployment architecture and repository configuration, not proof of a live production deployment.
+
+
 **Start here for assessment and technical review:** [Documentation index](docs/README.md). It identifies the architecture, specifications, executable tests, test-case catalogue, CI evidence and known verification gaps. Read the index before interpreting CI badges as production-readiness evidence.
 
 For the current transactional-outbox work: [Spec 05](docs/specs/05-transactional-outbox.md) · [Test cases](docs/specs/05-transactional-outbox-test-cases.md) · [Verified CI evidence](docs/specs/05-transactional-outbox-test-evidence.md).
