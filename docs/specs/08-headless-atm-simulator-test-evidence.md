@@ -89,3 +89,10 @@
 - **TC-08-006-U:** `tc08006UnexpectedFailureRemainsUnresolvedWithoutAutomaticRetry` — unexpected failure leaves an `UNRESOLVED` reservation rather than re-executing uncertain effects.
 - **TC-08-006-P:** `tc08006ConcurrentIdenticalRequestsExecuteOnlyOnceInSingleProcess` — eight concurrent identical submissions result in one execution and seven replays.
 - **Exclusions:** The runner in these tests is mocked and the guard's state exists only within one JVM. No cross-process/restart persistence, distributed coordination, durable financial posting or financial reversal effect is covered. An application entrypoint integration is still outstanding. TC-07-007 remains OPEN/PARTIAL under the approved cross-service deferral.
+
+## Transport faults and in-memory restart limitation — CI pending
+
+- `AtmSimulatorTransportResilienceTest` adds actual loopback socket disconnect, unsupported response MTI and truncated reversal response checks. Expected safety outcome: UNKNOWN, never authorization or reversal success.
+- `InMemoryAtmScenarioReplayGuardTest.tc08006NewGuardInstanceDoesNotRetainReplayStateAcrossRestart` intentionally demonstrates that a new guard instance forgets previous identities and can re-execute an identical scenario. This is a **limitation test**, not an assertion of successful restart deduplication.
+- **Not covered:** durable state across process failure, multi-instance coordination, reconciliation, true issuer/payment processing, payment posting or financial reversal. TC-07-007 remains OPEN/PARTIAL under the approved live Spec 06 integration deferral.
+- Exact-head CI run and SHA must be recorded only after success.
