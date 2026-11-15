@@ -10,7 +10,7 @@
 | TC-07-004 | Strict malformed input | Invalid MTI, unsupported bit, date, amount, currency, length or missing DE rejected safely | NOT IMPLEMENTED |
 | TC-07-005 | Protocol correlation/retransmission | Response retains correct STAN/RRN/terminal/currency; identical replay preserves outcome, conflicting duplicate rejected by existing Spec 06 logic | PARTIAL — protocol correlation test added; CI PENDING |
 | TC-07-006 | Privacy/security | Synthetic-only fixtures; no raw frame or sensitive identifiers in logs; bounded timeouts | PARTIAL — error-suppression and unsupported DE tests added; CI PENDING |
-| TC-07-007 | Financial protocol/authorization boundary | Validated 0200 remains a financial message; explicitly typed internal authorization dependency; no financial completion or dispense inferred from authorization alone | DESIGN AGREED — IMPLEMENTATION PENDING |
+| TC-07-007 | Financial protocol/authorization boundary | Validated 0200 remains a financial message; explicitly typed internal authorization dependency; no financial completion or dispense inferred from authorization alone | PARTIAL — typed intent extraction and MTI separation tests added; CI PENDING |
 
 **Excluded:** ATM client/scenario runner/dispense (Spec 08); durable payment lifecycle and reversal business effects (Spec 09); Spec 05 outbox crash/retry and Spec 06 replay implementation (reuse, no duplicate test IDs). All test methods and CI evidence are pending.
 
@@ -43,3 +43,9 @@
 
 - [CI #411](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43684404974) **SUCCESS** at `ce601cc620cac9c7d399297ae45cdce10f846027`; TC-07-006 exception-message privacy and unsupported sensitive-DE tests are CI verified. This does not constitute complete logging/timeout certification.
 - **TC-07-007 contract correction:** Financial `0200/0210` and authorization `0100/0110` remain separate. Financial-message handler can use Spec 06 decision capability through a typed internal boundary; never blindly rewrite MTIs. Payment effects are Spec 09 and ATM dispense is Spec 08.
+
+## TC-07-007 initial executable boundary (CI pending)
+
+- `AtmFinancialAuthorizationBoundary.extract` derives a typed internal `AuthorizationIntent` from a validated 0200 financial request, without altering its MTI or claiming approval/financial effects. The record intentionally excludes customer/account data and any dispense state.
+- `AtmFinancialAuthorizationBoundaryTest.tc07007ExtractsInternalIntentWithoutChangingFinancialMessageType` and `tc07007RejectsResponseAsRequestAndDoesNotCreatePaymentOutcome` are committed but not yet CI verified.
+- **Still outstanding:** trusted server-side context resolution, actual call to Spec 06 durable authorization capability, safe timeout/unknown-outcome behavior and protocol response orchestration. No end-to-end integration claim.
