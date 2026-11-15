@@ -48,3 +48,10 @@
 
 - [CI #417](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43684979750): **SUCCESS** at `96e517367ed9c3662873590951fcbd8d7e4915d7`. Typed financial-intent extraction verified; authorization and financial MTIs remain separate.
 - Subsequent `AtmAuthorizationDecisionPort`, `AtmFinancialDecisionHandler`, and `AtmFinancialDecisionHandlerTest` are **CI pending**. They use a test double for the authorization port; no invocation of the real Spec 06 durable service yet. Decision handler returns UNKNOWN on a thrown authorization-port runtime failure, never approval; missing trusted context is rejected before invoking authorization. No 0210 financial completion, withdrawal posting or dispense behavior implemented.
+
+## TC-07-007 decision outcome semantics — 2026-11-15
+
+- Reviewed Spec 06 `DurableSimulatedAuthorizationService` and `SimulatedAuthorizationController`: durable replay collisions throw `IllegalStateException`, invalid inputs `IllegalArgumentException`, database lock/timeouts may be unknown; actual service is in `fraud-service`, whereas Spec 07 protocol library is in `transaction-service`. Do not add an invalid circular module dependency or duplicate the durable service.
+- Updated decision handler so missing trusted terminal context rejects before authorization; invalid/conflicting authorization input rejects explicitly (without echoing exception details), while other runtime/transport failures yield UNKNOWN, never APPROVED. Tests updated for conflict vs transport uncertainty.
+- **CI #422** was still running when last checked at prior SHA `ccd00c6cd0a05cb5e505a4e22f46e21ca5bc7fed`. New commits after that SHA require a fresh exact-head CI verification.
+- Actual cross-module Spec 06 adapter, authenticated transport, bounded timeout, and live end-to-end test remain pending. Recommend explicit HTTP client adapter using the existing authenticated synthetic authorization endpoint or an extracted shared application contract, rather than coupling `transaction-service` to `fraud-service` internals.
