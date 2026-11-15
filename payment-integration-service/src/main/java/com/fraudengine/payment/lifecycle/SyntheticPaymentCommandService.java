@@ -23,6 +23,23 @@ public final class SyntheticPaymentCommandService {
         return repository.createOrReplay(command.pendingLifecycle(), command.requestFingerprint());
     }
 
+    public Optional<JdbcPaymentLifecycleRepository.RecordedAuthorization> findRecordedAuthorization(UUID paymentId)
+            throws SQLException {
+        return repository.findRecordedAuthorization(paymentId);
+    }
+
+    public JdbcPaymentLifecycleRepository.RecordedAuthorization saveIssuerDecision(
+            UUID paymentId, long expectedVersion, SyntheticIssuerAuthorization.Decision decision)
+            throws SQLException {
+        Objects.requireNonNull(paymentId);
+        Objects.requireNonNull(decision);
+        var prior = repository.findById(paymentId)
+                .orElseThrow(JdbcPaymentLifecycleRepository.StalePaymentVersionException::new);
+        if (prior.version() != expectedVersion)
+            throw new JdbcPaymentLifecycleRepository.StalePaymentVersionException();
+        return repository.saveIssuerDecision(prior, decision);
+    }
+
     public Optional<SyntheticPaymentLifecycle> find(UUID paymentId) throws SQLException {
         return repository.findById(paymentId);
     }
