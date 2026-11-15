@@ -1,0 +1,73 @@
+package com.fraudengine.transaction.iso8583;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class AtmAuthorizationHttpAdapterTest {
+    private static final URI ENDPOINT = URI.create("https://synthetic.internal/api/v1/simulated-authorizations");
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final AtmFinancialAuthorizationBoundary.AuthorizationIntent INTENT =
+            new AtmFinancialAuthorizationBoundary.AuthorizationIntent(
+                    "010000", "000000001000", "123456", "ABC123456789", "ATM00001", "710");
+    private static final AtmAuthorizationDecisionPort.TrustedSimulationContext CONTEXT =
+            new AtmAuthorizationDecisionPort.TrustedSimulationContext(
+                    "SYNTH-CUST", "SYNTH-ACCOUNT", "ZAR", "ZA",
+                    Instant.parse("2025-11-14T20:30:45Z"), 100000);
+
+    @SuppressWarnings("unchecked")
+    private static HttpResponse<String> response(int status, String body) {
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(status);
+        when(response.body()).thenReturn(body);
+        return response;
+    }
+
+    @Test void tc07007PostsInternalAuthorizationContractWithoutReclassifyingFinancialMessage() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        AtomicReference<HttpRequest> captured = new AtomicReference<>();
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenAnswer(invocation -> {
+                    captured.set(invocation.getArgument(0));
+                    return response(200, "{\"mti\":\"0110\",\"stan\":\"123456\",\"retrievalReferenceNumber\":\"ABC123456789\",\"terminalId\":\"ATM00001\",\"responseCode\":\"00\"}");
+                });
+        var adapter = new AtmAuthorizationHttpAdapter(client, MAPPER, ENDPOINT, "SYNTHETIC-KEY", Duration.ofSeconds(2));
+        assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.APPROVED,
+                adapter.authorize(INTENT, CONTEXT).status());
+        assertEquals("X-API-Key", captured.get().headers().map().keySet().stream()
+                .filter(name -> name.equalsIgnoreCase("X-API-Key")).findFirst().orElseThrow());
+        assertEquals("SYNTHETIC-KEY", captured.get().headers().firstValue("X-API-Key").orElseThrow());
+        assertEquals(Duration.ofSeconds(2), captured.get().timeout().orElseThrow());
+        assertEquals(ENDPOINT, captured.get().uri());
+    }
+
+    @Test void tc07007RejectsConflictsAndTreatsTransportOrCorrelationFailureAsUnknown() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(response(409, "{}"));
+        var adapter = new AtmAuthorizationHttpAdapter(client, MAPPER, ENDPOINT, "SYNTHETIC-KEY", Duration.ofSeconds(2));
+        assertThrows(IllegalArgumentException.class, () -> adapter.authorize(INTENT, CONTEXT));
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(response(200, "{\"mti\":\"0110\",\"stan\":\"999999\",\"retrievalReferenceNumber\":\"ABC123456789\",\"terminalId\":\"ATM00001\",\"responseCode\":\"00\"}"));
+        assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN, adapter.authorize(INTENT, CONTEXT).status());
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new java.io.IOException("connection lost"));
+        assertEquals(AtmAuthorizationDecisionPort.DecisionStatus.UNKNOWN, adapter.authorize(INTENT, CONTEXT).status());
+    }
+
+    @Test void tc07006RejectsInsecureRemoteEndpoint() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new AtmAuthorizationHttpAdapter(mock(HttpClient.class), MAPPER,
+                        URI.create("http://remote.internal/api/v1/simulated-authorizations"),
+                        "SYNTHETIC-KEY", Duration.ofSeconds(2)));
+    }
+}
