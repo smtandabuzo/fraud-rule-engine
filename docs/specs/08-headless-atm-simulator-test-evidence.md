@@ -149,3 +149,9 @@
 - **TC-08-008-E:** `AtmScenarioTelemetryTest.tc08008ErrorAndFailedTelemetrySinkDoNotLeakOrRepeatSideEffects` — error paths sanitize underlying exception text; telemetry sink failures cannot cause repeated execution.
 - **TC-08-008-V:** `AtmScenarioTelemetryTest.tc08008RejectsUnallowlistedFieldsAndInvalidTiming` — invalid event names and negative durations rejected.
 - **Acceptance boundary:** ATM-08-008 is **CI-VERIFIED for application-level synthetic telemetry** at the SHA above. It is **not** a durable financial audit log, does not verify log retention/access governance, independent sink-failure alerting or live Spec 06/09 processing. TC-07-007 remains OPEN/PARTIAL. This documentation-only commit is later than the verified SHA, so exact-head CI will need checking separately.
+
+## ATM-08-009 seeded scenario matrix — CI pending
+
+- `AtmSyntheticScenarioCatalog` produces reproducible, bounded, synthetic-only fixtures for approved dispense success, approved dispense failure/reversal, explicit decline, approved but unconfirmed financial readiness, and unknown withdrawal outcome due to peer disconnect.
+- `AtmSyntheticScenarioCatalogTest` checks identical seed/case produces equal fixtures and framed `0200` bytes, rejects invalid seeds, and executes every catalogue case with actual IPv4 loopback protocol stub servers and expected dispense/reversal assertions.
+- **No CI PASS asserted yet** for these new tests. No production transaction sequence, financial ledger, external Spec 06/09 listener, bank account mapping, durable replay or multi-process demo acceptance is implied.
