@@ -80,3 +80,11 @@
 - Newly verified: `SyntheticAtmFraudGateTest` **5/5** and `SyntheticPaymentFraudAssessmentServiceIntegrationTest` **3/3**. Previously verified suites also executed: `SyntheticPaymentCommandServiceIntegrationTest` 2/2, `JdbcPaymentLifecycleRepositoryIntegrationTest` 4/4, `SyntheticPaymentCommandTest` 3/3, `PaymentLifecycleSchemaIntegrationTest` 2/2 and `SyntheticPaymentLifecycleTest` 5/5.
 - PostgreSQL/Testcontainers integration tests ran; the fraud gate persists DECLINED/UNKNOWN as tested, preserves PENDING for an APPROVED fraud decision awaiting separate issuer simulation, and does not re-assess identical replayed commands.
 - **Scope boundary:** `SyntheticAtmFraudGate.Client` remains an injected test/client contract. No live authenticated channel-aware Spec 06 ATM endpoint or wall-clock timeout enforcement, no issuer approval, financial effect, reversal attempt ledger or crash/restart recovery. LIFE-09-02 remains **PARTIAL**; PR #6 remains draft/unmerged. This later documentation-only change does not itself rerun Java tests.
+
+
+## Independent synthetic issuer + persisted authorization — CI PENDING
+
+- New `SyntheticIssuerAuthorization` uses a versioned, trusted synthetic funds fixture with a deterministic threshold policy aligned to existing Spec 06 example response codes: 00/APPROVED if amount <= synthetic available funds, otherwise 51/DECLINED. No real funds verification.
+- New `SyntheticPaymentAuthorizationOrchestrator` connects the existing injected fraud gate and separate synthetic issuer decision. It inserts payment PENDING first, only evaluates issuer after a newly created fraud-APPROVED assessment, and commits the terminal authorization outcome to PostgreSQL before returning it. Fraud decline/UNKNOWN never calls issuer; missing/broken funds fixture results in persisted UNKNOWN.
+- Added 3 unit tests and 3 PostgreSQL/Testcontainers integration tests; **no CI PASS claimed until exact-source job logs checked**.
+- Explicit limitations: no live Spec 06 v2 fraud endpoint, no actual issuer, persisted replay response code, authenticated client trust context, cross-service exactly-once atomicity, recovery attempt metadata, physical dispense, payment event outbox or process crash verification.
