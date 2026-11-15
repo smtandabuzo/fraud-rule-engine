@@ -1,6 +1,6 @@
 # Spec 08 — Headless ATM Simulator Test Catalogue
 
-**Current status:** PARTIAL / OPEN. Protocol and CLI tests through [CI #495](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43716515137) **SUCCESS** at `3b737f5aec7f4a28d1bd3c213f889574b67f4bff`. Earlier 'CI pending' section titles are historical implementation notes, superseded by the dated CI evidence entries. Latest head after this reconciliation requires fresh CI. Stable IDs remain mapped to ATM-08 requirements.
+**Current status:** PARTIAL / OPEN. Scoped synthetic protocol verification includes full CI #512 ([run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43719138454), SHA `51a9409f8ed902d1f2f4c53c4ade3b28011ce6fd`) and Java-only CI #517 ([run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43722983241), SHA `a414ed343167eb3d1f71556015654970837bbe67`). The latter passed Java tests and change detection while frontend/Terraform were skipped as expected. Historical 'CI pending' headings are superseded by these verified checkpoints, not current acceptance status. Full financial integration remains open.
 
 | Test ID | Requirement | Executable test | Expected behavior | Current status |
 | --- | --- | --- | --- | --- |
@@ -15,7 +15,7 @@
 ## Requirement coverage and deferred work
 
 - **Current scope:** A runnable Java CLI in `transaction-service` combines the request generator, TCP clients, dispense policy, reversal exchange and process-local replay guard. It is not separately packaged, and both real loopback TCP peer servers are **synthetic protocol stubs**, not running payment/fraud services.
-- **PARTIAL:** ATM-08-02/04/05/06/07/09. Simulated dispense, reversal exchange and duplicate/conflict checks are implemented for test-only fixtures, but durable financial readiness/reversal, restart-safe deduplication and service integration remain unverified. Restart tests demonstrate state loss. **NOT IMPLEMENTED:** ATM-08-08 redacted structured operational telemetry.
+- **PARTIAL:** ATM-08-02/04/05/06/07/09. Simulated dispense, reversal exchange and duplicate/conflict checks are implemented for test-only fixtures, but durable financial readiness/reversal, restart-safe deduplication and service integration remain unverified. Restart tests demonstrate state loss. **SCOPED VERIFIED:** ATM-08-008 structured telemetry (CI #506/#512) and ATM-08-009 seeded scenario matrix (#512/#517).
 - **No full integration claim:** TC-07-007 remains OPEN / PARTIAL with owner-approved live Spec 06 integration deferral. Spec 09 owns durable withdrawal lifecycle, financial posting and reversal effects. These must not be implied by an HTTP authorization result or a received 0210.
 - **Verification gate:** Replace CI PENDING with exact passing run, SHA and scope in `08-headless-atm-simulator-test-evidence.md` only after successful CI. Do not merge without explicit user approval.
 
@@ -122,3 +122,16 @@ These tests use actual IPv4 loopback TCP protocol stubs for network faults and m
 | TC-08-009-MATRIX | `AtmSyntheticScenarioCatalogTest.tc08009EverySeededOutcomeRunsAgainstRealLoopbackProtocolStubs` | Five named scenarios exercised through real 127.0.0.1 TCP protocol stubs: approved/success (no reversal), approved/failed dispense (correlated `0420/0430`), decline (blocked), approved/unconfirmed (blocked), unknown via disconnected peer (blocked). |
 
 **Implementation:** `AtmSyntheticScenarioCatalog.fromSeed(seed, case)` accepts bounded seeds 0–999999 and explicitly defined cases, returning deterministic synthetic terminal, RRN, STAN, UTC clock, amount, trusted readiness fixture where applicable and expected protocol-only results. These are standalone single-attempt fixtures; **do not reuse the same seed across distinct cases within one replay guard**, since that deliberately represents a conflicting transaction identity. No actual account, customer or live financial readiness is supplied. CI pending for this slice.
+
+## TC-08-009-BOUNDARY — seeded ISO correlation at minimum and maximum seeds
+
+- **Test:** `AtmSyntheticScenarioCatalogTest.tc08009BoundarySeedsMaintainValidDistinctWireCorrelation`.
+- **Expected:** seeds 0 and 999999 generate valid, distinct RRN/STAN, synthetic ZAR DE49 `710`, and byte-identical replay of the seed-0 framed `0200`.
+- **Evidence:** [CI #517](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43722983241) **SUCCESS**, SHA `a414ed343167eb3d1f71556015654970837bbe67`. Change detection and Java build/test/coverage passed; frontend and Terraform jobs intentionally skipped.
+- **Limit:** bounded synthetic identifiers are not durable transaction identity across processes or production-safe payment authorization.
+
+## Final review disposition — 2026-11-15
+
+- **Synthetic-only test scope verified:** request and framing, loopback authorization/dispense/reversal scenario, negative/timeout/unknown protections, same-process replay/conflict, allowable telemetry, seeded scenario matrix and boundary seeds. CI #517 is the last evidenced source-code checkpoint; later documentation changes do not invalidate these test results but require separate change review.
+- **Still OPEN / PARTIAL:** ATM-08-02 actual payment integration listener; ATM-08-04 trusted/persisted financial readiness; ATM-08-05 durable financial reversal; ATM-08-06 cross-restart, distributed idempotency and recovery; ATM-08-07 trusted account/customer/terminal-country mapping; full service-level masking/MDC and operational telemetry governance.
+- **External dependencies and owners:** Spec 09 owns financial posting/reversal, persistence, idempotency and reconciliation. Spec 06 integrated running-service acceptance remains TC-07-007 OPEN/PARTIAL by approved deferral. Spec 08 owner must separately approve any narrowed protocol-demo merge; the closure review **is not approval**.
