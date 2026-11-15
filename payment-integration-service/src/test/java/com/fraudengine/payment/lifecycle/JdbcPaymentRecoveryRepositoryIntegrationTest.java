@@ -130,4 +130,81 @@ class JdbcPaymentRecoveryRepositoryIntegrationTest {
                     ()->payments.beginDispense(command().paymentId(),1));
         }
     }
+
+    @Test void tc09009BackfillFindsOnlyOldOrphanedPendingPaymentsAndIsIdempotent() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg); initialPayment(pg);
+            var orphan=command().paymentId();
+            // Simulate a legacy payment created without recovery registration.
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("DELETE FROM payment_recovery_work WHERE payment_id=?")) {
+                ps.setObject(1,orphan);
+                assertEquals(1,ps.executeUpdate());
+            }
+            var recovery=new JdbcPaymentRecoveryRepository(source(pg));
+            assertTrue(recovery.status(orphan).isEmpty());
+            assertEquals(0,recovery.registerOrphanedAuthorizations(Duration.ofDays(1),10));
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("UPDATE payment_lifecycle SET updated_at=now() - INTERVAL '2 days' WHERE payment_id=?")) {
+                ps.setObject(1,orphan);
+                assertEquals(1,ps.executeUpdate());
+            }
+            assertEquals(1,recovery.registerOrphanedAuthorizations(Duration.ofDays(1),10));
+            assertEquals(0,recovery.registerOrphanedAuthorizations(Duration.ofDays(1),10));
+            assertEquals(JdbcPaymentRecoveryRepository.Status.READY,recovery.status(orphan).orElseThrow());
+            assertEquals(orphan,recovery.claimNext(Duration.ofSeconds(2)).orElseThrow().paymentId());
+        }
+    }
+
+    @Test void tc09009BackfillExcludesCompletedIssuerAndPreservesExistingReview() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg); initialPayment(pg);
+            var id=command().paymentId();
+            var recovery=new JdbcPaymentRecoveryRepository(source(pg));
+            var claim=recovery.claimNext(Duration.ofSeconds(2)).orElseThrow();
+            assertTrue(recovery.flagForReview(claim,"synthetic-evidence","OUTCOME_UNCONFIRMED"));
+            assertEquals(0,recovery.registerOrphanedAuthorizations(Duration.ZERO,10));
+            assertEquals(JdbcPaymentRecoveryRepository.Status.REVIEW,recovery.status(id).orElseThrow());
+
+            // Remove recovery row to emulate a legacy orphan that already completed issuer authorization.
+            var payments=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(source(pg)));
+            payments.saveIssuerDecision(id,0,new SyntheticIssuerAuthorization.Decision(
+                    SyntheticPaymentLifecycle.Authorization.APPROVED,"00"));
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("DELETE FROM payment_recovery_work WHERE payment_id=?")) {
+                ps.setObject(1,id); assertEquals(1,ps.executeUpdate());
+            }
+            assertEquals(0,recovery.registerOrphanedAuthorizations(Duration.ZERO,10));
+            assertTrue(recovery.status(id).isEmpty());
+            assertEquals("00",payments.findRecordedAuthorization(id).orElseThrow().issuerResponseCode());
+        }
+    }
+
+    @Test void tc09009ConcurrentBackfillScannersCannotDoubleRegisterOrphan() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg); initialPayment(pg);
+            var id=command().paymentId();
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("DELETE FROM payment_recovery_work WHERE payment_id=?")) {
+                ps.setObject(1,id); assertEquals(1,ps.executeUpdate());
+            }
+            var pool=Executors.newFixedThreadPool(2);
+            try {
+                var start=new CountDownLatch(1);
+                var first=pool.submit(()->{start.await(); return new JdbcPaymentRecoveryRepository(source(pg))
+                        .registerOrphanedAuthorizations(Duration.ZERO,1);});
+                var second=pool.submit(()->{start.await(); return new JdbcPaymentRecoveryRepository(source(pg))
+                        .registerOrphanedAuthorizations(Duration.ZERO,1);});
+                start.countDown();
+                assertEquals(1,first.get(15,TimeUnit.SECONDS)+second.get(15,TimeUnit.SECONDS));
+                assertEquals(JdbcPaymentRecoveryRepository.Status.READY,
+                        new JdbcPaymentRecoveryRepository(source(pg)).status(id).orElseThrow());
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+    }
 }
