@@ -137,3 +137,9 @@ flowchart TD
 - An event is generated on `EXECUTED`, `REPLAYED`, `CONFLICT` and `UNRESOLVED`. Telemetry sink exceptions are contained and cannot cause a duplicate financial/protocol side effect. **Operational caveat:** suppressed telemetry-sink failures are not independently alerted; production monitoring, audit storage and retention are not implemented.
 - Four executable `AtmScenarioTelemetryTest` cases validate allowed fields, elapsed duration, replay/conflict correlation, failure-path sanitization and non-retry behavior on sink failure. Exact-head CI still pending for this slice.
 - **Scope:** This satisfies the synthetic scenario's application-level structured/redacted event emission requirement subject to passing CI, but is **not** a durable financial audit trail. Opaque references are deliberately not stable across process restarts, and real Spec 06/09 integration remains outstanding.
+
+## Implementation slice 10 — ATM-08-009 deterministic seed-based scenario matrix
+
+- `AtmSyntheticScenarioCatalog` maps bounded integer seed plus a named case to repeatable synthetic identities, amount, clock, dispense fixture, trusted readiness fixture (only when permitted), protocol-stub response and expected outcomes. Cases: `APPROVED_DISPENSE_SUCCESS`, `APPROVED_DISPENSE_FAILURE`, `DECLINED`, `APPROVED_READINESS_UNCONFIRMED`, `UNKNOWN_RESPONSE`.
+- `AtmSyntheticScenarioCatalogTest` proves identical inputs produce byte-for-byte identical framed `0200` requests and exercises all five cases through real loopback protocol stubs, asserting appropriate reversal suppression or conditional `0420/0430` exchange. Test identities are **synthetic and not safe production transaction identifiers**.
+- **Current boundary:** This is a test and demo fixture catalogue; the separate CLI still takes explicit inputs and is not yet driven by this catalogue. Spec 09 durable financial readiness and actual Spec 06 integration remain outstanding. CI pending.
