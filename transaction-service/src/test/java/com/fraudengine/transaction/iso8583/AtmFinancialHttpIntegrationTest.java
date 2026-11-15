@@ -37,7 +37,7 @@ class AtmFinancialHttpIntegrationTest {
 
     @Test void tc07007RealHttpTransportUsesTrustedContextAndSeparateAuthorizationMti() throws Exception {
         HttpServer server = HttpServer.create(
-                new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+                new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
         AtomicInteger requests = new AtomicInteger();
         server.createContext("/api/v1/simulated-authorizations", exchange -> {
             try {
