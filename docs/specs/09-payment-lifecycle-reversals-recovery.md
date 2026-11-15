@@ -173,3 +173,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - Added `JdbcPaymentRecoveryRepository`: register PENDING/UNKNOWN authorization for inspection, atomically elect one worker using PostgreSQL `FOR UPDATE SKIP LOCKED`, reclaim expired work with new token, deny stale-token review writes, and reject review of completed issuer authorizations. A claim **cannot retry any external effect**.
 - Added four PostgreSQL tests for claim races, expiry/fencing, committed issuer immutability, and UNKNOWN fail-closed review. CI PENDING.
 - **Not full LIFE-09-09:** registration is not atomic with payment insertion, no orphaned-work backfill, token does not fence regular payment writers, no authoritative source reconciliation, no retry orchestration, crash/restart test or dispense/reversal workflow. These remain explicit acceptance blockers.
+
+
+## CI #580 — recovery lease initial slice verified
+
+- [CI #580](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43753738161) **SUCCESS** against exact code SHA `250508a0fd2a372c1bc7a52574d8899d51914a49`: **41 payment module tests run, 0 failures, 0 errors, 0 skipped**, including all 4 PostgreSQL recovery-leasing tests.
+- Verified: one claimant per active recovery lease, token replacement after expiry, stale-token review disposition blocked, committed issuer decision protected by recovery-claim query/disposition predicates, and UNKNOWN states remaining unresolved during inspection.
+- **LIFE-09-09 remains PARTIAL:** no atomic payment/recovery registration, backfill for interrupted registration, fencing of all regular payment writers, authoritative outcome verification, actual application crash/restart workflow or dispense/reversal recovery.
