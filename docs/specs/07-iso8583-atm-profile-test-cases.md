@@ -56,3 +56,9 @@
 - **New CI pending:** `AtmAuthorizationDecisionPort` defines a trusted server-side simulation context, authorization decision statuses and a narrow authorization dependency; `AtmFinancialDecisionHandler` invokes the dependency after resolving terminal context, without fabricating 0210 financial completion.
 - **Tests pending:** `AtmFinancialDecisionHandlerTest.tc07007UsesTrustedResolverAndSingleAuthorizationDependency`, `tc07007UnknownAuthorizationOutcomeCannotBeTreatedAsApproval`, `tc07007MissingTrustedContextRejectsBeforeAuthorization`.
 - **Not yet implemented:** real adapter invoking the Spec 06 durable service, trusted fixture lookup implementation, timeout wiring, financial state/response. Unit-test decision port uses fakes; **do not claim end-to-end integration**.
+
+## TC-07-007 trusted synthetic fixture resolution — CI pending
+
+- `ConfiguredAtmTrustedContextResolver` provides an immutable, explicitly supplied terminal allowlist implementing `TrustedContextResolver`. It returns no account/customer context for unknown terminals, rejects malformed terminal identifiers and invalid fixture configuration, and copies its configuration defensively.
+- `ConfiguredAtmTrustedContextResolverTest.tc07007KnownTerminalResolvesOnlyExplicitTrustedFixture` and `tc07007DefensivelyCopiesFixturesAndRejectsUntrustedConfiguration` exercise allowlisted/unknown terminals and configuration isolation.
+- **Scope limit:** This is an in-memory trusted fixture resolver, not yet a Spring-wired authenticated end-to-end integration, a secret manager, or a deployed terminal registry. No financial outcome or cash dispensing is claimed. Await exact-head CI before marking PASS.
