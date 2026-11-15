@@ -96,3 +96,14 @@
 - `InMemoryAtmScenarioReplayGuardTest.tc08006NewGuardInstanceDoesNotRetainReplayStateAcrossRestart` intentionally demonstrates that a new guard instance forgets previous identities and can re-execute an identical scenario. This is a **limitation test**, not an assertion of successful restart deduplication.
 - **Not covered:** durable state across process failure, multi-instance coordination, reconciliation, true issuer/payment processing, payment posting or financial reversal. TC-07-007 remains OPEN/PARTIAL under the approved live Spec 06 integration deferral.
 - Exact-head CI run and SHA must be recorded only after success.
+
+
+## CI #490 — network resilience and restart limitation (2026-11-15)
+
+- [CI #490](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43715200507) **SUCCESS** at exact SHA `90e4405cce40d251143feb21b1ce53c7475e05fc`.
+- **All reported jobs passed:** Build, Test & Coverage; Frontend Build & Tests; Terraform Format & Validate.
+- **TC-08-006-D:** `AtmSimulatorTransportResilienceTest.tc08006WithdrawalDisconnectedAfterRequestIsUnknown` — disconnected `0200` exchange yields UNKNOWN.
+- **TC-08-006-M:** `AtmSimulatorTransportResilienceTest.tc08006MalformedWithdrawalResponseIsUnknown` — malformed/unsupported response MTI yields UNKNOWN.
+- **TC-08-006-V:** `AtmSimulatorTransportResilienceTest.tc08006ReversalTruncatedFrameAndDisconnectStayUnknown` — incomplete `0430` yields UNKNOWN.
+- **TC-08-006-S:** `InMemoryAtmScenarioReplayGuardTest.tc08006NewGuardInstanceDoesNotRetainReplayStateAcrossRestart` — confirms state loss between guard instances; **documents an unsafe restart limitation**, not successful durable deduplication.
+- **Limits:** Socket peers are synthetic protocol test servers; no production listener, Spec 09 lifecycle, durable replay, reconciliation, cross-instance idempotency or physical cash dispensing was verified. TC-07-007 remains OPEN/PARTIAL by approved deferral.
