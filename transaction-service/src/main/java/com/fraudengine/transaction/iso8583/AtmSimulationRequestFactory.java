@@ -30,7 +30,8 @@ public final class AtmSimulationRequestFactory {
                 throw new IllegalArgumentException("STAN out of range");
             if (amountMinorUnits <= 0 || amountMinorUnits > 999999999999L)
                 throw new IllegalArgumentException("Amount out of range");
-            Objects.requireNonNull(transactionTimeUtc, "transactionTimeUtc");
+            if (transactionTimeUtc == null)
+                throw new IllegalArgumentException("Synthetic transaction clock required");
             if (transactionTimeUtc.getYear() < 2000 || transactionTimeUtc.getYear() > 2099)
                 throw new IllegalArgumentException("Synthetic transaction year out of range");
         }
