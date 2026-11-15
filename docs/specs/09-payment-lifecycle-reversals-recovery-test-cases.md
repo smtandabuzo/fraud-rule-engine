@@ -48,3 +48,16 @@ Tests require Docker/Testcontainers; JUnit skips when Docker is unavailable. A s
 [CI #549](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43730672808) **SUCCESS** at source SHA `9c034f66ca6445b78b2a6c363c9a9732b7ad3e87`. The Maven job log proves all **11 Spec 09 tests executed (zero failures, errors or skips)**: 5 lifecycle unit, 2 PostgreSQL schema and 4 JDBC repository integration tests. Thus TC-09-001-A/D/N, TC-09-006-F, TC-09-004-U, TC-09-001-DB-1/2, TC-09-005-JDBC-R/C, TC-09-001-JDBC-CAS/TRANSITION are **CI-VERIFIED within their individual documented scopes**. The earlier `CI PENDING` labels are historical preverification snapshots, superseded by this checkpoint.
 
 **Outstanding:** service wiring, trusted canonical fingerprint generation and retention, concurrent integration beyond stale writer check, financial/issuer and reversal effects, authentic running Spec 06 integration (TC-07-007), payment-owned outbox and process-crash recovery tests. None are considered PASS.
+
+
+## TC-09-005-COMMAND — canonical command identity and service boundary (CI PENDING)
+
+| ID | Requirement | Executable method | Expected |
+| --- | --- | --- | --- |
+| TC-09-005-KEY | LIFE-09-05 | `SyntheticPaymentCommandTest.tc09005CanonicalIdentityAndRequestFingerprintAreDeterministic` | Stable domain-separated UUID derived from synthetic external identity and stable length-delimited SHA-256 request fingerprint. |
+| TC-09-005-CONFLICT | LIFE-09-05 | `SyntheticPaymentCommandTest.tc09005ChangedAmountKeepsExternalIdentityButChangesFingerprint` | Amount mutation preserves original replay identity but changes content fingerprint; STAN mutation creates a different identity. |
+| TC-09-001-VALIDATE | LIFE-09-01 | `SyntheticPaymentCommandTest.tc09001InvalidCommandRejectedBeforePersistence` | Invalid amount, profile and terminal rejected before database access. |
+| TC-09-005-SERVICE | LIFE-09-04/05 | `SyntheticPaymentCommandServiceIntegrationTest.tc09005CommandReplayAcrossServiceInstancesPreservesRecordedOutcome` | Persist command and approval, retrieve same state from fresh service instance, reject conflicting amount. |
+| TC-09-004-SERVICE | LIFE-09-01/04/09 | `SyntheticPaymentCommandServiceIntegrationTest.tc09001ServiceEnforcesVersionAndNoDispenseForUnknown` | Version mismatch rejected; UNKNOWN blocks dispense and cannot silently become APPROVED. |
+
+**Boundary:** `SyntheticPaymentCommand` defines an application-owned deterministic identity and fingerprint from explicitly supplied, validated synthetic fields. It is not authentication, proof of trusted terminal/account context, message signing, or a bank-quality idempotency scheme. `SyntheticPaymentCommandService` delegates to the JDBC repository (individual SQL transactions); there is no atomic fraud call/financial posting/reversal outbox, running listener, transport security, operator reconciliation or process crash test. Test execution is not claimed before exact-sha CI logs.
