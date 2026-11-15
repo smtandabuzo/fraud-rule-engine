@@ -1,0 +1,76 @@
+package com.fraudengine.payment.lifecycle;
+
+import java.sql.SQLException;
+import java.util.Objects;
+
+/**
+ * Small, synchronous synthetic-only integration of a separate fraud gate and deterministic
+ * issuer/funds policy. The final decision is committed before this method returns it.
+ * This is NOT an externally exposed endpoint, a financial transaction or crash recovery.
+ */
+public final class SyntheticPaymentAuthorizationOrchestrator {
+    private final SyntheticPaymentFraudAssessmentService fraud;
+    private final SyntheticPaymentCommandService payments;
+    private final TrustedFundsResolver fundsResolver;
+
+    /** Must use authenticated server-side synthetic fixtures, never ISO user-supplied balance. */
+    public interface TrustedFundsResolver {
+        SyntheticIssuerAuthorization.TrustedFundsFixture resolve(String terminalId);
+    }
+
+    public SyntheticPaymentAuthorizationOrchestrator(
+            SyntheticPaymentFraudAssessmentService fraud,
+            SyntheticPaymentCommandService payments,
+            TrustedFundsResolver fundsResolver) {
+        this.fraud = Objects.requireNonNull(fraud);
+        this.payments = Objects.requireNonNull(payments);
+        this.fundsResolver = Objects.requireNonNull(fundsResolver);
+    }
+
+    public record Result(JdbcPaymentLifecycleRepository.CreateStatus status,
+                         SyntheticPaymentLifecycle payment,
+                         String simulatedIssuerResponseCode) {
+        public Result {
+            Objects.requireNonNull(status);
+            Objects.requireNonNull(payment);
+            if (simulatedIssuerResponseCode != null
+                    && !simulatedIssuerResponseCode.matches("00|51"))
+                throw new IllegalArgumentException("Invalid synthetic issuer response");
+        }
+    }
+
+    public Result authorize(SyntheticPaymentCommand command,
+                            SyntheticAtmFraudGate.TrustedAtmContext trustedFraudContext)
+            throws SQLException {
+        Objects.requireNonNull(command);
+        var gate = fraud.submitAndAssess(command, trustedFraudContext);
+        var current = gate.payment();
+
+        // Replays must use persisted state and NEVER repeat external gate/funds work.
+        // A PENDING replay might be an in-flight or crashed request; it is NOT approval.
+        if (gate.submissionStatus() == JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED
+                || gate.fraudOutcome() != SyntheticAtmFraudGate.Outcome.CONTINUE_TO_SIMULATED_ISSUER)
+            return new Result(gate.submissionStatus(), current, null);
+
+        SyntheticIssuerAuthorization.Decision decision;
+        try {
+            var fixture = fundsResolver.resolve(command.terminalId());
+            if (fixture == null) {
+                current = payments.resolveAuthorization(current.paymentId(), current.version(),
+                        SyntheticPaymentLifecycle.Authorization.UNKNOWN);
+                return new Result(gate.submissionStatus(), current, null);
+            }
+            decision = SyntheticIssuerAuthorization.decide(command, fixture);
+        } catch (RuntimeException error) {
+            // A missing/failed trusted fixture is not proof of sufficient funds.
+            current = payments.resolveAuthorization(current.paymentId(), current.version(),
+                    SyntheticPaymentLifecycle.Authorization.UNKNOWN);
+            return new Result(gate.submissionStatus(), current, null);
+        }
+
+        // Do not send response code 00/51 before the final state is committed.
+        current = payments.resolveAuthorization(current.paymentId(), current.version(),
+                decision.authorization());
+        return new Result(gate.submissionStatus(), current, decision.responseCode());
+    }
+}
