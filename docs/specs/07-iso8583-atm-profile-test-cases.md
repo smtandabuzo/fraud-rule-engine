@@ -8,7 +8,7 @@
 | TC-07-002 | 0420/0430, DE90 | Secondary bitmap and original-data n42 round-trip, strict correlation fields | IMPLEMENTED — CI PENDING |
 | TC-07-003 | TCP stream framing | Unsigned 2-byte length; fragmented/coalesced frames; maximum-size rejection | PARTIAL — CI PENDING |
 | TC-07-004 | Strict malformed input | Invalid MTI, unsupported bit, date, amount, currency, length or missing DE rejected safely | NOT IMPLEMENTED |
-| TC-07-005 | Protocol correlation/retransmission | Response retains correct STAN/RRN/terminal/currency; identical replay preserves outcome, conflicting duplicate rejected by existing Spec 06 logic | NOT IMPLEMENTED |
+| TC-07-005 | Protocol correlation/retransmission | Response retains correct STAN/RRN/terminal/currency; identical replay preserves outcome, conflicting duplicate rejected by existing Spec 06 logic | PARTIAL — protocol correlation test added; CI PENDING |
 | TC-07-006 | Privacy/security | Synthetic-only fixtures; no raw frame or sensitive identifiers in logs; bounded timeouts | NOT IMPLEMENTED |
 | TC-07-007 | Loopback authorization adapter | Validated 0200 maps to existing Spec 06 authorization; declines/unknown never imply dispense | NOT IMPLEMENTED |
 
@@ -27,3 +27,9 @@
 - **TC-07-004 additional:** `AtmProfileFramingTest.tc07004RejectsUnsupportedBitmapAndInvalidDate`. Unsupported DE2 bit and invalid transmission month rejected. Broader malformed cases remain.
 - **Source:** `transaction-service/src/main/java/com/fraudengine/transaction/iso8583/AtmProfileFraming.java`; tests in `transaction-service/src/test/java/com/fraudengine/transaction/iso8583/AtmProfileFramingTest.java`.
 - **Baseline:** CI #399 PASS at `281f20a6e3c014deea9e75b2282fa1125bb906d7` covers the **prior codec slice only**; does not verify this new framing slice.
+
+## CI #405 and follow-up validation mapping
+
+- [CI #405](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43683121430) **SUCCESS** at `c510e73584d92ff5035b9b988ebcedb3d2f46e72`: validates first codec, streaming framing and related test changes; TC-07-003 can be treated as **CI-verified for in-memory stream fragmentation/coalescing and bounds**, not real socket timeout or production network behavior.
+- **TC-07-004 expanded (new CI pending):** `AtmProfileCodecValidationTest.tc07004RejectsInvalidCurrencyDateTimeProcessingCodeAndResponseShape`, `tc07004RejectsUnsupportedSecondaryBitsAndIncorrectLengthPrefix`.
+- **TC-07-005 partial (new CI pending):** `AtmProfileCodecValidationTest.tc07005ResponsePreservesProtocolCorrelationFields`; verifies protocol response fields only. Existing Spec 06 replay and conflict semantics are reused and must not be duplicated as a new persistence implementation.
