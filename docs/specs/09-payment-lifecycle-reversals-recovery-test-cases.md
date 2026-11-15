@@ -41,3 +41,10 @@ Tests require Docker/Testcontainers; JUnit skips when Docker is unavailable. A s
 | TC-09-001-JDBC-TRANSITION | LIFE-09-01 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09001ForgedStateJumpIsRejectedBeforeDatabaseWrite` | Caller-constructed authorization-to-dispensed shortcut rejected before JDBC write. |
 
 **Implementation boundary:** `JdbcPaymentLifecycleRepository` is a reusable library class receiving a supplied JDBC DataSource. Its create/replay operation uses a PostgreSQL uniqueness constraint with `ON CONFLICT DO NOTHING`, checks the request fingerprint, and returns a persisted snapshot. Its state update performs a single legal transition with optimistic-version compare-and-swap. There is **no Spring service runtime, account posting, fraud call, reversal ledger, durable outgoing event, settlement or actual restart recovery**. Request fingerprint computation, strict canonicalization, retention and external transaction correlation require additional engineering. Tests are Docker-dependent; record actual execution/skips after CI.
+
+
+## Verification checkpoint — CI #549
+
+[CI #549](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43730672808) **SUCCESS** at source SHA `9c034f66ca6445b78b2a6c363c9a9732b7ad3e87`. The Maven job log proves all **11 Spec 09 tests executed (zero failures, errors or skips)**: 5 lifecycle unit, 2 PostgreSQL schema and 4 JDBC repository integration tests. Thus TC-09-001-A/D/N, TC-09-006-F, TC-09-004-U, TC-09-001-DB-1/2, TC-09-005-JDBC-R/C, TC-09-001-JDBC-CAS/TRANSITION are **CI-VERIFIED within their individual documented scopes**. The earlier `CI PENDING` labels are historical preverification snapshots, superseded by this checkpoint.
+
+**Outstanding:** service wiring, trusted canonical fingerprint generation and retention, concurrent integration beyond stale writer check, financial/issuer and reversal effects, authentic running Spec 06 integration (TC-07-007), payment-owned outbox and process-crash recovery tests. None are considered PASS.
