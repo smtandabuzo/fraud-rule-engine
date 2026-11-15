@@ -146,3 +146,14 @@ These integration tests run against real Testcontainers PostgreSQL and target un
 ## CI verification checkpoint — #574
 
 [CI #574](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43743170010) **SUCCESS** at `fbfdd6c4b6afdde97270e71aa40df105275e5e93`: all **34 payment-integration-service tests executed with 0 failures, 0 errors and 0 skips**. TC-09-005-CONCURRENT-SAME and TC-09-005-CONCURRENT-CONFLICT now **CI-VERIFIED** for concurrent PostgreSQL first-insert behavior. In-flight fraud/issuer coordination and interrupted-request recovery remain unimplemented.
+
+
+## TC-09-005-INFLIGHT — bounded in-progress request replay (CI PENDING)
+
+| ID | Requirement | Executable test | Expected |
+| --- | --- | --- | --- |
+| TC-09-005-INFLIGHT-COMMIT | LIFE-09-05 | `SyntheticPaymentReplayCoordinatorIntegrationTest.tc09005ReplayWaitObservesOriginalCommittedIssuerResponseWithoutReprocessing` | Polling from an independent JDBC service instance observes committed 00 after original payment transitions. |
+| TC-09-005-INFLIGHT-DEADLINE | LIFE-09-05/10 | `SyntheticPaymentReplayCoordinatorIntegrationTest.tc09005ReplayWaitDeadlineKeepsUnresolvedPendingWithoutInventingApproval` | Bounded wait leaves PENDING with null issuer response if no final result is committed. |
+| TC-09-005-INFLIGHT-ORCHESTRATOR | LIFE-09-04/05 | `SyntheticPaymentReplayCoordinatorIntegrationTest.tc09005OrchestratorReplayWaitReturnsOriginalIssuer00WithoutSecondCalls` | Duplicate orchestration waits for original committed code and does not call fraud/issuer fixture a second time. |
+
+**Scope:** Read-only database polling, opt-in bounded wait (0–5 seconds, poll 0–1 seconds). Existing three-argument orchestrator constructor retains immediate replay behavior; the five-argument constructor opts in. No distributed processing lease, ownership transfer, durable retry schedule, actual crash recovery, financial idempotency or high-load proof. The timeout returns unresolved PENDING, never approval. CI PENDING; #574 does not verify the new code.
