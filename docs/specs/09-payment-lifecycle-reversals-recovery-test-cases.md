@@ -105,3 +105,10 @@ The test results do **not** evidence a running versioned ATM fraud assessment AP
 | TC-09-003-DB-U | LIFE-09-02/03/04 | `SyntheticPaymentAuthorizationOrchestratorIntegrationTest.tc09003FraudDeclineOrMissingFixtureNeverInvokesUntrustedIssuer` | Fraud decline/UNKNOWN skips issuer; missing fixture commits UNKNOWN, without issuer code. |
 
 **Boundaries and open correctness risks:** The orchestrator uses injected synthetic fraud and funds fixtures, **not** real issuer communication. The response code is **not persisted** as part of the replay record, so an identical replay returns the stored authorization state with a null response code rather than asserting exact wire-response equivalence. PENDING on replay may indicate in-flight processing or an interrupted request; the service does not reprocess it. Fraud APPROVED evidence, funding fixture version, decision provenance and recovery scheduling are not persisted. No balance debit or dispensing. The application must not claim LIFE-09-04/05 complete until response persistence and recovery are designed. **CI PENDING.**
+
+
+## CI verification checkpoint — #568
+
+[CI #568](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43740539184), exact source SHA `79088429856097f92e28dcde6f76b710f1b15c50`, **SUCCESS**. Maven logs show **30 Spec 09 tests executed, 0 failures, 0 errors, 0 skipped**, including `SyntheticIssuerAuthorizationTest` 3/3 and PostgreSQL-backed `SyntheticPaymentAuthorizationOrchestratorIntegrationTest` 3/3. TC-09-003-FUNDS-A/D/V and TC-09-003-DB-A/D/U are now **CI-VERIFIED for their expressly synthetic-only scopes**. Earlier `CI PENDING` labels in their introduction are historical, superseded by this checkpoint.
+
+**Not complete:** persisting response code for byte-equivalent/deterministic replay, durable provenance, unresolved-in-flight recovery, real channel-aware Spec 06 ATM API, genuine issuer authorization, account posting and physical ATM dispense.
