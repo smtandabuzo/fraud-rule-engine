@@ -20,3 +20,10 @@
 - **TC-07-002:** `AtmProfileCodecTest.tc07002ReversalSecondaryBitmapAndOriginalData` — 0420/0430 DE90 and secondary bitmap round trips; business reversal correlation remains Spec 09.
 - **TC-07-004:** `AtmProfileCodecTest.tc07004RejectsUnsupportedFieldTruncationAndInvalidAmount` — partial malformed-input coverage; expand invalid dates, unsupported bitmap bits, malformed response and currency cases.
 - **All three:** source in `transaction-service/src/main/java/com/fraudengine/transaction/iso8583/AtmProfileCodec.java`; tests in `transaction-service/src/test/java/com/fraudengine/transaction/iso8583/AtmProfileCodecTest.java`. CI pending; no acceptance PASS claimed.
+
+## Follow-up stream framing slice — CI pending
+
+- **TC-07-003:** `AtmProfileFramingTest.tc07003FragmentedFrameReadsAndCoalescedFrames`, `tc07003RejectsTruncatedAndOversizedFrames`. Uses a deliberately one-byte-at-a-time input stream, sequential frames, truncated prefix/body and oversized prefix; actual socket timeout behavior remains pending.
+- **TC-07-004 additional:** `AtmProfileFramingTest.tc07004RejectsUnsupportedBitmapAndInvalidDate`. Unsupported DE2 bit and invalid transmission month rejected. Broader malformed cases remain.
+- **Source:** `transaction-service/src/main/java/com/fraudengine/transaction/iso8583/AtmProfileFraming.java`; tests in `transaction-service/src/test/java/com/fraudengine/transaction/iso8583/AtmProfileFramingTest.java`.
+- **Baseline:** CI #399 PASS at `281f20a6e3c014deea9e75b2282fa1125bb906d7` covers the **prior codec slice only**; does not verify this new framing slice.
