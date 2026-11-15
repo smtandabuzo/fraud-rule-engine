@@ -124,3 +124,10 @@ The test results do **not** evidence a running versioned ATM fraud assessment AP
 | TC-09-005-REPLAY-CAS | LIFE-09-01/04/05 | `SyntheticPaymentAuthorizationOrchestratorIntegrationTest.tc09005StaleIssuerDecisionCannotOverwriteCommittedResponse` | Stale conflicting issuer decision cannot alter committed response or authorization. |
 
 **Design notes:** `issuer_response_code` is nullable and constrained to issuer-specific 00/51 consistent with APPROVED/DECLINED. `JdbcPaymentLifecycleRepository.saveIssuerDecision` performs one SQL UPDATE of the issuer response, state and version using optimistic compare-and-swap; `findRecordedAuthorization` exposes the committed result for response replay. The DDL remains demonstration-only, not a deployed migration. **Open:** fraud decline provenance, crash/recovery of prior PENDING outcomes, incoming ISO message/response correlation and transport response bytes, audit history, authenticated issuer/fraud trust context, retention and concurrent multi-instance stress. CI PENDING for this increment; the previous 30-test CI #568 does not verify this change.
+
+
+## CI verification checkpoint — #573
+
+[CI #573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43742010361) **SUCCESS** at exact tested SHA `e0d4107de3f685775fe7e8c1afd4d705552ccd4b`. All **32 Spec 09 module tests executed, 0 failures/errors/skips**. The updated PostgreSQL issuer-replay cases TC-09-005-REPLAY-00/51 and new TC-09-005-REPLAY-FRAUD/CAS are **CI-VERIFIED within their synthetic-only scope**. Earlier CI PENDING wording is historical and superseded by this checkpoint.
+
+Not yet proven: simultaneous same-key submission, crash recovery of PENDING/UNKNOWN state, issuer response wire bytes, live versioned ATM fraud service and actual financial processing.
