@@ -78,6 +78,49 @@
 
 ---
 
+## Implementation baseline and design evolution — 15 November 2026
+
+> [Current implementation and CI evidence](CURRENT-IMPLEMENTATION-STATUS.md) distinguishes merged code, draft-branch implementation, target infrastructure and deferred scope. This design document retains the original core fraud-engine design; the newer authorization and ATM demonstration work **extends** it rather than replacing the existing architecture.
+
+### Implemented architectural increments
+
+1. **Spec 05 — transactional outbox (merged):** Fraud evaluation and corresponding outbox event are persisted transactionally. A publisher provides at-least-once Kafka publication; downstream consumers own deduplication. A committed outbox record remains recoverable if the process stops before publication, subject to documented verification limits. Exactly-once delivery is **not** claimed.
+2. **Spec 06 — durable synthetic authorization (merged):** A distinct `0100/0110` authorization request/response contract is implemented in `fraud-service`. The durable service serializes replay keys with PostgreSQL advisory transaction locks, checks request and trusted-context fingerprints, reuses the existing fraud evaluation/outbox workflow and persists replay responses. It is a synthetic authorization demonstration, not an issuer or funds ledger.
+3. **Spec 07 — ATM protocol demonstration (draft PR #4):** `transaction-service` contains an ISO 8583-inspired, restricted financial-message codec and stream framing for `0200/0210` and reversal advice `0420/0430`. It validates supported data elements, bitmap/DE90, lengths and safe synthetic-only fields. A typed decision boundary extracts intent from `0200` and may invoke Spec 06 through a separate authenticated HTTP JSON authorization request. The financial message's MTI is **never relabelled as authorization**.
+4. **Future Spec 08:** Headless ATM simulator and dispense success/failure scenarios.
+5. **Future Spec 09:** Durable financial transaction lifecycle, reversal effects, recovery and reconciliation. Neither an authorization approval nor a `0210` message format alone proves funds movement or simulated dispense.
+
+### Decision boundaries and data flow
+
+```text
+Synthetic ATM client (Spec 08 — planned)
+       |
+       | ISO-inspired 0200 financial request (Spec 07 protocol)
+       v
+Transaction service: strict frame/bitmap/field validation
+       |
+       +-- typed financial intent + trusted server-side synthetic context
+       |          |
+       |          v
+       |    Spec 06 authorization capability (fraud-service)
+       |    separate authenticated JSON request with internal 0100 contract
+       |          |
+       |          +-- fraud decision + durable replay + transactional outbox
+       |          |
+       |          v
+       |    internal 0110 authorization result / unknown / conflict
+       |
+       +-- Spec 09 payment lifecycle (planned, NOT implemented)
+       |          |
+       |          +-- financial outcome, durable state and reversal effects
+       |
+       +-- 0210 financial response and simulated dispense (future integration)
+```
+
+**Current execution limit:** The HTTP adapter and its mocked contract tests are committed in the draft branch, but actual service-to-service integration, trusted context fixture provisioning and end-to-end payment processing are not yet verified. No production ISO switch interoperability, PAN/PIN/track processing or physical ATM operation is supported.
+
+**Verification discipline:** See [Spec 07 test cases](specs/07-iso8583-atm-profile-test-cases.md) and [evidence](specs/07-iso8583-atm-profile-test-evidence.md) for exact CI SHA and exclusions. A passing build verifies the exercised tests, not production readiness. The earlier deployment and infrastructure sections below represent design/configuration unless separately evidenced by a deployed environment.
+
 ## Business Context
 
 The fraud engine is designed for a payment or lending platform that needs to make immediate risk decisions on incoming transactions. Its job is to protect the business from fraud, support compliance and audit requirements, and keep customer friction low by approving low-risk traffic quickly while escalating suspicious activity.
