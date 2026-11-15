@@ -75,3 +75,9 @@
 - **TC-07-007:** `AtmFinancialHttpIntegrationTest.tc07007RealHttpTransportUsesTrustedContextAndSeparateAuthorizationMti` verifies handler → trusted fixture resolver → HTTP adapter → synthetic Spec 06 contract stub, with distinct `0200` and `0100` message semantics.
 - **TC-07-007 negative paths:** `AtmAuthorizationHttpAdapterTest.tc07007TimeoutAndInterruptedCallRemainUnknown`, `tc07007InvalidResponseAndTransientHttpStatusesRemainUnknown`, and `tc07007BadRequestRemainsExplicitRejection` verify safe handling of timeout, interruption, HTTP failures, malformed responses and explicit rejection.
 - **Exclusions:** This is not a live fraud-service integration, database replay test, production TCP/TLS listener, Spec 09 financial lifecycle or Spec 08 ATM dispense. Spec 07 integration acceptance remains partial.
+
+## Owner decision — approved TC-07-007 deferral (2026-11-15)
+
+The project owner approved deferring the running Spec 06 integration verification. **TC-07-007 stays OPEN / PARTIAL**, despite CI-verified synthetic HTTP contract tests. Authentication, durable replay/persistence, conflict behavior and recovery against the actual running Spec 06 service remain unverified here.
+
+**Re-entry:** Complete and record an isolated synthetic cross-service integration test during Spec 08/09 integration, before integrated demo acceptance. This decision is not a test PASS, not proof of payment completion and not approval to merge PR #4. The documentation commit recording this decision requires its own CI verification.
