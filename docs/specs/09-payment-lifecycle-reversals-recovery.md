@@ -187,3 +187,9 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - Moved initial recovery work creation inside `JdbcPaymentLifecycleRepository.createOrReplay`'s existing JDBC transaction, before its payment INSERT commit. New PENDING payments cannot commit without their recovery work row; failures roll back both. Existing payment replays preserve prior recovery state, including leases/review.
 - Added PostgreSQL tests for combined commit and rollback/retry after missing recovery table, and updated four existing recovery lease tests for automatic registration. **CI PENDING**.
 - **Still PARTIAL:** no legacy-orphan backfill, no global lease fencing of payment state writers, no real JVM interruption/restart test, no authoritative downstream reconciliation, and no dispense/reversal work ownership.
+
+
+## CI #583 — recovery registration atomicity verified
+
+- [CI #583](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43755765485) **SUCCESS**, code SHA `6eba30579749f5d36fe532ac14657a2b0a7bae66`: **43 payment module tests passed, 0 failures/errors/skips**, including 2 PostgreSQL atomic create/rollback tests and 4 regression-tested recovery lease cases.
+- The initial new-payment/no-recovery-row crash gap is addressed by committing both rows in one database transaction. **LIFE-09-09 remains PARTIAL**: historical orphaned payment records still need backfill, regular writers are not globally lease-fenced, and no real process-death/restart or authoritative reconciliation has been verified.
