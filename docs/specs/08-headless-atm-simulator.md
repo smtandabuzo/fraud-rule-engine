@@ -1,9 +1,10 @@
 # Task 08: Headless ATM Simulator
 
 ## Status
-- Design baseline recorded 2026-11-13; implementation and tests pending.
-- Modules: proposed `payment-integration-service`, separate simulator package/application as selected at implementation review.
-- Depends on Task 07 demonstration ISO 8583 profile and Task 09 lifecycle.
+- Design baseline recorded 2026-11-13. **First implementation slice committed; CI verification pending.** See the separate test catalogue and evidence register.
+- Initial reusable components live in `transaction-service` under `com.fraudengine.transaction.iso8583`: `AtmSimulationRequestFactory` and `HeadlessAtmTcpClient`. A standalone simulator application and payment integration listener are **not yet implemented**.
+- Builds on merged Spec 07 demonstration ISO 8583 codec/framing (PR #4); Spec 09 remains the owner of payment posting, durable withdrawal lifecycle and reversal effects.
+- **Cross-spec dependency:** TC-07-007 remains OPEN / PARTIAL with explicit owner-approved deferral of running Spec 06 integration. Revisit before integrated ATM/payment demo acceptance.
 
 ## Scope and requirements
 - **ATM-08-01** Build deterministic synthetic ATM withdrawal requests using exact ISO 8583:1987 project profile, including TCP length prefix, binary bitmap, supported fields and explicit terminal configuration.
@@ -29,3 +30,11 @@
 
 ## Out of scope
 Real ATM devices, proprietary device protocols, PIN processing, cardholder data, production switch connectivity and physical cash movement.
+
+## Implementation slice 1 — synthetic request and TCP transport
+
+- Deterministic `Scenario` produces the same framed ISO `0200` request for the same explicit synthetic terminal, RRN, STAN, positive amount and UTC clock. Currency is fixed to synthetic ZAR (`710`); no PAN, PIN or account identity appears on the wire.
+- `HeadlessAtmTcpClient` submits actual length-prefixed frames on IPv4 loopback only with bounded connection and read timeouts, decodes `0210`, and checks DE3/4/11/37/41/49 correlation. Any missing, malformed, mismatched or timed-out response is classified `UNKNOWN`.
+- A correlated `0210` with DE39=`00` yields `RESPONSE_APPROVED_UNVERIFIED`, **not** a completed withdrawal or dispense permission. More lifecycle checks are required before any simulated dispense behavior can be implemented.
+- Loopback integration tests use a **protocol stub**, not a live payment integration listener. Current tests do not prove payment/fraud processing, durability or reversal.
+- Tracked tests: `docs/specs/08-headless-atm-simulator-test-cases.md`; evidence: `docs/specs/08-headless-atm-simulator-test-evidence.md`. No accepted Spec 08 requirement is marked completed until exact-head CI evidence and the closure gate support it.
