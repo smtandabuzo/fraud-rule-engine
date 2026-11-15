@@ -57,3 +57,9 @@ Real ATM devices, proprietary device protocols, PIN processing, cardholder data,
 - Correlated `0430/00` yields `ACKNOWLEDGED_UNVERIFIED`; rejection yields `REJECTED`; no reply, timeout, invalid MTI, or mismatched correlation yields `UNKNOWN`. A dispense outcome other than failure yields `NOT_REQUIRED`, with no reversal transmission.
 - **Boundary:** `ACKNOWLEDGED_UNVERIFIED` is not proof of a durable financial reversal. This is a testable protocol exchange against a loopback stub, not an integrated ATM/payment lifecycle. Persistent reversal effects, deduplication, settlement and recovery remain Spec 09 responsibilities. Cross-service TC-07-007 remains deferred and OPEN.
 - Five new test methods are registered in the test catalogue. Exact-head CI pending.
+
+## Implementation slice 5 — single-attempt orchestrated synthetic ATM scenario
+
+- `HeadlessAtmScenarioRunner` combines `HeadlessAtmTcpClient`, `AtmDispenseScenarioEngine` and `AtmDispenseFailureReversalClient`. It first sends `0200` and validates `0210`, checks a separate trusted synthetic financial-readiness fixture, and sends `0420` only if deterministic simulated dispensing fails.
+- Three test methods cover full loopback protocol-stub orchestration, decline/no-dispense/no-reversal and approved-but-unconfirmed/no-dispense/no-reversal. The `0430/00` result remains **ACKNOWLEDGED_UNVERIFIED**, not durable reversal completion.
+- **Still missing:** a runnable independent simulator application, an actual integrated payment listener/Spec 06–09 workflow, persistent scenario/reversal state, crash-safe replay/retries, operational redacted telemetry, and robust malformed/disconnect/restart scenarios. This is an isolated synthetic protocol demonstration, not production payment processing. CI pending.
