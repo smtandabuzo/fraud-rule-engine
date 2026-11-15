@@ -44,3 +44,14 @@
 - `AtmDispenseFailureReversalClient` sends a framed `0420` only on `SIMULATED_DISPENSE_FAILURE` and checks `0430` DE3/4/7/11/37/41/49/90 correlation.
 - Five new `AtmDispenseFailureReversalClientTest` cases cover real loopback protocol acknowledgement (`ACKNOWLEDGED_UNVERIFIED`), explicit rejection, identity mismatch, read timeout and bypass when dispense was blocked or successful.
 - No live payment service, authoritative reversal completion, durable settlement rollback, replay, crash recovery, or outbox assertion. Exact-head CI not yet verified; do not mark these cases PASS before a successful run.
+
+## CI #473 — reversal network exchange (2026-11-15)
+
+- [CI #473](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43711245621) **SUCCESS** at exact SHA `14239aa886abd3c5ef81607dc4da50dc39cec048`.
+- **Passed jobs:** Build, Test & Coverage; Frontend Build & Tests; Terraform Format & Validate.
+- **TC-08-005-T:** `AtmDispenseFailureReversalClientTest.tc08005DispenseFailureTransmitsCorrelated0420AndAccepts0430ProtocolAck` — synthetic dispense failure sends framed `0420`, receives correlated `0430/00`, and classifies it `ACKNOWLEDGED_UNVERIFIED`.
+- **TC-08-005-R:** `tc08005ReversalRejectionCannotBeReportedAsSuccess` — correlated rejection produces `REJECTED`.
+- **TC-08-005-C:** `tc08005Mismatched0430CannotConfirmReversal` — mismatched STAN produces `UNKNOWN`.
+- **TC-08-005-U:** `tc08005TimeoutIsUnknownNotDurableReversalSuccess` — timeout produces `UNKNOWN`.
+- **TC-08-003-R:** `tc08003BlockedOrSuccessfulDispenseMustNotTransmitReversal` — no reversal when dispense was not a simulated failure.
+- **Boundaries:** Loopback protocol stub only; no verified running Spec 06 or Spec 09 financial service, durable posting or reversal state, recovery, production/TLS listener or physical dispense. The deferred TC-07-007 cross-service integration remains OPEN/PARTIAL.
