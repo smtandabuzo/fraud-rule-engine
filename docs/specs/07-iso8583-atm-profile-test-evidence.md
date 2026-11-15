@@ -33,3 +33,8 @@
 - [CI #405](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43683121430): **SUCCESS**, exact head `c510e73584d92ff5035b9b988ebcedb3d2f46e72`; previous CI #403 test-compilation error corrected.
 - Verifies TC-07-003 stream framing tests and additional TC-07-004 malformed bitmap/date tests at that commit. In-memory one-byte reads are not a live TCP network fault-injection test; socket read-timeout configuration remains unverified.
 - Subsequent `AtmProfileCodecValidationTest` extends TC-07-004 and introduces partial protocol-only TC-07-005. **New exact-head CI pending**; do not claim these additional assertions passed yet.
+
+## CI #408 and privacy follow-up — 2026-11-15
+
+- [CI #408](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43683775742) **SUCCESS** at exact SHA `353d85e50fcf5f4b3babd06c4d902758e1b46a1c`. TC-07-004 extended malformed profile and TC-07-005 protocol response-correlation assertions passed as part of repository CI.
+- New TC-07-006 `AtmProfilePrivacyTest` tests reject unsupported PAN/track/PIN data elements and ensure malformed profile/stream error messages do not echo synthetic identifiers or raw payload. **Not included in #408**; new CI pending. No blanket logging privacy or real TCP timeout certification.
