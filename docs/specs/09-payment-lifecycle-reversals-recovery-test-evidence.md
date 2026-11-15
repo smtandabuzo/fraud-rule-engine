@@ -88,3 +88,12 @@
 - New `SyntheticPaymentAuthorizationOrchestrator` connects the existing injected fraud gate and separate synthetic issuer decision. It inserts payment PENDING first, only evaluates issuer after a newly created fraud-APPROVED assessment, and commits the terminal authorization outcome to PostgreSQL before returning it. Fraud decline/UNKNOWN never calls issuer; missing/broken funds fixture results in persisted UNKNOWN.
 - Added 3 unit tests and 3 PostgreSQL/Testcontainers integration tests; **no CI PASS claimed until exact-source job logs checked**.
 - Explicit limitations: no live Spec 06 v2 fraud endpoint, no actual issuer, persisted replay response code, authenticated client trust context, cross-service exactly-once atomicity, recovery attempt metadata, physical dispense, payment event outbox or process crash verification.
+
+
+## CI #568 — independent synthetic issuer verification (2026-11-15)
+
+- [CI #568](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43740539184) **SUCCESS** at exact source commit `79088429856097f92e28dcde6f76b710f1b15c50`: change-detection and `Build, Test & Coverage` passed; frontend and Terraform correctly skipped.
+- Confirmed from completed Maven job logs: **30 payment-integration-service tests run, 0 failures, 0 errors, 0 skipped**. Newly added `SyntheticIssuerAuthorizationTest` **3/3** and `SyntheticPaymentAuthorizationOrchestratorIntegrationTest` **3/3**, including actual PostgreSQL/Testcontainers execution.
+- Prior suites reran: lifecycle 5/5, schema 2/2, JDBC repository 4/4, command 3/3, command-service PostgreSQL 2/2, ATM fraud gate 5/5, fraud-gate PostgreSQL 3/3.
+- Verified scope: deterministic trusted *synthetic* funds decision independent of fraud; fraud decline/UNKNOWN never invokes issuer fixture; issuer result committed to PostgreSQL before the service returns 00 or 51; replay reuses stored state without reinvoking injected dependencies.
+- **Remaining gaps:** issuer response code not durably stored, replay returns null code rather than reproducing exact response; fraud gate is injected, not a running authenticated ATM-specific Spec 06 endpoint; no real funds movement, crash/restart reconciliation, durable reversal-attempt record, payment outbox, hardware dispense, or TCP end-to-end test. LIFE-09-03/04/05 and Spec 09 remain PARTIAL. This evidence-only documentation commit follows the tested source SHA.
