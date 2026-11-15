@@ -28,7 +28,7 @@ class HeadlessAtmTcpClientTest {
     }
 
     @Test void tc08002SendsRealFramed0200AndValidatesCorrelated0210() throws Exception {
-        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
              var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var observed = executor.submit(() -> {
                 try (Socket peer = server.accept()) {
@@ -48,7 +48,7 @@ class HeadlessAtmTcpClientTest {
     }
 
     @Test void tc08003UncorrelatedApprovalCannotAuthorizeDispensing() throws Exception {
-        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
              var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var handled = executor.submit(() -> {
                 try (Socket peer = server.accept()) {
@@ -69,7 +69,7 @@ class HeadlessAtmTcpClientTest {
     }
 
     @Test void tc08003TimeoutOrDisconnectedSessionCannotBecomeApproval() throws Exception {
-        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
              var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var handled = executor.submit(() -> {
                 try (Socket peer = server.accept()) {
@@ -87,7 +87,7 @@ class HeadlessAtmTcpClientTest {
     }
 
     @Test void tc08002ApprovalRemainsUnverifiedFinancialOutcome() throws Exception {
-        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
              var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var handled = executor.submit(() -> {
                 try (Socket peer = server.accept()) {
