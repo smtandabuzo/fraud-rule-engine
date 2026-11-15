@@ -81,3 +81,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - [CI #549](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43730672808) **SUCCESS** at `9c034f66ca6445b78b2a6c363c9a9732b7ad3e87`. All four CI jobs passed; the backend log shows **11 payment-integration-service tests, 0 failures/errors/skips** (5 lifecycle, 2 PostgreSQL schema, 4 JDBC repository tests). Docker/Testcontainers was available and PostgreSQL tests actually ran.
 - **Verified subset:** domain-level legal transitions, PostgreSQL uniqueness and checks, JDBC persistent create/replay/conflict handling and version-based stale writer rejection. **LIFE-09-01/04/05 remain PARTIAL**: no deployed running service, source-generated canonical fingerprint, durable command-to-response integration, genuine crash restart, financial processing or recovery operator.
 - Document-only evidence updates do not rerun tests; preserve exact tested code SHA. PR #6 remains draft/unmerged.
+
+
+## Validated synthetic command service increment — CI pending
+
+- `SyntheticPaymentCommand` validates the supported project-specific synthetic profile and generates a deterministic external request identity and canonical, domain-separated SHA-256 fingerprint; a changed amount under the same identity is detected as a conflicting replay. This is **not** cryptographic authentication or verified cardholder/account provenance.
+- `SyntheticPaymentCommandService` adds a narrow application-facing boundary to record/replay requests and persist legal authorization/dispense/reversal status transitions through `JdbcPaymentLifecycleRepository`. It does not call a fraud engine, issuer, payment switch or ATM hardware.
+- Three unit and two PostgreSQL/Testcontainers tests exercise stable keys, input validation, replay across new service instances, conflict rejection, stale versions and fail-closed UNKNOWN behavior. **CI status pending.** No production service, durable outbox, financial debit/reversal or actual process restart is claimed.
