@@ -33,7 +33,7 @@ class AtmProfileFramingTest {
         assertNull(AtmProfileFraming.read(fragmented));
     }
 
-    @Test void tc07003RejectsTruncatedAndOversizedFrames() {
+    @Test void tc07003RejectsTruncatedAndOversizedFrames() throws Exception {
         assertThrows(EOFException.class, () -> AtmProfileFraming.read(new ByteArrayInputStream(new byte[] {0})));
         assertThrows(IOException.class, () -> AtmProfileFraming.read(new ByteArrayInputStream(new byte[] {0x10, 0x01})));
         assertThrows(EOFException.class, () -> AtmProfileFraming.read(new ByteArrayInputStream(new byte[] {0, 12, '0'})));
