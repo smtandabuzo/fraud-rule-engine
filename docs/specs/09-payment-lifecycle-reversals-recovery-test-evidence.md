@@ -53,3 +53,12 @@
 - Added `SyntheticPaymentCommandService` with `submit`, persisted read, and authorization/dispense/reversal transitions. The JDBC repository enforces legal transitions and compares expected committed version; no network listener or real financial effect.
 - Added three pure command unit tests and two PostgreSQL/Testcontainers service integration tests. These are **not yet verified** at a passing source SHA; subsequent CI evidence will record failures/skips/counts.
 - **Limits:** authenticated/trusted command provenance, cross-process crash recovery, true contention/load testing, external fraud/issuer orchestration, DE90 reversal attempts, and payment-owned outbox all remain unimplemented.
+
+
+## CI #560 — canonical synthetic command and service verification (2026-11-15)
+
+- [CI #560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43732916497) **SUCCESS** at exact tested source SHA `a0fc3933646f80cb0033ea5a3bb0bcc06271c4fb`. All jobs passed: `Detect changed areas`, `Build, Test & Coverage`, `Frontend Build & Tests`, `Terraform Format & Validate`.
+- Verified completed Java job logs: `payment-integration-service` **16 tests run, 0 failures, 0 errors, 0 skipped**. Per suite: `SyntheticPaymentLifecycleTest` 5/5; `PaymentLifecycleSchemaIntegrationTest` 2/2; `JdbcPaymentLifecycleRepositoryIntegrationTest` 4/4; `SyntheticPaymentCommandTest` 3/3; `SyntheticPaymentCommandServiceIntegrationTest` 2/2.
+- The PostgreSQL/Testcontainers integration cases were executed (not skipped), including persisted replay across new service instances, conflict detection, stale-version checks and fail-closed UNKNOWN authorization.
+- CI #560 also verifies the updated Java-path detection and documentation-only push ignore configuration. **This is source/CI verification, not a deployed service or actual payment integration.**
+- Remaining unimplemented: running payment listener and authenticated trusted context; fraud/issuer orchestration; durability across actual JVM/process termination; persisted reversal-attempt/DE90 lifecycle; payment-specific outbox; recovery operator/metrics. **Spec 09 remains OPEN / PARTIAL; PR #6 remains unmerged.** This documentation-only evidence commit follows the tested SHA.
