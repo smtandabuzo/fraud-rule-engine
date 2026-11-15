@@ -152,3 +152,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 
 - [CI #574](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43743170010) **SUCCESS**, source SHA `fbfdd6c4b6afdde97270e71aa40df105275e5e93`; payment module **34 tests passed, 0 failures/errors/skips**. The eight-same-key and two-conflicting-key PostgreSQL concurrency tests passed.
 - **LIFE-09-05 remains PARTIAL**: the unique constraint provides first-insert idempotency but does not yet coordinate waiting callers while fraud/issuer processing is still pending or recover a process crash.
+
+
+## LIFE-09-05 bounded duplicate wait increment — CI pending
+
+- `SyntheticPaymentReplayCoordinator` optionally waits up to five seconds for a pending original payment's committed terminal authorization/issuer result, using read-only PostgreSQL polling and preserving the thread interrupt flag.
+- The orchestrator offers an opt-in bounded replay constructor; existing immediate-replay behavior is preserved. New cases check separate-connection outcome observation, deadline fail-closed PENDING and no repeat fraud/issuer calls.
+- **This is not a crash recovery mechanism**: a stale PENDING request remains unresolved, with no durable lease/retry election or reconciliation. New tests require CI confirmation.
