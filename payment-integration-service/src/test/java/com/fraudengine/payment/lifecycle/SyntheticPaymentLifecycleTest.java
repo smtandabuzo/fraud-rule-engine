@@ -50,7 +50,8 @@ class SyntheticPaymentLifecycleTest {
         assertEquals(SyntheticPaymentLifecycle.Reversal.UNKNOWN, unknown.reversal());
         assertEquals(5, unknown.version());
         assertThrows(IllegalStateException.class, unknown::beginReversal);
-        assertThrows(IllegalStateException.class, unknown::resolveReversal);
+        assertThrows(IllegalStateException.class, () ->
+                unknown.resolveReversal(SyntheticPaymentLifecycle.Reversal.CONFIRMED));
         var confirmed = pendingReversal.resolveReversal(SyntheticPaymentLifecycle.Reversal.CONFIRMED);
         assertEquals(SyntheticPaymentLifecycle.Reversal.CONFIRMED, confirmed.reversal());
     }
