@@ -88,3 +88,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - `SyntheticPaymentCommand` validates the supported project-specific synthetic profile and generates a deterministic external request identity and canonical, domain-separated SHA-256 fingerprint; a changed amount under the same identity is detected as a conflicting replay. This is **not** cryptographic authentication or verified cardholder/account provenance.
 - `SyntheticPaymentCommandService` adds a narrow application-facing boundary to record/replay requests and persist legal authorization/dispense/reversal status transitions through `JdbcPaymentLifecycleRepository`. It does not call a fraud engine, issuer, payment switch or ATM hardware.
 - Three unit and two PostgreSQL/Testcontainers tests exercise stable keys, input validation, replay across new service instances, conflict rejection, stale versions and fail-closed UNKNOWN behavior. **CI status pending.** No production service, durable outbox, financial debit/reversal or actual process restart is claimed.
+
+
+## CI #560 verified command service — 2026-11-15
+
+- [CI #560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43732916497) **SUCCESS**, source SHA `a0fc3933646f80cb0033ea5a3bb0bcc06271c4fb`. All four CI jobs passed. The payment integration module ran **16 tests: 0 failures, 0 errors, 0 skips**, including both new PostgreSQL-backed command service tests.
+- Accepted as a **verified synthetic command/repository slice**: deterministic identity/fingerprint, validated inputs, persisted create/replay and conflict checks, version-checked legal transitions and UNKNOWN dispensing safeguards.
+- **Full Spec 09 remains OPEN/PARTIAL.** No running trusted payment listener, authentic fraud/issuer processing, financial posting or reversal, actual JVM crash recovery, payment-owned outbox, or reconciliation workflow is verified.
