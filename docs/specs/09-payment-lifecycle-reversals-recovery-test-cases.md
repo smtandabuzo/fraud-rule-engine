@@ -68,3 +68,19 @@ Tests require Docker/Testcontainers; JUnit skips when Docker is unavailable. A s
 [CI #560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43732916497) **SUCCESS** at exact source SHA `a0fc3933646f80cb0033ea5a3bb0bcc06271c4fb`. All **16 Spec 09 tests executed** with zero failures, zero errors and zero skips (11 previously verified domain/schema/JDBC tests + 3 new command identity/validation tests + 2 PostgreSQL-backed command-service tests). `TC-09-005-KEY`, `TC-09-005-CONFLICT`, `TC-09-001-VALIDATE`, `TC-09-005-SERVICE`, `TC-09-004-SERVICE` are now **CI-VERIFIED for their documented synthetic-only scope**. Prior `CI PENDING` labels are historical snapshots and superseded by this checkpoint.
 
 **Not covered:** authenticated trust provenance, external fraud/issuer integration, actual funds/cash operations, persisted reversal-attempt and recovery scheduling, true JVM crash/restart and multi-instance load tests.
+
+
+## TC-09-002 — ATM-specific fraud-gate policy and persistence (CI PENDING)
+
+| Test ID | Requirement | Executable method | Expected outcome |
+| --- | --- | --- | --- |
+| TC-09-002-GATE-A | LIFE-09-02/03 | `SyntheticAtmFraudGateTest.tc09002ApprovedFraudOnlyPermitsSeparateIssuerDecision` | Fraud APPROVED maps to a continuation marker, never issuer/funds approval. |
+| TC-09-002-GATE-D | LIFE-09-02 | `SyntheticAtmFraudGateTest.tc09002FlaggedAndBlockedBothDeclineWithoutIssuerApproval` | FLAGGED/BLOCKED both decline. |
+| TC-09-002-GATE-U | LIFE-09-02/04 | `SyntheticAtmFraudGateTest.tc09002UnavailableNullAndExceptionsRemainUnknown` | Unavailable, missing outcome and exceptions map UNKNOWN. |
+| TC-09-002-GATE-V | LIFE-09-02/10 | `SyntheticAtmFraudGateTest.tc09002MissingTrustedContextAndInvalidDeadlineFailClosed` | Reject missing trusted context, invalid deadline, and skip client invocation. |
+| TC-09-002-GATE-I | LIFE-09-02 | `SyntheticAtmFraudGateTest.tc09002InterruptedAssessmentDoesNotTurnIntoApproval` | Interruption returns UNKNOWN and preserves interrupt flag. |
+| TC-09-002-DB-A | LIFE-09-02/04/05 | `SyntheticPaymentFraudAssessmentServiceIntegrationTest.tc09002FraudApprovalLeavesDurableIssuerAuthorizationPendingAndReplayDoesNotReassess` | Store PENDING before fraud gate, approved fraud does not approve payment, same-key replay does not reinvoke client. |
+| TC-09-002-DB-D | LIFE-09-02/04 | `SyntheticPaymentFraudAssessmentServiceIntegrationTest.tc09002FraudBlockedDeclinesAndUnknownIsPersistedWithoutDispense` | Persist declined or UNKNOWN and block dispensing for all three unsafe verdicts. |
+| TC-09-002-DB-C | LIFE-09-02/04 | `SyntheticPaymentFraudAssessmentServiceIntegrationTest.tc09002MissingTrustedContextNeverCallsFraudClientAndPersistsUnknown` | Missing context persists UNKNOWN and never calls fraud client. |
+
+**Limitations:** `SyntheticAtmFraudGate.Client` is a typed **future channel-aware ATM assessment interface**, not an implementation of the proposed Spec 06 v2 HTTP service. The legacy merchant API requires merchant/MCC fields and cannot be reused without fabricating context. The supplied timeout parameter is validated but **not an enforced wall-clock deadline**; an eventual network implementation must enforce connect/request/response and overall deadline. Fraud APPROVED leaves payment PENDING and replay does not reassess; without durable fraud assessment evidence and reconciliation, this can require operator intervention. No issuer-simulator call, real account lookup, funds movement, reversal or end-to-end TCP integration. CI PENDING.
