@@ -123,3 +123,11 @@
 - **TC-08-004-CLI:** `tc08004CliWithoutTrustedReadinessMustNotSendReversal` verifies that `0210/00` without a separate trusted readiness fixture blocks simulated dispensing and reversal.
 - **TC-08-007-CLI:** `tc08007CliRejectsInvalidArgumentsWithoutEchoingValues` verifies invalid CLI inputs do not echo untrusted strings.
 - **Limits:** The CLI and guard remain process-local; no real Spec 06/09 service, durable state, restart replay protection, production/TLS listeners, financial posting or physical dispensing is verified. TC-07-007 remains OPEN/PARTIAL by the approved deferral. This evidence-only documentation update requires a subsequent CI check.
+
+## Spec 08 closure reconciliation — 2026-11-15
+
+- **Latest verified code snapshot:** [CI #495](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43716515137) **SUCCESS**, SHA `3b737f5aec7f4a28d1bd3c213f889574b67f4bff`, including CLI and process-local replay test coverage. Later evidence and closure documents are additional commits requiring current-head CI verification; historical CI success is not evidence for those commits.
+- **Closure outcome:** **OPEN / PARTIAL.** See the requirements matrix in `docs/specs/08-headless-atm-simulator.md` and consolidated test catalogue status in `08-headless-atm-simulator-test-cases.md`.
+- **Remaining independently addressable:** ATM-08-008 redacted, structured per-scenario event/timing telemetry with log privacy testing; stronger scenario catalogue coverage (ATM-08-009).
+- **External integration gates:** real Spec 06 service authentication and durable replay (TC-07-007 approved deferral), actual payment-integration listener, Spec 09 authoritative financial-readiness, durable lifecycle/reversal, and crash-safe recovery. The process-local guard's restart limitation is demonstrated by a test and remains an open risk, not a completed recovery feature.
+- **No merge approval:** This closure review does not mark Spec 08 PASS and does not authorize merging PR #5. All remaining exclusions must be explicitly accepted before a narrowed protocol-only merge can be considered.
