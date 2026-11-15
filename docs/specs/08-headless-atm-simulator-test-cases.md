@@ -112,3 +112,13 @@ These tests use actual IPv4 loopback TCP protocol stubs for network faults and m
 **Implementation:** `AtmScenarioTelemetry` is invoked by the synchronized `InMemoryAtmScenarioReplayGuard` on each submitted synthetic scenario. The default sink emits fixed-schema JSON through SLF4J, with a random process salt used to hash terminal/RRN/STAN into a 24-hex-character opaque reference. All input identifiers, wire fields, raw ISO frames, customer/account data, credentials and exception details are intentionally excluded. The CLI uses the instrumented guard by default. **CI PENDING** for this slice.
 
 **Boundary:** This telemetry is a synthetic demonstration audit aid only, not a durable financial audit log. The correlation reference intentionally changes after process restart; there is no cross-instance tracing guarantee. Telemetry sink failures are suppressed to avoid changing processing semantics and currently have no independent failure alert. Full operational monitoring, persistence, access controls and financial audit requirements belong to later deployment/integration work.
+
+## ATM-08-009 — Seeded deterministic scenario catalogue (CI pending)
+
+| Test ID | Executable method | Expected outcome |
+| --- | --- | --- |
+| TC-08-009-SEED | `AtmSyntheticScenarioCatalogTest.tc08009SameSeedAndCaseProduceIdenticalFixturesAndIsoBytes` | Seed + case repeat returns identical synthetic inputs and byte-identical framed `0200`; changing seed changes request identity. |
+| TC-08-009-SEED-N | `AtmSyntheticScenarioCatalogTest.tc08009RejectsSeedOutOfRange` | Invalid seeds and absent scenario case rejected before I/O. |
+| TC-08-009-MATRIX | `AtmSyntheticScenarioCatalogTest.tc08009EverySeededOutcomeRunsAgainstRealLoopbackProtocolStubs` | Five named scenarios exercised through real 127.0.0.1 TCP protocol stubs: approved/success (no reversal), approved/failed dispense (correlated `0420/0430`), decline (blocked), approved/unconfirmed (blocked), unknown via disconnected peer (blocked). |
+
+**Implementation:** `AtmSyntheticScenarioCatalog.fromSeed(seed, case)` accepts bounded seeds 0–999999 and explicitly defined cases, returning deterministic synthetic terminal, RRN, STAN, UTC clock, amount, trusted readiness fixture where applicable and expected protocol-only results. These are standalone single-attempt fixtures; **do not reuse the same seed across distinct cases within one replay guard**, since that deliberately represents a conflicting transaction identity. No actual account, customer or live financial readiness is supplied. CI pending for this slice.
