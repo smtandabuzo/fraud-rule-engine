@@ -10,7 +10,7 @@
 | TC-07-004 | Strict malformed input | Invalid MTI, unsupported bit, date, amount, currency, length or missing DE rejected safely | NOT IMPLEMENTED |
 | TC-07-005 | Protocol correlation/retransmission | Response retains correct STAN/RRN/terminal/currency; identical replay preserves outcome, conflicting duplicate rejected by existing Spec 06 logic | PARTIAL — protocol correlation test added; CI PENDING |
 | TC-07-006 | Privacy/security | Synthetic-only fixtures; no raw frame or sensitive identifiers in logs; bounded timeouts | PARTIAL — error-suppression and unsupported DE tests added; CI PENDING |
-| TC-07-007 | Loopback authorization adapter | Validated 0200 maps to existing Spec 06 authorization; declines/unknown never imply dispense | NOT IMPLEMENTED |
+| TC-07-007 | Financial protocol/authorization boundary | Validated 0200 remains a financial message; explicitly typed internal authorization dependency; no financial completion or dispense inferred from authorization alone | DESIGN AGREED — IMPLEMENTATION PENDING |
 
 **Excluded:** ATM client/scenario runner/dispense (Spec 08); durable payment lifecycle and reversal business effects (Spec 09); Spec 05 outbox crash/retry and Spec 06 replay implementation (reuse, no duplicate test IDs). All test methods and CI evidence are pending.
 
@@ -38,3 +38,8 @@
 
 - [CI #408](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43683775742) **SUCCESS** at `353d85e50fcf5f4b3babd06c4d902758e1b46a1c`. Expanded TC-07-004 and protocol-correlation-only TC-07-005 tests now CI verified.
 - **TC-07-006 new tests:** `AtmProfilePrivacyTest.tc07006MalformedFrameDoesNotEchoPayloadOrSensitiveIdentifiers`, `tc07006StreamingFailureSuppressesRawPayload`, `tc07006NoPanPinOrTrackDataElementAccepted`. Test code added after #408, **CI pending**. These assert exception-message privacy and unsupported DEs, not a complete runtime logging audit or socket timeout test.
+
+## CI #411 and accepted boundary decision
+
+- [CI #411](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43684404974) **SUCCESS** at `ce601cc620cac9c7d399297ae45cdce10f846027`; TC-07-006 exception-message privacy and unsupported sensitive-DE tests are CI verified. This does not constitute complete logging/timeout certification.
+- **TC-07-007 contract correction:** Financial `0200/0210` and authorization `0100/0110` remain separate. Financial-message handler can use Spec 06 decision capability through a typed internal boundary; never blindly rewrite MTIs. Payment effects are Spec 09 and ATM dispense is Spec 08.
