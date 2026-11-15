@@ -95,3 +95,9 @@ flowchart TD
 - `InMemoryAtmScenarioReplayGuard` wraps the single-attempt `HeadlessAtmScenarioRunner`. For the synthetic identity `(terminalId, RRN, STAN)`, it reserves the identity **before** any network call and stores one result. Exact-input retransmission returns the stored result without another simulated dispense or reversal; conflicting inputs using the same identity are rejected.
 - The guard synchronizes its per-process map to serialize concurrent submissions. An unexpected exception leaves the identity `UNRESOLVED`, blocking a potentially unsafe retry rather than silently repeating side effects.
 - **Critical limitation:** The wrapper is not yet wired into a runnable simulator entrypoint. Its map exists only in one JVM; it loses all state on restart, cannot coordinate multiple replicas and is **not a durable idempotency guarantee**. Recovery, replay and correctness of financial effects across process death belong to Spec 09. Four automated tests are recorded under TC-08-006; exact-head CI pending.
+
+## Implementation slice 7 — network fault behavior and restart gap
+
+- Actual loopback socket tests now cover withdrawal disconnect after request acceptance, an unsupported/invalid `0210` response body, and a truncated `0430` response on disconnect; the clients report UNKNOWN, never success.
+- A restart-limitation test instantiates a new `InMemoryAtmScenarioReplayGuard` and demonstrates that the same identity may execute again because no state survives process restart. This is a **known safety gap**, **not** successful restart recovery. Do not enable automatic replay after restart without Spec 09 durable idempotency and reconciliation.
+- These tests are documentation and negative-path evidence only for current synthetic components; no runnable independent simulator or durable ledger/recovery exists yet. CI pending.
