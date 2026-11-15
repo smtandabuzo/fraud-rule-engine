@@ -165,3 +165,11 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 
 - [CI #578](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43744684442) retried after unrelated pre-payment-module Testcontainers Kafka startup failure; **retry SUCCEEDED** at `28edc1eb93a5d1d1924694a6653830a0f14d8f94`, with **37 payment module tests executed and zero failures/errors/skips**. All three bounded polling and replay integration tests ran against PostgreSQL.
 - LIFE-09-05 read-only wait increment is verified within the stated scope; LIFE-09-09 remains OPEN/PARTIAL because no processing ownership lease, retry eligibility, source-of-truth reconciliation or actual crash/restart implementation exists.
+
+
+## LIFE-09-09 initial durable recovery lease implementation — CI PENDING
+
+- Added payment-owned `payment_recovery_work` table in Spec 09 review/test DDL, distinct from fraud Spec 05 outbox. The table tracks inspection phase, claim status, lease token, lease expiry, claim attempts, next-check time and non-sensitive review evidence.
+- Added `JdbcPaymentRecoveryRepository`: register PENDING/UNKNOWN authorization for inspection, atomically elect one worker using PostgreSQL `FOR UPDATE SKIP LOCKED`, reclaim expired work with new token, deny stale-token review writes, and reject review of completed issuer authorizations. A claim **cannot retry any external effect**.
+- Added four PostgreSQL tests for claim races, expiry/fencing, committed issuer immutability, and UNKNOWN fail-closed review. CI PENDING.
+- **Not full LIFE-09-09:** registration is not atomic with payment insertion, no orphaned-work backfill, token does not fence regular payment writers, no authoritative source reconciliation, no retry orchestration, crash/restart test or dispense/reversal workflow. These remain explicit acceptance blockers.
