@@ -176,3 +176,8 @@ No processing lease, external effect proof, actual process crash/restart, operat
 | TC-09-009-UNKNOWN | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009RecoveryNeverReauthorizesAnUnknownPayment` | Recovery inspection of UNKNOWN does not reauthorize/dispense; claim only flags for manual/source review. |
 
 **Scope:** Durable PostgreSQL recovery work queue, database-time lease, `SKIP LOCKED` claims and stale-token fencing for the **review disposition only**. No external operation or automated retry is triggered by recovery claims. The row is separately registered after payment creation, so a crash between payment INSERT and registration leaves it unregistered until a future backfill/reconciliation scan. No lease-aware guard exists yet on the legacy payment transition methods, so the token is **not** global fencing of all payment writers. The workload is AUTHORIZATION-only, not dispense/reversal. Tests are CI PENDING.
+
+
+## Verification checkpoint — CI #580
+
+[CI #580](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43753738161) **SUCCESS** at exact code SHA `250508a0fd2a372c1bc7a52574d8899d51914a49`. Maven logs confirm **41 payment-integration-service tests executed, 0 failures, 0 errors, 0 skipped**, including all 4 `JdbcPaymentRecoveryRepositoryIntegrationTest` PostgreSQL tests. TC-09-009-CLAIM, TC-09-009-FENCE, TC-09-009-COMMITTED and TC-09-009-UNKNOWN are now **CI-VERIFIED for recovery-lease inspection and review-only fencing**; earlier `CI PENDING` labels are historical and superseded by this entry. Real JVM process termination, atomic insert/registration, legacy-writer fencing and authoritative outcome reconciliation are **not yet verified**.
