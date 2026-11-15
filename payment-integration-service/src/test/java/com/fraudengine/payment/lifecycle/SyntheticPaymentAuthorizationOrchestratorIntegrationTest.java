@@ -141,4 +141,48 @@ class SyntheticPaymentAuthorizationOrchestratorIntegrationTest {
             assertEquals(outcome.payment(),payments(pg).find(command().paymentId()).orElseThrow());
         }
     }
+
+    @Test void tc09005FraudDeclineNeverMasqueradesAsIssuer51OnReplay() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var first=orchestrator(payments(pg),
+                    (a,d)->SyntheticAtmFraudGate.Verdict.BLOCKED,
+                    terminal->{ fail("Fraud decline must not contact issuer fixture"); return null; });
+            var declined=first.authorize(command(),trusted());
+            assertEquals(SyntheticPaymentLifecycle.Authorization.DECLINED,declined.payment().authorization());
+            assertNull(declined.simulatedIssuerResponseCode());
+            var recorded=payments(pg).findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertNull(recorded.issuerResponseCode());
+            var replay=orchestrator(payments(pg),
+                    (a,d)->{ fail("Replay must not reassess fraud"); return null; },
+                    terminal->{ fail("Replay must not contact issuer fixture"); return null; })
+                    .authorize(command(),trusted());
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED,replay.status());
+            assertNull(replay.simulatedIssuerResponseCode());
+            assertEquals(declined.payment(),replay.payment());
+        }
+    }
+
+    @Test void tc09005StaleIssuerDecisionCannotOverwriteCommittedResponse() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var first=payments(pg);
+            var second=payments(pg);
+            first.submit(command());
+            var approved=new SyntheticIssuerAuthorization.Decision(
+                    SyntheticPaymentLifecycle.Authorization.APPROVED,"00");
+            var declined=new SyntheticIssuerAuthorization.Decision(
+                    SyntheticPaymentLifecycle.Authorization.DECLINED,"51");
+            first.saveIssuerDecision(command().paymentId(),0,approved);
+            assertThrows(JdbcPaymentLifecycleRepository.StalePaymentVersionException.class,
+                    ()->second.saveIssuerDecision(command().paymentId(),0,declined));
+            var recorded=second.findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals("00",recorded.issuerResponseCode());
+            assertEquals(SyntheticPaymentLifecycle.Authorization.APPROVED,recorded.payment().authorization());
+            assertEquals(1,recorded.payment().version());
+        }
+    }
+
 }
