@@ -180,3 +180,10 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 - [CI #580](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43753738161) **SUCCESS** against exact code SHA `250508a0fd2a372c1bc7a52574d8899d51914a49`: **41 payment module tests run, 0 failures, 0 errors, 0 skipped**, including all 4 PostgreSQL recovery-leasing tests.
 - Verified: one claimant per active recovery lease, token replacement after expiry, stale-token review disposition blocked, committed issuer decision protected by recovery-claim query/disposition predicates, and UNKNOWN states remaining unresolved during inspection.
 - **LIFE-09-09 remains PARTIAL:** no atomic payment/recovery registration, backfill for interrupted registration, fencing of all regular payment writers, authoritative outcome verification, actual application crash/restart workflow or dispense/reversal recovery.
+
+
+## LIFE-09-09 atomic payment and recovery work registration — CI PENDING
+
+- Moved initial recovery work creation inside `JdbcPaymentLifecycleRepository.createOrReplay`'s existing JDBC transaction, before its payment INSERT commit. New PENDING payments cannot commit without their recovery work row; failures roll back both. Existing payment replays preserve prior recovery state, including leases/review.
+- Added PostgreSQL tests for combined commit and rollback/retry after missing recovery table, and updated four existing recovery lease tests for automatic registration. **CI PENDING**.
+- **Still PARTIAL:** no legacy-orphan backfill, no global lease fencing of payment state writers, no real JVM interruption/restart test, no authoritative downstream reconciliation, and no dispense/reversal work ownership.
