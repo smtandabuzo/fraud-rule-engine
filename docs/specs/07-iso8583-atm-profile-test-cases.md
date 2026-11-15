@@ -74,3 +74,10 @@
 - `AtmFinancialHttpIntegrationTest.tc07007RealHttpTransportUsesTrustedContextAndSeparateAuthorizationMti` starts a loopback HTTP stub, calls `AtmFinancialDecisionHandler` with a validated `0200`, resolves an explicitly allowlisted synthetic terminal, and exercises `AtmAuthorizationHttpAdapter` over a real HTTP connection.
 - The stub checks the SYSTEM API-key header, separate internal `0100` authorization request, trusted synthetic account context, and responds with correlated `0110` decline; the handler must return `DECLINED` without changing the original financial MTI or claiming financial completion.
 - **Scope limit:** The server is a contract stub, **not the running Spec 06 fraud-service**. This verifies transport, payload and orchestration, not durable replay, persistence, role enforcement, or an end-to-end payment lifecycle. CI pending.
+
+## TC-07-007 negative authorization HTTP contract tests — CI pending
+
+- `AtmAuthorizationHttpAdapterTest.tc07007TimeoutAndInterruptedCallRemainUnknown`: HTTP timeout and interrupted call cannot produce approval; interrupted status is preserved.
+- `AtmAuthorizationHttpAdapterTest.tc07007InvalidResponseAndTransientHttpStatusesRemainUnknown`: unauthorized/forbidden/rate-limited/server-error responses and malformed or incomplete JSON cannot produce approval.
+- `AtmAuthorizationHttpAdapterTest.tc07007BadRequestRemainsExplicitRejection`: HTTP 400 remains an explicit invalid-request rejection rather than a success or silent decline.
+- These tests use a mocked HTTP client and synthetic data; no live service, retry, or durable state guarantee is asserted. Await exact-head CI before marking verified.
