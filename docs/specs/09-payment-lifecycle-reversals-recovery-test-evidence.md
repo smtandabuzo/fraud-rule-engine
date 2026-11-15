@@ -172,3 +172,11 @@
 - Two new PostgreSQL/Testcontainers tests exercise commit of both rows, idempotent replay, and rollback when the recovery table is unavailable, then successful retry after schema restoration.
 - **CI PENDING**. Last verified checkpoint remains CI #580: 41 tests on the prior source SHA. Expect 43 tests if all execute after this increment.
 - **Gaps:** old/orphaned payments created before deployment or outside repository path still need a safe backfill; recovery claims still fence only review disposition, not regular payment writers; no actual process termination/restart, authoritative status reconciliation, dispense/reversal recovery or deployed migration.
+
+
+## CI #583 — atomic recovery registration verified (2026-11-15)
+
+- [CI #583](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43755765485) **SUCCESS**, exact tested code commit `6eba30579749f5d36fe532ac14657a2b0a7bae66`. Detect changed areas and Build, Test & Coverage succeeded; frontend and Terraform were intentionally skipped by selective CI.
+- Completed Maven logs: `payment-integration-service` **43 tests executed, 0 failures, 0 errors, 0 skips**. `JdbcPaymentLifecycleRepositoryIntegrationTest` **6/6** (including two new atomicity cases); `JdbcPaymentRecoveryRepositoryIntegrationTest` **4/4**.
+- Verified one JDBC transaction commits both new PENDING payment and AUTHORIZATION/READY recovery row, and a failed recovery insert rolls back payment creation, allowing identical retry after schema restoration. Existing lease/review behavior still passes.
+- **Limitations:** this does not prove production schema rollout, handling pre-existing orphan payments, crash/restart of an actual JVM, global lease fencing for regular payment writers or authoritative reconciliation. LIFE-09-09 remains **PARTIAL**. This documentation-only entry follows the tested code SHA.
