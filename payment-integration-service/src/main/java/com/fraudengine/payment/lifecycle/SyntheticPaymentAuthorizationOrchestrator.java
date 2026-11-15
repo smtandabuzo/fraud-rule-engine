@@ -12,6 +12,7 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
     private final SyntheticPaymentFraudAssessmentService fraud;
     private final SyntheticPaymentCommandService payments;
     private final TrustedFundsResolver fundsResolver;
+    private final SyntheticPaymentReplayCoordinator replayCoordinator;
 
     /** Must use authenticated server-side synthetic fixtures, never ISO user-supplied balance. */
     public interface TrustedFundsResolver {
@@ -25,6 +26,22 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
         this.fraud = Objects.requireNonNull(fraud);
         this.payments = Objects.requireNonNull(payments);
         this.fundsResolver = Objects.requireNonNull(fundsResolver);
+        this.replayCoordinator = new SyntheticPaymentReplayCoordinator(
+                payments, java.time.Duration.ZERO, java.time.Duration.ofMillis(25));
+    }
+
+    /** Opt-in bounded wait for duplicate requests while the original attempt is PENDING. */
+    public SyntheticPaymentAuthorizationOrchestrator(
+            SyntheticPaymentFraudAssessmentService fraud,
+            SyntheticPaymentCommandService payments,
+            TrustedFundsResolver fundsResolver,
+            java.time.Duration replayWait,
+            java.time.Duration replayPollInterval) {
+        this.fraud = Objects.requireNonNull(fraud);
+        this.payments = Objects.requireNonNull(payments);
+        this.fundsResolver = Objects.requireNonNull(fundsResolver);
+        this.replayCoordinator = new SyntheticPaymentReplayCoordinator(
+                payments, replayWait, replayPollInterval);
     }
 
     public record Result(JdbcPaymentLifecycleRepository.CreateStatus status,
@@ -49,8 +66,7 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
         // Replays must use persisted state and NEVER repeat external gate/funds work.
         // A PENDING replay might be an in-flight or crashed request; it is NOT approval.
         if (gate.submissionStatus() == JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED) {
-            var recorded = payments.findRecordedAuthorization(current.paymentId())
-                    .orElseThrow(JdbcPaymentLifecycleRepository.StalePaymentVersionException::new);
+            var recorded = replayCoordinator.awaitCommitted(current.paymentId());
             // Never synthesize issuer DE39 from a decline that may have come from the fraud gate.
             return new Result(gate.submissionStatus(), recorded.payment(),
                     recorded.issuerResponseCode());
