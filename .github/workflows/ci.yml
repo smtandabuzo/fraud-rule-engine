@@ -25,6 +25,9 @@ jobs:
   detect-changes:
     name: Detect changed areas
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     outputs:
       java: ${{ steps.filter.outputs.java }}
       frontend: ${{ steps.filter.outputs.frontend }}
@@ -65,6 +68,42 @@ jobs:
             terraform:
               - 'terraform/**'
               - '.github/workflows/ci.yml'
+
+
+      # The connected GitHub app can read PR discussion and fetch jobs by run ID,
+      # but cannot enumerate branch-push runs. Keep a SINGLE updated bot comment
+      # linking to the latest push workflow, without allocating another runner.
+      - name: Publish current run link to PR for connected status inspection
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/github-script@v8
+        continue-on-error: true
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const { owner, repo } = context.repo;
+            const marker = '<!-- fraud-engine-ci-run-pointer -->';
+            const sha = context.sha;
+            const prs = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
+              owner, repo, commit_sha: sha, per_page: 100
+            });
+            const openPrs = prs.filter(pr => pr.state === 'open' &&
+              pr.head.repo?.full_name === `${owner}/${repo}`);
+            for (const pr of openPrs) {
+              const body = `${marker}
+            **Latest branch-push CI:** [Run #${context.runNumber}](https://github.com/${owner}/${repo}/actions/runs/${context.runId})
+            **Commit:** \`${sha}\`
+            **Status:** Open the run for job outcomes; this pointer is posted at start, not proof of success.
+            _Updated by the existing change-detection job; no extra build job is created._`;
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: pr.number, per_page: 100
+              });
+              const prior = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker));
+              if (prior) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: prior.id, body });
+              } else {
+                await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+              }
+            }
 
   frontend-build-and-test:
     name: Frontend Build & Tests
