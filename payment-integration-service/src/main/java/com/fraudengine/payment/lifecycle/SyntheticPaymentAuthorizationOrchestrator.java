@@ -13,6 +13,8 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
     private final SyntheticPaymentCommandService payments;
     private final TrustedFundsResolver fundsResolver;
     private final SyntheticPaymentReplayCoordinator replayCoordinator;
+    private final JdbcPaymentRecoveryRepository processingOwners;
+    private final java.time.Duration processingLease;
 
     /** Must use authenticated server-side synthetic fixtures, never ISO user-supplied balance. */
     public interface TrustedFundsResolver {
@@ -28,6 +30,8 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
         this.fundsResolver = Objects.requireNonNull(fundsResolver);
         this.replayCoordinator = new SyntheticPaymentReplayCoordinator(
                 payments, java.time.Duration.ZERO, java.time.Duration.ofMillis(25));
+        this.processingOwners = null;
+        this.processingLease = java.time.Duration.ZERO;
     }
 
     /** Opt-in bounded wait for duplicate requests while the original attempt is PENDING. */
@@ -42,6 +46,33 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
         this.fundsResolver = Objects.requireNonNull(fundsResolver);
         this.replayCoordinator = new SyntheticPaymentReplayCoordinator(
                 payments, replayWait, replayPollInterval);
+        this.processingOwners = null;
+        this.processingLease = java.time.Duration.ZERO;
+    }
+
+    /**
+     * Opt-in original issuer processing ownership. The reservation is acquired
+     * only after fraud CONTINUE and before the synthetic funds fixture is resolved.
+     * Fraud-stage ownership and actual network effects remain out of scope.
+     */
+    public SyntheticPaymentAuthorizationOrchestrator(
+            SyntheticPaymentFraudAssessmentService fraud,
+            SyntheticPaymentCommandService payments,
+            TrustedFundsResolver fundsResolver,
+            java.time.Duration replayWait,
+            java.time.Duration replayPollInterval,
+            JdbcPaymentRecoveryRepository processingOwners,
+            java.time.Duration processingLease) {
+        this.fraud = Objects.requireNonNull(fraud);
+        this.payments = Objects.requireNonNull(payments);
+        this.fundsResolver = Objects.requireNonNull(fundsResolver);
+        this.replayCoordinator = new SyntheticPaymentReplayCoordinator(
+                payments, replayWait, replayPollInterval);
+        this.processingOwners = Objects.requireNonNull(processingOwners);
+        if (processingLease == null || processingLease.isZero() || processingLease.isNegative()
+                || processingLease.compareTo(java.time.Duration.ofMinutes(5)) > 0)
+            throw new IllegalArgumentException("Invalid processing lease");
+        this.processingLease = processingLease;
     }
 
     public record Result(JdbcPaymentLifecycleRepository.CreateStatus status,
@@ -74,24 +105,36 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
         if (gate.fraudOutcome() != SyntheticAtmFraudGate.Outcome.CONTINUE_TO_SIMULATED_ISSUER)
             return new Result(gate.submissionStatus(), current, null);
 
+        JdbcPaymentRecoveryRepository.ProcessingClaim claim = null;
+        if (processingOwners != null) {
+            claim = processingOwners.reserveOriginalProcessing(current.paymentId(),processingLease)
+                    .orElseThrow(JdbcPaymentLifecycleRepository.StaleProcessingClaimException::new);
+        }
+
         SyntheticIssuerAuthorization.Decision decision;
         try {
             var fixture = fundsResolver.resolve(command.terminalId());
             if (fixture == null) {
+                if (claim != null) return new Result(gate.submissionStatus(), current, null);
                 current = payments.resolveAuthorization(current.paymentId(), current.version(),
                         SyntheticPaymentLifecycle.Authorization.UNKNOWN);
                 return new Result(gate.submissionStatus(), current, null);
             }
             decision = SyntheticIssuerAuthorization.decide(command, fixture);
         } catch (RuntimeException error) {
-            // A missing/failed trusted fixture is not proof of sufficient funds.
+            // On the ownership-aware path, leave PENDING and the single-use reservation
+            // for inspection after expiry. Do not reissue issuer work.
+            if (claim != null) return new Result(gate.submissionStatus(), current, null);
             current = payments.resolveAuthorization(current.paymentId(), current.version(),
                     SyntheticPaymentLifecycle.Authorization.UNKNOWN);
             return new Result(gate.submissionStatus(), current, null);
         }
 
         // Do not send response code 00/51 before the final state is committed.
-        var recorded = payments.saveIssuerDecision(current.paymentId(), current.version(), decision);
+        var recorded = claim == null
+                ? payments.saveIssuerDecision(current.paymentId(), current.version(), decision)
+                : payments.saveIssuerDecisionWithProcessingClaim(current.paymentId(), current.version(),
+                        decision, claim);
         return new Result(gate.submissionStatus(), recorded.payment(), recorded.issuerResponseCode());
     }
 }
