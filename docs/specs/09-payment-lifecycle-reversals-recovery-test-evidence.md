@@ -213,3 +213,10 @@
 - Inspected completed Java job `133147583400`: `payment-integration-service` **48 tests run, 0 failures, 0 errors, 0 skipped**; `JdbcPaymentLifecycleRepositoryIntegrationTest` **8/8**. The two new TC-09-009-FENCE-WRITE / TC-09-009-FENCE-ISSUER PostgreSQL tests were executed with the module.
 - Verified behavior is **narrow**: leased recovery inspector may mark unresolved PENDING authorization UNKNOWN through token, phase, expiry and version CAS; stale/replaced token fails; committed issuer 00 cannot be overwritten through that method. This does **not** globally fence ordinary `saveTransition` or `saveIssuerDecision` live paths, nor prove external effect idempotency, process crash/restart, source-of-truth reconciliation or dispense/reversal recovery.
 - LIFE-09-09 remains **PARTIAL**. This evidence-only commit follows the tested source SHA.
+
+
+## LIFE-09-09 issuer/recovery ordering regression (CI PENDING)
+
+- Two additional PostgreSQL/Testcontainers tests exercise the distinct **issuer-first** (committed 51 is immutable) and **recovery-first** (UNKNOWN CAS wins, stale issuer 00 rejected) orderings. They operate on committed rows from independent JDBC repositories; no mocks replace the database coordination.
+- **CI PENDING** for source commit `e05cd8054122150547047e44f4b7f48bb56539e6`. Expected payment module total 50 tests; CI #587's 48 passing tests cover the earlier code only.
+- **Correctness caveat:** The tests prove protection against stale database writes, NOT that a late external issuer response has been authoritatively reconciled. The synchronous live processing path has no durable ownership lease. A recovery worker can mark PENDING UNKNOWN while an issuer fixture computation remains active, leading to a durable UNKNOWN and rejected late decision. A live-processing ownership protocol (including takeover policy) and external status evidence must precede global transition fencing. No production-ready solution is claimed.
