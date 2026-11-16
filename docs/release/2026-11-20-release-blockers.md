@@ -206,3 +206,12 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - `ce79537`: documented local command and independent fraud-service tracing + negative cases in `docs/release/2026-11-20-local-atm-v2-integration.md`.
 - CI #689 was superseded by next pushes; CI #690 was **CANCELLED** by subsequent source commits, so no pass/fail claim about updated test suite can be made. [CI #691](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43925988849) at source SHA `3a3faa9722391b8ac42f5cd0243f3d97f032b559`, Java job `133505771390`, **IN PROGRESS** at last inspection. Need to check final conclusion and Maven module test count before proceeding. Do not trigger unnecessary new source pushes until verification completes.
 - Complete local integration still pending a running SYSTEM-key-authenticated fraud-service, true rule evaluation provenance, live payment runtime client transaction and restart proof. No AWS staging or merchant Keycloak end-to-end readiness is claimed.
+
+
+## CI #691 verified — 109 payment tests and ATM cross-protocol transport
+
+- Independently inspected [CI #691](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43925988849), job `133505771390`, tested SHA `3a3faa9722391b8ac42f5cd0243f3d97f032b559`: **SUCCESS**. Maven reactor `BUILD SUCCESS` and payment-integration-service `109 tests, 0 failures, 0 errors, 0 skips`.
+- `AtmRuleAssessmentServiceTest`: **4 passed**; `AuthenticatedAtmFraudHttpClientTest`: **3 passed**; `AuthenticatedAtmFraudPaymentIntegrationTest`: **1 passed**. The Spring Security proxy defect reported in CI #688 is resolved at `0a1d59f`. The full fraud and payment reactors completed successfully.
+- Cross-protocol test checks framed `0200/0210`, a real authenticated HTTP transport call to a *controlled local V2 HTTP test stub*, durable PostgreSQL approve/blocked/unavailable and exact-identity replay. The stub is **not** a running Spring fraud-service application; no evidence of actual fraud-service SYSTEM authentication, policy execution in a separate service, process restart, or AWS staging. Do not overclaim the scope.
+- The `SyntheticAtmLiveSmokeMain` separate-process verifier was compiled at this SHA but was **not executed** as an operator host-JVM application in CI #691. Actual local fraud-service and payment runtime integration remains **OPEN**.
+- Historical CI #689 and #690 incomplete/cancelled results are superseded for code validation by verified CI #691; preserve exact run history.
