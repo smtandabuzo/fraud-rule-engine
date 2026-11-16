@@ -29,6 +29,7 @@ public final class VerifiedAuthorizationEvidenceGateway {
     private final JdbcPaymentRecoveryRepository repository;
     private final SourceKeyResolver resolver;
     private final Clock clock;
+    private final SyntheticIso8583CorrelationVerifier correlationVerifier;
 
     /** Resolver MUST allowlist (sourceSystem,keyId) and return independently managed keys. */
     @FunctionalInterface
@@ -68,18 +69,77 @@ public final class VerifiedAuthorizationEvidenceGateway {
         this.repository = Objects.requireNonNull(repository);
         this.resolver = Objects.requireNonNull(resolver);
         this.clock = Objects.requireNonNull(clock);
+        this.correlationVerifier = null; // Legacy synthetic-only evidence v1 fixture path.
+    }
+
+    /**
+     * Opt-in stronger ingestion path: signed V2 original ISO identity + persisted route.
+     * V1 evidence is refused on this instance, even when its HMAC is valid.
+     */
+    public VerifiedAuthorizationEvidenceGateway(JdbcPaymentRecoveryRepository repository,
+                                                 SourceKeyResolver resolver, Clock clock,
+                                                 SyntheticIso8583CorrelationVerifier verifier) {
+        this.repository = Objects.requireNonNull(repository);
+        this.resolver = Objects.requireNonNull(resolver);
+        this.clock = Objects.requireNonNull(clock);
+        this.correlationVerifier = Objects.requireNonNull(verifier);
+    }
+
+    /** V2 domain separation prevents a valid V1 HMAC from signing an ISO identity. */
+    public record SignedCorrelatedObservation(SignedObservation evidence,
+             SyntheticIso8583CorrelationVerifier.Observation original,
+             String signatureBase64) {
+        public SignedCorrelatedObservation {
+            Objects.requireNonNull(evidence);
+            Objects.requireNonNull(original);
+            if (signatureBase64 == null || signatureBase64.length() > 64)
+                throw new IllegalArgumentException("Malformed correlated signature");
+            // The V1 signature field is deliberately unused; only the V2 signature
+            // covers the entire evidence AND the complete original ISO/routing tuple.
+            if (!evidence.signatureBase64().isEmpty())
+                throw new IllegalArgumentException("V1 signature must be absent in V2 envelope");
+        }
+    }
+
+    public JdbcPaymentRecoveryRepository.EvidenceWrite verifyAndRecordCorrelated(
+            JdbcPaymentRecoveryRepository.Claim claim, SignedCorrelatedObservation signed)
+            throws SQLException {
+        if (correlationVerifier == null)
+            throw new IllegalStateException("Correlated evidence gateway is not configured");
+        Objects.requireNonNull(signed);
+        var evidence=signed.evidence();
+        var original=signed.original();
+        if (!evidence.paymentId().equals(original.paymentId())
+                || !evidence.requestFingerprint().equals(original.requestFingerprint()))
+            throw new UntrustedObservationException();
+        verifySignatureAndClaim(claim,evidence,signed.signatureBase64(),
+                canonicalCorrelatedBytes(signed));
+        try {
+            correlationVerifier.requirePersistedCorrelated(original);
+        } catch (SyntheticIso8583CorrelationVerifier.CorrelationMismatchException ex) {
+            throw new UntrustedObservationException();
+        }
+        return writeEvidence(claim,evidence);
     }
 
     public JdbcPaymentRecoveryRepository.EvidenceWrite verifyAndRecord(
             JdbcPaymentRecoveryRepository.Claim claim, SignedObservation observation)
             throws SQLException {
+        // Legacy V1 fixture path cannot write through the route-bound gateway.
+        if (correlationVerifier != null) throw new UntrustedObservationException();
+        verifySignatureAndClaim(claim,observation,observation.signatureBase64(),
+                canonicalBytes(observation));
+        return writeEvidence(claim,observation);
+    }
+
+    private void verifySignatureAndClaim(JdbcPaymentRecoveryRepository.Claim claim,
+            SignedObservation observation, String signature, byte[] canonical) {
         Objects.requireNonNull(claim);
         Objects.requireNonNull(observation);
         if (claim.phase() != JdbcPaymentRecoveryRepository.Phase.AUTHORIZATION
                 || !claim.paymentId().equals(observation.paymentId()))
             throw new UntrustedObservationException();
         Instant now = clock.instant();
-        // Clock is injectable for deterministic testing; do not trust sender-side time.
         if (observation.observedAt().isBefore(now.minus(MAX_AGE))
                 || observation.observedAt().isAfter(now.plus(FUTURE_SKEW)))
             throw new UntrustedObservationException();
@@ -93,7 +153,7 @@ public final class VerifiedAuthorizationEvidenceGateway {
             throw new UntrustedObservationException();
         byte[] supplied;
         try {
-            supplied = Base64.getDecoder().decode(observation.signatureBase64());
+            supplied = Base64.getDecoder().decode(signature);
         } catch (IllegalArgumentException ex) {
             throw new UntrustedObservationException();
         }
@@ -103,17 +163,41 @@ public final class VerifiedAuthorizationEvidenceGateway {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(key);
-            expected = mac.doFinal(canonicalBytes(observation));
+            expected = mac.doFinal(canonical);
         } catch (GeneralSecurityException ex) {
             throw new UntrustedObservationException();
         }
         if (!MessageDigest.isEqual(expected, supplied))
             throw new UntrustedObservationException();
+    }
+
+    private JdbcPaymentRecoveryRepository.EvidenceWrite writeEvidence(
+            JdbcPaymentRecoveryRepository.Claim claim, SignedObservation observation)
+            throws SQLException {
         return repository.recordAuthorizationEvidence(claim,
                 new JdbcPaymentRecoveryRepository.ReconciliationEvidence(
                         observation.sourceSystem(), observation.sourceReference(),
                         observation.requestFingerprint(), observation.evidenceDigest(),
                         observation.observedOutcome()));
+    }
+
+    /**
+     * V2 uniquely signs all original synthetic transaction attributes and routing.
+     * The internal binary evidence format is NOT an ISO 8583 interchange message.
+     */
+    static byte[] canonicalCorrelatedBytes(SignedCorrelatedObservation value) {
+        var e=value.evidence();
+        var o=value.original();
+        var route=o.routing();
+        return encodeFields("SPEC09-SYNTHETIC-CORRELATED-EVIDENCE-V2",
+                e.paymentId().toString(), "AUTHORIZATION", e.sourceSystem(), e.keyId(),
+                e.sourceReference(), e.requestFingerprint(), e.evidenceDigest(),
+                e.observedOutcome().name(), e.observedAt().toString(),
+                o.paymentId().toString(), o.terminalId(), o.rrn(),
+                Integer.toString(o.stan()), o.originalDe7(),
+                Long.toString(o.amountMinor()), o.currency(), o.processingCode(),
+                o.requestFingerprint(), route.acquiringInstitution(),
+                route.forwardingInstitution(), route.sourceNode(), route.originalMti());
     }
 
     /**
@@ -128,11 +212,14 @@ public final class VerifiedAuthorizationEvidenceGateway {
      * ISO 8583 identifiers and routing context before accepting authoritative outcomes.
      */
     static byte[] canonicalBytes(SignedObservation value) {
-        String[] fields = {"SPEC09-SYNTHETIC-EVIDENCE-V1", value.paymentId().toString(),
+        return encodeFields("SPEC09-SYNTHETIC-EVIDENCE-V1", value.paymentId().toString(),
                 "AUTHORIZATION", value.sourceSystem(), value.keyId(),
                 value.sourceReference(), value.requestFingerprint(),
                 value.evidenceDigest(), value.observedOutcome().name(),
-                value.observedAt().toString()};
+                value.observedAt().toString());
+    }
+
+    private static byte[] encodeFields(String... fields) {
         int length = 0;
         for (String field : fields) length = Math.addExact(length,
                 Math.addExact(4, field.getBytes(StandardCharsets.UTF_8).length));
