@@ -220,3 +220,10 @@
 - Two additional PostgreSQL/Testcontainers tests exercise the distinct **issuer-first** (committed 51 is immutable) and **recovery-first** (UNKNOWN CAS wins, stale issuer 00 rejected) orderings. They operate on committed rows from independent JDBC repositories; no mocks replace the database coordination.
 - **CI PENDING** for source commit `e05cd8054122150547047e44f4b7f48bb56539e6`. Expected payment module total 50 tests; CI #587's 48 passing tests cover the earlier code only.
 - **Correctness caveat:** The tests prove protection against stale database writes, NOT that a late external issuer response has been authoritatively reconciled. The synchronous live processing path has no durable ownership lease. A recovery worker can mark PENDING UNKNOWN while an issuer fixture computation remains active, leading to a durable UNKNOWN and rejected late decision. A live-processing ownership protocol (including takeover policy) and external status evidence must precede global transition fencing. No production-ready solution is claimed.
+
+
+## CI #588 — synthetic issuer vs recovery ordering verified (2026-11-16)
+
+- [CI #588](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43823964804) **SUCCESS**, exact source SHA `e05cd8054122150547047e44f4b7f48bb56539e6`. Change detection and Java Build/Test/Coverage passed; selective Terraform/frontend jobs skipped.
+- Verified from Java job `133153313930`: `payment-integration-service` **50 tests executed, 0 failures, 0 errors, 0 skips**; `JdbcPaymentLifecycleRepositoryIntegrationTest` **10/10**. Both new issuer-first and recovery-first PostgreSQL cases passed.
+- The tests verify immutable final issuer 51 against a late recovery write, and the stale issuer 00 rejection after recovery commits UNKNOWN. They do **not** prove coordination with an active external issuer operation or safe automated takeover. Genuine simultaneous lock-contention tests, processing ownership protocol, source-of-truth reconciliation, process-death restart, and dispense/reversal recovery remain OPEN. LIFE-09-09 remains **PARTIAL**.
