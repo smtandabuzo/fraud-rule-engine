@@ -472,6 +472,39 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
         }
     }
 
+    @Test void tc09009V2AuditMalformedRetainedPayloadFailsClosed() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(8)).orElseThrow();
+            var signed=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var gateway=strict(ds,recovery);
+            gateway.verifyAndRecordCorrelated(claim,signed);
+            assertTrue(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+            // A privileged writer corrupts the signed bytes without dropping the
+            // row or violating bytea-length constraints. Forensic verification
+            // must fail closed, not claim that the record is authenticated.
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                    UPDATE payment_signed_evidence_v2
+                       SET canonical_payload=decode(repeat('00',64),'hex')
+                     WHERE payment_id=?
+                    """)) {
+                ps.setObject(1,command().paymentId());
+                assertEquals(1,ps.executeUpdate());
+            }
+            assertFalse(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+            var recorded=new JdbcPaymentLifecycleRepository(ds)
+                    .findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,
+                    recorded.payment().authorization());
+            assertNull(recorded.issuerResponseCode());
+        }
+    }
+
     @Test void tc09009V2AuditMissingKeyAndLegacyEvidenceAreNotReverified() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
