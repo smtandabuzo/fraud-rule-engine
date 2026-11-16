@@ -473,3 +473,12 @@ Corrective test-only commit `22bdbee369cae53a8ee5f4b3247eb782ac0200c6` updates t
 ## CI verification checkpoint — #634 (2026-11-16)
 
 [CI #634](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43860001058) **SUCCESS** on exact tested source/test SHA `22bdbee369cae53a8ee5f4b3247eb782ac0200c6`. Java job `133274081296`: **88 payment-integration-service tests, 0 failures, 0 errors, 0 skips**. `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest` **6/6 PASS** (12.90 s), including TC-09-009-V2-ATOMIC-LEASE and TC-09-009-V2-ATOMIC-ROUTE. CI #632 (2 failures) and CI #633 (1 failure) are historical failed checkpoints, superseded by this exact-source PASS. The V2 public gateway rejects mismatched original evidence with `UntrustedObservationException`, while expired claims retain distinct lease-fencing rejection; negative cases also assert no payment authorization effect. This validates atomic single-transaction implementation and previously committed route-change rejection, **not an explicit simultaneous held-row-lock/blocking concurrency test**.
+
+
+## TC-09-009-V2-ATOMIC-CONCURRENT — two-session held-lock contention (CI PENDING)
+
+| Case | Executable method | Expected |
+| --- | --- | --- |
+| TC-09-009-V2-ATOMIC-CONCURRENT | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009AtomicV2BlocksConcurrentRoutingAndPaymentUpdates` | In a real PostgreSQL Testcontainers database, an authenticated synthetic V2 evidence-write transaction acquires payment/route locks before pausing inside a test-only `BEFORE INSERT` trigger on an advisory lock. A **separate JDBC session** receives SQLSTATE `55P03` for both a conflicting original-route UPDATE and a payment amount UPDATE under bounded `lock_timeout`. Once the trigger is released, evidence commits exactly once and routing, amount, payment authorization and issuer DE39 remain unchanged. |
+
+The test uses a PostgreSQL advisory-lock rendezvous and `pg_stat_activity` to observe an insert waiting after row locks, rather than assuming timing from sleeps. Its trigger and advisory key are test-only. A second session checks actual database-level row blocking under simultaneous work. **Not a production lock benchmark:** source-identity authentication, abnormal process termination, privileged role bypass, long-term audit, and high-load contention remain independent concerns. Test SHA `f1598d8b799a411d1ee89dfe0d3f8227fa2315d8`; expected **89** payment tests vs CI #634's verified **88**. **CI PENDING**.
