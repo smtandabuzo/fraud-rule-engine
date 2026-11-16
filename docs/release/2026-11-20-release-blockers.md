@@ -138,3 +138,12 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - The isolated workflow is designed to validate password-authenticated disposable PostgreSQL, actual framed `0200/0210`, persisted approval (`00`), idempotent replay, fraud fixture blocked (`05`) and unavailable (`91`). These are **injected synthetic fraud fixtures**, not live ATM fraud-service assessments.
 - Separate local Podman outcome and existing Keycloak administration authentication are **not demonstrated by a green GitHub Actions run**.
 - Next release P0: continuously running, bounded payment process with reliable start/shutdown/health plus an authenticated ATM fraud adapter; preserve distinct merchant UI/Keycloak boundary. Only then configure private AWS staging with protected credentials, immutable image version, deploy/restart verification and post-deploy smoke. No AWS deployment has occurred.
+
+
+## CI container payment smoke #1 — independently verified
+
+- **VERIFIED**: [Payment Demo Smoke #1](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43908088266) at exact code SHA `cdc683935f5d58271ad3ee08d4b215ebe4b65a52`, job `133442269177`, **SUCCESS**. GitHub Actions job list and decoded logs inspected after user screenshots supplied.
+- Compose config validation, isolated PostgreSQL start, **password-authenticated TCP** check, smoke Docker image build, each synthetic scenario and safe shutdown all passed. The log shows: original `0210/00`, persisted APPROVED + issuer `00`; exact-identity replay still `00`; blocked `0210/05`, persisted DECLINED with no issuer outcome; unavailable `0210/91`, persisted UNKNOWN with no issuer outcome. No scenario failures.
+- This **closes automated Compose synthetic smoke gate only** for tested SHA `cdc6839`. The independent 105-test Java CI #676 was verified at source `c977590`. This run does not verify the owner-local Podman environment, actual merchant Keycloak login, live ATM fraud adapter, persistent running payment server, dispense/reversal or AWS staging.
+- Nonblocking `actions/checkout@v4` Node.js 20 forced to 24 warning. Follow-up: upgrade checkout action once safe; not a release block for this run.
+- Earlier "run link pending" entries are superseded by this exact evidence, but preserve them as historical checkpoints.
