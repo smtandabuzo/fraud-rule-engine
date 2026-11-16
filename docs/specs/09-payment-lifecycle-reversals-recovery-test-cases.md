@@ -538,3 +538,7 @@ Added Java-only precision regression at SHA `969ad6c` following validation SHA `
 | TC-09-009-V2-AUDIT-RESIGNED-AMOUNT | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009V2AuditRejectsValidlyResignedIncorrectPaymentAmount` | A privileged test writer replaces retained V2 canonical bytes and signature with a **validly re-signed** envelope containing a different original amount. Historical inspection must reject despite a matching HMAC because the original persisted payment amount differs, while payment remains PENDING and issuer response absent. |
 
 Expected **97 payment-module tests** after the new regression at source/test commit `bc48e53`. **CI PENDING** for this commit. No real issuer provenance or production key custody is demonstrated.
+
+| TC-09-009-V2-AUDIT-RESIGNED-DOMAIN | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009V2AuditRejectsResignedWrongDomain` | A privileged test writer changes only the length-preserving V2 canonical signing domain to V3, computes a new **valid** HMAC with the known synthetic test key, and verifies historical inspection rejects the incompatible domain while payment remains PENDING with no issuer response. |
+
+Expected **98 payment-module tests** following test SHA `d310f6c`; **CI PENDING**. The test independently asserts that the persisted forged material has a valid HMAC before checking domain-separation rejection.
