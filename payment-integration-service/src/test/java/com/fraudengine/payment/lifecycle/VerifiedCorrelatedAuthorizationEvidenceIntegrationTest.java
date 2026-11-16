@@ -211,7 +211,7 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
                 ps.setObject(1,command().paymentId());
                 assertEquals(1,ps.executeUpdate());
             }
-            assertThrows(JdbcPaymentRecoveryRepository.ConflictingReconciliationEvidenceException.class,
+            assertThrows(VerifiedAuthorizationEvidenceGateway.UntrustedObservationException.class,
                     ()->strict(ds,recovery).verifyAndRecordCorrelated(claim,observation));
             assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isEmpty());
             var recorded=new JdbcPaymentLifecycleRepository(ds)
