@@ -170,3 +170,12 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - Release target remains Friday **20 November 2026**. Prefer minimal integrated deliverables over expanding evidence/fixture-only tests; do not merge PR #6 without approval.
 
 **Resume phrase:** `Resume Fraud Rule Engine — Spec 09 payment runtime and live ATM fraud integration (check CI #680).`
+
+
+## CI #680 verified; ATM v2 fraud assessment endpoint implementation
+
+- [CI #680](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43910686747), Java job `133451571733`, source `6555012ea5420576e53487515e25d97db4c4c445`: independently **SUCCESS**, Maven full reactor BUILD SUCCESS, payment integration **105 tests / 0 failed, 0 errors, 0 skipped**. This verifies compile/test baseline for the diagnostic local server, NOT its runtime operation.
+- `ab42a46`: `AtmRuleAssessmentService` implements a narrow ATM-only policy selecting `AMOUNT_THRESHOLD`, `TIME_OF_DAY` and `COUNTRY_BLOCKLIST`; explicitly excludes merchant/MCC rules and prevents fabricated merchant context. Missing/disabled/failed policy controls yield UNAVAILABLE. The request requires trusted synthetic account/customer and terminal location; controller does not itself prove source provenance.
+- `45863ab` / `c8b6666`: internal `POST /api/v2/atm/assessments`, guarded with `ROLE_SYSTEM`, separate from merchant V1; bad input is non-disclosing HTTP 400.
+- `31a8d08`: four unit tests for ATM-specific policy isolation and fail-closed outcomes. **All new code CI PENDING;** never count these tests as passed until exact run verified.
+- This is a first minimal channel policy, **NOT** the complete authenticated cross-process integration: payment-service HTTP adapter, trusted terminal metadata provisioning, fraud response authenticity, bounded end-to-end latency, persistence/canonical event identities, Redis policy and failure testing, and production Keycloak/merchant UI separation remain open. No functional live ATM withdrawal is claimed.
