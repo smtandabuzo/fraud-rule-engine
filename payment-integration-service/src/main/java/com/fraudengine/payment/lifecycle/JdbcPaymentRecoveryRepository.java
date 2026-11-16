@@ -298,6 +298,9 @@ public final class JdbcPaymentRecoveryRepository {
                     }
                 }
                 EvidenceWrite result=insertEvidenceOnConnection(c,claim,evidence);
+                // Both rows are committed or rolled back together. A previous
+                // V1 evidence row without V2 audit cannot be silently upgraded.
+                insertOrVerifySignedAudit(c,claim.paymentId(),audit);
                 c.commit();
                 return result;
             } catch(SQLException | RuntimeException ex) {
@@ -316,11 +319,38 @@ public final class JdbcPaymentRecoveryRepository {
      * This method accepts an already cryptographically verified caller observation;
      * only VerifiedAuthorizationEvidenceGateway may use it from the package.
      */
+    /**
+     * Exact bytes of the V2 domain-separated canonical envelope and its HMAC.
+     * Caller must have already authenticated source/key, checked signature and
+     * observation freshness. No raw ISO message or signing key is retained.
+     */
+    record SignedEvidenceAudit(String sourceSystem, String keyId, Instant observedAt,
+                               byte[] canonicalPayload, byte[] signature) {
+        SignedEvidenceAudit {
+            Objects.requireNonNull(sourceSystem);
+            Objects.requireNonNull(keyId);
+            Objects.requireNonNull(observedAt);
+            canonicalPayload = Objects.requireNonNull(canonicalPayload).clone();
+            signature = Objects.requireNonNull(signature).clone();
+            if (!sourceSystem.matches("[A-Z][A-Z0-9_]{2,31}")
+                    || !keyId.matches("[A-Za-z0-9_-]{1,48}")
+                    || canonicalPayload.length < 64 || canonicalPayload.length > 4096
+                    || signature.length != 32)
+                throw new IllegalArgumentException("Invalid V2 audit envelope");
+        }
+        @Override public byte[] canonicalPayload() { return canonicalPayload.clone(); }
+        @Override public byte[] signature() { return signature.clone(); }
+    }
+
     EvidenceWrite recordCorrelatedAuthorizationEvidence(Claim claim, ReconciliationEvidence evidence,
-            SyntheticIso8583CorrelationVerifier.Observation original) throws SQLException {
+            SyntheticIso8583CorrelationVerifier.Observation original, SignedEvidenceAudit audit)
+            throws SQLException {
         Objects.requireNonNull(claim);
         Objects.requireNonNull(evidence);
         Objects.requireNonNull(original);
+        Objects.requireNonNull(audit);
+        if (!evidence.sourceSystem().equals(audit.sourceSystem()))
+            throw new ConflictingReconciliationEvidenceException();
         if (claim.phase()!=Phase.AUTHORIZATION
                 || !claim.paymentId().equals(original.paymentId())
                 || !evidence.requestFingerprint().equals(original.requestFingerprint()))
@@ -389,6 +419,65 @@ public final class JdbcPaymentRecoveryRepository {
             } catch(SQLException | RuntimeException ex) {
                 c.rollback();
                 throw ex;
+            }
+        }
+    }
+
+    private static void insertOrVerifySignedAudit(
+            Connection c, UUID paymentId, SignedEvidenceAudit audit) throws SQLException {
+        int inserted;
+        try(var ps=c.prepareStatement("""
+                INSERT INTO payment_signed_evidence_v2
+                   (payment_id,phase,source_system,key_id,observed_at,
+                    canonical_payload,signature)
+                VALUES (?,'AUTHORIZATION',?,?,?,?,?)
+                ON CONFLICT (payment_id,phase) DO NOTHING
+                """)) {
+            ps.setObject(1,paymentId);
+            ps.setString(2,audit.sourceSystem());
+            ps.setString(3,audit.keyId());
+            ps.setTimestamp(4,java.sql.Timestamp.from(audit.observedAt()));
+            ps.setBytes(5,audit.canonicalPayload());
+            ps.setBytes(6,audit.signature());
+            inserted=ps.executeUpdate();
+        }
+        if (inserted==0) {
+            try(var ps=c.prepareStatement("""
+                    SELECT source_system,key_id,observed_at,canonical_payload,signature
+                      FROM payment_signed_evidence_v2
+                     WHERE payment_id=? AND phase='AUTHORIZATION'
+                    """)) {
+                ps.setObject(1,paymentId);
+                try(var rs=ps.executeQuery()) {
+                    if (!rs.next()
+                            || !audit.sourceSystem().equals(rs.getString(1))
+                            || !audit.keyId().equals(rs.getString(2))
+                            || !audit.observedAt().equals(rs.getTimestamp(3).toInstant())
+                            || !java.security.MessageDigest.isEqual(
+                                    audit.canonicalPayload(),rs.getBytes(4))
+                            || !java.security.MessageDigest.isEqual(
+                                    audit.signature(),rs.getBytes(5)))
+                        throw new ConflictingReconciliationEvidenceException();
+                }
+            }
+        }
+    }
+
+    /** Read-only data retrieval: caller must re-check cryptographic signature. */
+    Optional<SignedEvidenceAudit> findSignedAuthorizationAudit(UUID paymentId)
+            throws SQLException {
+        Objects.requireNonNull(paymentId);
+        try(var c=dataSource.getConnection();
+            var ps=c.prepareStatement("""
+                    SELECT source_system,key_id,observed_at,canonical_payload,signature
+                      FROM payment_signed_evidence_v2
+                     WHERE payment_id=? AND phase='AUTHORIZATION'
+                    """)) {
+            ps.setObject(1,paymentId);
+            try(var rs=ps.executeQuery()) {
+                return rs.next() ? Optional.of(new SignedEvidenceAudit(
+                        rs.getString(1),rs.getString(2),rs.getTimestamp(3).toInstant(),
+                        rs.getBytes(4),rs.getBytes(5))) : Optional.empty();
             }
         }
     }
