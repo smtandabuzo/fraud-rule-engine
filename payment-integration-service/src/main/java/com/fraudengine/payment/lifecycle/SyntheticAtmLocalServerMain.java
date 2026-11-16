@@ -3,12 +3,13 @@ package com.fraudengine.payment.lifecycle;
 import org.postgresql.ds.PGSimpleDataSource;
 
 import java.time.Duration;
+import java.net.URI;
 import java.util.concurrent.CountDownLatch;
 
 /**
  * Loopback-only long-running diagnostic process, NOT a financial payment server.
- * Deliberately fails closed: live ATM fraud integration is not implemented, so
- * this process always returns UNKNOWN rather than inventing an approval.
+ * Starts fail-closed by default. Optional ATM V2 HTTP assessment requires
+ * explicit local trusted fixture and SYSTEM credentials. No real card or funds.
  */
 public final class SyntheticAtmLocalServerMain {
     private SyntheticAtmLocalServerMain() {}
@@ -30,30 +31,59 @@ public final class SyntheticAtmLocalServerMain {
                 throw new IllegalStateException("Payment database is unavailable");
         }
 
+        boolean configured = "true".equalsIgnoreCase(
+                System.getenv().getOrDefault("SYNTHETIC_ATM_ENABLE_V2_FRAUD", "false"));
+        var client = configured
+                ? new AuthenticatedAtmFraudHttpClient(
+                        URI.create(required("SYNTHETIC_ATM_FRAUD_URL")),
+                        required("SYNTHETIC_ATM_FRAUD_SYSTEM_KEY"))
+                : (SyntheticAtmFraudGate.Client) (assessment, deadline) ->
+                        SyntheticAtmFraudGate.Verdict.UNAVAILABLE;
+
+        // These are operator-provided synthetic fixtures, never supplied by ISO.
+        SyntheticAtmPaymentLoopbackListener.TrustedTerminal trusted = null;
+        if (configured) {
+            trusted = new SyntheticAtmPaymentLoopbackListener.TrustedTerminal(
+                    new SyntheticAtmFraudGate.TrustedAtmContext(
+                            required("SYNTHETIC_ATM_ACCOUNT_ID"),
+                            required("SYNTHETIC_ATM_CUSTOMER_ID"),
+                            required("SYNTHETIC_ATM_COUNTRY"),
+                            required("SYNTHETIC_ATM_CONTEXT_VERSION")),
+                    new SyntheticIso8583CorrelationVerifier.RoutingContext(
+                            "ACQUIRER1","FORWARDER1","SYN_NODE_A","0100"));
+        }
+        final var verifiedTerminal = trusted;
         var payments = new SyntheticPaymentCommandService(
                 new JdbcPaymentLifecycleRepository(ds));
         var fraud = new SyntheticPaymentFraudAssessmentService(
-                payments,
-                (assessment, deadline) -> SyntheticAtmFraudGate.Verdict.UNAVAILABLE,
-                Duration.ofMillis(250));
+                payments, client, Duration.ofSeconds(2));
         var authorization = new SyntheticPaymentAuthorizationOrchestrator(
                 fraud, payments,
-                terminal -> null,
+                terminal -> configured && "ATM00001".equals(terminal)
+                        ? new SyntheticIssuerAuthorization.TrustedFundsFixture(
+                                "local-demo-v1", 100_000L) : null,
                 Duration.ZERO, Duration.ofMillis(25),
                 new JdbcPaymentRecoveryRepository(ds), Duration.ofSeconds(10));
         var adapter = new SyntheticAtmPaymentLoopbackListener(
                 authorization,
                 new JdbcOriginalPaymentRoutingRepository(ds),
-                terminal -> null,
+                terminal -> configured && "ATM00001".equals(terminal)
+                        ? verifiedTerminal : null,
                 Duration.ofSeconds(3));
+        int port = Integer.parseInt(
+                System.getenv().getOrDefault("SYNTHETIC_ATM_LOCAL_PORT", "19090"));
+        if (port < 1 || port > 65535)
+            throw new IllegalArgumentException("Local port must be 1..65535");
         var done = new CountDownLatch(1);
-        try (var server = SyntheticAtmPaymentLoopbackServer.start(0, 2, adapter)) {
+        try (var server = SyntheticAtmPaymentLoopbackServer.start(port, 2, adapter)) {
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 server.close();
                 done.countDown();
             }));
-            System.out.println("syntheticPaymentMode=NO_LIVE_FRAUD_ADAPTER"
-                    + " startup=READY_LOOPBACK_ONLY");
+            System.out.println("syntheticPaymentMode="
+                    + (configured ? "AUTHENTICATED_ATM_V2_LOCAL" : "NO_LIVE_FRAUD_ADAPTER")
+                    + " startup=LOOPBACK_ONLY port=" + server.localPort()
+                    + " paymentReadiness=NOT_PRODUCTION");
             done.await();
         }
     }
