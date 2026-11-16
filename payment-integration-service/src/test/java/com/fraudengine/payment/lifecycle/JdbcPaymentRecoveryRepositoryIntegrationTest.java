@@ -245,4 +245,76 @@ class JdbcPaymentRecoveryRepositoryIntegrationTest {
         }
     }
 
+    private static JdbcPaymentRecoveryRepository.ReconciliationEvidence evidence(
+            String reference, String digest, SyntheticPaymentLifecycle.Authorization outcome) {
+        return new JdbcPaymentRecoveryRepository.ReconciliationEvidence(
+                "SYNTHETIC_SOURCE",reference,command().requestFingerprint(),digest,outcome);
+    }
+
+    @Test void tc09009InspectionEvidenceIsImmutableAndIdenticalReplaySafe() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();initialize(pg);initialPayment(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(source(pg));
+            var lease=recovery.claimNext(Duration.ofSeconds(3)).orElseThrow();
+            var first=evidence("correlated-synthetic-1","a".repeat(64),
+                    SyntheticPaymentLifecycle.Authorization.APPROVED);
+            assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.RECORDED,
+                    recovery.recordAuthorizationEvidence(lease,first));
+            assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.IDENTICAL_REPLAY,
+                    recovery.recordAuthorizationEvidence(lease,first));
+            assertEquals(first,recovery.findAuthorizationEvidence(command().paymentId()).orElseThrow());
+            var payment=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(source(pg)))
+                    .findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,payment.payment().authorization());
+            assertNull(payment.issuerResponseCode(),"Evidence must never approve or issue a DE39");
+            assertTrue(recovery.flagForReview(lease,"correlated-synthetic-1","OUTCOME_UNCONFIRMED"));
+            assertThrows(JdbcPaymentRecoveryRepository.StaleRecoveryEvidenceLeaseException.class,
+                    ()->recovery.recordAuthorizationEvidence(lease,first),
+                    "REVIEW status revokes inspection lease");
+        }
+    }
+
+    @Test void tc09009ConflictingEvidenceAndWrongFingerprintAreRejected() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();initialize(pg);initialPayment(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(source(pg));
+            var lease=recovery.claimNext(Duration.ofSeconds(3)).orElseThrow();
+            var valid=evidence("synthetic-ref-2","b".repeat(64),
+                    SyntheticPaymentLifecycle.Authorization.DECLINED);
+            var wrong=new JdbcPaymentRecoveryRepository.ReconciliationEvidence(
+                    "SYNTHETIC_SOURCE","synthetic-ref-2","f".repeat(64),"b".repeat(64),
+                    SyntheticPaymentLifecycle.Authorization.DECLINED);
+            assertThrows(JdbcPaymentRecoveryRepository.ConflictingReconciliationEvidenceException.class,
+                    ()->recovery.recordAuthorizationEvidence(lease,wrong));
+            assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isEmpty());
+            assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.RECORDED,
+                    recovery.recordAuthorizationEvidence(lease,valid));
+            assertThrows(JdbcPaymentRecoveryRepository.ConflictingReconciliationEvidenceException.class,
+                    ()->recovery.recordAuthorizationEvidence(lease,evidence("synthetic-ref-2",
+                            "c".repeat(64),SyntheticPaymentLifecycle.Authorization.APPROVED)));
+            assertEquals(valid,recovery.findAuthorizationEvidence(command().paymentId()).orElseThrow());
+        }
+    }
+
+    @Test void tc09009ExpiredOrReplacedInspectorCannotRecordEvidence() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();initialize(pg);initialPayment(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(source(pg));
+            var stale=recovery.claimNext(Duration.ofMillis(120)).orElseThrow();
+            Thread.sleep(200);
+            var latest=recovery.claimNext(Duration.ofSeconds(3)).orElseThrow();
+            var candidate=evidence("synthetic-ref-3","d".repeat(64),
+                    SyntheticPaymentLifecycle.Authorization.UNKNOWN);
+            assertThrows(JdbcPaymentRecoveryRepository.StaleRecoveryEvidenceLeaseException.class,
+                    ()->recovery.recordAuthorizationEvidence(stale,candidate));
+            assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isEmpty());
+            assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.RECORDED,
+                    recovery.recordAuthorizationEvidence(latest,candidate));
+            assertEquals(candidate,recovery.findAuthorizationEvidence(command().paymentId()).orElseThrow());
+        }
+    }
+
 }
