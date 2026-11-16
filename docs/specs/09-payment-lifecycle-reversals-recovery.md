@@ -211,3 +211,8 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 ## LIFE-09-09 retained signed-V2 reconciliation inspection (CI PENDING, 2026-11-16)
 
 Historical V2 HMAC verification now also strictly decodes the synthetic, domain-separated 23-field payload, verifies metadata and compares signed evidence, original payment identity and captured routing against a read-only database snapshot. A cryptographically authentic envelope with changed stored amount, source reference or routing context must fail inspection. Two PostgreSQL regression cases were added (94-test expected suite, not yet CI-verified). No network ISO parser/issuer trust/financial reconciliation or payment state mutation is introduced; the draft PR remains unmerged and LIFE-09-09 PARTIAL.
+
+
+## LIFE-09-09 V2 observed-time precision contract (2026-11-16; CI PENDING)
+
+For signed V2 envelopes, `observedAt` must have at most microsecond precision (`getNano() % 1000 == 0`), compatible with PostgreSQL `TIMESTAMPTZ` retention and exact forensic signature metadata comparison. Reject finer-precision source timestamps instead of silently altering signed evidence. Existing V1 compatibility path is unchanged. Test TC-09-009-V2-TIMESTAMP-PRECISION added; CI not yet verified.
