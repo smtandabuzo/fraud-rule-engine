@@ -1,0 +1,23 @@
+# Opt-in disposable Spec 09 local database. Does not alter the existing merchant,
+# Keycloak, Redis or Kafka Compose stack. Start only on the user's chosen Podman
+# Desktop-compatible Compose context; never mix engines or delete other volumes.
+services:
+  payment-demo-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: payment_demo
+      POSTGRES_USER: payment_demo
+      POSTGRES_PASSWORD: ${SYNTHETIC_PAYMENT_DB_PASSWORD:?Set a disposable local demo password}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - payment-demo-data:/var/lib/postgresql/data
+      - ./docs/sql/09-payment-lifecycle-postgresql.sql:/docker-entrypoint-initdb.d/01-payment-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment_demo -d payment_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  payment-demo-data:
