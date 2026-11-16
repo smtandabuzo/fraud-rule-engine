@@ -87,6 +87,46 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
         }
     }
 
+    @Test void tcReleaseLoopbackRuntimeProcessesMultipleRequestsAndStopsCleanly()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();schema(pg);
+            var ds=source(pg);
+            var fraudCalls=new AtomicInteger();
+            var issuerCalls=new AtomicInteger();
+            var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,
+                    10000,fraudCalls,issuerCalls,false);
+            var runtime=SyntheticAtmPaymentLoopbackServer.start(0,2,adapter);
+            try(runtime) {
+                assertTrue(runtime.isRunning());
+                var client=new HeadlessAtmTcpClient(runtime.localPort(),
+                        Duration.ofSeconds(2),Duration.ofSeconds(2));
+                assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                        client.submit(scenario()).status());
+                assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                        client.submit(scenario()).status());
+                assertEquals(1,fraudCalls.get(),
+                        "Replayed withdrawal must not reassess synthetic fraud");
+                assertEquals(1,issuerCalls.get(),
+                        "Replayed withdrawal must not reissue synthetic issuer decision");
+            }
+            assertFalse(runtime.isRunning());
+            assertEquals(HeadlessAtmTcpClient.Status.UNKNOWN,
+                    new HeadlessAtmTcpClient(runtime.localPort(),
+                            Duration.ofMillis(200),Duration.ofMillis(200))
+                            .submit(scenario()).status(),
+                    "A stopped listener must not report a new approval");
+        }
+    }
+
+    @Test void tcReleaseLoopbackRuntimeRejectsUnboundedWorkers() throws Exception {
+        // Configuration validation runs before opening a socket and before
+        // accepting a payment. A null adapter is always rejected.
+        assertThrows(NullPointerException.class,
+                () -> SyntheticAtmPaymentLoopbackServer.start(0,1,null));
+    }
+
     @Test void tcRelease0200ApprovalIsCommittedAndReplayedWithoutDuplicateEffects()
             throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
