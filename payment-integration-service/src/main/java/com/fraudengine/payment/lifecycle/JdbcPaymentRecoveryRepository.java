@@ -298,10 +298,6 @@ public final class JdbcPaymentRecoveryRepository {
                     }
                 }
                 EvidenceWrite result=insertEvidenceOnConnection(c,claim,evidence);
-                // Both rows are committed or rolled back together. A previous
-                // V1 evidence row without V2 audit cannot be silently upgraded.
-                insertOrVerifySignedAudit(c,claim.paymentId(),audit,
-                        result==EvidenceWrite.RECORDED);
                 c.commit();
                 return result;
             } catch(SQLException | RuntimeException ex) {
@@ -415,6 +411,10 @@ public final class JdbcPaymentRecoveryRepository {
                     }
                 }
                 EvidenceWrite result=insertEvidenceOnConnection(c,claim,evidence);
+                // Atomic with the V2 evidence insert. A legacy V1 record cannot
+                // acquire an invented V2 audit through a later exact replay.
+                insertOrVerifySignedAudit(c,claim.paymentId(),audit,
+                        result==EvidenceWrite.RECORDED);
                 c.commit();
                 return result;
             } catch(SQLException | RuntimeException ex) {
