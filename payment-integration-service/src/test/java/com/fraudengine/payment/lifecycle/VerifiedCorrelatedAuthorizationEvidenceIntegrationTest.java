@@ -493,6 +493,51 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
                         accepted,original,""));
     }
 
+    @Test void tc09009V2AuditRejectsValidlyResignedIncorrectPaymentAmount() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(8)).orElseThrow();
+            var accepted=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var gateway=strict(ds,recovery);
+            gateway.verifyAndRecordCorrelated(claim,accepted);
+            assertTrue(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+
+            // A privileged writer possessing the *test* signing key re-signs
+            // a different synthetic amount. The HMAC is mathematically valid;
+            // reconciliation must still fail against the stored original payment.
+            var forged=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits()+1,ROUTE));
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                    UPDATE payment_signed_evidence_v2
+                       SET canonical_payload=?,signature=?
+                     WHERE payment_id=?
+                    """)) {
+                ps.setBytes(1,VerifiedAuthorizationEvidenceGateway.canonicalCorrelatedBytes(forged));
+                ps.setBytes(2,Base64.getDecoder().decode(forged.signatureBase64()));
+                ps.setObject(3,command().paymentId());
+                assertEquals(1,ps.executeUpdate());
+            }
+            var storedAudit=recovery.findSignedAuthorizationAudit(command().paymentId()).orElseThrow();
+            var mac=Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(SECRET,"HmacSHA256"));
+            assertArrayEquals(mac.doFinal(storedAudit.canonicalPayload()),storedAudit.signature(),
+                    "Test must exercise a valid HMAC, not an invalid signature shortcut");
+            assertFalse(gateway.verifyRetainedCorrelatedAudit(command().paymentId()),
+                    "Valid HMAC must not override persisted original payment identity");
+            var recorded=new JdbcPaymentLifecycleRepository(ds)
+                    .findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals(command().amountMinorUnits(),recorded.payment().amountMinorUnits());
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,
+                    recorded.payment().authorization());
+            assertNull(recorded.issuerResponseCode());
+        }
+    }
+
     @Test void tc09009V2AuditMalformedRetainedPayloadFailsClosed() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
