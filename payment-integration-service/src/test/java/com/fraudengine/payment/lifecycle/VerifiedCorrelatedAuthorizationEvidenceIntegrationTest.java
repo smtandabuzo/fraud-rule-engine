@@ -222,4 +222,116 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
         }
     }
 
+    /**
+     * Genuine two-session PostgreSQL race: a test-only BEFORE INSERT trigger
+     * pauses the signed-evidence transaction AFTER its payment/route row locks
+     * have been taken. A different JDBC session must time out trying to modify
+     * either locked original. The advisory-lock rendezvous avoids timing guesses.
+     */
+    @Test void tc09009AtomicV2BlocksConcurrentRoutingAndPaymentUpdates() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(20)).orElseThrow();
+            var v2=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+
+            // Trigger is installed only inside this disposable Testcontainers DB.
+            try(var admin=DriverManager.getConnection(pg.getJdbcUrl(),
+                    pg.getUsername(),pg.getPassword());
+                var statement=admin.createStatement()) {
+                statement.execute("""
+                        CREATE FUNCTION spec09_wait_before_insert() RETURNS trigger
+                        LANGUAGE plpgsql AS $
+                        BEGIN
+                            PERFORM pg_advisory_xact_lock(9762301);
+                            RETURN NEW;
+                        END;
+                        $
+                        """);
+                statement.execute("""
+                        CREATE TRIGGER spec09_wait_before_insert
+                        BEFORE INSERT ON payment_reconciliation_evidence
+                        FOR EACH ROW EXECUTE FUNCTION spec09_wait_before_insert()
+                        """);
+            }
+
+            try(var coordinator=DriverManager.getConnection(pg.getJdbcUrl(),
+                    pg.getUsername(),pg.getPassword());
+                var coordination=coordinator.createStatement();
+                var worker=java.util.concurrent.Executors.newSingleThreadExecutor()) {
+                coordination.execute("SELECT pg_advisory_lock(9762301)");
+                boolean unlocked=false;
+                try {
+                    var future=worker.submit(() -> strict(ds,recovery)
+                            .verifyAndRecordCorrelated(claim,v2));
+
+                    // Observe the actual INSERT suspended by the test trigger;
+                    // V2 has already locked recovery work, payment and original route.
+                    boolean paused=false;
+                    long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
+                    while(System.nanoTime()<deadline && !paused) {
+                        try(var check=coordinator.createStatement();
+                            var rows=check.executeQuery("""
+                                    SELECT 1 FROM pg_stat_activity
+                                     WHERE datname=current_database()
+                                       AND wait_event_type='Lock'
+                                       AND wait_event='advisory'
+                                       AND query LIKE '%INSERT INTO payment_reconciliation_evidence%'
+                                     LIMIT 1
+                                    """)) {
+                            paused=rows.next();
+                        }
+                        if (!paused) Thread.sleep(35);
+                    }
+                    assertTrue(paused,"V2 insert must be observed waiting inside test trigger");
+
+                    try(var competing=DriverManager.getConnection(pg.getJdbcUrl(),
+                            pg.getUsername(),pg.getPassword());
+                        var st=competing.createStatement()) {
+                        st.execute("SET lock_timeout='350ms'");
+                        try(var change=competing.prepareStatement("""
+                                UPDATE payment_original_routing
+                                   SET acquiring_institution='OTHERACQ'
+                                 WHERE payment_id=?
+                                """)) {
+                            change.setObject(1,command().paymentId());
+                            var ex=assertThrows(java.sql.SQLException.class,change::executeUpdate);
+                            assertEquals("55P03",ex.getSQLState(),
+                                    "A concurrent routing writer must block on V2 row lock");
+                        }
+                        try(var change=competing.prepareStatement("""
+                                UPDATE payment_lifecycle SET amount_minor=amount_minor+1
+                                 WHERE payment_id=?
+                                """)) {
+                            change.setObject(1,command().paymentId());
+                            var ex=assertThrows(java.sql.SQLException.class,change::executeUpdate);
+                            assertEquals("55P03",ex.getSQLState(),
+                                    "A concurrent payment writer must block on V2 row lock");
+                        }
+                    }
+
+                    coordination.execute("SELECT pg_advisory_unlock(9762301)");
+                    unlocked=true;
+                    assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.RECORDED,
+                            future.get(12,java.util.concurrent.TimeUnit.SECONDS));
+                } finally {
+                    if (!unlocked) coordination.execute("SELECT pg_advisory_unlock(9762301)");
+                }
+            }
+
+            assertEquals(ROUTE,new JdbcOriginalPaymentRoutingRepository(ds)
+                    .find(command().paymentId()).orElseThrow());
+            assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isPresent());
+            var recorded=new JdbcPaymentLifecycleRepository(ds)
+                    .findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals(command().amountMinorUnits(),recorded.payment().amountMinorUnits());
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,
+                    recorded.payment().authorization());
+            assertNull(recorded.issuerResponseCode());
+        }
+    }
+
 }
