@@ -109,4 +109,87 @@ class SyntheticPaymentFraudAssessmentServiceIntegrationTest {
             assertEquals(0,calls.get());
         }
     }
+    private static JdbcPaymentRecoveryRepository recovery(PostgreSQLContainer<?> pg) {
+        var ds=new PGSimpleDataSource();
+        ds.setURL(pg.getJdbcUrl());
+        ds.setUser(pg.getUsername());
+        ds.setPassword(pg.getPassword());
+        return new JdbcPaymentRecoveryRepository(ds);
+    }
+
+    @Test void tc09009OwnedFraudStartsBeforeClientAndReplayNeverReassesses() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();schema(pg);
+            var owners=recovery(pg);
+            var calls=new AtomicInteger();
+            var service=new SyntheticPaymentFraudAssessmentService(payments(pg),(a,d)->{
+                calls.incrementAndGet();
+                assertTrue(owners.claimNext(Duration.ofSeconds(1)).isEmpty(),
+                        "Recovery must not claim during active fraud assessment");
+                assertTrue(owners.reserveOriginalProcessing(a.command().paymentId(),
+                        Duration.ofSeconds(2)).isEmpty(),"Fraud already holds original owner");
+                return SyntheticAtmFraudGate.Verdict.APPROVED;
+            },Duration.ofMillis(250));
+            var original=service.submitAndAssessOwned(command(),trusted(),owners,Duration.ofSeconds(3));
+            assertEquals(SyntheticAtmFraudGate.Outcome.CONTINUE_TO_SIMULATED_ISSUER,
+                    original.assessment().fraudOutcome());
+            assertNotNull(original.claim());
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,
+                    original.assessment().payment().authorization());
+            var replay=service.submitAndAssessOwned(command(),trusted(),owners,Duration.ofSeconds(3));
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED,
+                    replay.assessment().submissionStatus());
+            assertNull(replay.claim());
+            assertEquals(1,calls.get());
+        }
+    }
+
+    @Test void tc09009OwnedFraudTerminalResultsReleaseOnlyTheirOwnClaim() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        for(var verdict:new SyntheticAtmFraudGate.Verdict[]{
+                SyntheticAtmFraudGate.Verdict.BLOCKED,SyntheticAtmFraudGate.Verdict.UNAVAILABLE}) {
+            try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+                pg.start();schema(pg);
+                var owners=recovery(pg);
+                var service=new SyntheticPaymentFraudAssessmentService(payments(pg),
+                        (a,d)->verdict,Duration.ofMillis(250));
+                var result=service.submitAndAssessOwned(command(),trusted(),owners,Duration.ofSeconds(3));
+                assertNull(result.claim());
+                var expected=verdict==SyntheticAtmFraudGate.Verdict.BLOCKED
+                        ? SyntheticPaymentLifecycle.Authorization.DECLINED
+                        : SyntheticPaymentLifecycle.Authorization.UNKNOWN;
+                assertEquals(expected,result.assessment().payment().authorization());
+                assertEquals(expected,payments(pg).find(command().paymentId())
+                        .orElseThrow().authorization());
+                assertNull(payments(pg).findRecordedAuthorization(command().paymentId())
+                        .orElseThrow().issuerResponseCode());
+                assertTrue(owners.reserveOriginalProcessing(command().paymentId(),
+                        Duration.ofSeconds(3)).isEmpty(),"Terminal fraud outcome is single-use");
+            }
+        }
+    }
+
+    @Test void tc09009ExpiredFraudWorkerCannotWriteAfterLeaseAndRecoveryOnlyInspects() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();schema(pg);
+            var owners=recovery(pg);
+            var service=new SyntheticPaymentFraudAssessmentService(payments(pg),(a,d)->{
+                Thread.sleep(250);
+                return SyntheticAtmFraudGate.Verdict.BLOCKED;
+            },Duration.ofSeconds(1));
+            assertThrows(JdbcPaymentLifecycleRepository.StaleProcessingClaimException.class,
+                    ()->service.submitAndAssessOwned(command(),trusted(),owners,Duration.ofMillis(120)));
+            var recorded=payments(pg).findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,
+                    recorded.payment().authorization());
+            assertNull(recorded.issuerResponseCode());
+            assertTrue(owners.reserveOriginalProcessing(command().paymentId(),
+                    Duration.ofSeconds(2)).isEmpty());
+            assertEquals(command().paymentId(),owners.claimNext(Duration.ofSeconds(2))
+                    .orElseThrow().paymentId());
+        }
+    }
+
 }
