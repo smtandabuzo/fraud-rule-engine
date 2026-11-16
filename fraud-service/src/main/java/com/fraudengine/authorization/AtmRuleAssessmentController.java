@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping("/api/v2/atm/assessments")
-public final class AtmRuleAssessmentController {
+public class AtmRuleAssessmentController {
     private final AtmRuleAssessmentService policy;
 
     public AtmRuleAssessmentController(AtmRuleAssessmentService policy) {
