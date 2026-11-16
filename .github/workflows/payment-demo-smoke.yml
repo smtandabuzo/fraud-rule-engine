@@ -1,11 +1,11 @@
 name: Payment Demo Smoke (Compose)
 
-# Opt-in on the feature branch to control runner cost. After PR approval/merge,
-# this verifies every main push touching the demo. This does NOT deploy to AWS.
+# Run on relevant Spec 09 branch pushes as well as main; keep the container
+# acceptance job separate from the broad Java test suite. This does NOT deploy AWS.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, spec/09-payment-lifecycle-recovery]
     paths:
       - 'payment-integration-service/**'
       - 'transaction-service/**'
