@@ -24,7 +24,9 @@ services:
   # stack. Shares only the isolated payment database and synthetic fixture.
   payment-demo-smoke:
     profiles: ["smoke"]
-    image: maven:3.9-eclipse-temurin-25
+    build:
+      context: .
+      dockerfile: payment-integration-service/Dockerfile.smoke
     working_dir: /workspace
     entrypoint: ["/bin/sh", "-eu", "-c"]
     command:
@@ -43,11 +45,9 @@ services:
       MAVEN_OPTS: -Xmx768m
     volumes:
       - ./:/workspace
-      - payment-demo-maven-cache:/root/.m2
     depends_on:
       payment-demo-db:
         condition: service_healthy
 
 volumes:
   payment-demo-data:
-  payment-demo-maven-cache:
