@@ -165,4 +165,51 @@ class JdbcPaymentLifecycleRepositoryIntegrationTest {
                     "Same request can safely retry once dependent schema is restored");
         }
     }
+    @Test void tc09009RecoveryLeaseFencesUnknownWriteAfterReclaim() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg);
+            var pending=payment(UUID.randomUUID());
+            var lifecycle=repository(pg);
+            lifecycle.createOrReplay(pending,FINGERPRINT);
+            var ds=new PGSimpleDataSource();
+            ds.setURL(pg.getJdbcUrl()); ds.setUser(pg.getUsername()); ds.setPassword(pg.getPassword());
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var old=recovery.claimNext(java.time.Duration.ofMillis(120)).orElseThrow();
+            Thread.sleep(190);
+            var current=recovery.claimNext(java.time.Duration.ofSeconds(3)).orElseThrow();
+            assertNotEquals(old.token(),current.token());
+            assertThrows(JdbcPaymentLifecycleRepository.StaleRecoveryLeaseException.class,
+                    ()->lifecycle.markAuthorizationUnknownWithRecoveryLease(old,0));
+            assertEquals(pending,lifecycle.findById(pending.paymentId()).orElseThrow());
+            var unknown=lifecycle.markAuthorizationUnknownWithRecoveryLease(current,0);
+            assertEquals(SyntheticPaymentLifecycle.Authorization.UNKNOWN,unknown.authorization());
+            assertEquals(1,unknown.version());
+            assertThrows(JdbcPaymentLifecycleRepository.StaleRecoveryLeaseException.class,
+                    ()->lifecycle.markAuthorizationUnknownWithRecoveryLease(current,0));
+            assertEquals(unknown,lifecycle.findById(pending.paymentId()).orElseThrow());
+        }
+    }
+
+    @Test void tc09009RecoveryLeaseCannotOverwriteCommittedIssuerOutcome() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg);
+            var pending=payment(UUID.randomUUID());
+            var lifecycle=repository(pg);
+            lifecycle.createOrReplay(pending,FINGERPRINT);
+            var ds=new PGSimpleDataSource();
+            ds.setURL(pg.getJdbcUrl()); ds.setUser(pg.getUsername()); ds.setPassword(pg.getPassword());
+            var claim=new JdbcPaymentRecoveryRepository(ds).claimNext(
+                    java.time.Duration.ofSeconds(3)).orElseThrow();
+            var committed=lifecycle.saveIssuerDecision(pending,new SyntheticIssuerAuthorization.Decision(
+                    SyntheticPaymentLifecycle.Authorization.APPROVED,"00"));
+            assertThrows(JdbcPaymentLifecycleRepository.StaleRecoveryLeaseException.class,
+                    ()->lifecycle.markAuthorizationUnknownWithRecoveryLease(claim,0));
+            var observed=lifecycle.findRecordedAuthorization(pending.paymentId()).orElseThrow();
+            assertEquals(committed,observed);
+            assertEquals("00",observed.issuerResponseCode());
+        }
+    }
+
 }
