@@ -259,11 +259,16 @@ public final class JdbcPaymentRecoveryRepository {
     }
 
     /**
+     * Package-internal persistence primitive for VerifiedAuthorizationEvidenceGateway.
+     * External adapters must use the verified gateway; this is deliberately NOT a
+     * public evidence-ingestion API. Same-package code and database writers remain
+     * trusted-code boundaries, not a cryptographically enforced sandbox.
+     *
      * Append the first candidate observation, or accept only an exact replay.
      * Work lease row is locked across correlation, insert and comparison to prevent
      * stale/competing inspectors from writing. Does NOT update payment lifecycle.
      */
-    public EvidenceWrite recordAuthorizationEvidence(Claim claim, ReconciliationEvidence evidence)
+    EvidenceWrite recordAuthorizationEvidence(Claim claim, ReconciliationEvidence evidence)
             throws SQLException {
         Objects.requireNonNull(claim);
         Objects.requireNonNull(evidence);
