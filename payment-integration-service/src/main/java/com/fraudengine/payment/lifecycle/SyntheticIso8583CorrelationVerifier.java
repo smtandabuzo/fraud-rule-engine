@@ -60,6 +60,18 @@ public final class SyntheticIso8583CorrelationVerifier {
     }
 
     /**
+     * Strict recovery entry: route MUST have been captured during initial acquisition.
+     * Missing snapshots fail closed and MUST NOT be filled by a recovery worker.
+     * This method is inspection-only and does not authenticate the source.
+     */
+    public void requirePersistedCorrelated(Observation observation) throws SQLException {
+        Objects.requireNonNull(observation);
+        var recorded=new JdbcOriginalPaymentRoutingRepository(dataSource)
+                .find(observation.paymentId()).orElseThrow(CorrelationMismatchException::new);
+        requireCorrelated(observation,recorded);
+    }
+
+    /**
      * Deterministically compare external observation with stored immutable payment
      * identity and independent trusted routing context. Caller must separately prove
      * upstream provenance and that the observed fields were signed together.
