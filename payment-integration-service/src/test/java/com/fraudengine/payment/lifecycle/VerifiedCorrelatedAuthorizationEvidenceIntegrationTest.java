@@ -191,7 +191,7 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
         }
     }
 
-    @Test void tc09009AtomicV2LocksRoutingUntilCommitAndRejectsChangedRoute()
+    @Test void tc09009AtomicV2RejectsPreviouslyChangedRoute()
             throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
