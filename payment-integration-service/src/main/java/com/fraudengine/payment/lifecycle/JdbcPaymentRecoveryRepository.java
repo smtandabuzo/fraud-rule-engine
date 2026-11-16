@@ -33,6 +33,66 @@ public final class JdbcPaymentRecoveryRepository {
         }
     }
 
+
+    /**
+     * A non-renewing processing reservation for the original synthetic authorization.
+     * This is NOT a permit to invoke an issuer; the calling adapter must independently
+     * uphold external idempotency. Expired reservations are NOT reassigned here.
+     */
+    public record ProcessingClaim(UUID paymentId, UUID token, Instant until) {
+        public ProcessingClaim {
+            Objects.requireNonNull(paymentId);
+            Objects.requireNonNull(token);
+            Objects.requireNonNull(until);
+        }
+    }
+
+    public Optional<ProcessingClaim> reserveOriginalProcessing(UUID paymentId, Duration duration)
+            throws SQLException {
+        Objects.requireNonNull(paymentId);
+        if (duration == null || duration.isZero() || duration.isNegative()
+                || duration.compareTo(Duration.ofMinutes(5)) > 0)
+            throw new IllegalArgumentException("Processing reservation must be within (0,5m]");
+        UUID token = UUID.randomUUID();
+        try (var c=dataSource.getConnection(); var ps=c.prepareStatement("""
+                UPDATE payment_recovery_work w
+                   SET processing_token=?,processing_until=clock_timestamp()
+                       + (? * INTERVAL '1 millisecond'), updated_at=now()
+                 WHERE w.payment_id=? AND w.phase='AUTHORIZATION' AND w.status='READY'
+                   AND w.processing_token IS NULL
+                   AND EXISTS (SELECT 1 FROM payment_lifecycle p
+                                WHERE p.payment_id=w.payment_id AND p.version=0
+                                  AND p.authorization_status='PENDING'
+                                  AND p.issuer_response_code IS NULL)
+                RETURNING w.processing_until
+                """)) {
+            ps.setObject(1,token);
+            ps.setLong(2,duration.toMillis());
+            ps.setObject(3,paymentId);
+            try(var rs=ps.executeQuery()) {
+                return rs.next() ? Optional.of(new ProcessingClaim(
+                        paymentId,token,rs.getTimestamp(1).toInstant())) : Optional.empty();
+            }
+        }
+    }
+
+    /**
+     * Releasing a live reservation is allowed only for its current token; a
+     * caller should do so only after durable resolution. No downstream effects.
+     */
+    public boolean releaseOriginalProcessing(ProcessingClaim claim) throws SQLException {
+        Objects.requireNonNull(claim);
+        try(var c=dataSource.getConnection();var ps=c.prepareStatement("""
+                UPDATE payment_recovery_work SET processing_token=NULL,
+                    processing_until=NULL,updated_at=now()
+                 WHERE payment_id=? AND phase='AUTHORIZATION' AND processing_token=?
+                """)) {
+            ps.setObject(1,claim.paymentId());
+            ps.setObject(2,claim.token());
+            return ps.executeUpdate()==1;
+        }
+    }
+
     /**
      * Registration requires a payment already in the DB. Repeated registration does not
      * overwrite an active claim or reset existing audit information. It cannot create
@@ -112,6 +172,7 @@ public final class JdbcPaymentRecoveryRepository {
                          OR (w.status='LEASED' AND w.lease_until <= now()))
                        AND p.authorization_status IN ('PENDING','UNKNOWN')
                        AND p.issuer_response_code IS NULL
+                       AND (w.processing_token IS NULL OR w.processing_until <= clock_timestamp())
                      ORDER BY w.next_check_at, w.payment_id
                      FOR UPDATE OF w SKIP LOCKED
                      LIMIT 1
