@@ -77,12 +77,18 @@ CREATE TABLE IF NOT EXISTS payment_recovery_work (
         CHECK (status IN ('READY','LEASED','REVIEW','RESOLVED')),
     lease_token UUID NULL,
     lease_until TIMESTAMPTZ NULL,
+    -- Separate live processing claim: expiry permits inspection, never automatic replay.
+    processing_token UUID NULL,
+    processing_until TIMESTAMPTZ NULL,
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     next_check_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     evidence_reference VARCHAR(128) NULL,
     last_error_category VARCHAR(32) NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT payment_processing_lease_consistency
+        CHECK ((processing_token IS NULL AND processing_until IS NULL)
+            OR (processing_token IS NOT NULL AND processing_until IS NOT NULL)),
     CONSTRAINT payment_recovery_lease_consistency
         CHECK ((status = 'LEASED' AND lease_token IS NOT NULL AND lease_until IS NOT NULL)
             OR (status <> 'LEASED' AND lease_token IS NULL AND lease_until IS NULL))
