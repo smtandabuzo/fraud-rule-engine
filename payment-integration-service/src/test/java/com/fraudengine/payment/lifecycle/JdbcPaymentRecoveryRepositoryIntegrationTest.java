@@ -220,6 +220,8 @@ class JdbcPaymentRecoveryRepositoryIntegrationTest {
                     "Recovery cannot inspect while processing reservation is active");
             assertTrue(recovery.releaseOriginalProcessing(live));
             assertFalse(recovery.releaseOriginalProcessing(live));
+            assertTrue(recovery.reserveOriginalProcessing(id,Duration.ofSeconds(2)).isEmpty(),
+                    "Original processing reservation may not be reacquired after release");
             assertEquals(id,recovery.claimNext(Duration.ofSeconds(2)).orElseThrow().paymentId());
         }
     }
