@@ -404,6 +404,74 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
         }
     }
 
+    @Test void tc09009V2AuditDetectsPersistedEvidenceAndRouteDivergence() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(8)).orElseThrow();
+            var signed=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var gateway=strict(ds,recovery);
+            gateway.verifyAndRecordCorrelated(claim,signed);
+            assertTrue(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                    UPDATE payment_reconciliation_evidence SET source_reference='FORGED'
+                     WHERE payment_id=?
+                    """)) {
+                ps.setObject(1,command().paymentId());
+                assertEquals(1,ps.executeUpdate());
+            }
+            assertFalse(gateway.verifyRetainedCorrelatedAudit(command().paymentId()),
+                    "Authentic retained bytes must not validate divergent evidence");
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                    UPDATE payment_reconciliation_evidence SET source_reference=?
+                     WHERE payment_id=?
+                    """)) {
+                ps.setString(1,signed.evidence().sourceReference());
+                ps.setObject(2,command().paymentId());
+                assertEquals(1,ps.executeUpdate());
+            }
+            assertTrue(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                    UPDATE payment_original_routing SET acquiring_institution='OTHERACQ'
+                     WHERE payment_id=?
+                    """)) {
+                ps.setObject(1,command().paymentId());
+                assertEquals(1,ps.executeUpdate());
+            }
+            assertFalse(gateway.verifyRetainedCorrelatedAudit(command().paymentId()),
+                    "Authentic signed bytes must not validate altered original route");
+        }
+    }
+
+    @Test void tc09009V2AuditDetectsPersistedPaymentIdentityDivergence() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(8)).orElseThrow();
+            var signed=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var gateway=strict(ds,recovery);
+            gateway.verifyAndRecordCorrelated(claim,signed);
+            assertTrue(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                    UPDATE payment_lifecycle SET amount_minor=amount_minor+1 WHERE payment_id=?
+                    """)) {
+                ps.setObject(1,command().paymentId());
+                assertEquals(1,ps.executeUpdate());
+            }
+            assertFalse(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+        }
+    }
+
     @Test void tc09009V2AuditMissingKeyAndLegacyEvidenceAreNotReverified() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
