@@ -205,3 +205,11 @@
 - Added two PostgreSQL/Testcontainers integration tests (TC-09-009-FENCE-WRITE and TC-09-009-FENCE-ISSUER): stale lease after reclamation cannot update; current lease may mark UNKNOWN once; committed synthetic issuer 00 is immutable through this recovery method.
 - **CI PENDING.** The earlier CI #585 verification (46 tests) does not verify these new changes. Expected 48 payment-module tests if all run.
 - **Scope limitation:** only the new recovery-owned uncertainty mutation is token-fenced. Ordinary `saveTransition` / `saveIssuerDecision` are not globally ownership-fenced, and no automated authoritative reconciliation, genuine JVM kill/restart, dispense/reversal recovery, downstream external effects, or production migration is implemented. LIFE-09-09 remains PARTIAL.
+
+
+## CI #587 — scoped stale-worker authorization-uncertainty fencing verified (2026-11-16)
+
+- [CI #587](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43822130047) **SUCCESS** against exact source SHA `14d6f1fefbf7fe84962be808f9ecedd1d4975abb`. Detect changed areas and Java Build, Test & Coverage succeeded; frontend/Terraform selectively skipped.
+- Inspected completed Java job `133147583400`: `payment-integration-service` **48 tests run, 0 failures, 0 errors, 0 skipped**; `JdbcPaymentLifecycleRepositoryIntegrationTest` **8/8**. The two new TC-09-009-FENCE-WRITE / TC-09-009-FENCE-ISSUER PostgreSQL tests were executed with the module.
+- Verified behavior is **narrow**: leased recovery inspector may mark unresolved PENDING authorization UNKNOWN through token, phase, expiry and version CAS; stale/replaced token fails; committed issuer 00 cannot be overwritten through that method. This does **not** globally fence ordinary `saveTransition` or `saveIssuerDecision` live paths, nor prove external effect idempotency, process crash/restart, source-of-truth reconciliation or dispense/reversal recovery.
+- LIFE-09-09 remains **PARTIAL**. This evidence-only commit follows the tested source SHA.
