@@ -87,12 +87,41 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
         }
     }
 
+    /**
+     * Strict, opt-in route-aware synthetic authorization entrypoint. A verified
+     * acquisition-side caller must provide original routing; this method captures
+     * it before the fraud gate and single-use original processing reservation.
+     * This is not live ISO 8583 network authorization or an issuer-status inquiry.
+     */
+    public Result authorizeWithRoute(SyntheticPaymentCommand command,
+                            SyntheticAtmFraudGate.TrustedAtmContext trustedFraudContext,
+                            JdbcOriginalPaymentRoutingRepository originalRoutes,
+                            SyntheticIso8583CorrelationVerifier.RoutingContext trustedRoute)
+            throws SQLException {
+        if (processingOwners == null)
+            throw new IllegalStateException("Route-aware authorization requires owned processing");
+        Objects.requireNonNull(originalRoutes);
+        Objects.requireNonNull(trustedRoute);
+        return authorizeInternal(command,trustedFraudContext,originalRoutes,trustedRoute);
+    }
+
     public Result authorize(SyntheticPaymentCommand command,
                             SyntheticAtmFraudGate.TrustedAtmContext trustedFraudContext)
             throws SQLException {
+        return authorizeInternal(command,trustedFraudContext,null,null);
+    }
+
+    private Result authorizeInternal(SyntheticPaymentCommand command,
+                            SyntheticAtmFraudGate.TrustedAtmContext trustedFraudContext,
+                            JdbcOriginalPaymentRoutingRepository originalRoutes,
+                            SyntheticIso8583CorrelationVerifier.RoutingContext trustedRoute)
+            throws SQLException {
         Objects.requireNonNull(command);
         var owned = processingOwners == null ? null :
-                fraud.submitAndAssessOwned(command,trustedFraudContext,processingOwners,processingLease);
+                originalRoutes == null
+                        ? fraud.submitAndAssessOwned(command,trustedFraudContext,processingOwners,processingLease)
+                        : fraud.submitAndAssessOwnedWithRoute(command,trustedFraudContext,
+                                processingOwners,processingLease,originalRoutes,trustedRoute);
         var gate = owned == null
                 ? fraud.submitAndAssess(command,trustedFraudContext) : owned.assessment();
         var current = gate.payment();
