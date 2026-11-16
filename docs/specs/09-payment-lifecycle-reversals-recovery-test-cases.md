@@ -352,3 +352,12 @@ Previous verified CI #609: **63** payment tests. Four new tests imply **67**; co
 ## CI verification checkpoint — #612 (2026-11-16)
 
 [CI #612](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43837641434) **SUCCESS** for exact source commit `6a20fa8554b5338b3458fb50e590985329c92f82` (the synthetic signed evidence gateway plus the ISO 8583 documentation clarification). Completed Java job `133198326334` reports `payment-integration-service` **67 tests, 0 failures, 0 errors, 0 skipped**; `VerifiedAuthorizationEvidenceGatewayIntegrationTest` **4/4**, covering TC-09-009-SIGNED-A, -T, -F, and -L. Source/key HMAC checking, tampering rejection, bounds on observation freshness, claim/payment correlation, and stale recovery lease rejection are **CI-VERIFIED for the opt-in synthetic gateway**. Earlier CI #611 was CANCELLED rather than passed; its pending label is superseded by this exact-source CI #612 verification. Production source authentication, enforceable exclusive entrypoint, real issuer provenance and authoritative reconciliation remain NOT VERIFIED.
+
+
+## TC-09-009-SIGNED-API — verified evidence gateway is the public Java entry point (CI PENDING)
+
+| Test | Executable method | Expected |
+| --- | --- | --- |
+| TC-09-009-SIGNED-API | `VerifiedAuthorizationEvidenceGatewayIntegrationTest.tc09009UnverifiedEvidencePersistenceIsNotPublicApi` | `JdbcPaymentRecoveryRepository.recordAuthorizationEvidence` is neither public nor protected, while `VerifiedAuthorizationEvidenceGateway.verifyAndRecord` remains public. External-package callers cannot use the raw evidence-write API. |
+
+The raw evidence-write persistence primitive is package-private; existing same-package JDBC integration tests intentionally retain access to verify ledger immutability, correlation and stale-lease fencing. **This restricts the public Java API but does NOT cryptographically prevent trusted same-package code, reflection, or independent SQL writers from bypassing signature verification.** An actual deployed integration must enforce the verified adapter path through module boundaries, database access controls and authenticated upstream routing. The change has no effect on the existing ledger's audit/data model. Last verified baseline **CI #612: 67/67**; expected new baseline **68**, source SHA `3260e0ac0956d893f01f559d555725ce8395dfb4`, **CI PENDING**.
