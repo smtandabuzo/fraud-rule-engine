@@ -212,4 +212,53 @@ class JdbcPaymentLifecycleRepositoryIntegrationTest {
         }
     }
 
+    @Test void tc09009IssuerCompletesBeforeRecoveryUnknownCannotBeRewritten() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg);
+            var pending=payment(UUID.randomUUID());
+            var lifecycle=repository(pg);
+            lifecycle.createOrReplay(pending,FINGERPRINT);
+            var ds=new PGSimpleDataSource();
+            ds.setURL(pg.getJdbcUrl()); ds.setUser(pg.getUsername()); ds.setPassword(pg.getPassword());
+            var claim=new JdbcPaymentRecoveryRepository(ds).claimNext(
+                    java.time.Duration.ofSeconds(4)).orElseThrow();
+            var committed=lifecycle.saveIssuerDecision(pending,new SyntheticIssuerAuthorization.Decision(
+                    SyntheticPaymentLifecycle.Authorization.DECLINED,"51"));
+            assertThrows(JdbcPaymentLifecycleRepository.StaleRecoveryLeaseException.class,
+                    ()->lifecycle.markAuthorizationUnknownWithRecoveryLease(claim,0));
+            assertEquals(committed,lifecycle.findRecordedAuthorization(pending.paymentId()).orElseThrow());
+            assertEquals("51",lifecycle.findRecordedAuthorization(pending.paymentId())
+                    .orElseThrow().issuerResponseCode());
+        }
+    }
+
+    @Test void tc09009RecoveryUnknownWinsThenLateIssuerCannotApprove() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg);
+            var pending=payment(UUID.randomUUID());
+            var lifecycle=repository(pg);
+            lifecycle.createOrReplay(pending,FINGERPRINT);
+            var ds=new PGSimpleDataSource();
+            ds.setURL(pg.getJdbcUrl()); ds.setUser(pg.getUsername()); ds.setPassword(pg.getPassword());
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(java.time.Duration.ofSeconds(4)).orElseThrow();
+            var unknown=lifecycle.markAuthorizationUnknownWithRecoveryLease(claim,0);
+            assertEquals(SyntheticPaymentLifecycle.Authorization.UNKNOWN,unknown.authorization());
+            assertThrows(IllegalStateException.class,
+                    ()->lifecycle.saveIssuerDecision(unknown,new SyntheticIssuerAuthorization.Decision(
+                            SyntheticPaymentLifecycle.Authorization.APPROVED,"00")));
+            assertThrows(JdbcPaymentLifecycleRepository.StalePaymentVersionException.class,
+                    ()->lifecycle.saveIssuerDecision(pending,new SyntheticIssuerAuthorization.Decision(
+                            SyntheticPaymentLifecycle.Authorization.APPROVED,"00")));
+            var stored=lifecycle.findRecordedAuthorization(pending.paymentId()).orElseThrow();
+            assertEquals(unknown,stored.payment());
+            assertNull(stored.issuerResponseCode());
+            assertTrue(recovery.flagForReview(claim,"late-issuer-synthetic","OUTCOME_UNCONFIRMED"));
+            assertEquals(JdbcPaymentRecoveryRepository.Status.REVIEW,
+                    recovery.status(pending.paymentId()).orElseThrow());
+        }
+    }
+
 }
