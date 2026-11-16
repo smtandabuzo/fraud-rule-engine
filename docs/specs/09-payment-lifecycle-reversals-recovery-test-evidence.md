@@ -241,3 +241,10 @@
 
 - The processing reservation originally cleared its token on release, inadvertently allowing a new original-processing claim. Added persistent `processing_started` flag and atomic claim predicate to prevent this. The flag remains TRUE after token release or expiry. Regression assertion added to TC-09-009-PROCESSING-ACTIVE.
 - Corrected source commit `ece7213059dd9835193faa2c582a311d26fc2496`; this amendment supersedes the earlier `f37a65bd` source for evidence purposes. **Do not mark CI verified until Maven logs for the corrected SHA show 52 tests executed.**
+
+
+## CI #593 — durable single-use original-processing reservation verified (2026-11-16)
+
+- [CI #593](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43825923063) **SUCCESS** on exact corrected source SHA `ece7213059dd9835193faa2c582a311d26fc2496`. Detect changed areas and Java Build, Test & Coverage passed; unrelated Terraform/frontend jobs skipped.
+- Inspected Java job `133159787730`: **52 payment-module tests, 0 failures, 0 errors, 0 skipped**, including all **9** PostgreSQL/Testcontainers `JdbcPaymentRecoveryRepositoryIntegrationTest` tests. Processing reservation exclusivity, active owner recovery exclusion, release without reacquisition, and expiry permitting inspection but not a new original claim are verified.
+- The persistent `processing_started` fix is part of this tested source; previous code/test SHA `f37a65bd` is superseded. No newly claimed verification of live orchestrator integration, token-fenced issuer persistence, actual external issuer idempotency, genuine process-death restart, production migrations, or dispense/reversal recovery. LIFE-09-09 remains **PARTIAL**.
