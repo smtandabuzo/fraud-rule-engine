@@ -207,4 +207,40 @@ class JdbcPaymentRecoveryRepositoryIntegrationTest {
             }
         }
     }
+    @Test void tc09009ActiveProcessingReservationDefersRecoveryInspection() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg); initialPayment(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(source(pg));
+            var id=command().paymentId();
+            var live=recovery.reserveOriginalProcessing(id,Duration.ofSeconds(3)).orElseThrow();
+            assertTrue(recovery.reserveOriginalProcessing(id,Duration.ofSeconds(3)).isEmpty(),
+                    "Second worker cannot own the same original processing");
+            assertTrue(recovery.claimNext(Duration.ofSeconds(1)).isEmpty(),
+                    "Recovery cannot inspect while processing reservation is active");
+            assertTrue(recovery.releaseOriginalProcessing(live));
+            assertFalse(recovery.releaseOriginalProcessing(live));
+            assertEquals(id,recovery.claimNext(Duration.ofSeconds(2)).orElseThrow().paymentId());
+        }
+    }
+
+    @Test void tc09009ExpiredProcessingReservationPermitsInspectionButNotProcessingTakeover() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg); initialPayment(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(source(pg));
+            var id=command().paymentId();
+            var old=recovery.reserveOriginalProcessing(id,Duration.ofMillis(150)).orElseThrow();
+            assertTrue(recovery.claimNext(Duration.ofSeconds(1)).isEmpty());
+            Thread.sleep(250);
+            assertTrue(recovery.reserveOriginalProcessing(id,Duration.ofSeconds(2)).isEmpty(),
+                    "Expired processing ownership is never automatically reassigned");
+            var inspector=recovery.claimNext(Duration.ofSeconds(3)).orElseThrow();
+            assertEquals(id,inspector.paymentId());
+            assertNotEquals(old.token(),inspector.token());
+            assertTrue(recovery.flagForReview(inspector,"original-unknown","OUTCOME_UNCONFIRMED"));
+            assertEquals(JdbcPaymentRecoveryRepository.Status.REVIEW,recovery.status(id).orElseThrow());
+        }
+    }
+
 }
