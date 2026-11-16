@@ -51,9 +51,9 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
     }
 
     /**
-     * Opt-in original issuer processing ownership. The reservation is acquired
-     * only after fraud CONTINUE and before the synthetic funds fixture is resolved.
-     * Fraud-stage ownership and actual network effects remain out of scope.
+     * Opt-in original authorization ownership, acquired before fraud assessment.
+     * The same claim is retained through synthetic issuer completion.
+     * Actual network effects and authoritative reconciliation remain out of scope.
      */
     public SyntheticPaymentAuthorizationOrchestrator(
             SyntheticPaymentFraudAssessmentService fraud,
@@ -91,7 +91,10 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
                             SyntheticAtmFraudGate.TrustedAtmContext trustedFraudContext)
             throws SQLException {
         Objects.requireNonNull(command);
-        var gate = fraud.submitAndAssess(command, trustedFraudContext);
+        var owned = processingOwners == null ? null :
+                fraud.submitAndAssessOwned(command,trustedFraudContext,processingOwners,processingLease);
+        var gate = owned == null
+                ? fraud.submitAndAssess(command,trustedFraudContext) : owned.assessment();
         var current = gate.payment();
 
         // Replays must use persisted state and NEVER repeat external gate/funds work.
@@ -105,11 +108,9 @@ public final class SyntheticPaymentAuthorizationOrchestrator {
         if (gate.fraudOutcome() != SyntheticAtmFraudGate.Outcome.CONTINUE_TO_SIMULATED_ISSUER)
             return new Result(gate.submissionStatus(), current, null);
 
-        JdbcPaymentRecoveryRepository.ProcessingClaim claim = null;
-        if (processingOwners != null) {
-            claim = processingOwners.reserveOriginalProcessing(current.paymentId(),processingLease)
-                    .orElseThrow(JdbcPaymentLifecycleRepository.StaleProcessingClaimException::new);
-        }
+        JdbcPaymentRecoveryRepository.ProcessingClaim claim = owned == null ? null : owned.claim();
+        if (processingOwners != null && claim == null)
+            throw new JdbcPaymentLifecycleRepository.StaleProcessingClaimException();
 
         SyntheticIssuerAuthorization.Decision decision;
         try {
