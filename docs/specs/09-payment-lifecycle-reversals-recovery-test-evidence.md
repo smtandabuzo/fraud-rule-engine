@@ -499,3 +499,10 @@
 - PR #6 remains OPEN/DRAFT/UNMERGED. Branch head was `328ff2e` at resume; the GitHub connector returned no workflow runs or commit status checks for that branch SHA. **94-test acceptance was not independently confirmed**.
 - Review found a fail-closed hardening opportunity: corrupted persisted V2 audit material could throw during audit-record construction outside the gateway's historical verification guard. Commit `fa374b4` converts invalid stored-audit validation to false while retaining SQL exception propagation for infrastructure failures.
 - Added PostgreSQL fixture `TC-09-009-V2-AUDIT-MALFORMED`, commit `5b135ff`, which rewrites the canonical payload within DB byte-length constraints and checks historical verification returns false, payment stays PENDING and issuer response remains null. **Expected total: 95 payment tests; CI PENDING.** This does not prove production DB role isolation, authoritative issuer outcomes or financial processing.
+
+
+## LIFE-09-09 — signed V2 timestamp storage precision (2026-11-16; CI PENDING)
+
+- Historical audit metadata verification compares exact `Instant` timestamp signed in the canonical V2 envelope against PostgreSQL `TIMESTAMPTZ`, which persists microseconds. A nanosecond input not divisible by 1,000 would otherwise lose precision across storage and fail later exact checks.
+- Commit `05c3e06` rejects sub-microsecond timestamp inputs at construction of `SignedCorrelatedObservation`, without silent rounding. Commit `969ad6c` adds `TC-09-009-V2-TIMESTAMP-PRECISION` with a nanosecond-negative and microsecond-positive case, no Docker required.
+- Expected **96 payment integration tests**, **CI PENDING**; latest branch run unavailable through connected GitHub Actions lookup. Keep PR #6 draft/unmerged. This is timestamp data-integrity hardening, not issuer authentication, payment recovery or financial reconciliation.
