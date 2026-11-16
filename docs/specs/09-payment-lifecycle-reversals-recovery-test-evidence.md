@@ -197,3 +197,11 @@
 - Verified the completed Maven job logs: `payment-integration-service` **46 tests executed, 0 failures, 0 errors, 0 skips**. `JdbcPaymentRecoveryRepositoryIntegrationTest`: **7/7**, including all three new PostgreSQL/Testcontainers orphan-backfill tests.
 - Verified age-gated and idempotent registration of historical PENDING records missing recovery work, exclusion of completed issuer responses and preservation of existing review rows, and concurrency-safe registration across competing scanners.
 - **Only recovery inspection work is registered.** No authorization/financial effects, automatic UNKNOWN resolution, operational scheduling, genuine JVM crash/restart, global lifecycle writer fencing, or dispense/reversal recovery is established by this CI run. LIFE-09-09 remains **PARTIAL**; PR #6 remains draft/unmerged. This evidence entry follows the tested source commit.
+
+
+## LIFE-09-09 — recovery lease-fenced uncertainty write (CI PENDING)
+
+- Added `JdbcPaymentLifecycleRepository.markAuthorizationUnknownWithRecoveryLease`, an inspection-only **PENDING -> UNKNOWN** update. The method locks the recovery-work row, verifies the active AUTHORIZATION claim by token and PostgreSQL wall-clock expiry, then uses version CAS and a second lease predicate to update only an unresolved payment, all on one JDBC connection/transaction.
+- Added two PostgreSQL/Testcontainers integration tests (TC-09-009-FENCE-WRITE and TC-09-009-FENCE-ISSUER): stale lease after reclamation cannot update; current lease may mark UNKNOWN once; committed synthetic issuer 00 is immutable through this recovery method.
+- **CI PENDING.** The earlier CI #585 verification (46 tests) does not verify these new changes. Expected 48 payment-module tests if all run.
+- **Scope limitation:** only the new recovery-owned uncertainty mutation is token-fenced. Ordinary `saveTransition` / `saveIssuerDecision` are not globally ownership-fenced, and no automated authoritative reconciliation, genuine JVM kill/restart, dispense/reversal recovery, downstream external effects, or production migration is implemented. LIFE-09-09 remains PARTIAL.
