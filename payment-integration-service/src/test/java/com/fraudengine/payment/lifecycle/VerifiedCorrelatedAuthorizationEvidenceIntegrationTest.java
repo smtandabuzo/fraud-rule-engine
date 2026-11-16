@@ -244,12 +244,12 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
                 var statement=admin.createStatement()) {
                 statement.execute("""
                         CREATE FUNCTION spec09_wait_before_insert() RETURNS trigger
-                        LANGUAGE plpgsql AS $
+                        LANGUAGE plpgsql AS '
                         BEGIN
                             PERFORM pg_advisory_xact_lock(9762301);
                             RETURN NEW;
                         END;
-                        $
+                        '
                         """);
                 statement.execute("""
                         CREATE TRIGGER spec09_wait_before_insert
