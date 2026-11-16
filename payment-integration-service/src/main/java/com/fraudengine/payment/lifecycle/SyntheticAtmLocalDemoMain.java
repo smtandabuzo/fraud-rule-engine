@@ -45,7 +45,23 @@ public final class SyntheticAtmLocalDemoMain {
         };
     }
 
+    private static String scenarioRrn() {
+        String configured=System.getenv().getOrDefault("SYNTHETIC_DEMO_RRN", "SYN000000001");
+        if (!configured.matches("[A-Z0-9]{12}"))
+            throw new IllegalStateException("Synthetic RRN must be 12 uppercase alphanumeric characters");
+        return configured;
+    }
+
+    private static String expectedCode() {
+        String configured=System.getenv().getOrDefault("SYNTHETIC_DEMO_EXPECTED_CODE", "00");
+        if (!configured.matches("00|05|51|91"))
+            throw new IllegalStateException("Invalid expected synthetic response code");
+        return configured;
+    }
+
     public static void main(String[] ignored) throws Exception {
+        var rrn=scenarioRrn();
+        var expected=expectedCode();
         var ds=dataSource();
         // A real connection is required; do not treat the CLI starting as evidence
         // that the schema or server is usable.
@@ -82,10 +98,10 @@ public final class SyntheticAtmLocalDemoMain {
             // A deterministic synthetic demo input; reruns must replay recorded data
             // rather than reissue fraud/issuer work.
             var scenario=new AtmSimulationRequestFactory.Scenario(
-                    "ATM00001","SYN000000001",123456,10_000L,
+                    "ATM00001",rrn,123456,10_000L,
                     LocalDateTime.of(2026,11,16,12,30));
             var result=client.submit(scenario);
-            var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",
+            var command=new SyntheticPaymentCommand("ATM00001",rrn,
                     123456,"1116123000",10_000L,"710","010000");
             var recorded=payments.findRecordedAuthorization(command.paymentId())
                     .orElseThrow(()->new IllegalStateException(
@@ -96,6 +112,8 @@ public final class SyntheticAtmLocalDemoMain {
                     + " persistedAuthorization=" + recorded.payment().authorization()
                     + " persistedIssuerCode="
                     + Objects.toString(recorded.issuerResponseCode(),"NONE"));
+            if (!expected.equals(result.responseCode()))
+                throw new IllegalStateException("Synthetic smoke result differs from expected code");
             if (result.status()==HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED
                     && (recorded.payment().authorization()
                         != SyntheticPaymentLifecycle.Authorization.APPROVED
