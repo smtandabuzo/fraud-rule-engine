@@ -11,6 +11,12 @@
     <artifactId>payment-integration-service</artifactId>
     <description>Spec 09 synthetic payment lifecycle integration boundary</description>
     <dependencies>
+        <!-- Reuse the checked synthetic ISO 8583 codec and TCP framing; no second parser. -->
+        <dependency>
+            <groupId>com.fraudengine</groupId>
+            <artifactId>transaction-service</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
