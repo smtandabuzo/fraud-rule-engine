@@ -185,4 +185,88 @@ class SyntheticPaymentAuthorizationOrchestratorIntegrationTest {
         }
     }
 
+    private static JdbcPaymentRecoveryRepository recovery(PostgreSQLContainer<?> pg) {
+        var ds=new PGSimpleDataSource();
+        ds.setURL(pg.getJdbcUrl());
+        ds.setUser(pg.getUsername());
+        ds.setPassword(pg.getPassword());
+        return new JdbcPaymentRecoveryRepository(ds);
+    }
+
+    private static SyntheticPaymentAuthorizationOrchestrator ownedOrchestrator(
+            PostgreSQLContainer<?> pg, SyntheticPaymentAuthorizationOrchestrator.TrustedFundsResolver funds,
+            Duration lease) {
+        var svc=payments(pg);
+        return new SyntheticPaymentAuthorizationOrchestrator(
+                new SyntheticPaymentFraudAssessmentService(svc,
+                        (assessment,deadline)->SyntheticAtmFraudGate.Verdict.APPROVED,
+                        Duration.ofMillis(250)),
+                svc,funds,Duration.ZERO,Duration.ofMillis(25),recovery(pg),lease);
+    }
+
+    @Test void tc09009OwnedIssuerCommitIsAtomicAndIdenticalReplayDoesNotReprocess() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var calls=new AtomicInteger();
+            var first=ownedOrchestrator(pg,terminal->{
+                calls.incrementAndGet();
+                return new SyntheticIssuerAuthorization.TrustedFundsFixture("fixture-v1",10000);
+            },Duration.ofSeconds(3)).authorize(command(),trusted());
+            assertEquals("00",first.simulatedIssuerResponseCode());
+            assertEquals(SyntheticPaymentLifecycle.Authorization.APPROVED,first.payment().authorization());
+            var again=ownedOrchestrator(pg,terminal->{
+                fail("Replay must not resolve issuer fixture"); return null;
+            },Duration.ofSeconds(3)).authorize(command(),trusted());
+            assertEquals(JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED,again.status());
+            assertEquals("00",again.simulatedIssuerResponseCode());
+            assertEquals(1,calls.get());
+            assertTrue(recovery(pg).reserveOriginalProcessing(command().paymentId(),
+                    Duration.ofSeconds(2)).isEmpty(),"Original processing is permanently single-use");
+        }
+    }
+
+    @Test void tc09009UnfencedLegacyIssuerWriterCannotBypassProcessingReservation() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var svc=payments(pg);
+            svc.submit(command());
+            var claim=recovery(pg).reserveOriginalProcessing(
+                    command().paymentId(),Duration.ofSeconds(3)).orElseThrow();
+            var approval=new SyntheticIssuerAuthorization.Decision(
+                    SyntheticPaymentLifecycle.Authorization.APPROVED,"00");
+            assertThrows(JdbcPaymentLifecycleRepository.StalePaymentVersionException.class,
+                    ()->svc.saveIssuerDecision(command().paymentId(),0,approval));
+            var committed=svc.saveIssuerDecisionWithProcessingClaim(
+                    command().paymentId(),0,approval,claim);
+            assertEquals("00",committed.issuerResponseCode());
+            assertThrows(JdbcPaymentLifecycleRepository.StaleProcessingClaimException.class,
+                    ()->svc.saveIssuerDecisionWithProcessingClaim(command().paymentId(),1,approval,claim));
+        }
+    }
+
+    @Test void tc09009ExpiredOriginalProcessingCannotCommitIssuerApproval() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var attempt=ownedOrchestrator(pg,terminal->{
+                try {Thread.sleep(230);} catch(InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted synthetic fixture");
+                }
+                return new SyntheticIssuerAuthorization.TrustedFundsFixture("fixture-v1",10000);
+            },Duration.ofMillis(120));
+            assertThrows(JdbcPaymentLifecycleRepository.StaleProcessingClaimException.class,
+                    ()->attempt.authorize(command(),trusted()));
+            var recorded=payments(pg).findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,recorded.payment().authorization());
+            assertNull(recorded.issuerResponseCode());
+            assertTrue(recovery(pg).reserveOriginalProcessing(command().paymentId(),
+                    Duration.ofSeconds(2)).isEmpty());
+            assertEquals(command().paymentId(),recovery(pg).claimNext(Duration.ofSeconds(2))
+                    .orElseThrow().paymentId(),"Only inspection may resume after expiry");
+        }
+    }
+
 }
