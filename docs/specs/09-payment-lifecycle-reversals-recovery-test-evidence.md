@@ -235,3 +235,9 @@
 - Recovery `markAuthorizationUnknownWithRecoveryLease` now checks no active original processing both while locking work row and at the fenced update. Expired processing reservation permits inspection only, not external replay.
 - Two PostgreSQL/Testcontainers tests: TC-09-009-PROCESSING-ACTIVE and TC-09-009-PROCESSING-EXPIRED. **CI PENDING** against code commit `f37a65bd11ac06b9ba7d3cd2d07e920c93c9ec12`; expected payment suite **52**, previous 50 from successful #588.
 - **Unresolved:** existing orchestrator does not yet acquire/release original processing claim, so live fraud/issuer calls are NOT protected end-to-end. Regular `saveIssuerDecision` is not processing-token fenced; external effects cannot be retried on expiry. Claim release policy after indeterminate external status, true process kill/restart and source reconciliation remain design gates. No deployment migration or full LIFE-09-09 acceptance.
+
+
+### One-time reservation correction, post-increment review (CI PENDING)
+
+- The processing reservation originally cleared its token on release, inadvertently allowing a new original-processing claim. Added persistent `processing_started` flag and atomic claim predicate to prevent this. The flag remains TRUE after token release or expiry. Regression assertion added to TC-09-009-PROCESSING-ACTIVE.
+- Corrected source commit `ece7213059dd9835193faa2c582a311d26fc2496`; this amendment supersedes the earlier `f37a65bd` source for evidence purposes. **Do not mark CI verified until Maven logs for the corrected SHA show 52 tests executed.**
