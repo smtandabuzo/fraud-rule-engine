@@ -227,3 +227,13 @@ Implementation: `markAuthorizationUnknownWithRecoveryLease` locks the matching r
 ## CI verification checkpoint — #587 (2026-11-16)
 
 [CI #587](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43822130047) **SUCCESS** against exact source commit `14d6f1fefbf7fe84962be808f9ecedd1d4975abb`. Confirmed from completed Java job `133147583400` Maven logs: **48 payment-integration-service tests, 0 failures, 0 errors, 0 skips**; `JdbcPaymentLifecycleRepositoryIntegrationTest` **8/8**. TC-09-009-FENCE-WRITE and TC-09-009-FENCE-ISSUER are now **CI-VERIFIED** within the lease-fenced PENDING→UNKNOWN recovery-write scope. Unrelated Terraform/frontend jobs were correctly skipped. Existing ordinary writers remain unfenced; actual crash/restart, authoritative outcome reconciliation and dispense/reversal recovery are still OPEN. The earlier CI PENDING entry is historical and superseded by this checkpoint.
+
+
+## TC-09-009-ISSUER-RACE — issuer completion versus recovery uncertainty (CI PENDING)
+
+| Test ID | Requirement | Executable method | Expected |
+| --- | --- | --- | --- |
+| TC-09-009-ISSUER-FIRST | LIFE-09-04/09 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09009IssuerCompletesBeforeRecoveryUnknownCannotBeRewritten` | Committed synthetic issuer 51/version 1 wins; recovery claim cannot write UNKNOWN or change issuer evidence. |
+| TC-09-009-RECOVERY-FIRST | LIFE-09-09 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09009RecoveryUnknownWinsThenLateIssuerCannotApprove` | Recovery-owned UNKNOWN/version 1 wins; stale pending/version 0 issuer cannot write 00; UNKNOWN may be flagged REVIEW without changing lifecycle/issuer response. |
+
+These **ordered-race PostgreSQL regression cases** verify two competing commit outcomes using independent JDBC repositories. They do **not** simulate simultaneous lock contention, prove a durable live-processing owner, or make an external issuer call safe to retry. In particular, recovery could win while the original external call is still in flight: recording UNKNOWN is conservative but not a proof of the eventual external outcome. **Ownership design gate remains OPEN** before adding broad fencing to ordinary issuer/lifecycle writers. Previous verified baseline CI #587: 48 payment tests. New expected count: **50**; CI PENDING.
