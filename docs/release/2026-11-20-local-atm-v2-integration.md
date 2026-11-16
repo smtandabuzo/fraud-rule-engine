@@ -1,0 +1,56 @@
+# Spec 09 — opt-in ATM V2 fraud integration on localhost
+
+**Status:** implementation committed, **CI and running end-to-end verification pending**. This is a synthetic local demonstration, not real banking, not a public ISO switch and not a replacement for merchant administration.
+
+## Architecture boundary
+
+- `fraud-service` now exposes an ATM-specific `POST /api/v2/atm/assessments` requiring `ROLE_SYSTEM` via the existing validated `X-API-Key` security filter.
+- The endpoint runs only an initial channel-safe allowlist of `AMOUNT_THRESHOLD`, `TIME_OF_DAY`, `COUNTRY_BLOCKLIST`. Merchant/MCC-based rules are deliberately excluded. Missing/disabled/failing controls -> `UNAVAILABLE`.
+- `AuthenticatedAtmFraudHttpClient` calls ONLY the ATM V2 endpoint. HTTPS is mandatory off-loopback; local `http://127.0.0.1` / `localhost` is explicitly permitted for development. It enforces a bounded HTTP request deadline and rejects malformed, non-200 or unknown-version responses.
+- `SyntheticAtmLocalServerMain` starts a process-bound server on `127.0.0.1:19090` by default; only synthetic terminal `ATM00001` can be resolved. It uses an explicit local fixture for account, customer, country and issuer funds, **not** fields supplied by the ATM ISO frame.
+- Default mode is **fail-closed**: no terminal is trusted unless `SYNTHETIC_ATM_ENABLE_V2_FRAUD=true` and all required settings are supplied. Without live fraud, no approval is possible.
+- This does **not** include actual cash dispense, reversal, approved staging deployment, live customer identities, real issuer, TLS termination or full Spec 06 fraud/Redis failure policy. The endpoint's synthetic terminal-context provenance is currently operator-managed, not protected by a separate provisioning service.
+
+## Prerequisites
+
+1. Start PostgreSQL and initialize `docs/sql/09-payment-lifecycle-postgresql.sql` through the isolated payment-demo Compose fixture. Run the **password-authenticated TCP** database check in `2026-11-20-local-smoke-runbook.md`.
+2. Start the **actual fraud-service** with its own PostgreSQL/Redis/Kafka dependencies, using the repo's established local Compose instructions. Inspect its health, not merely the container status.
+3. Provision a dedicated `SYSTEM` API key through the existing fraud-service API-key administration workflow. Do **not** reuse the merchant UI BFF's risk-management key, commit the key, or use example/local admin passwords outside development.
+4. The current `fraud-service` container has no published host port, while the payment diagnostic process binds to localhost. For a first cross-process test use a **local IDE/host-launched fraud-service** bound to `127.0.0.1` on its configured port, or a temporary operator-controlled loopback-only port mapping. Do not expose it publicly. There is **no turnkey Compose live integration service yet**.
+
+## Start the local diagnostic payment server (host JVM)
+
+From a separate terminal, with the proper non-default password matching your initialized payment database:
+
+```bash
+mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+export SYNTHETIC_PAYMENT_JDBC_URL='jdbc:postgresql://127.0.0.1:5434/payment_demo'
+export SYNTHETIC_PAYMENT_DB_USER='payment_demo'
+# Set SYNTHETIC_PAYMENT_DB_PASSWORD via a secure local mechanism without displaying its value.
+export SYNTHETIC_ATM_ENABLE_V2_FRAUD='true'
+export SYNTHETIC_ATM_FRAUD_URL='http://127.0.0.1:8080/api/v2/atm/assessments'
+# Set SYNTHETIC_ATM_FRAUD_SYSTEM_KEY from your provisioned SYSTEM key via a secure mechanism.
+export SYNTHETIC_ATM_ACCOUNT_ID='fixture-account-1'
+export SYNTHETIC_ATM_CUSTOMER_ID='fixture-customer-1'
+export SYNTHETIC_ATM_COUNTRY='ZA'
+export SYNTHETIC_ATM_CONTEXT_VERSION='ATM-V1'
+export SYNTHETIC_ATM_LOCAL_PORT='19090'
+
+mvn -pl payment-integration-service org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
+  -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmLocalServerMain \
+  -Dexec.classpathScope=runtime -B --no-transfer-progress
+```
+
+**Expected startup text (not execution evidence):** `syntheticPaymentMode=AUTHENTICATED_ATM_V2_LOCAL startup=LOOPBACK_ONLY port=19090 paymentReadiness=NOT_PRODUCTION`.
+
+Use the existing `HeadlessAtmTcpClient` or a test harness to send a synthetic `0200` to port 19090. The one-shot `SyntheticAtmLocalDemoMain` runs its own fixture server and **cannot** verify this authenticated mode. A verified end-to-end test must confirm a POST was received by the actual fraud-service V2 controller and the payment database recorded the matching outcome.
+
+Never treat a `0210/00` response as evidence of cash dispensing or funds settlement. Preserve original transaction correlation and avoid logging raw ISO, account or credential data.
+
+## Pre-staging gates still open
+
+- CI success for new V2 server/client tests and code, with explicit tested commit SHA.
+- Proven live HTTP endpoint with `SYSTEM` API key and authorization-negative test (401/403).
+- Actual local socket `0200/0210` request to the **persistent** payment process, fresh PostgreSQL read, restart/replay, timeout/unavailable/blocked cases.
+- Hardened time budget across the ATM policy and its parallel fraud/Redis operations, auditable provenance and real Keycloak merchant admin verification.
+- Private network/staging deployment with HTTPS or mTLS, immutable image digest, operator-approved secrets and rollback. Current listener cannot be public and has no production health endpoint.
