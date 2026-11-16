@@ -256,3 +256,10 @@
 - Added opt-in `SyntheticPaymentAuthorizationOrchestrator` constructor with recovery repository and processing lease. After fraud CONTINUE, it acquires one-time processing ownership before resolving the synthetic funds fixture, then saves the issuer result through the fenced method. Identical replay remains read-only. No automatic retry on missing/failed fixture: leave original PENDING for inspection after lease expiry.
 - Added three PostgreSQL/Testcontainers tests TC-09-009-OWNED-REPLAY / OWNED-BYPASS / OWNED-EXPIRED. **CI PENDING** against corrected test commit `cb08b8e6fcadc583f0e0395851671dbd1a811ac6`; expected **55 payment integration module tests**, previous confirmed 52 from #593. Do not infer a pass from workflow creation alone.
 - **Explicit gaps:** fraud assessment occurs before the ownership reservation; default existing orchestrator constructor is not enrolled; other lifecycle writers are not globally fenced. The injected issuer fixture is not an authoritative external issuer API. No network-effect idempotency contract, JVM kill/restart proof, reconciliation operator, dispense/reversal recovery or production schema migration. LIFE-09-09 **PARTIAL**.
+
+
+### Generic authorization writer bypass protection (CI PENDING)
+
+- Follow-up review identified an unfenced `saveTransition` path that could transition authorization after processing_started=TRUE, without using `saveIssuerDecisionWithProcessingClaim`. SQL now rejects authorization-status changes via this generic path after reservation was ever started, while preserving separate dispense/reversal transitions.
+- Added PostgreSQL integration case TC-09-009-OWNED-TRANSITION asserting denial of generic approval while reservation active and generic decline after release. Updated test source commit `d839104741b313e61a65cc091ca7e609414fd92c`, expected payment module **56** tests. **CI PENDING**. The previous expected 55 count does not include this bypass regression.
+- This is bounded authorization-writer fencing for explicitly enrolled payments only, not comprehensive processing ownership across fraud, external issuer, dispensing or reversal.
