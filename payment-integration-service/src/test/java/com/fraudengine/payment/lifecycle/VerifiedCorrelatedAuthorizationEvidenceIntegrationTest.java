@@ -472,6 +472,27 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
         }
     }
 
+    @Test void tc09009V2RejectsSubMicrosecondObservationTime() throws Exception {
+        var original=original(command().paymentId(),command().rrn(),
+                command().stan(),command().amountMinorUnits(),ROUTE);
+        var evidence=new VerifiedAuthorizationEvidenceGateway.SignedObservation(
+                original.paymentId(),SOURCE,KEY,"source-reference-v2",
+                original.requestFingerprint(),"a".repeat(64),
+                SyntheticPaymentLifecycle.Authorization.APPROVED,
+                Instant.parse("2026-11-16T09:00:00.123456789Z"),"");
+        assertThrows(IllegalArgumentException.class,
+                () -> new VerifiedAuthorizationEvidenceGateway.SignedCorrelatedObservation(
+                        evidence,original,""));
+        var accepted=new VerifiedAuthorizationEvidenceGateway.SignedObservation(
+                original.paymentId(),SOURCE,KEY,"source-reference-v2",
+                original.requestFingerprint(),"a".repeat(64),
+                SyntheticPaymentLifecycle.Authorization.APPROVED,
+                Instant.parse("2026-11-16T09:00:00.123456Z"),"");
+        assertDoesNotThrow(() ->
+                new VerifiedAuthorizationEvidenceGateway.SignedCorrelatedObservation(
+                        accepted,original,""));
+    }
+
     @Test void tc09009V2AuditMalformedRetainedPayloadFailsClosed() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
