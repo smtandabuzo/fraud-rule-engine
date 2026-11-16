@@ -114,12 +114,14 @@ public final class VerifiedAuthorizationEvidenceGateway {
             throw new UntrustedObservationException();
         verifySignatureAndClaim(claim,evidence,signed.signatureBase64(),
                 canonicalCorrelatedBytes(signed));
-        try {
-            correlationVerifier.requirePersistedCorrelated(original);
-        } catch (SyntheticIso8583CorrelationVerifier.CorrelationMismatchException ex) {
-            throw new UntrustedObservationException();
-        }
-        return writeEvidence(claim,evidence);
+        // Verify identity, held routing and recovery lease in ONE JDBC transaction.
+        // No separate read-then-write gap: the repository locks work, payment and
+        // original route until evidence insertion and commit.
+        return repository.recordCorrelatedAuthorizationEvidence(claim,
+                new JdbcPaymentRecoveryRepository.ReconciliationEvidence(
+                        evidence.sourceSystem(), evidence.sourceReference(),
+                        evidence.requestFingerprint(), evidence.evidenceDigest(),
+                        evidence.observedOutcome()), original);
     }
 
     public JdbcPaymentRecoveryRepository.EvidenceWrite verifyAndRecord(
