@@ -163,9 +163,17 @@ public final class VerifiedAuthorizationEvidenceGateway {
         try {
             var mac=Mac.getInstance("HmacSHA256");
             mac.init(key);
-            return MessageDigest.isEqual(mac.doFinal(entry.canonicalPayload()),
-                    entry.signature());
-        } catch (GeneralSecurityException ex) {
+            if (!MessageDigest.isEqual(mac.doFinal(entry.canonicalPayload()),
+                    entry.signature())) return false;
+            String[] fields=decodeRetainedV2Fields(entry.canonicalPayload());
+            if (fields==null
+                    || !"SPEC09-SYNTHETIC-CORRELATED-EVIDENCE-V2".equals(fields[0])
+                    || !entry.sourceSystem().equals(fields[3])
+                    || !entry.keyId().equals(fields[4])
+                    || !entry.observedAt().toString().equals(fields[9])
+                    || !fields[6].equals(fields[18])) return false;
+            return repository.matchesRetainedCorrelatedFields(paymentId,fields);
+        } catch (GeneralSecurityException | IllegalArgumentException ex) {
             return false;
         }
     }
@@ -265,6 +273,33 @@ public final class VerifiedAuthorizationEvidenceGateway {
                 value.sourceReference(), value.requestFingerprint(),
                 value.evidenceDigest(), value.observedOutcome().name(),
                 value.observedAt().toString());
+    }
+
+    /**
+     * Strict bounded decoder for the versioned internal V2 signing format.
+     * No ISO 8583 parsing, raw packet handling or financial decision.
+     * Malformed/overlong encodings fail closed even with a valid HMAC.
+     */
+    private static String[] decodeRetainedV2Fields(byte[] bytes) {
+        if (bytes == null || bytes.length < 23 * 4 || bytes.length > 4096) return null;
+        var buffer = ByteBuffer.wrap(bytes);
+        String[] fields = new String[23];
+        for (int i=0;i<fields.length;i++) {
+            if (buffer.remaining()<4) return null;
+            int size=buffer.getInt();
+            if (size<0 || size>buffer.remaining()) return null;
+            byte[] value=new byte[size];
+            buffer.get(value);
+            try {
+                fields[i]=StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(value)).toString();
+            } catch (java.nio.charset.CharacterCodingException ex) {
+                return null;
+            }
+        }
+        return buffer.hasRemaining() ? null : fields;
     }
 
     private static byte[] encodeFields(String... fields) {
