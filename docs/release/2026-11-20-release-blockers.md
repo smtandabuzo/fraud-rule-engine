@@ -147,3 +147,10 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - This **closes automated Compose synthetic smoke gate only** for tested SHA `cdc6839`. The independent 105-test Java CI #676 was verified at source `c977590`. This run does not verify the owner-local Podman environment, actual merchant Keycloak login, live ATM fraud adapter, persistent running payment server, dispense/reversal or AWS staging.
 - Nonblocking `actions/checkout@v4` Node.js 20 forced to 24 warning. Follow-up: upgrade checkout action once safe; not a release block for this run.
 - Earlier "run link pending" entries are superseded by this exact evidence, but preserve them as historical checkpoints.
+
+
+## Diagnostic long-lived process skeleton — unverified
+
+- `6555012`: added `SyntheticAtmLocalServerMain`, a deliberately **fail-closed diagnostic process** which opens a real PostgreSQL connection, starts the existing bounded IPv4 loopback-only listener, waits until shutdown and closes the listener on termination. Its terminal resolver returns no trusted terminals and its synthetic fraud dependency returns UNAVAILABLE: **it cannot approve or perform any financial action**.
+- This is a **process lifecycle scaffold, not functioning live fraud integration**, not an exposed service, not an independent endpoint that a second container can access, and not a suitable AWS staging deployment. Do not advertise READY as payment readiness; the log explicitly says `NO_LIVE_FRAUD_ADAPTER`. Port 0 is ephemeral and not yet exposed as configuration. No health endpoint, Dockerfile or runtime container was added here.
+- **CI NOT YET VERIFIED** for this new source commit, and no startup/restart test executed. Keep REL-P0-06 open until real authenticated ATM fraud contract, terminal resolver, stable local port/service bootstrap, actual restart evidence and staging safety controls are in place.
