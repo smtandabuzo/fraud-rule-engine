@@ -112,8 +112,14 @@ public final class VerifiedAuthorizationEvidenceGateway {
         if (!evidence.paymentId().equals(original.paymentId())
                 || !evidence.requestFingerprint().equals(original.requestFingerprint()))
             throw new UntrustedObservationException();
-        verifySignatureAndClaim(claim,evidence,signed.signatureBase64(),
-                canonicalCorrelatedBytes(signed));
+        byte[] canonical = canonicalCorrelatedBytes(signed);
+        byte[] signature;
+        try {
+            signature = Base64.getDecoder().decode(signed.signatureBase64());
+        } catch (IllegalArgumentException ex) {
+            throw new UntrustedObservationException();
+        }
+        verifySignatureAndClaim(claim,evidence,signed.signatureBase64(),canonical);
         // Verify identity, held routing and recovery lease in ONE JDBC transaction.
         // No separate read-then-write gap: the repository locks work, payment and
         // original route until evidence insertion and commit.
@@ -122,12 +128,45 @@ public final class VerifiedAuthorizationEvidenceGateway {
                     new JdbcPaymentRecoveryRepository.ReconciliationEvidence(
                             evidence.sourceSystem(), evidence.sourceReference(),
                             evidence.requestFingerprint(), evidence.evidenceDigest(),
-                            evidence.observedOutcome()), original);
+                            evidence.observedOutcome()), original,
+                    new JdbcPaymentRecoveryRepository.SignedEvidenceAudit(
+                            evidence.sourceSystem(),evidence.keyId(),
+                            evidence.observedAt(),canonical,signature));
         } catch (JdbcPaymentRecoveryRepository.ConflictingReconciliationEvidenceException ex) {
             // An authenticated but uncorrelated ISO observation must never be
             // accepted or exposed as an ordinary persistence conflict. Preserve
             // StaleRecoveryEvidenceLeaseException for ownership fencing failures.
             throw new UntrustedObservationException();
+        }
+    }
+
+    /**
+     * Historical HMAC integrity check using the retained canonical V2 bytes and
+     * configured (source,keyId) resolver. Does not reapply age/freshness, since
+     * historical observations must not age out of audit. Does NOT prove that the
+     * historic issuer observation was financially authoritative or that the
+     * database has not been changed by a privileged owner.
+     */
+    public boolean verifyRetainedCorrelatedAudit(UUID paymentId) throws SQLException {
+        if (correlationVerifier == null)
+            throw new IllegalStateException("Correlated evidence gateway is not configured");
+        var audit=repository.findSignedAuthorizationAudit(Objects.requireNonNull(paymentId()));
+        if (audit.isEmpty()) return false;
+        var entry=audit.orElseThrow();
+        SecretKey key;
+        try {
+            key=resolver.resolve(entry.sourceSystem(),entry.keyId());
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        if (key==null || !"HmacSHA256".equals(key.getAlgorithm())) return false;
+        try {
+            var mac=Mac.getInstance("HmacSHA256");
+            mac.init(key);
+            return MessageDigest.isEqual(mac.doFinal(entry.canonicalPayload()),
+                    entry.signature());
+        } catch (GeneralSecurityException ex) {
+            return false;
         }
     }
 
