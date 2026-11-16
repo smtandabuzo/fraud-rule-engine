@@ -1,0 +1,174 @@
+package com.fraudengine.payment.lifecycle;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Signed full synthetic ISO identity + persisted original routing. Not issuer authority. */
+class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
+    private static final Instant NOW=Instant.parse("2026-11-16T09:00:00Z");
+    private static final String SOURCE="SYNTHETIC_SOURCE";
+    private static final String KEY="test-key-v2";
+    private static final byte[] SECRET="synthetic-correlated-evidence-key-not-for-production"
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    private static final SyntheticIso8583CorrelationVerifier.RoutingContext ROUTE =
+            new SyntheticIso8583CorrelationVerifier.RoutingContext(
+                    "ACQUIRER1","FORWARDER1","SYN_NODE_A","0100");
+
+    private static SyntheticPaymentCommand command() {
+        return new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,
+                "1115131025",10000,"710","010000");
+    }
+
+    private static PGSimpleDataSource source(PostgreSQLContainer<?> pg) {
+        var ds=new PGSimpleDataSource();
+        ds.setURL(pg.getJdbcUrl());
+        ds.setUser(pg.getUsername());
+        ds.setPassword(pg.getPassword());
+        return ds;
+    }
+
+    private static void setup(PostgreSQLContainer<?> pg, boolean captureRoute) throws Exception {
+        try(var conn=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+            var statement=conn.createStatement()) {
+            statement.execute(Files.readString(Path.of("../docs/sql/09-payment-lifecycle-postgresql.sql")));
+        }
+        var ds=source(pg);
+        new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds)).submit(command());
+        if (captureRoute) new JdbcOriginalPaymentRoutingRepository(ds)
+                .captureBeforeProcessing(command().paymentId(),ROUTE);
+    }
+
+    private static SyntheticIso8583CorrelationVerifier.Observation original(
+            UUID id,String rrn,int stan,long amount,
+            SyntheticIso8583CorrelationVerifier.RoutingContext routing) {
+        var c=command();
+        return new SyntheticIso8583CorrelationVerifier.Observation(id,c.terminalId(),rrn,
+                stan,c.de7(),amount,c.currency(),c.processingCode(),routing,c.requestFingerprint());
+    }
+
+    private static VerifiedAuthorizationEvidenceGateway.SignedCorrelatedObservation signed(
+            SyntheticIso8583CorrelationVerifier.Observation original) throws Exception {
+        var e=new VerifiedAuthorizationEvidenceGateway.SignedObservation(
+                original.paymentId(),SOURCE,KEY,"source-reference-v2",
+                original.requestFingerprint(),"a".repeat(64),
+                SyntheticPaymentLifecycle.Authorization.APPROVED,NOW,"");
+        var unsigned=new VerifiedAuthorizationEvidenceGateway.SignedCorrelatedObservation(e,original,"");
+        var mac=Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(SECRET,"HmacSHA256"));
+        return new VerifiedAuthorizationEvidenceGateway.SignedCorrelatedObservation(e,original,
+                Base64.getEncoder().encodeToString(
+                        mac.doFinal(VerifiedAuthorizationEvidenceGateway.canonicalCorrelatedBytes(unsigned))));
+    }
+
+    private static VerifiedAuthorizationEvidenceGateway strict(PGSimpleDataSource ds,
+            JdbcPaymentRecoveryRepository repository) {
+        return new VerifiedAuthorizationEvidenceGateway(repository,
+                (system,key)->SOURCE.equals(system)&&KEY.equals(key)
+                        ? new SecretKeySpec(SECRET,"HmacSHA256") : null,
+                Clock.fixed(NOW,ZoneOffset.UTC),
+                new SyntheticIso8583CorrelationVerifier(ds));
+    }
+
+    @Test void tc09009V2SignedOriginalTransactionAndStoredRouteRecordOnlyEvidence() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(5)).orElseThrow();
+            var v2=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var gateway=strict(ds,recovery);
+            assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.RECORDED,
+                    gateway.verifyAndRecordCorrelated(claim,v2));
+            assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.IDENTICAL_REPLAY,
+                    gateway.verifyAndRecordCorrelated(claim,v2));
+            var recorded=new JdbcPaymentLifecycleRepository(ds)
+                    .findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,
+                    recorded.payment().authorization());
+            assertNull(recorded.issuerResponseCode(),"Signed observation is not issuer authority");
+        }
+    }
+
+    @Test void tc09009V2ValidSignatureForWrongAcquirerOrRrnFailsCorrelation() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(5)).orElseThrow();
+            var gateway=strict(ds,recovery);
+            var differentRoute=new SyntheticIso8583CorrelationVerifier.RoutingContext(
+                    "ACQUIRER2","FORWARDER1","SYN_NODE_A","0100");
+            var wrongRoute=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),differentRoute));
+            var wrongRrn=signed(original(command().paymentId(),"SYN000000002",
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            assertThrows(VerifiedAuthorizationEvidenceGateway.UntrustedObservationException.class,
+                    ()->gateway.verifyAndRecordCorrelated(claim,wrongRoute));
+            assertThrows(VerifiedAuthorizationEvidenceGateway.UntrustedObservationException.class,
+                    ()->gateway.verifyAndRecordCorrelated(claim,wrongRrn));
+            assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isEmpty());
+        }
+    }
+
+    @Test void tc09009V2TamperedBoundIsoFieldsAndDifferentPaymentRejected() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(5)).orElseThrow();
+            var gateway=strict(ds,recovery);
+            var good=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var changed=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits()+1,ROUTE));
+            var forged=new VerifiedAuthorizationEvidenceGateway.SignedCorrelatedObservation(
+                    good.evidence(),changed.original(),good.signatureBase64());
+            assertThrows(VerifiedAuthorizationEvidenceGateway.UntrustedObservationException.class,
+                    ()->gateway.verifyAndRecordCorrelated(claim,forged));
+            var another=signed(original(UUID.randomUUID(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            assertThrows(VerifiedAuthorizationEvidenceGateway.UntrustedObservationException.class,
+                    ()->gateway.verifyAndRecordCorrelated(claim,another));
+            assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isEmpty());
+        }
+    }
+
+    @Test void tc09009V2MissingOriginalRouteAndUnsignedLegacyPathFailClosed() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,false);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(5)).orElseThrow();
+            var gateway=strict(ds,recovery);
+            var observation=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            assertThrows(VerifiedAuthorizationEvidenceGateway.UntrustedObservationException.class,
+                    ()->gateway.verifyAndRecordCorrelated(claim,observation));
+            assertThrows(VerifiedAuthorizationEvidenceGateway.UntrustedObservationException.class,
+                    ()->gateway.verifyAndRecord(claim,observation.evidence()));
+            assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isEmpty());
+        }
+    }
+}
