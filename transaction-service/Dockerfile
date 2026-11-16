@@ -37,7 +37,7 @@ RUN mvn -pl fraud-common,transaction-service package -DskipTests -B
 FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
-COPY --from=build /app/transaction-service/target/*.jar app.jar
+COPY --from=build /app/transaction-service/target/transaction-service-*-exec.jar app.jar
 USER app
 EXPOSE 8081
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
