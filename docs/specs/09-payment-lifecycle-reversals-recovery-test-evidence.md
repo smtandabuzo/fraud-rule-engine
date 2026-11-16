@@ -506,3 +506,10 @@
 - Historical audit metadata verification compares exact `Instant` timestamp signed in the canonical V2 envelope against PostgreSQL `TIMESTAMPTZ`, which persists microseconds. A nanosecond input not divisible by 1,000 would otherwise lose precision across storage and fail later exact checks.
 - Commit `05c3e06` rejects sub-microsecond timestamp inputs at construction of `SignedCorrelatedObservation`, without silent rounding. Commit `969ad6c` adds `TC-09-009-V2-TIMESTAMP-PRECISION` with a nanosecond-negative and microsecond-positive case, no Docker required.
 - Expected **96 payment integration tests**, **CI PENDING**; latest branch run unavailable through connected GitHub Actions lookup. Keep PR #6 draft/unmerged. This is timestamp data-integrity hardening, not issuer authentication, payment recovery or financial reconciliation.
+
+
+## CI #652 user completion and validly re-signed divergence regression (2026-11-16; CI PENDING)
+
+- User reported **CI #652 complete**; GitHub connector returned no workflow runs or combined status for pre-change PR #6 branch head `cb23a80`. Therefore successful conclusion and 96-test counts are **not independently established**. Do not mark CI #652 PASS without exact run/job evidence.
+- Added PostgreSQL case `TC-09-009-V2-AUDIT-RESIGNED-AMOUNT` at test commit `bc48e53`. Test records authentic V2 evidence, replaces the audit row via a privileged test-only SQL writer with a **cryptographically validly re-signed** synthetic original amount differing from persisted original payment, confirms HMAC matches, and requires `verifyRetainedCorrelatedAudit` to return false without payment/issuer lifecycle mutation.
+- Expected **97 payment-module tests** after this change; CI result **PENDING**. This demonstrates a fail-closed persisted-state consistency control under a synthetic signing key, not detection of an attacker who also controls all trusted database snapshots or external issuer authority. PR #6 remains draft/unmerged.
