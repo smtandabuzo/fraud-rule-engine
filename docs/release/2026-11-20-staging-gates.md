@@ -6,7 +6,7 @@ Status on 16 Nov 2026: **PROPOSED, NOT DEPLOYED**. An opt-in Compose smoke test 
 
 Workflow: `.github/workflows/payment-demo-smoke.yml`. It validates the isolated Docker Compose PostgreSQL schema, password-authenticated TCP connection, actual framed `0200/0210`, persisted approved/blocked/unavailable outcomes and repeat-identity replay. Failure must stop promotion. Record workflow run ID, source commit SHA, exit status and sanitized assertion summaries. Never publish fixture credentials or raw payloads.
 
-**Limit:** A green Java CI or fixture smoke build does *not* establish a live payment service, a running Keycloak UI, a deployed staging container, or a real fraud evaluation call. Workflow currently runs manually on feature branch, and automatically on qualifying main pushes **only after merger**. PR #6 stays draft/unmerged pending human decision.
+**Limit:** A green Java CI or fixture smoke build does *not* establish a live payment service, a running Keycloak UI, a deployed staging container, or a real fraud evaluation call. Workflow is configured for pushes to both `spec/09-payment-lifecycle-recovery` and `main`, and for manual dispatch. The first successful Compose workflow run still needs to be inspected; configuration is not proof of execution. PR #6 stays draft/unmerged pending human decision.
 
 ## Gate 2 — continuously runnable local integration
 
