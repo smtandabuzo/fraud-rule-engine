@@ -95,3 +95,12 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - `48f8442`: exact local build/start/run guide `docs/release/2026-11-20-local-smoke-runbook.md`. Requires the owner's selected Podman Desktop Docker-compatible context. No containers launched by these commits.
 - `c4103b4`: pin listener bind to 127.0.0.1 to match the client consistently across IPv4/IPv6 host defaults.
 - **New smoke harness and Docker change are unverified;** CI #662 verifies only preceding code through `ab472ac`. Run a matching CI build and local smoke before promoting any local/staging acceptance. **REL-P0-06 is still OPEN.** No production-grade readiness, live fraud integration or banking financial effect is claimed.
+
+
+## Local demo smoke hardening and container build correction
+
+- #666 was cancelled by subsequent code changes, not a CI pass. #668 run `43897736771` at source `dbf14c55` was **in progress** at last connected inspection. No latest-harness CI pass claimed.
+- `aaee5cd`: PostgreSQL JDBC driver changed from runtime-only to compile scope because `SyntheticAtmLocalDemoMain` imports `PGSimpleDataSource` in main source. The old scope prevented compilation.
+- `dbf14c5`: local smoke now checks expected `0210` response (fails Maven exec on mismatch) and accepts a synthetic 12-character `SYNTHETIC_DEMO_RRN` to test approved/blocked/unavailable flows **without wiping/reusing persistent payment identities**. `5aa746e`: updated exact demo commands and limitations.
+- `ffaf4e9`, `ad6fff4`, `d375dd8`: existing gateway, transaction and fraud service Docker build stages now COPY `payment-integration-service/pom.xml` because their parent reactor declares the module. This is a **Docker build readiness change, not yet verified by a real container build**; preserve local Podman Desktop runtime context.
+- Test/acceptance gate remains OPEN until GitHub Java CI passes the harness code SHA, a local Podman Compose PostgreSQL health check succeeds, and the Java smoke emits and persists the expected synthetic outcomes. The existing Keycloak merchant administration service remains unchanged; no live ATM-specific fraud adapter yet.
