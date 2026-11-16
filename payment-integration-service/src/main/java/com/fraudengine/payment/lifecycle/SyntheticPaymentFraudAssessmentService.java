@@ -45,15 +45,47 @@ public final class SyntheticPaymentFraudAssessmentService {
     public record OwnedAssessment(AssessmentResult assessment,
                                   JdbcPaymentRecoveryRepository.ProcessingClaim claim) {}
 
+    /**
+     * Strict opt-in route-aware path. The independent acquisition caller must
+     * authenticate and supply the original route; no route means no fraud/issuer.
+     * This does not alter legacy synthetic paths pending entrypoint migration.
+     */
+    public OwnedAssessment submitAndAssessOwnedWithRoute(
+            SyntheticPaymentCommand command, SyntheticAtmFraudGate.TrustedAtmContext context,
+            JdbcPaymentRecoveryRepository owners, Duration processingLease,
+            JdbcOriginalPaymentRoutingRepository originalRoutes,
+            SyntheticIso8583CorrelationVerifier.RoutingContext trustedRoute)
+            throws SQLException {
+        Objects.requireNonNull(originalRoutes);
+        Objects.requireNonNull(trustedRoute);
+        return assessOwned(command,context,owners,processingLease,originalRoutes,trustedRoute);
+    }
+
     public OwnedAssessment submitAndAssessOwned(
             SyntheticPaymentCommand command, SyntheticAtmFraudGate.TrustedAtmContext context,
             JdbcPaymentRecoveryRepository owners, Duration processingLease) throws SQLException {
+        return assessOwned(command,context,owners,processingLease,null,null);
+    }
+
+    private OwnedAssessment assessOwned(
+            SyntheticPaymentCommand command, SyntheticAtmFraudGate.TrustedAtmContext context,
+            JdbcPaymentRecoveryRepository owners, Duration processingLease,
+            JdbcOriginalPaymentRoutingRepository originalRoutes,
+            SyntheticIso8583CorrelationVerifier.RoutingContext trustedRoute) throws SQLException {
         Objects.requireNonNull(command);
         Objects.requireNonNull(owners);
         var submission=payments.submit(command);
         var payment=submission.payment();
-        if(submission.status()==JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED)
+        if(submission.status()==JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED) {
+            if (originalRoutes != null
+                    && !trustedRoute.equals(originalRoutes.find(payment.paymentId())
+                            .orElseThrow(JdbcOriginalPaymentRoutingRepository
+                                    .ConflictingOriginalRoutingException::new)))
+                throw new JdbcOriginalPaymentRoutingRepository.ConflictingOriginalRoutingException();
             return new OwnedAssessment(new AssessmentResult(submission.status(),payment,null),null);
+        }
+        if (originalRoutes != null)
+            originalRoutes.captureBeforeProcessing(payment.paymentId(),trustedRoute);
         var claim=owners.reserveOriginalProcessing(payment.paymentId(),processingLease)
                 .orElseThrow(JdbcPaymentLifecycleRepository.StaleProcessingClaimException::new);
         var assessment=context==null?null:new SyntheticAtmFraudGate.Assessment(command,context);
