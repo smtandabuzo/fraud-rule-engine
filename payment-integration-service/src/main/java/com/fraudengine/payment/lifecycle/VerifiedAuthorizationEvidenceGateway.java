@@ -98,6 +98,11 @@ public final class VerifiedAuthorizationEvidenceGateway {
             // covers the entire evidence AND the complete original ISO/routing tuple.
             if (!evidence.signatureBase64().isEmpty())
                 throw new IllegalArgumentException("V1 signature must be absent in V2 envelope");
+            // PostgreSQL TIMESTAMPTZ persists microseconds. Refuse sub-microsecond
+            // signed V2 input rather than losing precision and later rejecting an
+            // otherwise authentic historical record on an impossible exact replay.
+            if (evidence.observedAt().getNano() % 1_000 != 0)
+                throw new IllegalArgumentException("V2 observation time must use microsecond precision");
         }
     }
 
