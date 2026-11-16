@@ -461,3 +461,10 @@ New `payment_original_routing` in review-only PostgreSQL DDL captures the indepe
 [CI #632](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43855393035) completed **FAILURE** at code SHA `a0e22d28b08f00d1b87ec7d6619c1709d08c567b`. Payment module ran **88 tests, 2 failures, 0 errors, 0 skips**. Existing TC-09-009-SIGNED-ISO-V2-MISMATCH and TC-09-009-SIGNED-ISO-V2-MISSING expected the public V2 gateway's `UntrustedObservationException` but received the new atomic repository's `ConflictingReconciliationEvidenceException`. The new TC-09-009-V2-ATOMIC-LEASE and TC-09-009-V2-ATOMIC-ROUTE cases did not appear in the failure list, but the overall suite is **NOT VERIFIED**.
 
 **Corrective commit `7ad0131c174a12a5232029f7d49eab07686a4ecc`** catches the repository correlation conflict in `VerifiedAuthorizationEvidenceGateway.verifyAndRecordCorrelated` and maps it to `UntrustedObservationException`, without catching `StaleRecoveryEvidenceLeaseException` or allowing rejected evidence to persist. No assertion was loosened. Expected result on re-verification: **88/88**. **CI PENDING**.
+
+
+## CI #633 failure and final V2 route assertion correction (2026-11-16; CI PENDING)
+
+[CI #633](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43858071007), Java job `133267485929`, **FAILED** at source/test SHA `7ad0131c174a12a5232029f7d49eab07686a4ecc`: **88 payment tests, 1 failure, 0 errors, 0 skips**. The previously failing V2 mismatch/missing-route cases passed after gateway exception mapping. Remaining TC-09-009-V2-ATOMIC-ROUTE (`tc09009AtomicV2RejectsPreviouslyChangedRoute`) correctly received public `UntrustedObservationException` but its new test expected repository `ConflictingReconciliationEvidenceException`.
+
+Corrective test-only commit `22bdbee369cae53a8ee5f4b3247eb782ac0200c6` updates this one assertion to the public gateway exception, retaining checks for no evidence persisted and payment PENDING/no issuer DE39. No production logic changed or verification relaxed. Expected **88 payment tests**; re-verification **PENDING**. Last verified green CI #628 **86/86**.
