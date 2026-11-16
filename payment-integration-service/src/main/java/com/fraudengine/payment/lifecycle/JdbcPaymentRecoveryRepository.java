@@ -300,7 +300,8 @@ public final class JdbcPaymentRecoveryRepository {
                 EvidenceWrite result=insertEvidenceOnConnection(c,claim,evidence);
                 // Both rows are committed or rolled back together. A previous
                 // V1 evidence row without V2 audit cannot be silently upgraded.
-                insertOrVerifySignedAudit(c,claim.paymentId(),audit);
+                insertOrVerifySignedAudit(c,claim.paymentId(),audit,
+                        result==EvidenceWrite.RECORDED);
                 c.commit();
                 return result;
             } catch(SQLException | RuntimeException ex) {
@@ -424,24 +425,27 @@ public final class JdbcPaymentRecoveryRepository {
     }
 
     private static void insertOrVerifySignedAudit(
-            Connection c, UUID paymentId, SignedEvidenceAudit audit) throws SQLException {
-        int inserted;
-        try(var ps=c.prepareStatement("""
-                INSERT INTO payment_signed_evidence_v2
-                   (payment_id,phase,source_system,key_id,observed_at,
-                    canonical_payload,signature)
-                VALUES (?,'AUTHORIZATION',?,?,?,?,?)
-                ON CONFLICT (payment_id,phase) DO NOTHING
-                """)) {
-            ps.setObject(1,paymentId);
-            ps.setString(2,audit.sourceSystem());
-            ps.setString(3,audit.keyId());
-            ps.setTimestamp(4,java.sql.Timestamp.from(audit.observedAt()));
-            ps.setBytes(5,audit.canonicalPayload());
-            ps.setBytes(6,audit.signature());
-            inserted=ps.executeUpdate();
-        }
-        if (inserted==0) {
+            Connection c, UUID paymentId, SignedEvidenceAudit audit,
+            boolean isNewEvidence) throws SQLException {
+        if (isNewEvidence) {
+            try(var ps=c.prepareStatement("""
+                    INSERT INTO payment_signed_evidence_v2
+                       (payment_id,phase,source_system,key_id,observed_at,
+                        canonical_payload,signature)
+                    VALUES (?,'AUTHORIZATION',?,?,?,?,?)
+                    """)) {
+                ps.setObject(1,paymentId);
+                ps.setString(2,audit.sourceSystem());
+                ps.setString(3,audit.keyId());
+                ps.setTimestamp(4,java.sql.Timestamp.from(audit.observedAt()));
+                ps.setBytes(5,audit.canonicalPayload());
+                ps.setBytes(6,audit.signature());
+                ps.executeUpdate();
+            }
+        } else {
+            // Existing legacy V1 evidence WITHOUT a V2 audit is not silently
+            // upgraded on replay: historical authenticity cannot be invented.
+
             try(var ps=c.prepareStatement("""
                     SELECT source_system,key_id,observed_at,canonical_payload,signature
                       FROM payment_signed_evidence_v2
