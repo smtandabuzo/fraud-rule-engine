@@ -228,6 +228,140 @@ public final class JdbcPaymentRecoveryRepository {
         }
     }
 
+
+    /**
+     * An inspection observation provided by a trusted caller. This repository checks
+     * correlation and lease ownership, NOT source authenticity: an authenticated
+     * source adapter and a signed/verifiable evidence contract remain future work.
+     * The digest is a reference to evidence provenance, not raw payment data.
+     */
+    public record ReconciliationEvidence(String sourceSystem, String sourceReference,
+                                         String requestFingerprint, String evidenceDigest,
+                                         SyntheticPaymentLifecycle.Authorization observedOutcome) {
+        public ReconciliationEvidence {
+            if (sourceSystem == null || !sourceSystem.matches("[A-Z][A-Z0-9_]{2,31}")
+                    || sourceReference == null || sourceReference.isBlank()
+                    || sourceReference.length() > 128
+                    || requestFingerprint == null || !requestFingerprint.matches("[0-9a-f]{64}")
+                    || evidenceDigest == null || !evidenceDigest.matches("[0-9a-f]{64}")
+                    || observedOutcome == null
+                    || observedOutcome == SyntheticPaymentLifecycle.Authorization.PENDING)
+                throw new IllegalArgumentException("Invalid synthetic inspection evidence");
+        }
+    }
+
+    public enum EvidenceWrite { RECORDED, IDENTICAL_REPLAY }
+
+    public static final class ConflictingReconciliationEvidenceException extends RuntimeException {
+        public ConflictingReconciliationEvidenceException() {
+            super("Conflicting or uncorrelated reconciliation evidence");
+        }
+    }
+
+    /**
+     * Append the first candidate observation, or accept only an exact replay.
+     * Work lease row is locked across correlation, insert and comparison to prevent
+     * stale/competing inspectors from writing. Does NOT update payment lifecycle.
+     */
+    public EvidenceWrite recordAuthorizationEvidence(Claim claim, ReconciliationEvidence evidence)
+            throws SQLException {
+        Objects.requireNonNull(claim);
+        Objects.requireNonNull(evidence);
+        if (claim.phase()!=Phase.AUTHORIZATION)
+            throw new IllegalArgumentException("Only authorization inspection is supported");
+        try(var c=dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try {
+                try(var guard=c.prepareStatement("""
+                        SELECT p.request_fingerprint
+                          FROM payment_recovery_work w JOIN payment_lifecycle p
+                            ON p.payment_id=w.payment_id
+                         WHERE w.payment_id=? AND w.phase='AUTHORIZATION'
+                           AND w.status='LEASED' AND w.lease_token=?
+                           AND w.lease_until > clock_timestamp()
+                           AND (w.processing_token IS NULL OR w.processing_until <= clock_timestamp())
+                           AND p.authorization_status IN ('PENDING','UNKNOWN')
+                           AND p.issuer_response_code IS NULL
+                         FOR UPDATE OF w
+                        """)) {
+                    guard.setObject(1,claim.paymentId());
+                    guard.setObject(2,claim.token());
+                    try(var rs=guard.executeQuery()) {
+                        if (!rs.next()) throw new StaleRecoveryEvidenceLeaseException();
+                        if (!evidence.requestFingerprint().equals(rs.getString(1)))
+                            throw new ConflictingReconciliationEvidenceException();
+                    }
+                }
+                int inserted;
+                try(var ps=c.prepareStatement("""
+                        INSERT INTO payment_reconciliation_evidence
+                            (payment_id,phase,source_system,source_reference,
+                             request_fingerprint,evidence_digest,observed_outcome)
+                        VALUES (?,'AUTHORIZATION',?,?,?,?,?)
+                        ON CONFLICT (payment_id,phase) DO NOTHING
+                        """)) {
+                    ps.setObject(1,claim.paymentId());
+                    ps.setString(2,evidence.sourceSystem());
+                    ps.setString(3,evidence.sourceReference());
+                    ps.setString(4,evidence.requestFingerprint());
+                    ps.setString(5,evidence.evidenceDigest());
+                    ps.setString(6,evidence.observedOutcome().name());
+                    inserted=ps.executeUpdate();
+                }
+                if(inserted==0) {
+                    try(var ps=c.prepareStatement("""
+                            SELECT source_system,source_reference,request_fingerprint,
+                                   evidence_digest,observed_outcome
+                              FROM payment_reconciliation_evidence
+                             WHERE payment_id=? AND phase='AUTHORIZATION'
+                            """)) {
+                        ps.setObject(1,claim.paymentId());
+                        try(var rs=ps.executeQuery()) {
+                            if (!rs.next()
+                                    || !evidence.sourceSystem().equals(rs.getString(1))
+                                    || !evidence.sourceReference().equals(rs.getString(2))
+                                    || !evidence.requestFingerprint().equals(rs.getString(3))
+                                    || !evidence.evidenceDigest().equals(rs.getString(4))
+                                    || !evidence.observedOutcome().name().equals(rs.getString(5)))
+                                throw new ConflictingReconciliationEvidenceException();
+                        }
+                    }
+                }
+                c.commit();
+                return inserted==1 ? EvidenceWrite.RECORDED : EvidenceWrite.IDENTICAL_REPLAY;
+            } catch(SQLException | RuntimeException ex) {
+                c.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    public static final class StaleRecoveryEvidenceLeaseException extends RuntimeException {
+        public StaleRecoveryEvidenceLeaseException() {
+            super("Recovery evidence lease absent, expired, or payment resolved");
+        }
+    }
+
+    /** Read the recorded candidate without exposing payment/customer attributes. */
+    public Optional<ReconciliationEvidence> findAuthorizationEvidence(UUID paymentId)
+            throws SQLException {
+        Objects.requireNonNull(paymentId);
+        try(var c=dataSource.getConnection();var ps=c.prepareStatement("""
+                SELECT source_system,source_reference,request_fingerprint,
+                       evidence_digest,observed_outcome
+                  FROM payment_reconciliation_evidence
+                 WHERE payment_id=? AND phase='AUTHORIZATION'
+                """)) {
+            ps.setObject(1,paymentId);
+            try(var rs=ps.executeQuery()) {
+                return rs.next() ? Optional.of(new ReconciliationEvidence(
+                        rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
+                        SyntheticPaymentLifecycle.Authorization.valueOf(rs.getString(5))))
+                        : Optional.empty();
+            }
+        }
+    }
+
     /**
      * Inspect recovery work without exposing raw synthetic transaction attributes.
      */
