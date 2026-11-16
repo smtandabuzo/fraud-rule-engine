@@ -444,3 +444,13 @@ New `payment_original_routing` in review-only PostgreSQL DDL captures the indepe
 ## CI verification checkpoint — #628 (2026-11-16)
 
 [CI #628](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43851958058) **SUCCESS** at exact tested source/test SHA `bdce430da6eadd7ad1c28fdfa1fc95f56f7b0f9c`. Completed Java job `133246725701`: `payment-integration-service` **86 tests, 0 failures, 0 errors, 0 skipped**. `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest` **4/4 PASS** (7.898 s). TC-09-009-SIGNED-ISO-V2-OK/-MISMATCH/-TAMPER/-MISSING are **CI-VERIFIED** for opt-in V2 HMAC-bound original synthetic transaction/routing correlation, cross-payment and tamper rejection, missing-route fail-closed behavior, replay, and no financial lifecycle mutation. Earlier CI PENDING label for these tests is superseded. Production issuer authentication, complete durable signed envelope, atomic evidence/correlation snapshot, and global entrypoint enforcement remain unverified.
+
+
+## TC-09-009-SIGNED-ISO-V2-ATOMIC — one transaction for correlation and evidence insert (CI PENDING)
+
+| Case | Executable method | Expected |
+| --- | --- | --- |
+| TC-09-009-V2-ATOMIC-LEASE | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009AtomicV2RejectsExpiredRecoveryLeaseWithoutWriting` | Expired/stolen recovery claim cannot insert evidence; fresh lease succeeds. |
+| TC-09-009-V2-ATOMIC-ROUTE | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009AtomicV2RejectsPreviouslyChangedRoute` | After a privileged SQL route change is committed, a previously valid signed original route cannot be used to insert evidence and payment remains PENDING. |
+
+`VerifiedAuthorizationEvidenceGateway.verifyAndRecordCorrelated` now delegates to package-internal `JdbcPaymentRecoveryRepository.recordCorrelatedAuthorizationEvidence`. One PostgreSQL transaction checks the active lease, locks recovery work + original payment (`FOR UPDATE OF w,p`), compares immutable ISO identity, locks and rechecks original routing (`FOR UPDATE`), then inserts or verifies immutable evidence before commit. The pre-existing V1 synthetic path and same-package trusted writer remain separate. This reduces the previous read/write TOCTOU window **against concurrent ordinary SQL writers**. The tests exercise lease fencing and a route change committed **before** correlation; they do **not yet prove blocking under an actively concurrent route writer**. No production DB lock topology review, signed-envelope audit persistence, real authenticated issuer source or automatic financial reconciliation. Two new tests on SHA `a0e22d28b08f00d1b87ec7d6619c1709d08c567b`; expected **88 payment tests**, baseline CI #628 **86**. CI PENDING.
