@@ -171,4 +171,55 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
             assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isEmpty());
         }
     }
+    @Test void tc09009AtomicV2RejectsExpiredRecoveryLeaseWithoutWriting() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var expired=recovery.claimNext(Duration.ofMillis(150)).orElseThrow();
+            Thread.sleep(220);
+            var fresh=recovery.claimNext(Duration.ofSeconds(5)).orElseThrow();
+            var signed=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var gateway=strict(ds,recovery);
+            assertThrows(JdbcPaymentRecoveryRepository.StaleRecoveryEvidenceLeaseException.class,
+                    ()->gateway.verifyAndRecordCorrelated(expired,signed));
+            assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isEmpty());
+            assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.RECORDED,
+                    gateway.verifyAndRecordCorrelated(fresh,signed));
+        }
+    }
+
+    @Test void tc09009AtomicV2LocksRoutingUntilCommitAndRejectsChangedRoute()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(5)).orElseThrow();
+            var observation=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            // Mutate the route in a separate committed transaction to model an
+            // unauthorized/privileged DB writer. A stale signed original must fail.
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                    UPDATE payment_original_routing SET acquiring_institution='OTHERACQ'
+                     WHERE payment_id=?
+                    """)) {
+                ps.setObject(1,command().paymentId());
+                assertEquals(1,ps.executeUpdate());
+            }
+            assertThrows(JdbcPaymentRecoveryRepository.ConflictingReconciliationEvidenceException.class,
+                    ()->strict(ds,recovery).verifyAndRecordCorrelated(claim,observation));
+            assertTrue(recovery.findAuthorizationEvidence(command().paymentId()).isEmpty());
+            var recorded=new JdbcPaymentLifecycleRepository(ds)
+                    .findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,
+                    recorded.payment().authorization());
+            assertNull(recorded.issuerResponseCode());
+        }
+    }
+
 }
