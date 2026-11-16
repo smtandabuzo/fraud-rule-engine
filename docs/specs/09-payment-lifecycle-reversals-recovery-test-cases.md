@@ -530,3 +530,7 @@ Strict decoder accepts exactly 23 length-prefixed UTF-8 fields of the versioned 
 | TC-09-009-V2-AUDIT-MALFORMED | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009V2AuditMalformedRetainedPayloadFailsClosed` | Retained V2 canonical bytes corrupted under valid database byte-length constraints cause historical verification to return false, without any authorization state mutation. |
 
 Additional targeted regression after retained-state checks: **95 expected payment-module tests**, CI unverified at code/test SHA `5b135ff`. `fa374b4` also makes malformed repository material fail closed when read instead of propagating a runtime validation error. Actual successful test count must be verified from a matching CI run.
+
+| TC-09-009-V2-TIMESTAMP-PRECISION | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009V2RejectsSubMicrosecondObservationTime` | V2 signed evidence rejects timestamps finer than PostgreSQL microsecond precision before signing/persistence; accepts an exact six-digit fractional timestamp without rounding. |
+
+Added Java-only precision regression at SHA `969ad6c` following validation SHA `05c3e06`. **Expected 96 payment tests**, not CI-verified; no successful execution is claimed.
