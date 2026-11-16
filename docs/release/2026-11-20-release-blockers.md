@@ -84,3 +84,14 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - `ab472ac`: added release regression cases for repeated TCP submissions through the running bounded server and rejection after shutdown, plus null-adapter configuration guard. **Expected payment-module test count: 103**, not yet verified by CI.
 - This is a **bounded local demonstration server**, not an external service bootstrap: no production network listener, TLS/mTLS, end-to-end authenticated Spec 06 ATM fraud adapter, configuration/health endpoint, or service lifecycle automation. No live payment network or cash dispensing is claimed.
 - The only verified payment baseline remains [CI #660](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43890741365) at `cd95bbd`, **101/101**. Following code changes `f969c79` and `ab472ac` require a new matching CI result; do not count them as verified until logs confirm.
+
+
+## First local payment smoke harness — opt-in, CI pending
+
+- GitHub CI #662 (run 43894852111, source `ab472ac`) **verified success**: Java job `133395656878` passed; payment module **103 tests, 0 failures, 0 errors, 0 skips**; full Maven reactor BUILD SUCCESS. Frontend and Terraform jobs skipped by selective CI.
+- `542004c`: fixed transaction-service Dockerfile to copy the explicitly classified Spring Boot `*-exec.jar` rather than ambiguous `*.jar` after #659 packaging correction.
+- `ea7c99b`: committed `SyntheticAtmLocalDemoMain` for an opt-in local smoke test using a real PostgreSQL DataSource, an in-process bounded loopback server and ISO `0200/0210`. The fraud verdict is an **explicitly injected synthetic fixture**, not connected to a live authenticated fraud engine.
+- `3a9300a`: separate opt-in `docker-compose.payment-demo.yml` for disposable PostgreSQL on loopback port 5434, with first-boot schema initialization and isolated named volume. Does not mutate merchant or Keycloak Compose stack.
+- `48f8442`: exact local build/start/run guide `docs/release/2026-11-20-local-smoke-runbook.md`. Requires the owner's selected Podman Desktop Docker-compatible context. No containers launched by these commits.
+- `c4103b4`: pin listener bind to 127.0.0.1 to match the client consistently across IPv4/IPv6 host defaults.
+- **New smoke harness and Docker change are unverified;** CI #662 verifies only preceding code through `ab472ac`. Run a matching CI build and local smoke before promoting any local/staging acceptance. **REL-P0-06 is still OPEN.** No production-grade readiness, live fraud integration or banking financial effect is claimed.
