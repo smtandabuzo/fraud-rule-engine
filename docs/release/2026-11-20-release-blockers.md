@@ -122,3 +122,11 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - **No local container commands were executed by the connected GitHub tool.** Docker/Podman build, real database startup and smoke output remain unverified. This is a controlled demo fixture, not a continuously running payment service, live authenticated ATM fraud integration, or staging deployment.
 - [CI #676](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43902127755) ran against code SHA `c977590`; Java job **in progress** at last inspection. Docs-only `da575e5` does not re-trigger CI. Do not claim a pass until exact job conclusion and Maven results are read.
 - **REL-P0-06 deployment gate still OPEN.** Actual next step: run Compose on the owner's existing Podman context, inspect the smoke container exit code and durable PostgreSQL state, and capture sanitized evidence. Then replace injected verdict with running authenticated ATM fraud boundary.
+
+
+## CI #676 — 105-payment-test verification
+
+- [CI #676](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43902127755) at source commit `c97759006e9c6668e400982205eefee5f10effa2`: **SUCCESS**, Java job `133421374462` completed successfully; Maven reactor **BUILD SUCCESS**.
+- Payment module **105 tests, 0 failures, 0 errors, 0 skips**. Specifically `SyntheticAtmLocalDemoMainIntegrationTest`: **2 tests, 0 failures/errors/skips** on disposable PostgreSQL. This verifies the fixture-based Java smoke implementation under CI.
+- Frontend and Terraform jobs were skipped under selective CI. Local Docker/Podman Compose smoke image and startup were **not** executed by the Java CI job, so they remain **UNVERIFIED**; the earlier local `no such service: payment-demo-smoke` indicates the user must first check out the matching updated branch/Compose file.
+- Post-tested changes `da575e5` (runbook) and `1ecd8ea` (release docs) do not alter tested Java code. Do not infer a live ATM fraud adapter, Keycloak validation, durable reversal execution, staging environment, or production deployment from this run.
