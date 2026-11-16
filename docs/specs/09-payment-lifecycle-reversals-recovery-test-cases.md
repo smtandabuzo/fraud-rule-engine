@@ -212,3 +212,13 @@ New `JdbcPaymentRecoveryRepository.registerOrphanedAuthorizations(Duration minim
 ## Verification checkpoint — CI #585
 
 [CI #585](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43757152477) **SUCCESS** at exact code SHA `ff08ac701fc171a06fa47e28a5a8d5de3ba8cd86`: **46 payment-integration-service tests executed, 0 failures, 0 errors, 0 skips**. `JdbcPaymentRecoveryRepositoryIntegrationTest` executed **7/7**, including TC-09-009-ORPHAN-AGE, TC-09-009-ORPHAN-SAFE and TC-09-009-ORPHAN-RACE. These three cases are now **CI-VERIFIED within the bounded, inspection-only PostgreSQL backfill scope**. Earlier `CI PENDING` markings are superseded here. JVM crash/restart, authoritative reconciliation, full writer fencing and dispense/reversal recovery remain OPEN.
+
+
+## TC-09-009-FENCED-WRITE — recovery-owned uncertainty CAS (CI PENDING)
+
+| Test ID | Requirement | Executable test | Expected |
+| --- | --- | --- | --- |
+| TC-09-009-FENCE-WRITE | LIFE-09-09 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09009RecoveryLeaseFencesUnknownWriteAfterReclaim` | Expired/replaced token cannot change PENDING; current authorization lease alone may record UNKNOWN once; stale version is rejected. |
+| TC-09-009-FENCE-ISSUER | LIFE-09-04/09 | `JdbcPaymentLifecycleRepositoryIntegrationTest.tc09009RecoveryLeaseCannotOverwriteCommittedIssuerOutcome` | Even a previously valid authorization recovery token cannot overwrite committed 00/APPROVED. |
+
+Implementation: `markAuthorizationUnknownWithRecoveryLease` locks the matching recovery row with `FOR UPDATE`, checks its token, phase, status and database-clock expiry; then updates only PENDING/no-issuer-code to UNKNOWN with version CAS in the **same JDBC transaction**, checking lease validity again. No approval, issuer replay, external call, dispense or reversal is permitted. The ordinary `saveTransition` and `saveIssuerDecision` APIs remain separate **unfenced live-processing paths**. This slice does **not** establish global lifecycle-writer fencing or reconciliation authority. Expected payment-module count: **48** if both new tests execute. **CI PENDING.**
