@@ -66,3 +66,14 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - Root cause: `transaction-service` attaches Spring Boot `repackage` to its main artifact, replacing the ordinary JAR with executable `BOOT-INF/classes` layout. The newly introduced Maven dependency from the payment module cannot compile against BOOT-INF nested classes as normal classpath packages.
 - Targeted corrective commit `cd95bbd` changes `transaction-service/pom.xml` to assign the Spring Boot executable artifact classifier `exec`, retaining the ordinary main JAR as the payment module's dependency. No functional fraud/payment contract or tests were altered.
 - **FIX CI PENDING:** Need an exact matching Java job showing payment compilation success, expected 101 tests actually executed (including three TCP/PostgreSQL integration cases), and a complete Maven reactor pass. Do not claim #659 passed. Preserve the runnable executable `transaction-service-1.0.0-exec.jar` as a separately classified output; revisit any deployment scripts referencing the former unclassified executable JAR before release.
+
+
+## CI #660 — 101/101 payment module verified
+
+- [Run #660](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43890741365) CI executed **SUCCESS** at exact code SHA `cd95bbd073080d16cbbcab4822f465d93f54aa89`. GitHub Java job `133381058587` concluded **success**.
+- `mvn verify` succeeded across the reactor, including `payment-integration-service`; Maven log: **101 tests, 0 failures, 0 errors, 0 skipped** in payment module. No inference from a mere run-completed status.
+- `SyntheticAtmPaymentLoopbackListenerIntegrationTest`: **3 tests, 0 failures/errors/skips** on real framed TCP + PostgreSQL/Testcontainers, covering committed approval/replay without duplicate fraud/issuer work; fraud-blocked decline without issuer; missing or unavailable terminal context unresolved.
+- The `transaction-service` Spring Boot executable classifier fix (`cd95bbd`) resolved CI #659's missing ISO codec dependency. Full reactor reported **BUILD SUCCESS**.
+- Terraform and frontend jobs skipped because selective CI determined no relevant changes; **not verified by #660**.
+- **Release P0-01 Java build + payment test gate now VERIFIED at `cd95bbd`.** P0-03 is **PARTIAL**, not complete: adapter is loopback one-client fixture, not a running authenticated service with live Spec 06 channel-aware ATM assessment. P0-04 reversals, P0-05 security, P0-06 deploy/restart and P0-07 end-to-end auth remain open.
+- Retain precise SHA in release evidence; documentation-only commits subsequent to the tested code do not constitute new test evidence.
