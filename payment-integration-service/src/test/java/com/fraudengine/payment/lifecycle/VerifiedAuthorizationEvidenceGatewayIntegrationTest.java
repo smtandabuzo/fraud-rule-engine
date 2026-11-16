@@ -159,4 +159,20 @@ class VerifiedAuthorizationEvidenceGatewayIntegrationTest {
                     gateway.verifyAndRecord(live,signed));
         }
     }
+    @Test void tc09009UnverifiedEvidencePersistenceIsNotPublicApi() throws Exception {
+        var method=JdbcPaymentRecoveryRepository.class.getDeclaredMethod(
+                "recordAuthorizationEvidence",
+                JdbcPaymentRecoveryRepository.Claim.class,
+                JdbcPaymentRecoveryRepository.ReconciliationEvidence.class);
+        assertFalse(java.lang.reflect.Modifier.isPublic(method.getModifiers()),
+                "External adapters must not directly invoke raw evidence persistence");
+        assertFalse(java.lang.reflect.Modifier.isProtected(method.getModifiers()));
+        assertTrue(java.lang.reflect.Modifier.isPublic(
+                VerifiedAuthorizationEvidenceGateway.class.getMethod(
+                        "verifyAndRecord",
+                        JdbcPaymentRecoveryRepository.Claim.class,
+                        VerifiedAuthorizationEvidenceGateway.SignedObservation.class)
+                        .getModifiers()),"Verified source gateway remains the public entrypoint");
+    }
+
 }
