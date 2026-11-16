@@ -82,6 +82,9 @@ public final class JdbcPaymentLifecycleRepository {
                   AND original_de7=? AND amount_minor=? AND currency_code=? AND processing_code=?
                   AND authorization_status=? AND dispense_status=? AND reversal_status=?
                   AND issuer_response_code IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM payment_recovery_work w
+                                   WHERE w.payment_id=payment_lifecycle.payment_id
+                                     AND w.processing_started=TRUE)
                 """;
         try (Connection c=dataSource.getConnection();
              PreparedStatement ps=c.prepareStatement(sql)) {
@@ -102,6 +105,97 @@ public final class JdbcPaymentLifecycleRepository {
             ps.setString(15, before.reversal().name());
             if (ps.executeUpdate()!=1) throw new StalePaymentVersionException();
             return new RecordedAuthorization(after, decision.responseCode());
+        }
+    }
+
+
+    /**
+     * Original synthetic issuer completion guarded by an active single-use processing
+     * token. Recovery and issuer completion serialize on the same work-row lock.
+     * This method does not invoke an issuer or authorize retrying any external effect.
+     */
+    public RecordedAuthorization saveIssuerDecisionWithProcessingClaim(
+            SyntheticPaymentLifecycle before,
+            SyntheticIssuerAuthorization.Decision decision,
+            JdbcPaymentRecoveryRepository.ProcessingClaim claim) throws SQLException {
+        Objects.requireNonNull(before);
+        Objects.requireNonNull(decision);
+        Objects.requireNonNull(claim);
+        if (!before.paymentId().equals(claim.paymentId()))
+            throw new IllegalArgumentException("Processing claim belongs to another payment");
+        var after = before.resolveAuthorization(decision.authorization());
+        if (!permittedTransition(before, after).equals(after))
+            throw new IllegalArgumentException("Illegal issuer transition");
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try {
+                try (PreparedStatement guard = c.prepareStatement("""
+                        SELECT 1 FROM payment_recovery_work
+                         WHERE payment_id=? AND phase='AUTHORIZATION' AND status='READY'
+                           AND processing_started=TRUE AND processing_token=?
+                           AND processing_until > clock_timestamp()
+                         FOR UPDATE
+                        """)) {
+                    guard.setObject(1, before.paymentId());
+                    guard.setObject(2, claim.token());
+                    try (ResultSet rs = guard.executeQuery()) {
+                        if (!rs.next()) throw new StaleProcessingClaimException();
+                    }
+                }
+                try (PreparedStatement ps = c.prepareStatement("""
+                        UPDATE payment_lifecycle SET authorization_status=?,issuer_response_code=?,
+                            version=?,updated_at=now()
+                         WHERE payment_id=? AND version=? AND terminal_id=? AND rrn=? AND stan=?
+                           AND original_de7=? AND amount_minor=? AND currency_code=? AND processing_code=?
+                           AND authorization_status=? AND dispense_status=? AND reversal_status=?
+                           AND issuer_response_code IS NULL
+                           AND EXISTS (SELECT 1 FROM payment_recovery_work w
+                                       WHERE w.payment_id=payment_lifecycle.payment_id
+                                         AND w.phase='AUTHORIZATION' AND w.status='READY'
+                                         AND w.processing_started=TRUE AND w.processing_token=?
+                                         AND w.processing_until > clock_timestamp())
+                        """)) {
+                    ps.setString(1, after.authorization().name());
+                    ps.setString(2, decision.responseCode());
+                    ps.setLong(3, after.version());
+                    ps.setObject(4, before.paymentId());
+                    ps.setLong(5, before.version());
+                    ps.setString(6, before.terminalId());
+                    ps.setString(7, before.rrn());
+                    ps.setInt(8, before.stan());
+                    ps.setString(9, before.originalTransmissionTimestamp());
+                    ps.setLong(10, before.amountMinorUnits());
+                    ps.setString(11, before.currency());
+                    ps.setString(12, before.processingCode());
+                    ps.setString(13, before.authorization().name());
+                    ps.setString(14, before.dispense().name());
+                    ps.setString(15, before.reversal().name());
+                    ps.setObject(16, claim.token());
+                    if (ps.executeUpdate()!=1) throw new StaleProcessingClaimException();
+                }
+                // Clear lease only after the committed issuer record is ready,
+                // in the same transaction, retaining processing_started=TRUE.
+                try (PreparedStatement release = c.prepareStatement("""
+                        UPDATE payment_recovery_work SET processing_token=NULL,
+                            processing_until=NULL,updated_at=now()
+                         WHERE payment_id=? AND processing_token=?
+                        """)) {
+                    release.setObject(1, claim.paymentId());
+                    release.setObject(2, claim.token());
+                    if (release.executeUpdate()!=1) throw new StaleProcessingClaimException();
+                }
+                c.commit();
+                return new RecordedAuthorization(after, decision.responseCode());
+            } catch (SQLException | RuntimeException ex) {
+                c.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    public static final class StaleProcessingClaimException extends RuntimeException {
+        public StaleProcessingClaimException() {
+            super("Original processing claim expired, replaced, or payment already resolved");
         }
     }
 
