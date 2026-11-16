@@ -1,0 +1,22 @@
+# Disposable local-only Java smoke runner, using the same Confluent artifact
+# bootstrap strategy as the existing fraud/transaction Dockerfiles.
+# This image is NOT a production payment service or authenticated API.
+FROM confluentinc/cp-schema-registry:7.8.0 AS confluent-jars
+
+FROM maven:3.9-eclipse-temurin-25
+WORKDIR /workspace
+
+COPY --from=confluent-jars /usr/share/java/schema-registry /tmp/confluent-jars
+RUN for artifact in kafka-avro-serializer kafka-schema-serializer \
+                    kafka-schema-registry-client common-utils common-config; do \
+      jar=$(find /tmp/confluent-jars -name "${artifact}-7.8.0.jar" 2>/dev/null | head -1); \
+      if [ -n "$jar" ]; then \
+        mvn install:install-file -q \
+          -DgroupId=io.confluent -DartifactId="$artifact" \
+          -Dversion=7.8.0 -Dpackaging=jar -DgeneratePom=true \
+          -Dfile="$jar"; \
+      fi; \
+    done
+
+# Repo source is mounted read/write for Maven's test targets only. No runtime
+# socket publishes a host port; payment DB is isolated on the Compose network.
