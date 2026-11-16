@@ -252,3 +252,8 @@ These **ordered-race PostgreSQL regression cases** verify two competing commit o
 | TC-09-009-PROCESSING-EXPIRED | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009ExpiredProcessingReservationPermitsInspectionButNotProcessingTakeover` | Expiry permits inspection but **never a second automatic processing reservation** or external replay; reviewer records UNKNOWN evidence without changing lifecycle status. |
 
 Proposed test DDL adds `processing_token`/`processing_until` to the existing recovery-work row. `reserveOriginalProcessing` is restricted to initial PENDING/version 0 records, requires READY recovery work, and never reassigns even expired token. `claimNext` excludes a current processing reservation; recovery-owned UNKNOWN mutation now rechecks processing expiry under row lock. This is a **foundation-only processing reservation**, not yet wired into the synchronous orchestrator's fraud/issuer execution or global issuer writers. No automatic retry of any external effect. Expected suite **52** tests if CI executes both. **CI PENDING.**
+
+
+### TC-09-009-PROCESSING one-time reservation correction (CI PENDING)
+
+A first implementation permitted re-reservation after explicit release because clearing `processing_token` restored the original WHERE condition. Corrected proposed DDL with durable `processing_started` (default FALSE) and made initial claim set it TRUE atomically. Release clears only token/expiry, **never the started marker**. TC-09-009-PROCESSING-ACTIVE now asserts a second claim after release is denied. Latest corrected source SHA `ece7213059dd9835193faa2c582a311d26fc2496`; do not use an earlier CI #591 verdict as proof of this correction. Expected payment tests remain **52**. CI PENDING.
