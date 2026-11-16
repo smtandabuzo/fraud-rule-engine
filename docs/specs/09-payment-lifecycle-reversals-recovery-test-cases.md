@@ -507,3 +507,12 @@ Test-only corrective commit `f931c40eca616e5a5f318fb789d958c7e8cbc2b5` replaces 
 New review/test-only `payment_signed_evidence_v2` is append-only from supported Java path, with `(payment_id,phase)` PK/FK to the existing inspection evidence. The V2 gateway verifies HMAC/key/time/claim then writes the **exact** canonical synthetic identity payload, HMAC, key ID and observation time **in the same transaction** as the immutable evidence row. Identical V2 audit replay is byte-for-byte; re-signing altered material causes rollback. Historical re-verification recomputes HMAC from stored bytes using an independently retained/resolved key version **without imposing the original five-minute freshness window**. This detects tampering of stored payload/signature **when signing keys remain trusted**, but does not interpret stored bytes to re-check semantic payment state, establish issuer truth, detect collusion/privileged edits backed by stolen keys, or guarantee production write protection. No raw ISO 8583 packets or cardholder data are stored.
 
 Last verified **CI #636 89/89**; new tests at code/test SHA `c16de264455a66a918416c663924932ae167595f`, expected **92** payment tests. **CI PENDING**. Deployment/role hardening and key rotation/retention are not implemented.
+
+
+## CI #640 compilation failure and corrective fix (2026-11-16; CI PENDING)
+
+[CI #640](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43870399626) **FAILED during Java compilation** at source/test SHA `c16de264455a66a918416c663924932ae167595f`; its payment integration tests **did not run**. Compiler errors:
+- `JdbcPaymentRecoveryRepository.java:303`: undefined `audit` referenced in the V1 `recordAuthorizationEvidence` path; the V2 audit insert had been placed in the wrong method.
+- `VerifiedAuthorizationEvidenceGateway.java:153`: invalid `paymentId()` invocation on UUID parameter in historical audit lookup.
+
+Corrected with code SHAs `9b3b929444d2e2aad8952e8018bd97c00983468d` (V1 retains existing evidence-only commit; V2 atomic method performs evidence + V2 audit insertion together) and `a6f9916c1863ffa293a642164411219f24b87be5` (pass UUID directly into `findSignedAuthorizationAudit`). These are compilation/scoping fixes, **not verified test passes**; expect 92 payment tests if compilation succeeds. Last confirmed green remains CI #636 (89/89). Re-verification **CI PENDING**.
