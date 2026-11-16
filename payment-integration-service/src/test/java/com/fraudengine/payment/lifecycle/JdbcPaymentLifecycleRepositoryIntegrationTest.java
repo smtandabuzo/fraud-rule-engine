@@ -261,4 +261,32 @@ class JdbcPaymentLifecycleRepositoryIntegrationTest {
         }
     }
 
+    @Test void tc09009GenericTransitionCannotBypassStartedProcessingOwnership() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); initialize(pg);
+            var pending=payment(UUID.randomUUID());
+            var lifecycle=repository(pg);
+            lifecycle.createOrReplay(pending,FINGERPRINT);
+            var ds=new PGSimpleDataSource();
+            ds.setURL(pg.getJdbcUrl());
+            ds.setUser(pg.getUsername());
+            ds.setPassword(pg.getPassword());
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var owner=recovery.reserveOriginalProcessing(
+                    pending.paymentId(),java.time.Duration.ofSeconds(3)).orElseThrow();
+            assertThrows(JdbcPaymentLifecycleRepository.StalePaymentVersionException.class,
+                    ()->lifecycle.saveTransition(pending,
+                            pending.resolveAuthorization(SyntheticPaymentLifecycle.Authorization.APPROVED)));
+            assertTrue(recovery.releaseOriginalProcessing(owner));
+            assertThrows(JdbcPaymentLifecycleRepository.StalePaymentVersionException.class,
+                    ()->lifecycle.saveTransition(pending,
+                            pending.resolveAuthorization(SyntheticPaymentLifecycle.Authorization.DECLINED)),
+                    "Released reservation cannot reopen generic authorization writer");
+            assertEquals(pending,lifecycle.findById(pending.paymentId()).orElseThrow());
+            assertNull(lifecycle.findRecordedAuthorization(pending.paymentId())
+                    .orElseThrow().issuerResponseCode());
+        }
+    }
+
 }
