@@ -130,3 +130,11 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - Payment module **105 tests, 0 failures, 0 errors, 0 skips**. Specifically `SyntheticAtmLocalDemoMainIntegrationTest`: **2 tests, 0 failures/errors/skips** on disposable PostgreSQL. This verifies the fixture-based Java smoke implementation under CI.
 - Frontend and Terraform jobs were skipped under selective CI. Local Docker/Podman Compose smoke image and startup were **not** executed by the Java CI job, so they remain **UNVERIFIED**; the earlier local `no such service: payment-demo-smoke` indicates the user must first check out the matching updated branch/Compose file.
 - Post-tested changes `da575e5` (runbook) and `1ecd8ea` (release docs) do not alter tested Java code. Do not infer a live ATM fraud adapter, Keycloak validation, durable reversal execution, staging environment, or production deployment from this run.
+
+
+## Containerized smoke green — user report, run link pending
+
+- **User reports** the `Payment Demo Smoke (Compose)` workflow is green on 16 November 2026 after enabling the Spec 09 branch trigger. This is a user-provided status, not an independently retrieved GitHub run; no run ID, exact tested commit SHA, step logs or assertion summaries were available from the connected GitHub API at this checkpoint. **Do not record as independently CI-VERIFIED** until the precise run link is inspected.
+- The isolated workflow is designed to validate password-authenticated disposable PostgreSQL, actual framed `0200/0210`, persisted approval (`00`), idempotent replay, fraud fixture blocked (`05`) and unavailable (`91`). These are **injected synthetic fraud fixtures**, not live ATM fraud-service assessments.
+- Separate local Podman outcome and existing Keycloak administration authentication are **not demonstrated by a green GitHub Actions run**.
+- Next release P0: continuously running, bounded payment process with reliable start/shutdown/health plus an authenticated ATM fraud adapter; preserve distinct merchant UI/Keycloak boundary. Only then configure private AWS staging with protected credentials, immutable image version, deploy/restart verification and post-deploy smoke. No AWS deployment has occurred.
