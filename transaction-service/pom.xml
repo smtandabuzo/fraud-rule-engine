@@ -105,6 +105,11 @@
                         <goals>
                             <goal>repackage</goal>
                         </goals>
+                        <configuration>
+                            <!-- Keep the plain Maven JAR for payment-integration-service's
+                                 direct dependency on the synthetic ATM codec. -->
+                            <classifier>exec</classifier>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>
