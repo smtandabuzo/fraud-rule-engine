@@ -257,3 +257,8 @@ Proposed test DDL adds `processing_token`/`processing_until` to the existing rec
 ### TC-09-009-PROCESSING one-time reservation correction (CI PENDING)
 
 A first implementation permitted re-reservation after explicit release because clearing `processing_token` restored the original WHERE condition. Corrected proposed DDL with durable `processing_started` (default FALSE) and made initial claim set it TRUE atomically. Release clears only token/expiry, **never the started marker**. TC-09-009-PROCESSING-ACTIVE now asserts a second claim after release is denied. Latest corrected source SHA `ece7213059dd9835193faa2c582a311d26fc2496`; do not use an earlier CI #591 verdict as proof of this correction. Expected payment tests remain **52**. CI PENDING.
+
+
+## CI verification checkpoint — #593 (2026-11-16)
+
+[CI #593](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43825923063) **SUCCESS** for exact corrected code/test commit `ece7213059dd9835193faa2c582a311d26fc2496`. Completed Java job `133159787730` Maven logs show **52 payment-integration-service tests, 0 failures, 0 errors, 0 skips**; `JdbcPaymentRecoveryRepositoryIntegrationTest` **9/9**. TC-09-009-PROCESSING-ACTIVE and TC-09-009-PROCESSING-EXPIRED are **CI-VERIFIED**, including regression protection preventing reservation reacquisition after release via `processing_started`. Unrelated frontend/Terraform jobs were selectively skipped. Historical CI PENDING entries are superseded for this tested scope. The original fraud/issuer orchestrator is not yet wired to acquire the processing claim; the live issuer-write token guard and true distributed takeover/reconciliation remain OPEN.
