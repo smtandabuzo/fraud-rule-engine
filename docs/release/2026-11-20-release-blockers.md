@@ -49,3 +49,12 @@ If release-blocking integration, security, runtime or correctness checks remain 
 ## Audit outcome and next action
 
 First engineering action: obtain a real full-build CI result for the branch source SHA (a completed job and Maven/Surefire reports), ensure branch CI filter reaches release/main, and then implement the shortest working ATM-to-payment slice. Confirm actual merchant extraction boundaries before changing fraud service contracts. No additional optional evidence/HMAC tests until these gates are satisfied.
+
+## P0 integration increment — Monday 16 November (CI PENDING)
+
+- Added Maven dependency from `payment-integration-service` to existing `transaction-service` to reuse the validated synthetic ATM codec/framing, commit `4aacee4` (no second parser).
+- Added loopback-only, single-connection `SyntheticAtmPaymentLoopbackListener` translating strictly validated `0200` to `SyntheticPaymentCommand`, calling the **owned, route-aware** synthetic fraud/issuer orchestrator, and returning correlated `0210` only after persisted issuer outcome. Fraud decline => synthetic `05`, issuer success `00`, insufficient-funds `51`, missing trusted context/UNKNOWN/errors => `91`. No real issuer or funds operations. Code commit `3523bd8`.
+- Added three PostgreSQL/Testcontainers **real loopback TCP** integration cases for committed approval + replay without repeated fraud/issuer, fraud BLOCKED decline without issuer, and unavailable/missing trusted terminal never approving; test commit `ab6ce6f`.
+- **CI verification pending.** Previous 98 payment test target rises to an **expected 101 tests**, assuming all three methods execute. No count or success claim until Maven/Surefire jobs are inspected.
+- **Not yet an operational listener:** `handleNext(ServerSocket)` intentionally owns only one connection; startup/shutdown, network authentication, admission limits, service packaging, robust recovery and actual external fraud-service adapter remain P0 outstanding. The injected test fraud verdict is not an authenticated running Spec 06 engine. Payment service still lacks runtime deployment wiring. Do not mark REL-P0-03 complete yet.
+- Stop new optional signed-evidence edge cases. Next action: verify exact-head CI and add actual runtime bootstrap with bounded service admission, then connect authenticated ATM fraud endpoint before closure.
