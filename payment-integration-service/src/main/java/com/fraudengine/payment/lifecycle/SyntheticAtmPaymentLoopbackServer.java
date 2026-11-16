@@ -40,7 +40,7 @@ public final class SyntheticAtmPaymentLoopbackServer implements AutoCloseable {
         if (port < 0 || port > 65535 || maxWorkers < 1 || maxWorkers > 32)
             throw new IllegalArgumentException("Invalid loopback port or worker count");
         ServerSocket server = new ServerSocket(
-                port, BACKLOG, InetAddress.getLoopbackAddress());
+                port, BACKLOG, InetAddress.getByName("127.0.0.1"));
         ExecutorService pool = Executors.newFixedThreadPool(maxWorkers,
                 Thread.ofVirtual().name("synthetic-atm-loopback-", 0).factory());
         var runtime = new SyntheticAtmPaymentLoopbackServer(server, pool);
