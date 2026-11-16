@@ -36,6 +36,10 @@ public final class JdbcPaymentLifecycleRepository {
             WHERE payment_id=? AND version=? AND terminal_id=? AND rrn=? AND stan=?
               AND original_de7=? AND amount_minor=? AND currency_code=? AND processing_code=?
               AND authorization_status=? AND dispense_status=? AND reversal_status=?
+              AND (? = ? OR NOT EXISTS (
+                    SELECT 1 FROM payment_recovery_work w
+                     WHERE w.payment_id=payment_lifecycle.payment_id
+                       AND w.processing_started=TRUE))
             """;
     private record Stored(SyntheticPaymentLifecycle payment, String fingerprint) {}
     public record RecordedAuthorization(SyntheticPaymentLifecycle payment, String issuerResponseCode) {
@@ -381,6 +385,8 @@ public final class JdbcPaymentLifecycleRepository {
             ps.setString(14,before.authorization().name());
             ps.setString(15,before.dispense().name());
             ps.setString(16,before.reversal().name());
+            ps.setString(17,before.authorization().name());
+            ps.setString(18,after.authorization().name());
             if(ps.executeUpdate()!=1) throw new StalePaymentVersionException();
             return after;
         }
