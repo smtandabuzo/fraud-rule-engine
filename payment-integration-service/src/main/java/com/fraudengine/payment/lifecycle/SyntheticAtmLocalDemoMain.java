@@ -60,9 +60,22 @@ public final class SyntheticAtmLocalDemoMain {
     }
 
     public static void main(String[] ignored) throws Exception {
-        var rrn=scenarioRrn();
-        var expected=expectedCode();
-        var ds=dataSource();
+        run(dataSource(), scenarioVerdict(), scenarioRrn(), expectedCode());
+    }
+
+    /**
+     * Executable local smoke path shared by CLI and disposable PostgreSQL tests.
+     * The verdict is deliberately a synthetic fixture, never a live fraud-service result.
+     * A mismatch fails the command instead of producing misleading success output.
+     */
+    static String run(DataSource ds, SyntheticAtmFraudGate.Verdict verdict,
+                      String rrn, String expected) throws Exception {
+        Objects.requireNonNull(ds);
+        Objects.requireNonNull(verdict);
+        if (rrn == null || !rrn.matches("[A-Z0-9]{12}"))
+            throw new IllegalArgumentException("Invalid synthetic demo RRN");
+        if (expected == null || !expected.matches("00|05|51|91"))
+            throw new IllegalArgumentException("Invalid expected synthetic result");
         // A real connection is required; do not treat the CLI starting as evidence
         // that the schema or server is usable.
         try (var connection=ds.getConnection()) {
@@ -71,7 +84,6 @@ public final class SyntheticAtmLocalDemoMain {
         }
 
         var payments=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
-        var verdict=scenarioVerdict();
         var fraud=new SyntheticPaymentFraudAssessmentService(
                 payments, (assessment,deadline)->verdict,Duration.ofMillis(300));
         var auth=new SyntheticPaymentAuthorizationOrchestrator(
@@ -106,19 +118,33 @@ public final class SyntheticAtmLocalDemoMain {
             var recorded=payments.findRecordedAuthorization(command.paymentId())
                     .orElseThrow(()->new IllegalStateException(
                             "Local demo payment state missing"));
-            System.out.println("mode=SYNTHETIC_LOCAL_FIXTURE only=true"
+            if (!expected.equals(result.responseCode()))
+                throw new IllegalStateException("Synthetic smoke result differs from expected code");
+            // Validate the persisted state in addition to a correlated wire response.
+            // In particular, a fraud decline may never masquerade as issuer 51.
+            var expectedAuthorization = switch (expected) {
+                case "00" -> SyntheticPaymentLifecycle.Authorization.APPROVED;
+                case "05", "51" -> SyntheticPaymentLifecycle.Authorization.DECLINED;
+                default -> SyntheticPaymentLifecycle.Authorization.UNKNOWN;
+            };
+            if (recorded.payment().authorization() != expectedAuthorization)
+                throw new IllegalStateException("Synthetic persisted state differs from expected outcome");
+            if (!Objects.equals(recorded.issuerResponseCode(),
+                    ("00".equals(expected) || "51".equals(expected)) ? expected : null))
+                throw new IllegalStateException("Synthetic persisted issuer response differs from expected outcome");
+            String summary = "mode=SYNTHETIC_LOCAL_FIXTURE only=true"
                     + " response=" + Objects.toString(result.responseCode(),"UNKNOWN")
                     + " clientStatus=" + result.status()
                     + " persistedAuthorization=" + recorded.payment().authorization()
                     + " persistedIssuerCode="
-                    + Objects.toString(recorded.issuerResponseCode(),"NONE"));
-            if (!expected.equals(result.responseCode()))
-                throw new IllegalStateException("Synthetic smoke result differs from expected code");
+                    + Objects.toString(recorded.issuerResponseCode(),"NONE");
+            System.out.println(summary);
             if (result.status()==HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED
                     && (recorded.payment().authorization()
                         != SyntheticPaymentLifecycle.Authorization.APPROVED
                         || !"00".equals(recorded.issuerResponseCode())))
                 throw new IllegalStateException("Synthetic approval not durably recorded");
+            return summary;
         }
     }
 }
