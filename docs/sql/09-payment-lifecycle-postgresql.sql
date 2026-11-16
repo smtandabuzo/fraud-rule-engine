@@ -97,3 +97,26 @@ CREATE TABLE IF NOT EXISTS payment_recovery_work (
 CREATE INDEX IF NOT EXISTS payment_recovery_claim_idx
     ON payment_recovery_work(status, next_check_at, lease_until)
     WHERE status IN ('READY','LEASED');
+
+
+-- LIFE-09-09: inspection evidence, deliberately NOT an authorization decision ledger.
+-- Source trust/authenticity must be established by a future authenticated adapter.
+-- request_fingerprint correlates an observation to the exact stored synthetic command.
+-- One authoritative candidate per payment+phase; conflicting candidates require review.
+-- Review/test DDL only; not deployed.
+CREATE TABLE IF NOT EXISTS payment_reconciliation_evidence (
+    payment_id UUID NOT NULL REFERENCES payment_lifecycle(payment_id),
+    phase VARCHAR(16) NOT NULL CHECK (phase = 'AUTHORIZATION'),
+    source_system VARCHAR(32) NOT NULL
+        CHECK (source_system ~ '^[A-Z][A-Z0-9_]{2,31}$'),
+    source_reference VARCHAR(128) NOT NULL
+        CHECK (length(trim(source_reference)) > 0),
+    request_fingerprint CHAR(64) NOT NULL
+        CHECK (request_fingerprint ~ '^[0-9a-f]{64}$'),
+    evidence_digest CHAR(64) NOT NULL
+        CHECK (evidence_digest ~ '^[0-9a-f]{64}$'),
+    observed_outcome VARCHAR(16) NOT NULL
+        CHECK (observed_outcome IN ('APPROVED','DECLINED','UNKNOWN')),
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (payment_id, phase)
+);
