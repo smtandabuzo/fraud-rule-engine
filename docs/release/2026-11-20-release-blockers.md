@@ -77,3 +77,10 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - Terraform and frontend jobs skipped because selective CI determined no relevant changes; **not verified by #660**.
 - **Release P0-01 Java build + payment test gate now VERIFIED at `cd95bbd`.** P0-03 is **PARTIAL**, not complete: adapter is loopback one-client fixture, not a running authenticated service with live Spec 06 channel-aware ATM assessment. P0-04 reversals, P0-05 security, P0-06 deploy/restart and P0-07 end-to-end auth remain open.
 - Retain precise SHA in release evidence; documentation-only commits subsequent to the tested code do not constitute new test evidence.
+
+## P0 loopback runtime increment — CI pending
+
+- `f969c79`: added `SyntheticAtmPaymentLoopbackServer`, a loopback-only Java runtime wrapper for the verified `0200/0210` adapter. Binds a restricted local `ServerSocket`, limits workers to 1–32 virtual-thread-backed slots, bounds the accept backlog, isolates malformed connections and closes acceptance/workers on shutdown. Each peer read is constrained by the adapter's socket timeout.
+- `ab472ac`: added release regression cases for repeated TCP submissions through the running bounded server and rejection after shutdown, plus null-adapter configuration guard. **Expected payment-module test count: 103**, not yet verified by CI.
+- This is a **bounded local demonstration server**, not an external service bootstrap: no production network listener, TLS/mTLS, end-to-end authenticated Spec 06 ATM fraud adapter, configuration/health endpoint, or service lifecycle automation. No live payment network or cash dispensing is claimed.
+- The only verified payment baseline remains [CI #660](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43890741365) at `cd95bbd`, **101/101**. Following code changes `f969c79` and `ab472ac` require a new matching CI result; do not count them as verified until logs confirm.
