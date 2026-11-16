@@ -117,11 +117,18 @@ public final class VerifiedAuthorizationEvidenceGateway {
         // Verify identity, held routing and recovery lease in ONE JDBC transaction.
         // No separate read-then-write gap: the repository locks work, payment and
         // original route until evidence insertion and commit.
-        return repository.recordCorrelatedAuthorizationEvidence(claim,
-                new JdbcPaymentRecoveryRepository.ReconciliationEvidence(
-                        evidence.sourceSystem(), evidence.sourceReference(),
-                        evidence.requestFingerprint(), evidence.evidenceDigest(),
-                        evidence.observedOutcome()), original);
+        try {
+            return repository.recordCorrelatedAuthorizationEvidence(claim,
+                    new JdbcPaymentRecoveryRepository.ReconciliationEvidence(
+                            evidence.sourceSystem(), evidence.sourceReference(),
+                            evidence.requestFingerprint(), evidence.evidenceDigest(),
+                            evidence.observedOutcome()), original);
+        } catch (JdbcPaymentRecoveryRepository.ConflictingReconciliationEvidenceException ex) {
+            // An authenticated but uncorrelated ISO observation must never be
+            // accepted or exposed as an ordinary persistence conflict. Preserve
+            // StaleRecoveryEvidenceLeaseException for ownership fencing failures.
+            throw new UntrustedObservationException();
+        }
     }
 
     public JdbcPaymentRecoveryRepository.EvidenceWrite verifyAndRecord(
