@@ -38,6 +38,39 @@ public final class SyntheticPaymentFraudAssessmentService {
         }
     }
 
+    /** Processing ownership begins before the injected fraud client is invoked.
+     * A replay is strictly read-only and does not acquire a new claim.
+     * A CONTINUE result retains the same claim for the separate issuer stage.
+     */
+    public record OwnedAssessment(AssessmentResult assessment,
+                                  JdbcPaymentRecoveryRepository.ProcessingClaim claim) {}
+
+    public OwnedAssessment submitAndAssessOwned(
+            SyntheticPaymentCommand command, SyntheticAtmFraudGate.TrustedAtmContext context,
+            JdbcPaymentRecoveryRepository owners, Duration processingLease) throws SQLException {
+        Objects.requireNonNull(command);
+        Objects.requireNonNull(owners);
+        var submission=payments.submit(command);
+        var payment=submission.payment();
+        if(submission.status()==JdbcPaymentLifecycleRepository.CreateStatus.REPLAYED)
+            return new OwnedAssessment(new AssessmentResult(submission.status(),payment,null),null);
+        var claim=owners.reserveOriginalProcessing(payment.paymentId(),processingLease)
+                .orElseThrow(JdbcPaymentLifecycleRepository.StaleProcessingClaimException::new);
+        var assessment=context==null?null:new SyntheticAtmFraudGate.Assessment(command,context);
+        var outcome=SyntheticAtmFraudGate.evaluate(assessment,client,deadline);
+        if(outcome==SyntheticAtmFraudGate.Outcome.DECLINED_BY_FRAUD) {
+            payment=payments.saveFraudOutcomeWithProcessingClaim(payment.paymentId(),payment.version(),
+                    SyntheticPaymentLifecycle.Authorization.DECLINED,claim);
+            return new OwnedAssessment(new AssessmentResult(submission.status(),payment,outcome),null);
+        }
+        if(outcome==SyntheticAtmFraudGate.Outcome.UNKNOWN) {
+            payment=payments.saveFraudOutcomeWithProcessingClaim(payment.paymentId(),payment.version(),
+                    SyntheticPaymentLifecycle.Authorization.UNKNOWN,claim);
+            return new OwnedAssessment(new AssessmentResult(submission.status(),payment,outcome),null);
+        }
+        return new OwnedAssessment(new AssessmentResult(submission.status(),payment,outcome),claim);
+    }
+
     public AssessmentResult submitAndAssess(
             SyntheticPaymentCommand command, SyntheticAtmFraudGate.TrustedAtmContext context)
             throws SQLException {
