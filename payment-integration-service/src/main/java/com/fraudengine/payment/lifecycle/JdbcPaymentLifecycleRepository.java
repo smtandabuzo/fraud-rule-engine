@@ -125,6 +125,7 @@ public final class JdbcPaymentLifecycleRepository {
                          WHERE payment_id=? AND phase='AUTHORIZATION'
                            AND status='LEASED' AND lease_token=?
                            AND lease_until > clock_timestamp()
+                           AND (processing_token IS NULL OR processing_until <= clock_timestamp())
                          FOR UPDATE
                         """)) {
                     guard.setObject(1, claim.paymentId());
@@ -144,6 +145,7 @@ public final class JdbcPaymentLifecycleRepository {
                                 WHERE w.payment_id=p.payment_id AND w.phase='AUTHORIZATION'
                                   AND w.status='LEASED' AND w.lease_token=?
                                   AND w.lease_until > clock_timestamp()
+                                  AND (w.processing_token IS NULL OR w.processing_until <= clock_timestamp())
                            )
                         """)) {
                     update.setObject(1, claim.paymentId());
