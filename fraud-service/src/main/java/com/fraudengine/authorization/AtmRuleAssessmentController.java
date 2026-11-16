@@ -2,6 +2,7 @@ package com.fraudengine.authorization;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,6 +26,10 @@ public final class AtmRuleAssessmentController {
     @PreAuthorize("hasRole('SYSTEM')")
     public AtmRuleAssessmentService.Response assess(
             @Valid @RequestBody AtmRuleAssessmentService.Request request) {
-        return policy.assess(request);
+        try {
+            return policy.assess(request);
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid trusted ATM assessment context");
+        }
     }
 }
