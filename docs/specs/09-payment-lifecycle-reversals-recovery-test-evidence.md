@@ -263,3 +263,11 @@
 - Follow-up review identified an unfenced `saveTransition` path that could transition authorization after processing_started=TRUE, without using `saveIssuerDecisionWithProcessingClaim`. SQL now rejects authorization-status changes via this generic path after reservation was ever started, while preserving separate dispense/reversal transitions.
 - Added PostgreSQL integration case TC-09-009-OWNED-TRANSITION asserting denial of generic approval while reservation active and generic decline after release. Updated test source commit `d839104741b313e61a65cc091ca7e609414fd92c`, expected payment module **56** tests. **CI PENDING**. The previous expected 55 count does not include this bypass regression.
 - This is bounded authorization-writer fencing for explicitly enrolled payments only, not comprehensive processing ownership across fraud, external issuer, dispensing or reversal.
+
+
+## CI #600 — token-fenced synthetic issuer processing verified (2026-11-16)
+
+- [CI #600](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43828083005) **SUCCESS** at exact code/test SHA `d839104741b313e61a65cc091ca7e609414fd92c`. Detect changed areas and Build, Test & Coverage passed; unrelated Terraform/frontend jobs skipped.
+- Inspected completed Java job `133166629756`: `payment-integration-service` **56 tests, 0 failures, 0 errors, 0 skips**. `JdbcPaymentLifecycleRepositoryIntegrationTest` **11/11** and `SyntheticPaymentAuthorizationOrchestratorIntegrationTest` **8/8** include the four new test methods.
+- Demonstrated opt-in reservation before synthetic funds resolution, token/lease-gated issuer 00 persistence and replay, refusal of legacy issuer and generic authorization writer bypass on enrolled payments, and expired claim refusal with inspection-only fallback.
+- **Remaining boundaries:** the injected fraud assessment still runs before ownership acquisition, default orchestrator construction stays unenrolled, other lifecycle phases are not covered, and external issuer authority, true JVM termination/restart, production schema migrations, dispense/reversal recovery and reconciliation remain unimplemented. LIFE-09-09 **PARTIAL**. This is an evidence-only documentation update following the verified source SHA.
