@@ -513,3 +513,10 @@
 - User reported **CI #652 complete**; GitHub connector returned no workflow runs or combined status for pre-change PR #6 branch head `cb23a80`. Therefore successful conclusion and 96-test counts are **not independently established**. Do not mark CI #652 PASS without exact run/job evidence.
 - Added PostgreSQL case `TC-09-009-V2-AUDIT-RESIGNED-AMOUNT` at test commit `bc48e53`. Test records authentic V2 evidence, replaces the audit row via a privileged test-only SQL writer with a **cryptographically validly re-signed** synthetic original amount differing from persisted original payment, confirms HMAC matches, and requires `verifyRetainedCorrelatedAudit` to return false without payment/issuer lifecycle mutation.
 - Expected **97 payment-module tests** after this change; CI result **PENDING**. This demonstrates a fail-closed persisted-state consistency control under a synthetic signing key, not detection of an attacker who also controls all trusted database snapshots or external issuer authority. PR #6 remains draft/unmerged.
+
+
+## LIFE-09-09 — re-signed incompatible domain negative test (2026-11-16; CI PENDING)
+
+- Pre-change PR #6 branch head `f5790f3` still returned no accessible workflow run or commit status via the GitHub connector. Latest 97-test suite **not independently verified**.
+- Added `TC-09-009-V2-AUDIT-RESIGNED-DOMAIN` at source/test SHA `d310f6c`: signed original synthetic V2 evidence is committed; a privileged disposable-PostgreSQL test fixture replaces only the equal-length V2 domain prefix with V3, re-computes the correct HMAC under the synthetic test key, verifies that HMAC independently, then requires historical inspection to reject the unsupported domain and leave payment PENDING / issuer response NULL. No financial effects.
+- Expected **98 payment tests**, **CI PENDING**. This proves version-domain consistency under the synthetic signing contract; it does not provide issuer truth or protect against a compromised DB plus signing key altering all other trusted records.
