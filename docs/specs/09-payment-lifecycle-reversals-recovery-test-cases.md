@@ -534,3 +534,7 @@ Additional targeted regression after retained-state checks: **95 expected paymen
 | TC-09-009-V2-TIMESTAMP-PRECISION | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009V2RejectsSubMicrosecondObservationTime` | V2 signed evidence rejects timestamps finer than PostgreSQL microsecond precision before signing/persistence; accepts an exact six-digit fractional timestamp without rounding. |
 
 Added Java-only precision regression at SHA `969ad6c` following validation SHA `05c3e06`. **Expected 96 payment tests**, not CI-verified; no successful execution is claimed.
+
+| TC-09-009-V2-AUDIT-RESIGNED-AMOUNT | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009V2AuditRejectsValidlyResignedIncorrectPaymentAmount` | A privileged test writer replaces retained V2 canonical bytes and signature with a **validly re-signed** envelope containing a different original amount. Historical inspection must reject despite a matching HMAC because the original persisted payment amount differs, while payment remains PENDING and issuer response absent. |
+
+Expected **97 payment-module tests** after the new regression at source/test commit `bc48e53`. **CI PENDING** for this commit. No real issuer provenance or production key custody is demonstrated.
