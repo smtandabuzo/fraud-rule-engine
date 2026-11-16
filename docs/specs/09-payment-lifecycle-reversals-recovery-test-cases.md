@@ -242,3 +242,13 @@ These **ordered-race PostgreSQL regression cases** verify two competing commit o
 ## CI verification checkpoint — #588 (2026-11-16)
 
 [CI #588](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43823964804) **SUCCESS** at exact source commit `e05cd8054122150547047e44f4b7f48bb56539e6`. Completed Java job `133153313930` Maven logs show **50 payment-integration-service tests, 0 failures, 0 errors, 0 skips**; `JdbcPaymentLifecycleRepositoryIntegrationTest` **10/10**. TC-09-009-ISSUER-FIRST and TC-09-009-RECOVERY-FIRST are **CI-VERIFIED** for ordered synthetic issuer-vs-recovery commits on PostgreSQL. Earlier CI PENDING language is superseded. This is not a simultaneous in-flight external issuer coordination test. Active processing ownership, genuine process restart, authoritative reconciliation and dispense/reversal recovery remain OPEN.
+
+
+## TC-09-009-PROCESSING-OWNER — original processing reservation versus recovery (CI PENDING)
+
+| ID | Requirement | PostgreSQL test | Expected |
+| --- | --- | --- | --- |
+| TC-09-009-PROCESSING-ACTIVE | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009ActiveProcessingReservationDefersRecoveryInspection` | Original owner reservation is exclusive; active reservation blocks recovery claim; token holder can release and recovery may then inspect. |
+| TC-09-009-PROCESSING-EXPIRED | LIFE-09-09 | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009ExpiredProcessingReservationPermitsInspectionButNotProcessingTakeover` | Expiry permits inspection but **never a second automatic processing reservation** or external replay; reviewer records UNKNOWN evidence without changing lifecycle status. |
+
+Proposed test DDL adds `processing_token`/`processing_until` to the existing recovery-work row. `reserveOriginalProcessing` is restricted to initial PENDING/version 0 records, requires READY recovery work, and never reassigns even expired token. `claimNext` excludes a current processing reservation; recovery-owned UNKNOWN mutation now rechecks processing expiry under row lock. This is a **foundation-only processing reservation**, not yet wired into the synchronous orchestrator's fraud/issuer execution or global issuer writers. No automatic retry of any external effect. Expected suite **52** tests if CI executes both. **CI PENDING.**
