@@ -104,6 +104,75 @@ public final class JdbcPaymentLifecycleRepository {
             return new RecordedAuthorization(after, decision.responseCode());
         }
     }
+
+    /**
+     * Recovery-only, fail-closed authorization uncertainty write. The recovery lease
+     * authorizes inspection and marking uncertainty, never approval or retrying effects.
+     * Lock the recovery row before the payment CAS so renewal/steal and this mutation
+     * serialize across separate JDBC workers. An expired/replaced token cannot write.
+     */
+    public SyntheticPaymentLifecycle markAuthorizationUnknownWithRecoveryLease(
+            JdbcPaymentRecoveryRepository.Claim claim, long expectedVersion) throws SQLException {
+        Objects.requireNonNull(claim);
+        if (claim.phase() != JdbcPaymentRecoveryRepository.Phase.AUTHORIZATION || expectedVersion < 0)
+            throw new IllegalArgumentException("Expected authorization inspection claim and version");
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try {
+                // FOR UPDATE locks the lease against concurrent reclaim until commit.
+                try (PreparedStatement guard = c.prepareStatement("""
+                        SELECT 1 FROM payment_recovery_work
+                         WHERE payment_id=? AND phase='AUTHORIZATION'
+                           AND status='LEASED' AND lease_token=?
+                           AND lease_until > clock_timestamp()
+                         FOR UPDATE
+                        """)) {
+                    guard.setObject(1, claim.paymentId());
+                    guard.setObject(2, claim.token());
+                    try (ResultSet rs = guard.executeQuery()) {
+                        if (!rs.next()) throw new StaleRecoveryLeaseException();
+                    }
+                }
+                try (PreparedStatement update = c.prepareStatement("""
+                        UPDATE payment_lifecycle p
+                           SET authorization_status='UNKNOWN',version=version+1,updated_at=now()
+                         WHERE p.payment_id=? AND p.version=?
+                           AND p.authorization_status='PENDING'
+                           AND p.issuer_response_code IS NULL
+                           AND EXISTS (
+                               SELECT 1 FROM payment_recovery_work w
+                                WHERE w.payment_id=p.payment_id AND w.phase='AUTHORIZATION'
+                                  AND w.status='LEASED' AND w.lease_token=?
+                                  AND w.lease_until > clock_timestamp()
+                           )
+                        """)) {
+                    update.setObject(1, claim.paymentId());
+                    update.setLong(2, expectedVersion);
+                    update.setObject(3, claim.token());
+                    if (update.executeUpdate()!=1) throw new StaleRecoveryLeaseException();
+                }
+                SyntheticPaymentLifecycle changed;
+                try (PreparedStatement select = c.prepareStatement(
+                        "SELECT " + COLUMNS + " FROM payment_lifecycle WHERE payment_id=?")) {
+                    select.setObject(1, claim.paymentId());
+                    try (ResultSet rs = select.executeQuery()) {
+                        if (!rs.next()) throw new StaleRecoveryLeaseException();
+                        changed = read(rs).payment();
+                    }
+                }
+                c.commit();
+                return changed;
+            } catch (SQLException | RuntimeException ex) {
+                c.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    public static final class StaleRecoveryLeaseException extends RuntimeException {
+        public StaleRecoveryLeaseException() { super("Recovery lease absent, expired, or payment no longer pending"); }
+    }
+
     private static void fingerprint(String value) {
         if (value == null || !value.matches("[0-9a-f]{64}"))
             throw new IllegalArgumentException("Expected canonical SHA-256 request fingerprint");
