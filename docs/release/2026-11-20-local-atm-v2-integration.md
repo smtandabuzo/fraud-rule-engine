@@ -47,6 +47,26 @@ Use the existing `HeadlessAtmTcpClient` or a test harness to send a synthetic `0
 
 Never treat a `0210/00` response as evidence of cash dispensing or funds settlement. Preserve original transaction correlation and avoid logging raw ISO, account or credential data.
 
+## Verify the real separately running process (no injected verdict)
+
+After starting the real fraud-service instance and the opt-in `SyntheticAtmLocalServerMain` as described above, run this verifier **from a second host terminal**, against the same isolated payment database. It does not start a new listener or inject a verdict:
+
+```bash
+export SYNTHETIC_ATM_LOCAL_PORT='19090'
+export SYNTHETIC_ATM_LIVE_RRN='SYN000000901'
+export SYNTHETIC_ATM_EXPECTED_CODE='00'
+# SYNTHETIC_PAYMENT_JDBC_URL / DB_USER / DB_PASSWORD must already be set.
+mvn -pl payment-integration-service org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
+  -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmLiveSmokeMain \
+  -Dexec.classpathScope=runtime -B --no-transfer-progress
+```
+
+Expected printed summary includes `mode=SEPARATE_ATM_RUNTIME`, `response=00`, `persistedAuthorization=APPROVED`, `persistedIssuerCode=00`, and `sourceFraudVerification=REQUIRES_SERVICE_TRACE`. The command exits unsuccessfully if wire outcome, DB outcome or issuer code disagrees; it never declares genuine fraud backend provenance just because the response matches.
+
+**Mandatory independent proof:** Inspect fraud-service logs/metrics/traces for a matching V2 assessment from the SYSTEM principal (without exposing account/customer identifiers or API key) and confirm the actual ATM rule policy was invoked. Repeat with distinct RRNs for a rule-triggered BLOCKED `05` case and a stopped/unavailable fraud-service `91` case. Reuse the same RRN only to test durable replay. Do not invent outcomes by altering the already persisted identity.
+
+**Known limitation:** The policy currently checks three ATM-safe rules, not the complete signed/fenced distributed fraud evaluation contract; this must not be represented as complete production authorisation or financial posting.
+
 ## Pre-staging gates still open
 
 - CI success for new V2 server/client tests and code, with explicit tested commit SHA.
