@@ -333,3 +333,17 @@ The review-only schema adds `payment_reconciliation_evidence` keyed by (payment_
 ## CI verification checkpoint — #609 (2026-11-16)
 
 [CI #609](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43834224969) **SUCCESS** on exact test/code commit `c66d1871d647a77f0cdfa5558ef8546a0c0b6963`. Completed Java job `133186950660` confirms **63 payment-integration-service tests, 0 failures, 0 errors, 0 skips**, and `JdbcPaymentRecoveryRepositoryIntegrationTest` **12/12** (including TC-09-009-EVIDENCE-REPLAY, -CONFLICT and -LEASE). Change detection and Java Build, Test & Coverage succeeded; Terraform/frontend were correctly skipped. Prior CI PENDING references for this exact evidence-persistence increment are superseded. This is inspection-only candidate storage with caller-supplied source/digest; authenticated external-source provenance, authoritative reconciliation and payment state resolution are NOT verified.
+
+
+## TC-09-009-SIGNED-EVIDENCE — synthetic source-verification gateway (CI PENDING)
+
+| Case | Executable test | Expected |
+| --- | --- | --- |
+| TC-09-009-SIGNED-A | `VerifiedAuthorizationEvidenceGatewayIntegrationTest.tc09009AuthenticatedSyntheticSourceEvidenceRecordedWithoutAuthorizing` | Current configured source/key, canonical HMAC-SHA256 signature and freshness accepted under live recovery lease; identical replay permitted; signed APPROVED candidate does not change PENDING authorization or issue DE39. |
+| TC-09-009-SIGNED-T | `VerifiedAuthorizationEvidenceGatewayIntegrationTest.tc09009RejectTamperedAndUnknownKeyEvidence` | Digest tampering and nonallowlisted key ID denied with no evidence persisted. |
+| TC-09-009-SIGNED-F | `VerifiedAuthorizationEvidenceGatewayIntegrationTest.tc09009RejectStaleFutureAndWrongPaymentEvidence` | Observation older than five minutes or more than 30 seconds in the future, wrong payment identity, or signed-but-mismatched request fingerprint rejected. |
+| TC-09-009-SIGNED-L | `VerifiedAuthorizationEvidenceGatewayIntegrationTest.tc09009SignedEvidenceStillRequiresCurrentRecoveryLease` | Valid signature is not sufficient to bypass stale/replaced recovery lease; current inspector may record. |
+
+New `VerifiedAuthorizationEvidenceGateway` is a synthetic-only opt-in verification boundary. Its canonical form uses length-prefixed UTF-8 fields and protocol version/domain separation; source/key allowlist is resolved through an injected key resolver, not stored in PostgreSQL. `HmacSHA256` verification uses constant-time comparison; application clock enforces age and future skew. This cryptographic proof establishes possession of the configured secret by the signer only—it **does not establish issuer authority, transport authentication, evidence truth or financial finality**. Existing public `recordAuthorizationEvidence` still allows direct caller-supplied observations without this gateway; all production callers must be required to traverse the authenticated boundary before this can be considered enforced. No replay nonce, source-side monotonic sequence, cross-source contradictions, signature persistence, key rotation policy, production secrets integration or lifecycle mutation is established.
+
+Previous verified CI #609: **63** payment tests. Four new tests imply **67**; code/test SHA `19d41f81518e8e306a3f9074537e597623a1e4c0`; **CI PENDING**.
