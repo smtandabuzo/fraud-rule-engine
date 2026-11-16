@@ -317,3 +317,14 @@ Test-only child entry point: `PaymentOwnedAuthorizationCrashProbeMain`. Inspired
 ## CI verification checkpoint — #607 (2026-11-16)
 
 [CI #607](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43832194235) **SUCCESS** at exact source/test commit `b9449e2ffa53ac680771caa02d480f7035357214`. Completed Java job `133180148771` Maven logs show **60 payment-integration-service tests, 0 failures, 0 errors, 0 skips**. `PaymentOwnedAuthorizationJvmRestartIntegrationTest` explicitly executed **1/1 PASS** (4.379 s). TC-09-009-JVM-DEATH is now **CI-VERIFIED** for a genuine forcibly terminated child JVM mid-synthetic-fraud assessment and a separate JVM performing inspection-only restart. Prior CI PENDING entries for this case are superseded. This does not demonstrate a live external issuer's authoritative outcome or dispense/reversal recovery.
+
+
+## TC-09-009-EVIDENCE — immutable correlated inspection candidate (CI PENDING)
+
+| Test | Executable method | Expected |
+| --- | --- | --- |
+| TC-09-009-EVIDENCE-REPLAY | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009InspectionEvidenceIsImmutableAndIdenticalReplaySafe` | Active AUTHORIZATION inspector records one evidence candidate; exact replay returns IDENTICAL_REPLAY; recorded APPROVED candidate does not mutate PENDING payment or fabricate issuer DE39; REVIEW revokes lease. |
+| TC-09-009-EVIDENCE-CONFLICT | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009ConflictingEvidenceAndWrongFingerprintAreRejected` | Wrong request fingerprint rejected; conflicting source/digest/outcome rejected without overwriting first immutable evidence. |
+| TC-09-009-EVIDENCE-LEASE | `JdbcPaymentRecoveryRepositoryIntegrationTest.tc09009ExpiredOrReplacedInspectorCannotRecordEvidence` | Expired/replaced recovery token cannot record candidate; current claim may record once. |
+
+The review-only schema adds `payment_reconciliation_evidence` keyed by (payment_id,phase), with normalized source identifier/reference, stored canonical command fingerprint, evidence digest, and observed outcome. The JDBC repository acquires a work-row lock, verifies phase/current token/DB-time expiry/no active original processing, validates the existing payment's stored request fingerprint, and inserts an immutable candidate or accepts byte-for-byte field equality on replay. **This is a source-claimed inspection candidate, not authenticated authoritative external issuer evidence.** Authentication, signature/provenance verification, timestamp/freshness policy, contradiction resolution across sources, audited operator action, and any state transition remain unimplemented. No automatic approval, no issuer retry, no dispense/reversal effect. Earlier CI #607 verified **60** payment tests. New expected count **63**, exact test SHA `c66d1871d647a77f0cdfa5558ef8546a0c0b6963`, **CI PENDING**.
