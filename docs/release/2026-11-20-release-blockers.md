@@ -112,3 +112,13 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - `99a8705`: `SyntheticAtmLocalDemoMain.run(DataSource, Verdict, RRN, expectedCode)` is the same execution path as the local CLI, now requiring the persisted payment authorization and issuer-response mapping to agree with the expected wire result. Failures throw, rather than just print a misleading success line. Real fraud assessment remains injected **fixture-only**.
 - `963990b`: two new JUnit cases; disposable PostgreSQL end-to-end smoke covers approved `0200/0210` / durable APPROVED, exact replay despite changing injected verdict, blocked fraud decline with no issuer response, UNAVAILABLE unknown, and explicit mismatched expectation failure. Second test validates malformed fixture/config without database access. **Expected payment tests: 105**, no CI pass claimed.
 - Docker/Compose local run has not been executed on user's Podman context. REL-P0-06 remains OPEN; the merchant/Keycloak admin UI and external authenticated ATM fraud API have not been end-to-end validated.
+
+
+## Opt-in container smoke path — local deployment gate pending
+
+- `3611e70`: added `payment-demo-smoke` as an explicit Compose profile with a one-shot `run --rm` command, no host-visible payment service port, inherited isolated PostgreSQL dependency, and deterministic APPROVED/BLOCKED/UNAVAILABLE fixture controls.
+- `88814b1`: added `payment-integration-service/Dockerfile.smoke` using the project's existing Confluent JAR bootstrap method. `c977590`: used that Dockerfile for smoke build, preserving preseeded Maven dependencies rather than masking them with an empty cache volume.
+- `da575e5`: added preferred short-lived container smoke instructions to `docs/release/2026-11-20-local-smoke-runbook.md`, retaining the host-Java alternative.
+- **No local container commands were executed by the connected GitHub tool.** Docker/Podman build, real database startup and smoke output remain unverified. This is a controlled demo fixture, not a continuously running payment service, live authenticated ATM fraud integration, or staging deployment.
+- [CI #676](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43902127755) ran against code SHA `c977590`; Java job **in progress** at last inspection. Docs-only `da575e5` does not re-trigger CI. Do not claim a pass until exact job conclusion and Maven results are read.
+- **REL-P0-06 deployment gate still OPEN.** Actual next step: run Compose on the owner's existing Podman context, inspect the smoke container exit code and durable PostgreSQL state, and capture sanitized evidence. Then replace injected verdict with running authenticated ATM fraud boundary.
