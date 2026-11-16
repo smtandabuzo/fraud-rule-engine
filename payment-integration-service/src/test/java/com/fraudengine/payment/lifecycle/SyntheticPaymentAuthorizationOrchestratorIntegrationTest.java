@@ -241,8 +241,8 @@ class SyntheticPaymentAuthorizationOrchestratorIntegrationTest {
             var committed=svc.saveIssuerDecisionWithProcessingClaim(
                     command().paymentId(),0,approval,claim);
             assertEquals("00",committed.issuerResponseCode());
-            assertThrows(JdbcPaymentLifecycleRepository.StaleProcessingClaimException.class,
-                    ()->svc.saveIssuerDecisionWithProcessingClaim(command().paymentId(),1,approval,claim));
+            assertThrows(JdbcPaymentLifecycleRepository.StalePaymentVersionException.class,
+                    ()->svc.saveIssuerDecisionWithProcessingClaim(command().paymentId(),0,approval,claim));
         }
     }
 
