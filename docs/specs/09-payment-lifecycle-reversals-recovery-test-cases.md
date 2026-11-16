@@ -516,3 +516,13 @@ Last verified **CI #636 89/89**; new tests at code/test SHA `c16de264455a66a9184
 - `VerifiedAuthorizationEvidenceGateway.java:153`: invalid `paymentId()` invocation on UUID parameter in historical audit lookup.
 
 Corrected with code SHAs `9b3b929444d2e2aad8952e8018bd97c00983468d` (V1 retains existing evidence-only commit; V2 atomic method performs evidence + V2 audit insertion together) and `a6f9916c1863ffa293a642164411219f24b87be5` (pass UUID directly into `findSignedAuthorizationAudit`). These are compilation/scoping fixes, **not verified test passes**; expect 92 payment tests if compilation succeeds. Last confirmed green remains CI #636 (89/89). Re-verification **CI PENDING**.
+
+
+## TC-09-009-V2-RETAINED-STATE — signed evidence semantic consistency (CI PENDING)
+
+| Case | Automated PostgreSQL regression | Acceptance requirement |
+| --- | --- | --- |
+| TC-09-009-V2-STATE-EVIDENCE | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009V2AuditDetectsPersistedEvidenceAndRouteDivergence` | Original valid HMAC/retained payload passes; privileged change to recorded source reference fails; restoring reference permits verification; independently changed captured route fails even though retained HMAC is still valid. |
+| TC-09-009-V2-STATE-PAYMENT | `VerifiedCorrelatedAuthorizationEvidenceIntegrationTest.tc09009V2AuditDetectsPersistedPaymentIdentityDivergence` | Privileged mutation of persisted amount makes unchanged, authentic signed audit fail verification. |
+
+Strict decoder accepts exactly 23 length-prefixed UTF-8 fields of the versioned synthetic V2 domain, rejects truncation, excess bytes and malformed UTF-8. Decoded payment identities, signed metadata and original route/amount are compared against recorded evidence and payment through one read-only PostgreSQL statement. This does NOT authenticate external issuer authority, block privileged database modification, or reconstruct real ISO 8583 network messages. Added 2 tests after previous 92-test target, hence **94 expected** if all run. Code/test commits `f6dc49a`, `86e8dd4`, `bf2b7a2`; **CI PENDING**. Do not mark tests passing without CI logs.
