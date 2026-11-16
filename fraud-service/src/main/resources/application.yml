@@ -72,7 +72,6 @@ fraud:
     duplicate-window-seconds: 300
     high-value-threshold: 10000
     blocked-countries: NG,KP,IR
-    high-risk-merchant-categories: 7995,6211,4829
 
 resilience4j:
   circuitbreaker:

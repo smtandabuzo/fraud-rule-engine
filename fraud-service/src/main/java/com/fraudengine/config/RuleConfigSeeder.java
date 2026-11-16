@@ -24,7 +24,6 @@ public class RuleConfigSeeder implements ApplicationRunner {
         new RuleDefault("AMOUNT_THRESHOLD",       50, Map.of("threshold", "50000")),
         new RuleDefault("VELOCITY_CHECK",         40, Map.of("window-seconds", "60", "max-transactions", "5")),
         new RuleDefault("COUNTRY_BLOCKLIST",      80, Map.of("blocked-countries", "NG,KP,IR")),
-        new RuleDefault("MERCHANT_RISK",          35, Map.of("high-risk-categories", "7995,6211,4829")),
         new RuleDefault("TIME_OF_DAY",            20, Map.of("start-hour", "0", "end-hour", "5")),
         new RuleDefault("GEOGRAPHIC_ANOMALY",     45, Map.of()),
         new RuleDefault("DUPLICATE_DETECTION",    55, Map.of("window-seconds", "300")),
