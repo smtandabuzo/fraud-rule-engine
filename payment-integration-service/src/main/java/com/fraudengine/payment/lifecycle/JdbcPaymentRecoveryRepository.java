@@ -486,6 +486,56 @@ public final class JdbcPaymentRecoveryRepository {
         }
     }
 
+    /**
+     * Read-only forensic consistency check. A signed envelope must match the
+     * currently recorded evidence, original payment tuple and captured routing.
+     * One SQL statement observes a consistent PostgreSQL statement snapshot.
+     * This cannot establish external issuer authority or prevent a privileged
+     * writer from replacing both database rows and retained HMAC material.
+     */
+    boolean matchesRetainedCorrelatedFields(UUID paymentId, String[] f) throws SQLException {
+        if (f.length != 23) return false;
+        try(var c=dataSource.getConnection();
+            var ps=c.prepareStatement("""
+                SELECT p.terminal_id,p.rrn,p.stan,p.original_de7,
+                       p.amount_minor,p.currency_code,p.processing_code,p.request_fingerprint,
+                       r.acquiring_institution,r.forwarding_institution,r.source_node,r.original_mti,
+                       e.source_system,e.source_reference,e.request_fingerprint,
+                       e.evidence_digest,e.observed_outcome
+                  FROM payment_lifecycle p
+                  JOIN payment_original_routing r ON r.payment_id=p.payment_id
+                  JOIN payment_reconciliation_evidence e ON e.payment_id=p.payment_id
+                   AND e.phase='AUTHORIZATION'
+                 WHERE p.payment_id=?
+                """)) {
+            ps.setObject(1,paymentId);
+            try(var rs=ps.executeQuery()) {
+                return rs.next()
+                    && paymentId.toString().equals(f[1])
+                    && "AUTHORIZATION".equals(f[2])
+                    && paymentId.toString().equals(f[10])
+                    && f[11].equals(rs.getString(1))
+                    && f[12].equals(rs.getString(2))
+                    && f[13].equals(Integer.toString(rs.getInt(3)))
+                    && f[14].equals(rs.getString(4).trim())
+                    && f[15].equals(Long.toString(rs.getLong(5)))
+                    && f[16].equals(rs.getString(6).trim())
+                    && f[17].equals(rs.getString(7).trim())
+                    && f[18].equals(rs.getString(8))
+                    && f[19].equals(rs.getString(9))
+                    && f[20].equals(rs.getString(10))
+                    && f[21].equals(rs.getString(11))
+                    && f[22].equals(rs.getString(12))
+                    && f[3].equals(rs.getString(13))
+                    && f[5].equals(rs.getString(14))
+                    && f[6].equals(rs.getString(15))
+                    && f[7].equals(rs.getString(16))
+                    && f[8].equals(rs.getString(17))
+                    && f[6].equals(f[18]);
+            }
+        }
+    }
+
     /** Shared insert/replay logic, always called after lease and identity locking. */
     private static EvidenceWrite insertEvidenceOnConnection(
             Connection c, Claim claim, ReconciliationEvidence evidence) throws SQLException {
