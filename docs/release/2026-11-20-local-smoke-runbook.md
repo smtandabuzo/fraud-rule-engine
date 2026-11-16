@@ -72,3 +72,34 @@ Expected report labels: `mode=SYNTHETIC_LOCAL_FIXTURE`, `response=00`, `clientSt
 - **Verification status:** code/Compose/runbook committed. Containerized smoke and this final source SHA remain **UNVERIFIED** until matching CI and a real local Podman smoke run. A successful Java CI does not prove the Compose container starts. Confirm Maven build + actual smoke output and record SHA before accepting REL-P0-06.
 
 Next steps: (1) verify this exact harness builds, (2) execute local smoke via correct Podman context, (3) replace injected fraud verdict with authenticated ATM-specific adapter, (4) package a truly running deployable payment service and repeat tests on staging.
+
+
+## 6. Repeatable CI gate and promotion boundary
+
+The opt-in `.github/workflows/payment-demo-smoke.yml` workflow runs the same Compose fixture in GitHub Actions (manual `workflow_dispatch` on this feature branch; automatic on `main` only **after the workflow is merged** and a relevant source path changes). It generates a fresh CI-only database password, validates password-authenticated TCP access, builds the smoke image once, and verifies:
+1. Original approved `SYN000000001` -> `00` and persisted approval.
+2. Exact RRN replay with configured `BLOCKED` -> previously recorded `00`, no new decision.
+3. Distinct blocked `SYN000000002` -> `05`, no issuer response.
+4. Distinct unavailable `SYN000000003` -> `91`, unresolved.
+
+**Do not assume this workflow passed merely because it was committed.** A workflow run with the job marked SUCCESS, the above commands all exiting zero, and its tested commit SHA is required. The workflow has not been manually dispatched in this checkpoint. It does not deploy to staging.
+
+### Immediate local verification without resetting payment data
+
+When `SYNTHETIC_PAYMENT_DB_PASSWORD` matches the *existing initialized* `payment_demo` role, from the updated checkout and configured Podman-compatible Compose context run:
+
+```bash
+docker compose -f docker-compose.payment-demo.yml --profile smoke config --services
+docker compose -f docker-compose.payment-demo.yml up -d --wait payment-demo-db
+docker compose -f docker-compose.payment-demo.yml \
+  exec -T -e PGPASSWORD="$SYNTHETIC_PAYMENT_DB_PASSWORD" payment-demo-db \
+  psql -h 127.0.0.1 -U payment_demo -d payment_demo -X -v ON_ERROR_STOP=1 -tAc 'SELECT 1'
+```
+
+The TCP password-authenticated SQL query must print `1`. This distinguishes a working login from the container's default Unix socket peer/trust configuration. Never publish the password or include it in run logs.
+
+Then run the approved, blocked and unavailable Compose smoke cases from section 3. Record **both** the smoke-command exit status and the sanitized `mode=SYNTHETIC_LOCAL_FIXTURE ...` summary. On success, the output must contain a matching wire code, client status, persisted authorization and issuer code. Do not use `docker compose down -v`; the persistent fixture records let us check durable replay.
+
+This proves a local **synthetic fixture** path only; it must not be represented as integration with the live ATM fraud service, Keycloak, external issuer, or dispensing device.
+
+See `docs/release/2026-11-20-staging-gates.md` for the separate staging readiness checks.
