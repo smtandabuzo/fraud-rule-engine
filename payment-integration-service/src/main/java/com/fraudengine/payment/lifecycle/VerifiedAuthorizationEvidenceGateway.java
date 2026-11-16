@@ -150,7 +150,14 @@ public final class VerifiedAuthorizationEvidenceGateway {
     public boolean verifyRetainedCorrelatedAudit(UUID paymentId) throws SQLException {
         if (correlationVerifier == null)
             throw new IllegalStateException("Correlated evidence gateway is not configured");
-        var audit=repository.findSignedAuthorizationAudit(Objects.requireNonNull(paymentId));
+        // Corrupted persisted audit bytes or metadata must fail closed rather
+        // than escape as a constructor validation exception.
+        java.util.Optional<JdbcPaymentRecoveryRepository.SignedEvidenceAudit> audit;
+        try {
+            audit=repository.findSignedAuthorizationAudit(Objects.requireNonNull(paymentId));
+        } catch (IllegalArgumentException invalidStoredAudit) {
+            return false;
+        }
         if (audit.isEmpty()) return false;
         var entry=audit.orElseThrow();
         SecretKey key;
