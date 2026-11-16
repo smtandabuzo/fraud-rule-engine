@@ -19,5 +19,35 @@ services:
       timeout: 3s
       retries: 20
 
+  # Opt-in ephemeral smoke container; starts no TCP port on host. Run with
+  # --profile smoke run --rm payment-demo-smoke, not with the ordinary merchant
+  # stack. Shares only the isolated payment database and synthetic fixture.
+  payment-demo-smoke:
+    profiles: ["smoke"]
+    image: maven:3.9-eclipse-temurin-25
+    working_dir: /workspace
+    entrypoint: ["/bin/sh", "-eu", "-c"]
+    command:
+      - |
+        mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+        mvn -pl payment-integration-service org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
+          -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmLocalDemoMain \
+          -Dexec.classpathScope=runtime -B --no-transfer-progress
+    environment:
+      SYNTHETIC_PAYMENT_JDBC_URL: jdbc:postgresql://payment-demo-db:5432/payment_demo
+      SYNTHETIC_PAYMENT_DB_USER: payment_demo
+      SYNTHETIC_PAYMENT_DB_PASSWORD: ${SYNTHETIC_PAYMENT_DB_PASSWORD:?Set a disposable local demo password}
+      SYNTHETIC_DEMO_FRAUD_VERDICT: ${SYNTHETIC_DEMO_FRAUD_VERDICT:-APPROVED}
+      SYNTHETIC_DEMO_RRN: ${SYNTHETIC_DEMO_RRN:-SYN000000001}
+      SYNTHETIC_DEMO_EXPECTED_CODE: ${SYNTHETIC_DEMO_EXPECTED_CODE:-00}
+      MAVEN_OPTS: -Xmx768m
+    volumes:
+      - ./:/workspace
+      - payment-demo-maven-cache:/root/.m2
+    depends_on:
+      payment-demo-db:
+        condition: service_healthy
+
 volumes:
   payment-demo-data:
+  payment-demo-maven-cache:
