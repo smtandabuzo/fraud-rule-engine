@@ -40,6 +40,19 @@ public final class SyntheticPaymentCommandService {
         return repository.saveIssuerDecision(prior, decision);
     }
 
+    public JdbcPaymentLifecycleRepository.RecordedAuthorization saveIssuerDecisionWithProcessingClaim(
+            UUID paymentId, long expectedVersion, SyntheticIssuerAuthorization.Decision decision,
+            JdbcPaymentRecoveryRepository.ProcessingClaim claim) throws SQLException {
+        Objects.requireNonNull(paymentId);
+        Objects.requireNonNull(decision);
+        Objects.requireNonNull(claim);
+        var prior = repository.findById(paymentId)
+                .orElseThrow(JdbcPaymentLifecycleRepository.StalePaymentVersionException::new);
+        if (prior.version() != expectedVersion)
+            throw new JdbcPaymentLifecycleRepository.StalePaymentVersionException();
+        return repository.saveIssuerDecisionWithProcessingClaim(prior,decision,claim);
+    }
+
     public Optional<SyntheticPaymentLifecycle> find(UUID paymentId) throws SQLException {
         return repository.findById(paymentId);
     }
