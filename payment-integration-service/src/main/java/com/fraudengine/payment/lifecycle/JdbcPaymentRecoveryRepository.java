@@ -297,48 +297,142 @@ public final class JdbcPaymentRecoveryRepository {
                             throw new ConflictingReconciliationEvidenceException();
                     }
                 }
-                int inserted;
-                try(var ps=c.prepareStatement("""
-                        INSERT INTO payment_reconciliation_evidence
-                            (payment_id,phase,source_system,source_reference,
-                             request_fingerprint,evidence_digest,observed_outcome)
-                        VALUES (?,'AUTHORIZATION',?,?,?,?,?)
-                        ON CONFLICT (payment_id,phase) DO NOTHING
-                        """)) {
-                    ps.setObject(1,claim.paymentId());
-                    ps.setString(2,evidence.sourceSystem());
-                    ps.setString(3,evidence.sourceReference());
-                    ps.setString(4,evidence.requestFingerprint());
-                    ps.setString(5,evidence.evidenceDigest());
-                    ps.setString(6,evidence.observedOutcome().name());
-                    inserted=ps.executeUpdate();
-                }
-                if(inserted==0) {
-                    try(var ps=c.prepareStatement("""
-                            SELECT source_system,source_reference,request_fingerprint,
-                                   evidence_digest,observed_outcome
-                              FROM payment_reconciliation_evidence
-                             WHERE payment_id=? AND phase='AUTHORIZATION'
-                            """)) {
-                        ps.setObject(1,claim.paymentId());
-                        try(var rs=ps.executeQuery()) {
-                            if (!rs.next()
-                                    || !evidence.sourceSystem().equals(rs.getString(1))
-                                    || !evidence.sourceReference().equals(rs.getString(2))
-                                    || !evidence.requestFingerprint().equals(rs.getString(3))
-                                    || !evidence.evidenceDigest().equals(rs.getString(4))
-                                    || !evidence.observedOutcome().name().equals(rs.getString(5)))
-                                throw new ConflictingReconciliationEvidenceException();
-                        }
-                    }
-                }
+                EvidenceWrite result=insertEvidenceOnConnection(c,claim,evidence);
                 c.commit();
-                return inserted==1 ? EvidenceWrite.RECORDED : EvidenceWrite.IDENTICAL_REPLAY;
+                return result;
             } catch(SQLException | RuntimeException ex) {
                 c.rollback();
                 throw ex;
             }
         }
+    }
+
+    /**
+     * V2 atomic inspection: lock the active recovery claim, original transaction,
+     * and captured original route together before correlation and evidence INSERT.
+     * The lock order (work -> payment -> route) is consistent within this method.
+     * Does not change payment status or invoke any external financial effect.
+     *
+     * This method accepts an already cryptographically verified caller observation;
+     * only VerifiedAuthorizationEvidenceGateway may use it from the package.
+     */
+    EvidenceWrite recordCorrelatedAuthorizationEvidence(Claim claim, ReconciliationEvidence evidence,
+            SyntheticIso8583CorrelationVerifier.Observation original) throws SQLException {
+        Objects.requireNonNull(claim);
+        Objects.requireNonNull(evidence);
+        Objects.requireNonNull(original);
+        if (claim.phase()!=Phase.AUTHORIZATION
+                || !claim.paymentId().equals(original.paymentId())
+                || !evidence.requestFingerprint().equals(original.requestFingerprint()))
+            throw new ConflictingReconciliationEvidenceException();
+        try(var c=dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try {
+                try(var guard=c.prepareStatement("""
+                        SELECT p.terminal_id,p.rrn,p.stan,p.original_de7,
+                               p.amount_minor,p.currency_code,p.processing_code,
+                               p.request_fingerprint,r.acquiring_institution,
+                               r.forwarding_institution,r.source_node,r.original_mti
+                          FROM payment_recovery_work w
+                          JOIN payment_lifecycle p ON p.payment_id=w.payment_id
+                          LEFT JOIN payment_original_routing r ON r.payment_id=w.payment_id
+                         WHERE w.payment_id=? AND w.phase='AUTHORIZATION'
+                           AND w.status='LEASED' AND w.lease_token=?
+                           AND w.lease_until>clock_timestamp()
+                           AND (w.processing_token IS NULL OR w.processing_until<=clock_timestamp())
+                           AND p.authorization_status IN ('PENDING','UNKNOWN')
+                           AND p.issuer_response_code IS NULL
+                         FOR UPDATE OF w,p
+                        """)) {
+                    guard.setObject(1,claim.paymentId());
+                    guard.setObject(2,claim.token());
+                    try(var rs=guard.executeQuery()) {
+                        if (!rs.next()) throw new StaleRecoveryEvidenceLeaseException();
+                        var route=original.routing();
+                        if (!original.terminalId().equals(rs.getString(1))
+                                || !original.rrn().equals(rs.getString(2))
+                                || original.stan()!=rs.getInt(3)
+                                || !original.originalDe7().equals(rs.getString(4).trim())
+                                || original.amountMinor()!=rs.getLong(5)
+                                || !original.currency().equals(rs.getString(6).trim())
+                                || !original.processingCode().equals(rs.getString(7).trim())
+                                || !original.requestFingerprint().equals(rs.getString(8).trim())
+                                || !route.acquiringInstitution().equals(rs.getString(9))
+                                || !route.forwardingInstitution().equals(rs.getString(10))
+                                || !route.sourceNode().equals(rs.getString(11))
+                                || !route.originalMti().equals(rs.getString(12)))
+                            throw new ConflictingReconciliationEvidenceException();
+                    }
+                }
+                // Lock the independently captured route row; an absent row has
+                // already failed closed above. Recheck under the row lock to avoid
+                // concurrent route modifications between correlation and insertion.
+                try(var lock=c.prepareStatement("""
+                        SELECT acquiring_institution,forwarding_institution,source_node,original_mti
+                          FROM payment_original_routing WHERE payment_id=?
+                         FOR UPDATE
+                        """)) {
+                    lock.setObject(1,claim.paymentId());
+                    try(var rs=lock.executeQuery()) {
+                        if (!rs.next()) throw new ConflictingReconciliationEvidenceException();
+                        var route=original.routing();
+                        if (!route.acquiringInstitution().equals(rs.getString(1))
+                                || !route.forwardingInstitution().equals(rs.getString(2))
+                                || !route.sourceNode().equals(rs.getString(3))
+                                || !route.originalMti().equals(rs.getString(4)))
+                            throw new ConflictingReconciliationEvidenceException();
+                    }
+                }
+                EvidenceWrite result=insertEvidenceOnConnection(c,claim,evidence);
+                c.commit();
+                return result;
+            } catch(SQLException | RuntimeException ex) {
+                c.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    /** Shared insert/replay logic, always called after lease and identity locking. */
+    private static EvidenceWrite insertEvidenceOnConnection(
+            Connection c, Claim claim, ReconciliationEvidence evidence) throws SQLException {
+        int inserted;
+        try(var ps=c.prepareStatement("""
+                INSERT INTO payment_reconciliation_evidence
+                    (payment_id,phase,source_system,source_reference,
+                     request_fingerprint,evidence_digest,observed_outcome)
+                VALUES (?,'AUTHORIZATION',?,?,?,?,?)
+                ON CONFLICT (payment_id,phase) DO NOTHING
+                """)) {
+            ps.setObject(1,claim.paymentId());
+            ps.setString(2,evidence.sourceSystem());
+            ps.setString(3,evidence.sourceReference());
+            ps.setString(4,evidence.requestFingerprint());
+            ps.setString(5,evidence.evidenceDigest());
+            ps.setString(6,evidence.observedOutcome().name());
+            inserted=ps.executeUpdate();
+        }
+        if(inserted==0) {
+            try(var ps=c.prepareStatement("""
+                    SELECT source_system,source_reference,request_fingerprint,
+                           evidence_digest,observed_outcome
+                      FROM payment_reconciliation_evidence
+                     WHERE payment_id=? AND phase='AUTHORIZATION'
+                    """)) {
+                ps.setObject(1,claim.paymentId());
+                try(var rs=ps.executeQuery()) {
+                    if (!rs.next()
+                            || !evidence.sourceSystem().equals(rs.getString(1))
+                            || !evidence.sourceReference().equals(rs.getString(2))
+                            || !evidence.requestFingerprint().equals(rs.getString(3))
+                            || !evidence.evidenceDigest().equals(rs.getString(4))
+                            || !evidence.observedOutcome().name().equals(rs.getString(5)))
+                        throw new ConflictingReconciliationEvidenceException();
+                }
+            }
+        }
+
+        return inserted==1 ? EvidenceWrite.RECORDED : EvidenceWrite.IDENTICAL_REPLAY;
     }
 
     public static final class StaleRecoveryEvidenceLeaseException extends RuntimeException {
