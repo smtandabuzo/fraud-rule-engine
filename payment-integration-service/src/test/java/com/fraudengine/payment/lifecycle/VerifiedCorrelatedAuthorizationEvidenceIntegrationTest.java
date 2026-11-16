@@ -334,4 +334,99 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
         }
     }
 
+    @Test void tc09009V2AuditPersistsCanonicalBytesAndReverifiesAcrossInstances() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(8)).orElseThrow();
+            var original=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.RECORDED,
+                    strict(ds,recovery).verifyAndRecordCorrelated(claim,original));
+            var audit=recovery.findSignedAuthorizationAudit(command().paymentId()).orElseThrow();
+            assertEquals(SOURCE,audit.sourceSystem());
+            assertEquals(KEY,audit.keyId());
+            assertEquals(NOW,audit.observedAt());
+            assertArrayEquals(VerifiedAuthorizationEvidenceGateway.canonicalCorrelatedBytes(original),
+                    audit.canonicalPayload());
+            assertArrayEquals(Base64.getDecoder().decode(original.signatureBase64()),
+                    audit.signature());
+            assertTrue(strict(ds,new JdbcPaymentRecoveryRepository(ds))
+                    .verifyRetainedCorrelatedAudit(command().paymentId()));
+            assertEquals(JdbcPaymentRecoveryRepository.EvidenceWrite.IDENTICAL_REPLAY,
+                    strict(ds,recovery).verifyAndRecordCorrelated(claim,original));
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                    SELECT count(*) FROM payment_signed_evidence_v2 WHERE payment_id=?
+                    """)) {
+                ps.setObject(1,command().paymentId());
+                try(var rs=ps.executeQuery()) { assertTrue(rs.next());assertEquals(1,rs.getInt(1)); }
+            }
+        }
+    }
+
+    @Test void tc09009V2AuditRejectsReSignedReplayAndDetectsDbTampering() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(8)).orElseThrow();
+            var signed=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var gateway=strict(ds,recovery);
+            gateway.verifyAndRecordCorrelated(claim,signed);
+            var alteredBase=new VerifiedAuthorizationEvidenceGateway.SignedObservation(
+                    signed.evidence().paymentId(),SOURCE,KEY,signed.evidence().sourceReference(),
+                    signed.evidence().requestFingerprint(),signed.evidence().evidenceDigest(),
+                    signed.evidence().observedOutcome(),NOW.minusSeconds(1),"");
+            var unsigned=new VerifiedAuthorizationEvidenceGateway.SignedCorrelatedObservation(
+                    alteredBase,signed.original(),"");
+            var mac=Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(SECRET,"HmacSHA256"));
+            var distinct=new VerifiedAuthorizationEvidenceGateway.SignedCorrelatedObservation(
+                    alteredBase,signed.original(),Base64.getEncoder().encodeToString(
+                            mac.doFinal(VerifiedAuthorizationEvidenceGateway.canonicalCorrelatedBytes(unsigned))));
+            assertThrows(VerifiedAuthorizationEvidenceGateway.UntrustedObservationException.class,
+                    ()->gateway.verifyAndRecordCorrelated(claim,distinct));
+            assertTrue(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                        UPDATE payment_signed_evidence_v2 SET signature=decode(repeat('00',32),'hex')
+                         WHERE payment_id=?
+                        """)) {
+                ps.setObject(1,command().paymentId());
+                assertEquals(1,ps.executeUpdate());
+            }
+            assertFalse(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+        }
+    }
+
+    @Test void tc09009V2AuditMissingKeyAndLegacyEvidenceAreNotReverified() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(8)).orElseThrow();
+            var signed=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var gateway=strict(ds,recovery);
+            assertFalse(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+            recovery.recordAuthorizationEvidence(claim,
+                    new JdbcPaymentRecoveryRepository.ReconciliationEvidence(
+                            SOURCE,signed.evidence().sourceReference(),command().requestFingerprint(),
+                            signed.evidence().evidenceDigest(),signed.evidence().observedOutcome()));
+            assertThrows(VerifiedAuthorizationEvidenceGateway.UntrustedObservationException.class,
+                    ()->gateway.verifyAndRecordCorrelated(claim,signed));
+            assertTrue(recovery.findSignedAuthorizationAudit(command().paymentId()).isEmpty());
+            var noKeys=new VerifiedAuthorizationEvidenceGateway(recovery,
+                    (source,key)->null,Clock.fixed(NOW,ZoneOffset.UTC),
+                    new SyntheticIso8583CorrelationVerifier(ds));
+            assertFalse(noKeys.verifyRetainedCorrelatedAudit(command().paymentId()));
+        }
+    }
+
 }
