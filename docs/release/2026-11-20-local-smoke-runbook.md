@@ -76,13 +76,13 @@ Next steps: (1) verify this exact harness builds, (2) execute local smoke via co
 
 ## 6. Repeatable CI gate and promotion boundary
 
-The opt-in `.github/workflows/payment-demo-smoke.yml` workflow runs the same Compose fixture in GitHub Actions (manual `workflow_dispatch` on this feature branch; automatic on `main` only **after the workflow is merged** and a relevant source path changes). It generates a fresh CI-only database password, validates password-authenticated TCP access, builds the smoke image once, and verifies:
+The opt-in `.github/workflows/payment-demo-smoke.yml` workflow runs the same Compose fixture in GitHub Actions (automatic on `spec/09-payment-lifecycle-recovery` and, after merge, on `main` when relevant source paths change; manual `workflow_dispatch` also configured). It generates a fresh CI-only database password, validates password-authenticated TCP access, builds the smoke image once, and verifies:
 1. Original approved `SYN000000001` -> `00` and persisted approval.
 2. Exact RRN replay with configured `BLOCKED` -> previously recorded `00`, no new decision.
 3. Distinct blocked `SYN000000002` -> `05`, no issuer response.
 4. Distinct unavailable `SYN000000003` -> `91`, unresolved.
 
-**Do not assume this workflow passed merely because it was committed.** A workflow run with the job marked SUCCESS, the above commands all exiting zero, and its tested commit SHA is required. The workflow has not been manually dispatched in this checkpoint. It does not deploy to staging.
+**Do not assume this workflow passed merely because it was committed.** A workflow run with the job marked SUCCESS, the above commands all exiting zero, and its tested commit SHA is required. A green run from this workflow has not yet been verified in this checkpoint. It does not deploy to staging.
 
 ### Immediate local verification without resetting payment data
 
