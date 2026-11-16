@@ -179,3 +179,13 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - `45863ab` / `c8b6666`: internal `POST /api/v2/atm/assessments`, guarded with `ROLE_SYSTEM`, separate from merchant V1; bad input is non-disclosing HTTP 400.
 - `31a8d08`: four unit tests for ATM-specific policy isolation and fail-closed outcomes. **All new code CI PENDING;** never count these tests as passed until exact run verified.
 - This is a first minimal channel policy, **NOT** the complete authenticated cross-process integration: payment-service HTTP adapter, trusted terminal metadata provisioning, fraud response authenticity, bounded end-to-end latency, persistence/canonical event identities, Redis policy and failure testing, and production Keycloak/merchant UI separation remain open. No functional live ATM withdrawal is claimed.
+
+
+## Opt-in authenticated ATM V2 HTTP boundary — pending CI and live integration
+
+- `17fadcf`, `110d2f0`: payment module now declares Jackson and implements `AuthenticatedAtmFraudHttpClient`, sending trusted synthetic `terminalId/accountId/customerId/country/amountMinor/occurredAt` to only `/api/v2/atm/assessments`. Requires non-empty SYSTEM key, bounded deadline, HTTPS unless loopback HTTP, denies redirects, and handles non-200/invalid body/version as UNAVAILABLE (no approval).
+- `e13f49d`: 3 payment HTTP adapter tests for dedicated endpoint + API key + no fabricated merchant payload, malformed URL rejection and network unavailable fail closed.
+- `f917201`: `SyntheticAtmLocalServerMain` now has an **explicit opt-in** `SYNTHETIC_ATM_ENABLE_V2_FRAUD=true`; requires SYSTEM API key and trusted synthetic terminal fixture settings, binds `127.0.0.1:19090` by default and uses the real HTTP client. Default remains fail-closed. No external network/payment switch endpoint is exposed.
+- `8dd9bf3`: documented exact local setup at `docs/release/2026-11-20-local-atm-v2-integration.md`, including real fraud-service startup and local SYSTEM key provisioning. The gateway already routes `/api/**` to fraud-service; no route change required.
+- Fraud side `ab42a46`, `45863ab`, `c8b6666`, `31a8d08`: first ATM-specific rule policy, SYSTEM-gated V2 endpoint, 4 rule-isolation tests, already described above.
+- **ALL THESE COMMITS HAVE CI PENDING as of this checkpoint.** New Java source is after CI #680; verify the next exact code SHA and test count. This does not prove the running controller accepts a real SYSTEM key, a genuine authenticated response is received, the server restarts, or funds/reversal effects occur. **REL-P0-06 remains OPEN**.
