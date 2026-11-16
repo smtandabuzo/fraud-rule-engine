@@ -114,6 +114,74 @@ public final class JdbcPaymentLifecycleRepository {
 
 
     /**
+     * Fraud-only terminal decision from the original processing owner.
+     * A fraud CONTINUE must retain PENDING and the claim for a separate issuer decision.
+     * The recovery row is locked first to serialize against recovery claims and expiry.
+     */
+    public SyntheticPaymentLifecycle saveFraudOutcomeWithProcessingClaim(
+            SyntheticPaymentLifecycle before,
+            SyntheticPaymentLifecycle.Authorization outcome,
+            JdbcPaymentRecoveryRepository.ProcessingClaim claim) throws SQLException {
+        Objects.requireNonNull(before);
+        Objects.requireNonNull(outcome);
+        Objects.requireNonNull(claim);
+        if (!before.paymentId().equals(claim.paymentId())
+                || (outcome != SyntheticPaymentLifecycle.Authorization.DECLINED
+                    && outcome != SyntheticPaymentLifecycle.Authorization.UNKNOWN))
+            throw new IllegalArgumentException("Invalid owned fraud outcome or claim");
+        var after = before.resolveAuthorization(outcome);
+        try(Connection c=dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try {
+                try(PreparedStatement guard=c.prepareStatement("""
+                        SELECT 1 FROM payment_recovery_work
+                         WHERE payment_id=? AND phase='AUTHORIZATION' AND status='READY'
+                           AND processing_started=TRUE AND processing_token=?
+                           AND processing_until > clock_timestamp()
+                         FOR UPDATE
+                        """)) {
+                    guard.setObject(1,claim.paymentId());
+                    guard.setObject(2,claim.token());
+                    try(ResultSet rs=guard.executeQuery()) {
+                        if (!rs.next()) throw new StaleProcessingClaimException();
+                    }
+                }
+                try(PreparedStatement ps=c.prepareStatement("""
+                        UPDATE payment_lifecycle p SET authorization_status=?,version=?,
+                            updated_at=now()
+                         WHERE p.payment_id=? AND p.version=?
+                           AND p.authorization_status='PENDING' AND p.issuer_response_code IS NULL
+                           AND EXISTS (SELECT 1 FROM payment_recovery_work w
+                                       WHERE w.payment_id=p.payment_id AND w.phase='AUTHORIZATION'
+                                         AND w.status='READY' AND w.processing_started=TRUE
+                                         AND w.processing_token=? AND w.processing_until > clock_timestamp())
+                        """)) {
+                    ps.setString(1,outcome.name());
+                    ps.setLong(2,after.version());
+                    ps.setObject(3,before.paymentId());
+                    ps.setLong(4,before.version());
+                    ps.setObject(5,claim.token());
+                    if(ps.executeUpdate()!=1) throw new StaleProcessingClaimException();
+                }
+                try(PreparedStatement ps=c.prepareStatement("""
+                        UPDATE payment_recovery_work
+                           SET processing_token=NULL,processing_until=NULL,updated_at=now()
+                         WHERE payment_id=? AND processing_token=?
+                        """)) {
+                    ps.setObject(1,claim.paymentId());
+                    ps.setObject(2,claim.token());
+                    if(ps.executeUpdate()!=1) throw new StaleProcessingClaimException();
+                }
+                c.commit();
+                return after;
+            } catch(SQLException | RuntimeException ex) {
+                c.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    /**
      * Original synthetic issuer completion guarded by an active single-use processing
      * token. Recovery and issuer completion serialize on the same work-row lock.
      * This method does not invoke an issuer or authorize retrying any external effect.
