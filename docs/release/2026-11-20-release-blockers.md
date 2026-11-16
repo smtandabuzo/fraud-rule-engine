@@ -1,0 +1,51 @@
+# Release-blocker audit — Friday 20 November 2026
+
+**Audit recorded:** 16 November 2026. **Target:** defensible, reproducible synthetic fraud/ATM demonstration with production-grade engineering controls. This is NOT certification or a claim that a production-ready payment switch exists.
+
+**Immutable rule:** Do not call code, CI, deployment, security or financial operations *verified* without matching evidence (commit SHA, workflow/job, executed counts, runtime logs). PR #6 remains draft/unmerged until explicitly approved. No real PAN/PIN, cardholder data, funds transfers, or issuer authority.
+
+## Repository/branch boundary
+
+- ATM/payment monorepo: `smtandabuzo/fraud-rule-engine`, active Spec 09 PR #6 branch `spec/09-payment-lifecycle-recovery`; root POM includes `fraud-common`, `fraud-service`, `transaction-service`, `payment-integration-service` and `api-gateway`.
+- Merchant extraction: `smtandabuzo/fraud-rules-engine-merchants` on `master` with `fraud-common` + `fraud-service`. Compile verification and complete service isolation require independent acceptance. A distinct ATM-specific repository was not discoverable through the connected GitHub installation at audit time.
+- The **Spec 09 branch CI path filter already contains `payment-integration-service/**`**; `main` did not at audit time. Do not overwrite the branch workflow with older main version. PR branch history is not deployment evidence.
+- The CI workflow's `pull_request` triggers are restricted to `opened`, `reopened`, `ready_for_review`. Branch-push runs are not enumerated by the currently connected GitHub workflow-lookup action. A completed GitHub Actions run without the actual build job and Maven reports is **not** a pass claim.
+- `docs/CURRENT-IMPLEMENTATION-STATUS.md` on active branch remains dated 15 November and describes older Spec 07/08/09 state; refresh before submission to prevent contradictory assessor evidence.
+
+## Hard release gates — P0
+
+| ID | Gate | Audit evidence/status | Acceptance evidence required |
+| --- | --- | --- | --- |
+| REL-P0-01 | Correct clean build for release commit | **UNVERIFIED**: Spec 09 branch expects 98 payment tests; current-head run/job result not retrieved. | Exact SHA + full `mvn verify` job with non-skipped PostgreSQL/Testcontainers cases; review failures and test counts. |
+| REL-P0-02 | Clear release topology after merchant extraction | **AT RISK**: merchant repo and monorepo share fraud modules; standalone ATM repository not confirmed in connected results. | Named repos/commits, approved module boundaries, build instructions and deliberate cross-service contract; no duplicated live ownership. |
+| REL-P0-03 | Working headless ATM/payment integration | **OPEN**: Spec 08 has real loopback TCP tests with stub; Spec 09 primarily JDBC/domain components, no verified live payment listener/adapter. | One controlled `0200/0210` end-to-end run invoking approved synthetic assessment; decline/unknown never dispense. |
+| REL-P0-04 | Reversal idempotency and durable compensation simulation | **OPEN**: `0420/0430` protocol and lifecycle model exist; no verified payment-owned durable reversal execution/restart safety. | DE90/original correlation; one durable synthetic compensation decision; duplicates do not repeat it; unknown remains unresolved. |
+| REL-P0-05 | Minimum Spec 10 data protection | **OPEN**: Spec 10 requirements exist, implementation/verification still pending; synthetic-only scope. | Sentinel leak tests for log/HTTP/telemetry/persistence/outbox; secrets audit; do not change existing Avro contracts silently. |
+| REL-P0-06 | Reproducible startup and runtime acceptance | **UNVERIFIED**: Maven/test modules and deployment configurations are not proof of deployed system. | Clean-machine runbook; boot required services; health checks; demo commands, sanitized evidence, rollback/failure behaviour. |
+| REL-P0-07 | Release security failure behaviour | **NOT YET VERIFIED**: bounded network timeouts, trusted customer/terminal fixtures and access controls for the integrated path. | No trust from arbitrary browser data; no leaked test secrets; deny unauthorised access; fail closed on network timeout/unavailable services. |
+
+## P1 and deferrals
+
+| ID | Item | Decision |
+| --- | --- | --- |
+| REL-P1-01 | Minimal web ATM (synthetic session, balance fixture, withdrawal, result and receipt) | **Stretch only after P0 stable**; no real balances or cash. Prefer separate frontend module; clearly label simulation. |
+| REL-P1-02 | Basic counters, latency, structured logs and health telemetry | Implement minimal operational signals if P0 gates met. |
+| REL-P2-01 | More V2 HMAC negative cases, deeper forensic re-signing tests | **Freeze scope** until all release gates are green. Existing tests retained. |
+| REL-P2-02 | Production issuer integration, true funds movement, PCI certification, distributed settlement | Explicitly OUT OF SCOPE; never claim. |
+| REL-P2-03 | Full production key rotation, external audit anchoring, multi-node recovery, stress/soak benchmarks | Document deferred risks; do not present as verified. |
+
+## Day-by-day release decisions
+
+- **Mon 16 Nov:** freeze feature creep, retrieve exact CI SHA and job result; decide repo topology and authoritative runtime. Begin integration blocker work.
+- **Tue 17 Nov:** complete working synthetic withdrawal and reversal path; exercise duplicates and fail-closed states.
+- **Wed 18 Nov:** minimum Spec 10 controls and regression evidence; clean runnable deployment.
+- **Thu 19 Nov:** full build, integrated E2E, restart and error handling; freeze release candidate and record pass/fail evidence.
+- **Fri 20 Nov:** submission package, demonstration and honest limitations. No speculative production-readiness statements.
+
+## Acceptance rule
+
+If release-blocking integration, security, runtime or correctness checks remain unverified, label submission as a **synthetic engineering demonstration with known limitations**, not a verified production-grade payment system. If time is insufficient, cut the web UI first; do not cut transaction correctness or safety gates.
+
+## Audit outcome and next action
+
+First engineering action: obtain a real full-build CI result for the branch source SHA (a completed job and Maven/Surefire reports), ensure branch CI filter reaches release/main, and then implement the shortest working ATM-to-payment slice. Confirm actual merchant extraction boundaries before changing fraud service contracts. No additional optional evidence/HMAC tests until these gates are satisfied.
