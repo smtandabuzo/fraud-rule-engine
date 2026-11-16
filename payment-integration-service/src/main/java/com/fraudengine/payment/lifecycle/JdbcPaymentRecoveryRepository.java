@@ -56,10 +56,10 @@ public final class JdbcPaymentRecoveryRepository {
         UUID token = UUID.randomUUID();
         try (var c=dataSource.getConnection(); var ps=c.prepareStatement("""
                 UPDATE payment_recovery_work w
-                   SET processing_token=?,processing_until=clock_timestamp()
+                   SET processing_started=TRUE,processing_token=?,processing_until=clock_timestamp()
                        + (? * INTERVAL '1 millisecond'), updated_at=now()
                  WHERE w.payment_id=? AND w.phase='AUTHORIZATION' AND w.status='READY'
-                   AND w.processing_token IS NULL
+                   AND w.processing_started=FALSE AND w.processing_token IS NULL
                    AND EXISTS (SELECT 1 FROM payment_lifecycle p
                                 WHERE p.payment_id=w.payment_id AND p.version=0
                                   AND p.authorization_status='PENDING'
