@@ -206,3 +206,8 @@ Exact database schema, timeout budgets, simulator trust fixture, event naming/sc
 
 - [CI #585](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43757152477) **SUCCESS** at code SHA `ff08ac701fc171a06fa47e28a5a8d5de3ba8cd86`: **46 payment module tests executed with zero failures/errors/skips**. All seven PostgreSQL recovery repository tests passed, including age-gated orphan registration, finalized outcome/review protection and competing scanner idempotency.
 - **LIFE-09-09 remains PARTIAL.** Backfill creates only inspection work. Live authoritative status lookup, JVM process crash/restart proof, lifecycle writer fencing and dispense/reversal recovery remain unimplemented.
+
+
+## LIFE-09-09 retained signed-V2 reconciliation inspection (CI PENDING, 2026-11-16)
+
+Historical V2 HMAC verification now also strictly decodes the synthetic, domain-separated 23-field payload, verifies metadata and compares signed evidence, original payment identity and captured routing against a read-only database snapshot. A cryptographically authentic envelope with changed stored amount, source reference or routing context must fail inspection. Two PostgreSQL regression cases were added (94-test expected suite, not yet CI-verified). No network ISO parser/issuer trust/financial reconciliation or payment state mutation is introduced; the draft PR remains unmerged and LIFE-09-09 PARTIAL.
