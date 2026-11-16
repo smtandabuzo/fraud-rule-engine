@@ -538,6 +538,58 @@ class VerifiedCorrelatedAuthorizationEvidenceIntegrationTest {
         }
     }
 
+    @Test void tc09009V2AuditRejectsResignedWrongDomain() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();setup(pg,true);
+            var ds=source(pg);
+            var recovery=new JdbcPaymentRecoveryRepository(ds);
+            var claim=recovery.claimNext(Duration.ofSeconds(8)).orElseThrow();
+            var signed=signed(original(command().paymentId(),command().rrn(),
+                    command().stan(),command().amountMinorUnits(),ROUTE));
+            var gateway=strict(ds,recovery);
+            gateway.verifyAndRecordCorrelated(claim,signed);
+            assertTrue(gateway.verifyRetainedCorrelatedAudit(command().paymentId()));
+
+            // The forged synthetic protocol domain has the SAME byte length as V2.
+            // Recompute a valid HMAC to prove rejection is due to domain separation
+            // rather than signature failure. This is a disposable DB-only fixture.
+            byte[] forged=VerifiedAuthorizationEvidenceGateway
+                    .canonicalCorrelatedBytes(signed).clone();
+            byte[] domain="SPEC09-SYNTHETIC-CORRELATED-EVIDENCE-V2"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] wrong="SPEC09-SYNTHETIC-CORRELATED-EVIDENCE-V3"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            assertEquals(domain.length,wrong.length);
+            assertArrayEquals(domain,java.util.Arrays.copyOfRange(forged,4,4+domain.length));
+            System.arraycopy(wrong,0,forged,4,wrong.length);
+            var mac=Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(SECRET,"HmacSHA256"));
+            byte[] validSignature=mac.doFinal(forged);
+            try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+                var ps=c.prepareStatement("""
+                    UPDATE payment_signed_evidence_v2
+                       SET canonical_payload=?,signature=?
+                     WHERE payment_id=?
+                    """)) {
+                ps.setBytes(1,forged);
+                ps.setBytes(2,validSignature);
+                ps.setObject(3,command().paymentId());
+                assertEquals(1,ps.executeUpdate());
+            }
+            var stored=recovery.findSignedAuthorizationAudit(command().paymentId()).orElseThrow();
+            assertArrayEquals(mac.doFinal(stored.canonicalPayload()),stored.signature(),
+                    "Retained invalid-domain fixture must have a valid HMAC");
+            assertFalse(gateway.verifyRetainedCorrelatedAudit(command().paymentId()),
+                    "A re-signed incompatible signing domain must fail closed");
+            var recorded=new JdbcPaymentLifecycleRepository(ds)
+                    .findRecordedAuthorization(command().paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Authorization.PENDING,
+                    recorded.payment().authorization());
+            assertNull(recorded.issuerResponseCode());
+        }
+    }
+
     @Test void tc09009V2AuditMalformedRetainedPayloadFailsClosed() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
