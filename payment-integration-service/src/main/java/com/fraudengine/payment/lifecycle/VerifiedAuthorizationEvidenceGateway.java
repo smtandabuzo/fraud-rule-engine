@@ -117,8 +117,15 @@ public final class VerifiedAuthorizationEvidenceGateway {
     }
 
     /**
-     * Exact length-prefixed, domain-separated binary form. Never sign joined strings
-     * or raw ISO/card fields. This is a versioned synthetic fixture protocol, not ISO.
+     * Canonical binary representation for verifying reconciliation evidence associated
+     * with an ISO 8583-based synthetic payment workflow. Domain-separated, versioned
+     * and length-prefixed fields ensure unambiguous HMAC-SHA256 verification.
+     *
+     * This is an internal evidence-signing contract, NOT an ISO 8583 message or a
+     * replacement for network message authentication (for example, DE64/DE128).
+     * Do not include raw ISO messages or sensitive cardholder data in this payload.
+     * Network transaction correlation must be established separately through trusted
+     * ISO 8583 identifiers and routing context before accepting authoritative outcomes.
      */
     static byte[] canonicalBytes(SignedObservation value) {
         String[] fields = {"SPEC09-SYNTHETIC-EVIDENCE-V1", value.paymentId().toString(),
