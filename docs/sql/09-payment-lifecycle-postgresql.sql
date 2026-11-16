@@ -139,3 +139,27 @@ CREATE TABLE IF NOT EXISTS payment_original_routing (
 );
 -- Deliberately no UPDATE or upsert-overwrite path in the Java domain.
 -- Enforce append-only database permissions and source authenticity before rollout.
+
+
+-- LIFE-09-09 V2: audit the exact authenticated synthetic evidence bytes and HMAC
+-- in the SAME transaction as payment_reconciliation_evidence. No raw ISO messages,
+-- PAN, PIN, track data, account numbers or signing secrets belong in this table.
+-- Historical verification requires retained key versions / explicit key retirement.
+-- REVIEW/TEST ONLY: independent migration, grants, retention and security review pending.
+CREATE TABLE IF NOT EXISTS payment_signed_evidence_v2 (
+    payment_id UUID NOT NULL,
+    phase VARCHAR(16) NOT NULL DEFAULT 'AUTHORIZATION'
+        CHECK (phase = 'AUTHORIZATION'),
+    protocol_version VARCHAR(8) NOT NULL DEFAULT 'V2' CHECK (protocol_version='V2'),
+    source_system VARCHAR(32) NOT NULL CHECK (source_system ~ '^[A-Z][A-Z0-9_]{2,31}$'),
+    key_id VARCHAR(48) NOT NULL CHECK (key_id ~ '^[A-Za-z0-9_-]{1,48}$'),
+    observed_at TIMESTAMPTZ NOT NULL,
+    canonical_payload BYTEA NOT NULL CHECK (octet_length(canonical_payload) BETWEEN 64 AND 4096),
+    signature BYTEA NOT NULL CHECK (octet_length(signature)=32),
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (payment_id, phase),
+    FOREIGN KEY (payment_id,phase)
+        REFERENCES payment_reconciliation_evidence(payment_id,phase)
+);
+-- No UPDATE/DELETE in the application path. Production must deny UPDATE/DELETE
+-- and table ownership to all runtime accounts and audit privileged operations.
