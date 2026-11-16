@@ -120,3 +120,22 @@ CREATE TABLE IF NOT EXISTS payment_reconciliation_evidence (
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (payment_id, phase)
 );
+
+
+-- LIFE-09-09: once-only ORIGINAL synthetic routing snapshot for authorization.
+-- It is created from an independently validated acquisition context BEFORE
+-- original processing is reserved. Recovery workers must not backfill or alter it.
+-- REVIEW/TEST DDL only: no production migration or privileged writer deployed.
+CREATE TABLE IF NOT EXISTS payment_original_routing (
+    payment_id UUID PRIMARY KEY REFERENCES payment_lifecycle(payment_id),
+    acquiring_institution VARCHAR(16) NOT NULL
+        CHECK (acquiring_institution ~ '^[A-Z0-9]{1,16}$'),
+    forwarding_institution VARCHAR(16) NOT NULL
+        CHECK (forwarding_institution ~ '^[A-Z0-9]{1,16}$'),
+    source_node VARCHAR(32) NOT NULL
+        CHECK (source_node ~ '^[A-Z0-9_-]{1,32}$'),
+    original_mti CHAR(4) NOT NULL CHECK (original_mti = '0100'),
+    captured_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+-- Deliberately no UPDATE or upsert-overwrite path in the Java domain.
+-- Enforce append-only database permissions and source authenticity before rollout.
