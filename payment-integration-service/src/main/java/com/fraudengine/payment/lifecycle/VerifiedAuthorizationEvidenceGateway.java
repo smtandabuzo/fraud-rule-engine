@@ -150,7 +150,7 @@ public final class VerifiedAuthorizationEvidenceGateway {
     public boolean verifyRetainedCorrelatedAudit(UUID paymentId) throws SQLException {
         if (correlationVerifier == null)
             throw new IllegalStateException("Correlated evidence gateway is not configured");
-        var audit=repository.findSignedAuthorizationAudit(Objects.requireNonNull(paymentId()));
+        var audit=repository.findSignedAuthorizationAudit(Objects.requireNonNull(paymentId));
         if (audit.isEmpty()) return false;
         var entry=audit.orElseThrow();
         SecretKey key;
