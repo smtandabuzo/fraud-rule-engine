@@ -31,19 +31,16 @@ jobs:
       # Generated per run and kept outside logs; no real identity or payment data.
       COMPOSE_PROJECT_NAME: ci-payment-smoke
       COMPOSE_FILE: docker-compose.payment-demo.yml
-      SYNTHETIC_PAYMENT_DB_PASSWORD: ${{ secrets.PAYMENT_SMOKE_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Require disposable smoke DB secret
-        env:
-          SMOKE_SECRET: ${{ secrets.PAYMENT_SMOKE_DB_PASSWORD }}
+      - name: Generate isolated CI-only database credential
+        shell: bash
         run: |
-          if [ -z "$SMOKE_SECRET" ]; then
-            echo "::error::Configure PAYMENT_SMOKE_DB_PASSWORD for the isolated CI database."
-            exit 1
-          fi
-          echo "::add-mask::$SMOKE_SECRET"
+          set -euo pipefail
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "SYNTHETIC_PAYMENT_DB_PASSWORD=$password" >> "$GITHUB_ENV"
 
       - name: Validate isolated Compose configuration
         run: |
