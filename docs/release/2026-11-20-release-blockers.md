@@ -104,3 +104,11 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - `dbf14c5`: local smoke now checks expected `0210` response (fails Maven exec on mismatch) and accepts a synthetic 12-character `SYNTHETIC_DEMO_RRN` to test approved/blocked/unavailable flows **without wiping/reusing persistent payment identities**. `5aa746e`: updated exact demo commands and limitations.
 - `ffaf4e9`, `ad6fff4`, `d375dd8`: existing gateway, transaction and fraud service Docker build stages now COPY `payment-integration-service/pom.xml` because their parent reactor declares the module. This is a **Docker build readiness change, not yet verified by a real container build**; preserve local Podman Desktop runtime context.
 - Test/acceptance gate remains OPEN until GitHub Java CI passes the harness code SHA, a local Podman Compose PostgreSQL health check succeeds, and the Java smoke emits and persists the expected synthetic outcomes. The existing Keycloak merchant administration service remains unchanged; no live ATM-specific fraud adapter yet.
+
+
+## Local smoke persistence assertions — 2026-11-16, CI PENDING
+
+- CI #671 run `43897935876` was in progress during local-smoke hardening; CI #672 run `43900350032` at `99a8705` was also in progress at inspection. Neither was counted as a pass. Latest test source is `963990b` and needs a new source-matching result.
+- `99a8705`: `SyntheticAtmLocalDemoMain.run(DataSource, Verdict, RRN, expectedCode)` is the same execution path as the local CLI, now requiring the persisted payment authorization and issuer-response mapping to agree with the expected wire result. Failures throw, rather than just print a misleading success line. Real fraud assessment remains injected **fixture-only**.
+- `963990b`: two new JUnit cases; disposable PostgreSQL end-to-end smoke covers approved `0200/0210` / durable APPROVED, exact replay despite changing injected verdict, blocked fraud decline with no issuer response, UNAVAILABLE unknown, and explicit mismatched expectation failure. Second test validates malformed fixture/config without database access. **Expected payment tests: 105**, no CI pass claimed.
+- Docker/Compose local run has not been executed on user's Podman context. REL-P0-06 remains OPEN; the merchant/Keycloak admin UI and external authenticated ATM fraud API have not been end-to-end validated.
