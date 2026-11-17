@@ -8,6 +8,8 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,12 +25,14 @@ class AuthenticatedAtmFraudHttpClientTest {
 
     @Test void sendsTrustedAtmContextToDedicatedEndpointWithSystemKey() throws Exception {
         var requests=new AtomicInteger();
+        var correlation=new AtomicReference<String>();
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),2);
         server.createContext("/api/v2/atm/assessments",exchange->{
             try(exchange) {
                 assertEquals("POST",exchange.getRequestMethod());
                 assertEquals("local-test-system-key",
                         exchange.getRequestHeaders().getFirst("X-API-Key"));
+                correlation.set(exchange.getRequestHeaders().getFirst("X-Correlation-ID"));
                 var json=new ObjectMapper().readTree(exchange.getRequestBody());
                 assertEquals("ATM00001",json.path("terminalId").asText());
                 assertEquals("synthetic-account",json.path("accountId").asText());
@@ -50,6 +54,9 @@ class AuthenticatedAtmFraudHttpClientTest {
             assertEquals(SyntheticAtmFraudGate.Verdict.APPROVED,
                     client.assess(assessment(),Duration.ofSeconds(2)));
             assertEquals(1,requests.get());
+            assertNotNull(correlation.get());
+            assertEquals(correlation.get(),UUID.fromString(correlation.get()).toString(),
+                    "Correlation ID must be a canonical UUID, not sensitive transaction data");
         } finally {
             server.stop(0);
         }
