@@ -406,3 +406,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Operator-reported local Maven reactor `payment-integration-service` **116/116 tests passing, zero failures/errors/skips**, all selected modules SUCCESS, **BUILD SUCCESS**, elapsed 03:25.
 - New Spec 10 synthetic HTTP error-path log sentinel regression now locally PASS; evidence status **OPERATOR-OBSERVED LOCAL PASS**, not independently certified exact-head CI. No whole-system data protection or compliance claim.
 - Shift synthetic-demo release effort to secrets handling / environment validation, the existing PostgreSQL payment schema compatibility gate, reproducible runtime startup/restart/cleanup and final exact-head CI. Spec 09 full real-financial compensation remains outside the synthetic demo scope.
+
+
+## Existing local payment DB — 17 November schema discovery (operator verified)
+
+- Operator ran read-only `to_regclass` checks on the existing persistent `payment_demo` database and returned `t|f|f|t`: `payment_lifecycle` and `payment_original_routing` EXIST; `payment_reversal_attempt` and `payment_reversal_outcome_evidence` are MISSING.
+- The 116-test local Maven green suite used disposable fresh Testcontainers databases; it does not prove the existing local database has the new schema.
+- Added explicit non-destructive SQL migration `docs/sql/migrations/2026-11-17-synthetic-reversal-tables.sql` (commit `d654b2e`). It refuses partially applied state, uses one PostgreSQL transaction and does not drop, truncate or rewrite existing payment tables. **MIGRATION NOT EXECUTED** by assistant. Operator must review and execute against intended local synthetic database; capture table verification `t|t|t|t` and live runtime smoke before closing runtime readiness.
