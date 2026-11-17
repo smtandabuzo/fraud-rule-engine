@@ -225,3 +225,22 @@ atmFraudAssessment=BLOCKED correlationId=6a40f449-67d1-4070-9780-eea5d73601fa
 **Operator-observed PASS (partial acceptance):** actual authenticated ATM-V1 `NG` synthetic fraud policy preflight returns `BLOCKED`, automated one-shot listener sends real synthetic `0200` and returns ISO `0210/05`, verifier reads durable `DECLINED` payment record and `NONE` issuer response, and the payment fraud client reports `BLOCKED` with matching request UUID. Java/Maven finished successfully; the JDK `sun.misc.Unsafe` deprecation warning is unrelated.
 
 **TC-09-010 still OPEN for two independent evidence requirements:** (1) inspect fraud-service's actual `atmFraudAssessment=BLOCKED` controller log with exact UUID `6a40f449-67d1-4070-9780-eea5d73601fa`, policyVersion `ATM-V1` and authenticated client `payment-gateway`; (2) post-run `ss -ltnp 'sport = :19090'` must show no listener. The pre-run port check was empty, **not yet a post-run cleanup check**. No live independent issuer-invocation count has been captured; `NONE` issuer response and the controlled CI test's no-issuer assertion must not be portrayed as runtime call-count proof. Await these two outputs before closing operator acceptance. Script CI remains unverified for this change until inspected.
+
+
+## TC-09-010 final matching fraud-controller trace and JVM cleanup — 17 November 2026
+
+**Operator-observed local PASS (supersedes the prior pending final two gates):** the operator searched the actual `fraud-service` Compose logs for payment-side correlation UUID `6a40f449-67d1-4070-9780-eea5d73601fa`. The real service emitted:
+
+```text
+@timestamp=2026-11-17T09:56:51.461182831Z
+message=atmFraudAssessment=BLOCKED correlationId=6a40f449-67d1-4070-9780-eea5d73601fa policyVersion=ATM-V1
+logger_name=com.fraudengine.authorization.AtmRuleAssessmentController
+clientName=payment-gateway
+service=fraud-service
+traceId=3f7c9b6b8a67a2ddb214a022d0eeca08
+spanId=38eb3a399a3320c8
+```
+
+This exactly matches the **same request and BLOCKED UUID** already observed in the payment client's private `.local/atm-runtime.qtCNpkEA.log` in the preceding section. The prior `run-blocked SYN000000905` output recorded real-policy preflight `BLOCKED` (synthetic `NG` context), SYSTEM credential HTTP `200`, ISO response `05`, durable `DECLINED`, issuer code `NONE` and Maven `BUILD SUCCESS`. The operator's post-run `ss -ltnp 'sport = :19090'` showed a header only, **no remaining listener**. `09:56:51Z` corresponds to `11:56:51` SAST.
+
+**TC-09-010: OPERATOR OBSERVED PASS for real fraud-service BLOCKED → synthetic ISO `0210/05` → durable DECLINED + cross-service UUID provenance + owned JVM cleanup.** Existing controlled HTTP + PostgreSQL integration test asserts issuer resolver was only called for an APPROVED outcome; `persistedIssuerCode=NONE` in this local run is **not** independently counted evidence of zero live issuer invocations. Dedicated script CI for this final head remains **not verified here**. This is not real issuer authorization, cash dispensing, or a production transaction.
