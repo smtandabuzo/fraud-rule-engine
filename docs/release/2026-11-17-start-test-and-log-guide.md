@@ -1,6 +1,6 @@
 # Local startup, automated ATM tests and fraud log interpretation
 
-> **Status (17 November 2026):** Spec 09 synthetic local ATM approval was **operator-observed PASS** with a real authenticated fraud-service: RRN `SYN000000904`, ISO `0210/00`, payment PostgreSQL `APPROVED` / issuer `00`, matching payment/fraud-service correlation ID and listener cleanup. This guide is for repeatable local validation, **not** a real-bank or production deployment. TC-09-010 onward remain unverified unless the [test catalogue](../specs/09-payment-lifecycle-test-cases.md) and [evidence ledger](../specs/09-payment-lifecycle-test-evidence.md) report new evidence.
+> **Status (17 November 2026):** Spec 09 synthetic local ATM approval was **operator-observed PASS** with a real authenticated fraud-service: RRN `SYN000000904`, ISO `0210/00`, payment PostgreSQL `APPROVED` / issuer `00`, matching payment/fraud-service correlation ID and listener cleanup. This guide is for repeatable local validation, **not** a real-bank or production deployment. TC-09-010 and TC-09-011 have subsequently received operator-observed local acceptance; remaining cases require verification per the [test catalogue](../specs/09-payment-lifecycle-test-cases.md) and [evidence ledger](../specs/09-payment-lifecycle-test-evidence.md) report new evidence.
 
 ## 1. Architecture and boundaries
 
@@ -201,8 +201,8 @@ docker compose -f docker-compose.yml logs --since=30m fraud-service \
 | --- | --- | --- | --- |
 | Normal approval | `bash scripts/local-atm.sh run <UNUSED_RRN> 00` | ISO `0210/00`, durable `APPROVED`, synthetic issuer `00`; matching fraud-service `APPROVED` UUID | **Operator-observed PASS** for `SYN000000904`; TC-09-009, 015 |
 | Same-identity replay | Persistent `start` + repeated `smoke` with *same* identity | Same durable response, no new assessment/issuer side effects | Prior local replay observed; downstream counts still not independently proven |
-| Fraud BLOCKED | First configure a **real ATM-eligible blocking rule**, then NEW RRN, expected `05` | Real fraud-controller `BLOCKED`; durable `DECLINED`; no synthetic issuer invoked | **OPEN**, TC-09-010. `05` alone is not enough |
-| Fraud unavailable | Controlled outage/timeout with new RRN, expected `91`; requires an outage-safe harness (current `run` preflight requires HTTP 200) | Durable `UNKNOWN`; no synthetic issuer invocation | **OPEN**, TC-09-011. Historical HTTP 401s are not a controlled outage |
+| Fraud BLOCKED | Actual ATM-V1 country rule; `run-blocked <UNUSED_RRN>` | Real fraud-controller `BLOCKED`; ISO `0210/05`, durable `DECLINED`, issuer code `NONE` | **Operator-observed PASS** 2026-11-17 TC-09-010; independent live issuer invocation count outstanding |
+| Fraud unavailable | Opt-in controlled outage with fresh RRN: `run-unavailable <UNUSED_RRN>` | ISO `0210/91`, durable `UNKNOWN`, restored fraud-service HTTP `200` | **Operator-observed PASS** 2026-11-17 TC-09-011; raw runtime excerpt not independently captured |
 | Conflicting RRN | Controlled change in payload for previously used transaction identity | Reject conflict instead of replaying unrelated success | **OPEN**, TC-09-012 |
 | Reversal/dispense recovery | Use dedicated Spec 09 scenarios/tests | Correct `0420/0430` original linkage and recovery without duplicated compensation | **OPEN/PARTIAL**, TC-09-013 |
 | Outbox/load and latency | Dedicated tests and instrumentation | Durable event integrity, measured p95/p99, controlled failures | **OPEN**, TC-09-014 |
@@ -335,7 +335,7 @@ grep 'atmFraudAssessment=' "$(ls -t .local/atm-outage.*.log | head -1)"
 bash scripts/local-atm.sh verify
 ```
 
-**Current status:** implemented and dedicated syntax checks added; **not yet operator executed or CI-verified for these commits**.
+**Current status:** **operator-observed PASS** (2026-11-17) for controlled outage + recovery, and the dedicated script CI was independently verified PASS ([run #44062422356](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44062422356)). The operator shared the runner's final success lines and a separate HTTP `200`/no-listener check; the complete original ISO verifier line and private JVM trace were not separately provided. See [TC-09-011 evidence](../specs/09-payment-lifecycle-test-evidence.md).
 
 ## 9. Troubleshooting
 
