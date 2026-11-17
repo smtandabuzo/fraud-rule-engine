@@ -74,9 +74,16 @@ class SyntheticPaymentLifecycleTest {
         assertEquals(pendingReversal, restored);
         assertEquals(SyntheticPaymentLifecycle.Reversal.PENDING, restored.reversal());
         assertThrows(IllegalStateException.class, restored::beginReversal);
-        assertThrows(IllegalStateException.class, () ->
-                restored.resolveReversal(SyntheticPaymentLifecycle.Reversal.CONFIRMED));
         assertThrows(IllegalStateException.class, restored::beginDispense);
+        // The pure domain permits a PENDING -> CONFIRMED transition, but only
+        // a future verified reversal adapter may supply authoritative success.
+        // Do not mistake this in-memory transition for financial compensation.
+        var confirmed = restored.resolveReversal(SyntheticPaymentLifecycle.Reversal.CONFIRMED);
+        assertEquals(SyntheticPaymentLifecycle.Reversal.CONFIRMED, confirmed.reversal());
+        assertEquals(SyntheticPaymentLifecycle.Reversal.PENDING, restored.reversal());
+        assertThrows(IllegalStateException.class, confirmed::beginReversal);
+        assertThrows(IllegalStateException.class, () ->
+                confirmed.resolveReversal(SyntheticPaymentLifecycle.Reversal.CONFIRMED));
     }
 
     @Test void tc09004UnknownAuthorizationCannotBeImplicitlyPromotedToApproved() {
