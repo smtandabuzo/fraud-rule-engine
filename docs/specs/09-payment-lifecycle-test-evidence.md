@@ -125,3 +125,11 @@ These logs demonstrate that the **updated** payment-side HTTP correlation code e
 - **Acceptance status: OPEN** until the dedicated workflow has an independently inspected PASS and operator confirms `bootstrap`, `verify`, `run` with a NEW synthetic RRN and successful client-side + server-side matching UUID log correlation. No keys or database rows were mutated by the GitHub commits, and NO operator local scripts were executed by the assistant.
 - **Manual gate**: first bootstrap requires the **actual existing** SYSTEM key already registered by fraud-service, plus the current payment-demo DB password. Key rotation of existing API principals must use `ApiKeyAdminService` and authorized ADMIN, not a new random env var. Do not reuse `SYN000000902` or `SYN000000903` to prove a new assessment.
 - Runbook: [Local credential and automated ATM smoke](../../docs/release/2026-11-17-local-atm-credentials.md).
+
+
+## TC-09-015 operator bootstrap and shell startup blocker — 17 November 2026
+
+- Owner ran `python3 scripts/local-secrets.py bootstrap` and reported `Stored credentials in .local/atm-secrets.env (mode 0600); no credentials printed.` **OPERATOR OBSERVED PASS** for initial file creation, not yet HTTP validation of stored credential via the `verify` command.
+- Next `bash scripts/local-atm.sh verify` failed immediately: `: invalid option name line 4: set: pipefail`. This is consistent with a carriage-return character on the Bash `set -euo pipefail` line in the owner's working tree; repository GitHub text appeared LF, so checkout/editor line-ending transformation is the leading cause, **not yet independently inspected on the host**.
+- Added `.gitattributes` enforcing LF line endings for `*.sh` and `*.py` (commit `6538ae2`) and a CI LF guard in the dedicated credential workflow (commit `b824331`). Recommended targeted local normalization: `sed -i 's/\\r$//' scripts/local-atm.sh`, then `bash -n scripts/local-atm.sh` and `bash scripts/local-atm.sh verify`. Do not regenerate secrets or run bootstrap again.
+- **TC-09-015 still OPEN** for verified check + running automated smoke. No code or CI success is implied solely by these changes.
