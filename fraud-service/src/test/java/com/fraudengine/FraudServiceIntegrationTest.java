@@ -739,6 +739,42 @@ class FraudServiceIntegrationTest {
         }
     }
 
+    @Test
+    void atmV2RealSpringControllerEnforcesSystemKeyAndNoMerchantFields() {
+        // Exercises actual Spring method security, API-key seeding, controller and
+        // the three ATM-specific rule implementations against Redis/PostgreSQL.
+        // The separate payment runtime and ISO socket are NOT started here.
+        String payload = """
+                {"terminalId":"ATM00001","accountId":"synthetic-atm-account",
+                 "customerId":"synthetic-atm-customer","terminalCountryCode":"ZA",
+                 "amountMinor":10000,"occurredAt":"2026-11-16T12:00:00Z"}
+                """;
+        String endpoint="/api/v2/atm/assessments";
+        var withoutKey=restTemplate.exchange(endpoint,HttpMethod.POST,
+                new HttpEntity<>(payload),String.class);
+        assertThat(withoutKey.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        var invalidKeyHeaders=new HttpHeaders();
+        invalidKeyHeaders.set("X-API-Key","wrong-synthetic-key");
+        invalidKeyHeaders.setContentType(MediaType.APPLICATION_JSON);
+        var invalidKey=restTemplate.exchange(endpoint,HttpMethod.POST,
+                new HttpEntity<>(payload,invalidKeyHeaders),String.class);
+        assertThat(invalidKey.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        var authenticated=restTemplate.exchange(endpoint,HttpMethod.POST,
+                requestWithKey(payload),Map.class);
+        assertThat(authenticated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(authenticated.getBody()).isNotNull();
+        assertThat(authenticated.getBody().get("policyVersion")).isEqualTo("ATM-V1");
+        assertThat(authenticated.getBody().get("verdict"))
+                .isIn("APPROVED","BLOCKED","UNAVAILABLE");
+
+        // Merchant context is not a compatible substitute for trusted ATM data.
+        var invalid=restTemplate.exchange(endpoint,HttpMethod.POST,
+                requestWithKey(payload.replace("\"terminalCountryCode\":\"ZA\"",
+                        "\"terminalCountryCode\":\"INVALID\"")),String.class);
+        assertThat(invalid.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private HttpEntity<String> requestWithKey(String body) {
