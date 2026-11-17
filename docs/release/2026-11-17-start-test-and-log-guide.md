@@ -249,7 +249,56 @@ mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedI
 
 **Acceptance evidence still required:** provide the actual CLI result, post-run `ss -ltnp 'sport = :19090'`, matched payment `REQUEST`/`BLOCKED` and fraud-service `BLOCKED policyVersion=ATM-V1 clientName=payment-gateway` correlation UUIDs. The implementation routes non-approved fraud results back **before** calling the issuer resolver; the existing controlled HTTP/PostgreSQL test asserts the issuer call count. A separate live issuer-call counter has **not** been instrumented, so do not misrepresent a null issuer code as a fully independent runtime invocation-count proof. TC-09-010 remains OPEN until operator test results and sufficient issuer-bypass evidence are recorded.
 
-## 8. Troubleshooting
+## 8. TC-09-011 — controlled real fraud-service outage and automatic recovery
+
+**Destructive to availability, not to data:** this test intentionally stops the `fraud-service` container in the **current root Compose project**, so other local fraud requests may fail temporarily. Execute **only on an isolated local development stack with no real users or concurrent merchant tests**, never in production/shared environments. Do **not** remove volumes or alter persistent API keys. The command refuses to run unless the operator explicitly opts in.
+
+The one-shot `run` command always verifies fraud-service before starting the payment JVM; therefore stopping fraud-service *before* calling `run` would only test that preflight. The dedicated runner instead starts an owned ATM listener *while fraud is healthy*, stops only the previously running fraud-service, confirms it stopped, and then sends a fresh synthetic ISO `0200` directly to the already-running listener. It verifies the wire and PostgreSQL state through `SyntheticAtmLiveSmokeMain` and uses shell exit/signal traps to restart fraud-service even if the smoke fails.
+
+```bash
+# At repository root. Check the correct local Compose context first.
+docker compose -f docker-compose.yml ps fraud-service api-gateway
+docker compose -f docker-compose.payment-demo.yml ps payment-demo-db
+ss -ltnp 'sport = :19090'  # Should show no listener.
+
+# After pulling the branch and, if needed, rebuilding the Java modules:
+mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+
+# Explicit operator approval: temporarily stop local fraud-service.
+# RRN SYN000000906 is just an example; use ONLY if still unused locally.
+SYNTHETIC_ATM_ALLOW_FRAUD_STOP=YES \
+  bash scripts/local-atm.sh run-unavailable SYN000000906
+```
+
+Expected verifier output **only if the current fraud-service is truly unavailable during the ISO request**:
+
+```text
+mode=SEPARATE_ATM_RUNTIME response=91 persistedAuthorization=UNKNOWN persistedIssuerCode=NONE sourceFraudVerification=REQUIRES_SERVICE_TRACE
+```
+
+The wrapper should then print:
+
+```text
+Restoring existing fraud-service container (no rebuild, no volume changes)...
+Recovery verified: authenticated fraud-service ATM V2 endpoint HTTP 200.
+```
+
+The safety mechanisms are: explicit `SYNTHETIC_ATM_ALLOW_FRAUD_STOP=YES` opt-in; `flock` to prevent simultaneous outage runners; prerequisite already-running fraud-service and gateway; no occupied listener port; stored SYSTEM credential preflight before outage; bounded listener readiness; `docker compose stop -t 10 fraud-service` (no `down`, no `-v`, no database changes); verify original container actually stopped before ISO request; and `docker compose start fraud-service` plus an authenticated recovery probe on normal completion, script error, or handled interrupt. The runner keeps private logs in ignored `.local/atm-outage.*.log`, mode 0600, and checks port 19090 is closed at the end.
+
+**Important interruption limitation:** no shell trap can guarantee restoration after `SIGKILL`, host failure, terminal power-off or Docker daemon failure. If recovery confirmation fails, immediately check `docker compose -f docker-compose.yml ps fraud-service`, restore with `docker compose -f docker-compose.yml start fraud-service`, and inspect sanitized logs. The script will report failure rather than silently claim a successful restore.
+
+**Evidence requirements for TC-09-011:** report the exact command exit/result, ISO `0210/91`, payment DB `UNKNOWN` and issuer `NONE`, payment runtime `atmFraudAssessment=UNAVAILABLE` (or error evidence showing unavailable dependency), the fact the fraud-service was intentionally stopped (so there will be **no successful controller assessment for that same UUID** during outage), post-run no listener on 19090, and independent recovery HTTP `200`. A prior HTTP `401` credential failure is **not** controlled backend unavailability and cannot close this case. Issuer resolver bypass is asserted in the controlled stub-backed integration test; it has not yet been independently counted in the live local scenario.
+
+```bash
+ss -ltnp 'sport = :19090'
+docker compose -f docker-compose.yml ps fraud-service api-gateway
+grep 'atmFraudAssessment=' "$(ls -t .local/atm-outage.*.log | head -1)"
+bash scripts/local-atm.sh verify
+```
+
+**Current status:** implemented and dedicated syntax checks added; **not yet operator executed or CI-verified for these commits**.
+
+## 9. Troubleshooting
 
 | Symptom | Likely cause and action |
 | --- | --- |
@@ -261,7 +310,7 @@ mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedI
 | No matching fraud UUID | Inspect freshest private payment log, exact timestamp/UUID and server log window; preflight `verify` requests use separate IDs and are not ISO transactions. |
 | No logs in `--since=15m` | Test may be outside window; widen date range, but avoid exporting unredacted logs. |
 
-## 9. Maintenance and security
+## 10. Maintenance and security
 
 Do not put raw API keys, `.local/` files, customer identifiers, ISO PAN/PIN/track fields, or personal transaction data into PRs, screenshots, tickets or GitHub CI output. Keep synthetic examples and sanitized UUIDs only. Attach results to [Spec 09 test cases](../specs/09-payment-lifecycle-test-cases.md) and [evidence](../specs/09-payment-lifecycle-test-evidence.md). Document *what ran, date/time, RRN, observed ISO/DB outcomes, correlated UUID and process/CI status* while distinguishing pending tests from passing ones.
 
