@@ -340,3 +340,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Operator reported full Maven reactor **BUILD SUCCESS** after wiring `0420` into `JdbcPaymentReversalAttemptRepository`: payment module **113 tests / 0 failures / 0 errors / 0 skips**, 03:18 min elapsed. **OPERATOR-OBSERVED LOCAL PASS**; not exact-head independently confirmed GitHub CI, since the pasted summary has no git SHA, run ID or job ID.
 - This verifies the test-suite baseline of TCP-to-PostgreSQL durable attempt creation/replay, without treating `0430/91` as completed reversal. The local preexisting PostgreSQL schema update, genuine service crash/restart, authoritative outcome and atomic once-only compensation are not yet evidenced.
 - **REL-P0-04 remains BLOCKED / TC-09-013 PARTIAL.** Next is source-of-truth synthetic compensation outcome and recovery design, with no automatic resend or false approval on UNKNOWN.
+
+
+## P0-04 — token-fenced reversal uncertainty (implementation committed; verification pending)
+
+- Committed atomic, token-fenced reversal `PENDING→UNKNOWN` recovery in the payment-owned attempt repository; both ledger and lifecycle statuses update in a single PostgreSQL transaction. Exact same-token repeat is idempotent; stale token, malformed state or attempted generic `CONFIRMED` bypass fail closed.
+- Existing real TCP/PostgreSQL reversal test expanded; **not yet executed on current branch**. Last successful operator run was **113/113 at 14:40:58 SAST** on an older commit.
+- This increment deliberately retains `0430/91` on the wire and no compensation or external financial effect. It does not supply authoritative confirmation, reconciliation process, automated retry rights, process crash proof or migration. **REL-P0-04 BLOCKED / TC-09-013 OPEN/PARTIAL.**
