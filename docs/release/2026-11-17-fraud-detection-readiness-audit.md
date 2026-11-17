@@ -75,3 +75,11 @@ Do not merge PR #6, mutate existing local database/Redis or rotate secrets autom
 - Expected synthetic scenarios: `10_000` minor units (= R100.00) **APPROVED**, `10_001` minor units (= R100.01) **BLOCKED**, `5_000_001` minor units (= R50,000.01) **BLOCKED**. Synthetic ZA country and SAST daytime ensure other ATM rules clear.
 - **Not a live HTTP/ISO/PostgreSQL test.** The original smoke harness fixes the amount at 10_000 minor units; a true fresh-RRN high-value live run still needs controlled scenario configuration or a narrowly scoped harness extension. Do not claim FDR-P0-02 live PASS based solely on this unit test.
 - **NOT YET TESTED** on GitHub Actions or operator Maven. Run the focused fraud module test then capture exact commit and CI evidence; review any Mockito strictness or Java compilation failures before marking PASS.
+
+
+## 17 November evening — ATM V2 CI and fail-closed exception boundary
+
+- Independently inspected [GitHub CI #753](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44134945816), run ID `44134945816`: `Build, Test & Coverage` job **SUCCESS** for application commit `df9d2d9950e211323dc7c75709659a3c69a33356`, covering `atmRealAmountRuleBlocksAboveConfiguredThresholdButNotAtThreshold`. Frontend and Terraform were selectively SKIPPED (not counted as PASSED).
+- Added `AtmRuleAssessmentServiceTest.atmRuleExecutionFailureReturnsUnavailableWithoutLeakingDependencyDetails` at commit `61447ad8`. A selected synthetic ATM rule throws an exception containing a synthetic sentinel; `AtmRuleAssessmentService` must fail closed to `ATM-V1/UNAVAILABLE` and not include the internal marker in the response. **Source committed, CI/Maven NOT YET VERIFIED**.
+- **Scope isolation:** ATM V2 directly invokes `AtmRuleAssessmentService` and three rule classes; it does *not* invoke `FraudRuleEngine.evaluate` or `FraudEvaluationService.evaluate`. No modification of those shared general/merchant pathways has been made. Scope security checks only to ATM V2 controller/policy/client until explicit broader review.
+- Open after test execution: controlled real HTTP/ISO high-value case (the fixed-amount live smoke program cannot currently generate it), authentication 401/403 evidence and a scoped ATM controller correlation/log sentinel regression. Avoid expanding source changes ahead of testing.
