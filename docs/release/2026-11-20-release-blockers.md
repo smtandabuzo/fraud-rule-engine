@@ -368,3 +368,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Operator-reported complete Maven reactor **BUILD SUCCESS** with `payment-integration-service` **114 tests, 0 failures, 0 errors, 0 skipped**; 03:18 min. The new signed synthetic fixture reconciliation and once-only evidence receipt regressions are included in the locally passing suite.
 - Classification: **OPERATOR-OBSERVED LOCAL PASS**; exact checkout HEAD and GitHub Actions job not supplied in summary.
 - **REL-P0-04 remains BLOCKED**: an HMAC-authenticated local synthetic fixture is not real processor/issuer posting evidence. Need genuine process crash/restart recovery, authoritative outcome source, proved once-only synthetic effect where in-scope, migration/operational verification and safe acknowledgement policy. Live wire still `0430/91`.
+
+
+## 17 November 2026 15:01:34 SAST — signed synthetic reversal reconciliation local suite PASS
+
+- Operator reported `payment-integration-service` **114 tests, 0 failures, 0 errors, 0 skips**. All selected Maven reactor modules **SUCCESS**, full **BUILD SUCCESS** in **03:18 min**.
+- **OPERATOR-OBSERVED LOCAL PASS**, not exact-checkout or independently verified GitHub Actions run. This replaces the earlier verification-pending flag for the new signed-fixture reconciliation regression.
+- The HMAC-signed synthetic fixture and atomic evidence/payment/attempt update now have passing regression coverage, but are **not evidence of real issuer compensation**. The reversal listener still replies `0430/91`. Genuine restart/reconciliation, independently sourced outcome, once-only simulated effect, local schema rollout, Spec 10 and final exact-head CI remain pending; **REL-P0-04 remains BLOCKED**.
