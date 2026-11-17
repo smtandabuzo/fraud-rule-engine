@@ -55,5 +55,5 @@ services:
 
 volumes:
   payment-demo-data:
-    external: true
+    # Stable existing name on developer machines; CI can create it on fresh runners.
     name: fraud-rule-engine_payment-demo-data
