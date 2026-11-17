@@ -337,7 +337,68 @@ bash scripts/local-atm.sh verify
 
 **Current status:** **operator-observed PASS** (2026-11-17) for controlled outage + recovery, and the dedicated script CI was independently verified PASS ([run #44062422356](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44062422356)). The operator shared the runner's final success lines and a separate HTTP `200`/no-listener check; the complete original ISO verifier line and private JVM trace were not separately provided. See [TC-09-011 evidence](../specs/09-payment-lifecycle-test-evidence.md).
 
-## 9. Troubleshooting
+## 9. TC-09-012 — same-identity, changed-amount conflict (automated)
+
+The payment command's stable identity is `(terminalId, RRN, STAN, DE7)`, while its SHA-256 request fingerprint **also includes amount, currency and processing code**. Therefore changing only the synthetic amount while retaining the external identity must **not** replay the original `APPROVED` result for the changed request.
+
+```text
+TC-09-012
+    |
+    v
+Verify live ATM-V1 SYSTEM key (HTTP 200)
+    |
+    v
+Start owned loopback JVM
+    |
+    v
+Send original synthetic 0200 / amountMinor=10000 / fresh RRN
+    |
+    v
+Assert original ISO 0210/00, PostgreSQL APPROVED + issuer 00
+    |
+    v
+Capture immutable original payment snapshot
+    |
+    v
+Send second 0200 / SAME terminal, RRN, STAN, DE7
+                 DIFFERENT amountMinor=11000
+    |
+    v
+Expect fail-closed ISO 0210/91 (NOT a replayed 00)
+    |
+    v
+Re-read PostgreSQL; assert original snapshot unchanged
+    |
+    v
+Stop owned JVM and verify port 19090 is free
+```
+
+The `91` code is a **generic fail-closed response** from the loopback listener after catching a repository identity conflict or another runtime failure; it is *not* a dedicated ISO conflict reason code. We therefore test both the response and unchanged original record, and do not infer a distinct logged exception from `91` alone. The conflict verifier uses the existing real PostgreSQL backend, not a mocked repository, and does not delete/update earlier transaction records. It rejects RRNs with an already-persisted original before the scenario starts.
+
+```bash
+# Live fraud-service, gateway and isolated payment DB must be up.
+# Stop an existing ATM listener, and rebuild after source changes:
+mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+ss -ltnp 'sport = :19090'
+
+# EXAMPLE ONLY: SYN000000907 must be UNUSED in this payment-demo DB.
+bash scripts/local-atm.sh run-conflict SYN000000907
+```
+
+The wrapper starts `SyntheticAtmLocalServerMain`, runs the normal `SyntheticAtmLiveSmokeMain` approval verifier first, invokes `SyntheticAtmConflictSmokeMain` for the changed amount in the **same server process**, then cleans up its listener. The latter compares the original database record immediately before and after the conflicting request.
+
+**Expected output (not yet observed locally):**
+
+```text
+mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00 sourceFraudVerification=REQUIRES_SERVICE_TRACE
+mode=SEPARATE_ATM_CONFLICT conflictResponse=91 originalAuthorization=APPROVED originalIssuerCode=00 originalAmountMinor=10000 conflictingAmountMinor=11000 originalRecordUnchanged=true reason=CONFLICT_INFERRED_FROM_PRESERVED_IDENTITY_AND_FINGERPRINT
+```
+
+Then confirm `ss -ltnp 'sport = :19090'` is empty and inspect the most recent protected payment-runtime log for exactly **one** actual fraud assessment on the original RRN; an absence of a second assessment would support (but not independently instrument) the no-extra-call claim. Only the original approval should have a fraud-service correlation UUID. Any code path that returns `00` for the changed amount or changes the durable original state is an acceptance failure.
+
+**Status: implemented, live operator acceptance and latest Java CI pending.** See [TC-09-012 catalogue](../specs/09-payment-lifecycle-test-cases.md) and [evidence ledger](../specs/09-payment-lifecycle-test-evidence.md).
+
+## 10. Troubleshooting
 
 | Symptom | Likely cause and action |
 | --- | --- |
@@ -349,7 +410,7 @@ bash scripts/local-atm.sh verify
 | No matching fraud UUID | Inspect freshest private payment log, exact timestamp/UUID and server log window; preflight `verify` requests use separate IDs and are not ISO transactions. |
 | No logs in `--since=15m` | Test may be outside window; widen date range, but avoid exporting unredacted logs. |
 
-## 10. Maintenance and security
+## 11. Maintenance and security
 
 Do not put raw API keys, `.local/` files, customer identifiers, ISO PAN/PIN/track fields, or personal transaction data into PRs, screenshots, tickets or GitHub CI output. Keep synthetic examples and sanitized UUIDs only. Attach results to [Spec 09 test cases](../specs/09-payment-lifecycle-test-cases.md) and [evidence](../specs/09-payment-lifecycle-test-evidence.md). Document *what ran, date/time, RRN, observed ISO/DB outcomes, correlated UUID and process/CI status* while distinguishing pending tests from passing ones.
 
