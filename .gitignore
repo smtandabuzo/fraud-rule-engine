@@ -24,3 +24,6 @@ docker/kafka/certs/*.key
 docker/kafka/certs/*.csr
 docker/kafka/certs/*.p12
 docker/kafka/certs/*.srl
+
+# Locally provisioned ATM/payment credentials (never commit)
+.local/
