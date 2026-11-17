@@ -243,7 +243,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
                     () -> attempts.register(command, alteredDe90, trustedInstitutions));
             assertEquals(initial.attempt(), attempts.register(
-                    command, advice.fields().get(90)).attempt());
+                    command, advice.fields().get(90), trustedInstitutions).attempt());
             for(int retry=0;retry<2;retry++) {
                 try(var socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
                     var executor=Executors.newVirtualThreadPerTaskExecutor()) {
