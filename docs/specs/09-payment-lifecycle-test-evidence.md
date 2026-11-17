@@ -53,3 +53,12 @@ In #694: `FraudServiceIntegrationTest.atmV2RealSpringControllerEnforcesSystemKey
 - `FraudServiceIntegrationTest`: **17/17**, 0 failures/errors/skips. `AuthenticatedAtmFraudHttpClientTest`: **3/3**, 0 failures/errors/skips. `payment-integration-service`: **109/109**, 0 failures/errors/skips.
 - Covered: payment client sends canonical opaque UUID via `X-Correlation-ID`; Spring ATM V2 controller compiles and runs alongside existing authentication and policy tests. **Not covered by this CI:** actual log matching between separately running payment JVM and fraud-service for a new ISO 0200 request.
 - **TC-09-009 status:** CI VERIFIED for header transport; LOCAL CORRELATION PENDING. The owner must rebuild the fraud-service image and restart the payment JVM with the latest code and use an unused synthetic RRN; the persisted RRN `SYN000000901` does not cause another fraud assessment on replay.
+
+
+## TC-09-009 local mismatch investigation — 17 November 2026
+
+- Owner attempted **new** synthetic RRN `SYN000000902` with expected `00`; `SyntheticAtmLiveSmokeMain` failed at the response comparison with `IllegalStateException: Live ATM response differs from expected code`. The old verifier version did not print the actual DE39, so **actual code remains UNKNOWN**, not presumptively `91` or `05`.
+- Owner confirmed a listener on `[::ffff:127.0.0.1]:19090`, both `fraud-service` (recreated recently) and `api-gateway` healthy, requested `RRN=SYN000000902` and expected `00`; no matching `atmFraudAssessment=` lines in fraud-service logs within the preceding 15 minutes and no matching gateway ERROR/WARN/429/500/503 lines. These facts alone **do not prove** that no HTTP request occurred or that the payment client was rebuilt.
+- **Diagnosis priority:** inspect actual issuer DE39 and durable row; because pending/declined/unknown outcomes are committed, do **not** use this RRN as a new-transaction probe again. After obtaining actual DE39, use a fresh unused RRN and correlate only when both services' new code is confirmed loaded.
+- Diagnostic improvement committed as `6d1f4ac`: failure exception now prints the **actual** returned synthetic ISO response code alongside expected code. **CI pending** for this new commit; no retrospective verification of the failed run.
+- **Status TC-09-009: OPEN** pending actual response capture and new-RRN correlated trace; do not mark the unobserved case as PASS.
