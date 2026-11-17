@@ -398,7 +398,52 @@ Then confirm `ss -ltnp 'sport = :19090'` is empty and inspect the most recent pr
 
 **Status: OPERATOR OBSERVED PASS (2026-11-17, RRN `SYN000000907`).** Original ISO `00` and approved PostgreSQL record; changed-amount ISO `91` with `originalRecordUnchanged=true`; both Maven runs successful and post-run port 19090 free. Independent downstream invocation counts and exact-head Java CI remain unverified. See [TC-09-012 catalogue](../specs/09-payment-lifecycle-test-cases.md) and [evidence ledger](../specs/09-payment-lifecycle-test-evidence.md).
 
-## 10. Troubleshooting
+## 10. TC-09-013 — durable simulated dispense failure and reversal-intent recovery (partial)
+
+This first increment intentionally **does not** claim that a real or synthetic network reversal was processed. Existing `AtmSimulationReversalFactory` can build `0420` and validate `0430` message correlation, and `SyntheticPaymentLifecycle` already separates authorization, dispense and reversal statuses. But the current running payment loopback listener handles `0200/0210` only; there is **no authenticated 0420/0430 reversal business endpoint, durable compensation ledger or authoritative reversal reconciliation**.
+
+The new verifier tests a narrower, independently useful **durable reversal intent** lifecycle on the isolated payment PostgreSQL database:
+
+```text
+Verify real fraud-service SYSTEM key (HTTP 200)
+  → start owned ATM payment JVM (loopback 19090)
+  → send original synthetic ISO 0200 with an UNUSED RRN
+  → verify ISO 0210/00 and persisted authorization APPROVED, issuer 00
+  → simulate dispense start: NOT_STARTED → PENDING
+  → simulate failed dispense: PENDING → FAILED
+  → record reversal intent: NOT_REQUIRED → PENDING (durable CAS transitions)
+  → validate 0420 FORMAT and DE90 original MTI/STAN/DE7 and trusted IDs
+  → exit stage verifier JVM; launch separate verifier JVM
+  → reopen PostgreSQL, confirm APPROVED / FAILED / PENDING
+  → attempt duplicate beginReversal: reject; verify identical durable row
+  → stop owned ATM payment JVM and release port 19090
+```
+
+**Synthetic only.** No cash, funds debit or credit, reversal advice is sent or `0430` acknowledged; `reversal=PENDING` means an unresolved **intent**, not financial compensation. The separate verifier is a new JVM and DB connection, **not a forced crash/restart of the ATM listener**. It provides restart-read durability evidence, not outage/crash recovery or exactly-once financial effects.
+
+From the repository root with running fraud-service/gateway and payment-demo DB:
+
+```bash
+mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+ss -ltnp 'sport = :19090'    # Must have no listener
+# Use SYN000000908 only if completely unused in the payment demo DB:
+bash scripts/local-atm.sh run-dispense-recovery SYN000000908
+ss -ltnp 'sport = :19090'
+```
+
+Expected *if locally accepted*:
+
+```text
+mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00 sourceFraudVerification=REQUIRES_SERVICE_TRACE
+mode=DISPENSE_REVERSAL_STAGE authorization=APPROVED dispense=FAILED reversal=PENDING de90Correlation=VALID reversalAdvice=FORMAT_ONLY financialEffect=NONE
+mode=DISPENSE_REVERSAL_RESTART_READ authorization=APPROVED dispense=FAILED reversal=PENDING originalStateUnchanged=true duplicateReversalRejected=true de90Correlation=VALID reversalAdvice=NOT_SENT compensation=NOT_EXECUTED
+```
+
+The test is intentionally one-shot and uses the existing `.local/atm-secrets.env` with permission restrictions, the running real fraud-service for the original authorization and the isolated existing PostgreSQL database. It **does not delete volumes**. A fresh RRN is necessary: it refuses to stage a second dispense/reversal intent once its row has left the initial state.
+
+**Evidence and closure boundaries:** preserve the exact printed outputs and empty post-run port. CI must execute the new Java assertions. To close full TC-09-013, still implement and independently test **trusted original-data correlation before a reversal request, real simulated `0420/0430` handling and durable business acknowledgement, duplicate/concurrent advice fencing, timeout/UNKNOWN reconciliation, and recovery after genuine process termination**. Do not mark all of TC-09-013 PASS merely because this first slice succeeds.
+
+## 11. Troubleshooting
 
 | Symptom | Likely cause and action |
 | --- | --- |
@@ -410,7 +455,7 @@ Then confirm `ss -ltnp 'sport = :19090'` is empty and inspect the most recent pr
 | No matching fraud UUID | Inspect freshest private payment log, exact timestamp/UUID and server log window; preflight `verify` requests use separate IDs and are not ISO transactions. |
 | No logs in `--since=15m` | Test may be outside window; widen date range, but avoid exporting unredacted logs. |
 
-## 11. Maintenance and security
+## 12. Maintenance and security
 
 Do not put raw API keys, `.local/` files, customer identifiers, ISO PAN/PIN/track fields, or personal transaction data into PRs, screenshots, tickets or GitHub CI output. Keep synthetic examples and sanitized UUIDs only. Attach results to [Spec 09 test cases](../specs/09-payment-lifecycle-test-cases.md) and [evidence](../specs/09-payment-lifecycle-test-evidence.md). Document *what ran, date/time, RRN, observed ISO/DB outcomes, correlated UUID and process/CI status* while distinguishing pending tests from passing ones.
 
