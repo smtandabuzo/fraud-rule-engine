@@ -224,3 +224,12 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - `5e30f45`: added non-destructive startup, SYSTEM key seeding/rotation caveats and gateway route to `docs/release/2026-11-20-local-atm-v2-integration.md`. No deployment was executed.
 - [CI #694](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44015383320), Java job `133812011095`, head code `c0e650e81b644cec1924696c27bc44ea9d7487cd`, **IN PROGRESS** at inspection. New tests NOT VERIFIED until logs confirm results. CI #691 remains last independently verified build with 109 payment tests.
 - Next release P0: inspect CI #694, then start fraud-service with an existing/provisioned SYSTEM key, run the separately running loopback payment process with opt-in V2 and execute `SyntheticAtmLiveSmokeMain`. Capture sanitized fraud V2 trace and durable response, restart and replay. AWS staging and Keycloak administration verification remain open.
+
+
+## CI #694 VERIFIED — Spring ATM V2 SYSTEM authorization and payment suite
+
+- **VERIFIED**: [CI #694](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44015383320), Java job `133812011095`, exact tested SHA `c0e650e81b644cec1924696c27bc44ea9d7487cd`, **SUCCESS**. Full Maven reactor BUILD SUCCESS.
+- Real Spring `FraudServiceIntegrationTest` **17 tests, 0 failures/errors/skips**, including the ATM V2 SYSTEM endpoint authentication test: absent/invalid API key 401, valid RISK_MANAGER key 403, valid SYSTEM key 200 with version/verdict, invalid country 400. This verifies security controller + policy in disposable integration environment, not a separately deployed fraud-service.
+- `payment-integration-service` **109 tests, 0 failures/errors/skips**; independently established cross-protocol fixture baseline retained. Frontend/Terraform were skipped by selective execution, not verified here.
+- **Local runtime remains UNVERIFIED**: existing fraud-service has not yet been started with operator's `API_KEY_PAYMENT_GATEWAY`, cross-process payment listener hasn't been exercised using `SyntheticAtmLiveSmokeMain`, and neither actual fraud trace nor restart/replay across processes was captured. API-key seeder is idempotent: variable changes alone do not rotate a previously seeded `payment-gateway` key.
+- Latest audit docs and runbook are documentation-only after the tested SHA. PR #6 stays draft/unmerged. AWS staging and Keycloak end-to-end remain outstanding.
