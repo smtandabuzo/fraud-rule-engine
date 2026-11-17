@@ -160,3 +160,26 @@ mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedI
 **OPERATOR OBSERVED PASS:** automated local synthetic ATM ISO 0200/0210 transaction returned DE39 `00`; the separate-process verifier confirmed the matching `APPROVED` payment record and issuer response `00` in PostgreSQL using a fresh RRN `SYN000000904`. This supports successful provisioning reuse and the wrapper's invocation of the verifier. This **does not independently verify** the `run` wrapper's JVM termination/port cleanup after successful exit, or the exact fraud-service UUID provenance for the assessment. These remain separate evidence gates.
 
 **Next evidence:** `ss -ltnp 'sport = :19090'` should show no listening process after the wrapper has returned; read the most recent protected `.local/atm-runtime.*.log` and match its `atmFraudAssessment=REQUEST` and `atmFraudAssessment=APPROVED` UUID with the same UUID in `docker compose -f docker-compose.yml logs --since=15m fraud-service`. Never paste or commit full log files or credentials. TC-09-009 remains OPEN until both sides match.
+
+
+## TC-09-009 + TC-09-015 positive end-to-end correlated evidence — 17 November 2026
+
+**Operator-observed positive acceptance, superseding earlier pending/failed attempts:** Following automated credential bootstrap/verification (HTTP 200), the operator executed one-shot `bash scripts/local-atm.sh run SYN000000904 00`, which returned `mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00 sourceFraudVerification=REQUIRES_SERVICE_TRACE`. The operator subsequently verified process cleanup with `ss -ltnp 'sport = :19090'` returning only the header line (no listener). Protected per-run payment-JVM log contained:
+
+```text
+atmFraudAssessment=REQUEST correlationId=53d9d377-61f4-4424-9b4f-d9139408e90c
+atmFraudAssessment=APPROVED correlationId=53d9d377-61f4-4424-9b4f-d9139408e90c
+```
+
+Fraud-service Docker container logs independently showed a **matching exact UUID** with genuine authenticated SYSTEM client and ATM policy:
+
+```text
+atmFraudAssessment=APPROVED correlationId=53d9d377-61f4-4424-9b4f-d9139408e90c policyVersion=ATM-V1
+clientName=payment-gateway
+service=fraud-service
+```
+
+- **TC-09-009 OPERATOR OBSERVED PASS:** exact payment fraud-client request and approved response UUID appears on the real fraud-service controller decision, `ATM-V1`, client `payment-gateway`. No test double; no credential or synthetic account/customer identifiers copied into evidence. The smoke verifier's hard-coded `sourceFraudVerification=REQUIRES_SERVICE_TRACE` remains technically accurate by itself—the *independent log comparison* above completes the provenance check.
+- **TC-09-015 OPERATOR OBSERVED PASS:** stored credential HTTP 200, one-shot external ATM `0210/00`, matching PostgreSQL `APPROVED`/`00`, and listener cleanup/no process listening on `19090` after completion.
+- **Automation CI caveat:** independent dedicated credential-script workflow result not yet inspected here; keep **CI status unverified** even though operator acceptance passes. Historical `SYN000000902` and `SYN000000903` 401/fail-closed `91` runs remain recorded as diagnostic evidence and are not overwritten or silently converted to passes.
+- **Scope limitations:** local synthetic-only proof. No real issuer posting, cash device dispensing, externally deployed payment service, production authorization readiness or exactly-once network side effects.
