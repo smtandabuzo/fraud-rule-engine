@@ -125,3 +125,8 @@ The migration creates exactly two missing tables, inside `BEGIN/COMMIT`, checks 
 The long-running `SyntheticAtmLocalServerMain` now performs a read-only `SyntheticPaymentSchemaReadiness.verify` check on the configured PostgreSQL connection before binding its loopback ATM listener. If required lifecycle, recovery, original-routing, reversal-attempt or reversal-evidence tables/columns are missing, it aborts with a sanitized schema-incomplete message. This does not run migrations or change database records.
 
 A Testcontainers regression tests success on the complete review schema and fail-closed behavior when the two reversal tables are absent. Expected payment module count is **117**; **new code has not yet passed Maven or live runtime verification**. The local non-destructive migration from the prior section must be operator-confirmed independently before this runtime can start with reversal support.
+
+
+## Startup schema test locally PASSED — runtime migration still pending
+
+The operator's 17 November 2026 15:43:44 SAST Maven summary reported **117/117 payment tests passing** and reactor BUILD SUCCESS. The regression exercising a complete PostgreSQL schema and a missing-reversal-table startup refusal is included. This is a **local unit/integration regression**, not evidence that the existing persistent `payment_demo` volume has been migrated. Its last confirmed schema presence result was `t|f|f|t`; apply and verify the previously committed forward-only two-table migration before attempting runtime smoke.
