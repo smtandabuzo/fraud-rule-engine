@@ -499,3 +499,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Source audit committed in `docs/release/2026-11-17-fraud-detection-readiness-audit.md` (`1f8cf96`): nine implemented general fraud rules with named unit tests, weighted general decisions versus narrow ATM-V1 any-trigger blocks, proposal/maker-checker controls, Redis-neutral degradation and targeted Spec 10 fraud-service logging risks.
 - Focused ATM policy boundary test added in `AtmRuleAssessmentServiceTest` (`df9d2d9`), exercising **real** amount/time/country rule instances with a mocked config provider and checking 100.00 ZAR approval / 100.01 ZAR block. This is **PENDING Maven/CI verification**, not live end-to-end high-value evidence; no new payment or reversal code changed.
 - Highest priority after confirmation: targeted fraud-service logging security negatives, current rule-configuration and role evidence; consolidate release docs; avoid expanding payment scope.
+
+
+## 17 November 2026 evening — ATM V2 fraud-policy targeted regression local PASS
+
+- Operator's `AtmRuleAssessmentServiceTest` targeted Maven run passed **6/6** (0 failures/errors/skips); fraud-service and all selected reactor modules SUCCESS; completed `2026-11-17T19:30:39+02:00`. The new exception-sentinel fail-closed scenario is covered by this suite.
+- JaCoCo warned about stale or mismatched execution data for three fraud-service classes; **do not claim this targeted run satisfies clean full-project coverage**. Recommend later clean verify in controlled local/CI environment, without deleting DB volumes or changing working services.
+- CI [#754](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44137562696) was still running in the Java job when checked; no CI PASS yet. ATM V2 policy scope unchanged; shared scoring/evaluation services left untouched.
