@@ -224,6 +224,45 @@ Corresponding workflows: [full selective CI](../../.github/workflows/ci.yml) and
 
 ## 7. TC-09-010 — authenticated real-policy BLOCKED test
 
+### End-to-end execution workflow (operator verified 2026-11-17)
+
+```text
+Start TC-09-010
+      |
+      v
+Verify real fraud-service and SYSTEM credentials
+      |
+      v
+Confirm ATM-V1 returns BLOCKED for synthetic NG fixture
+      |  (read-only preflight; stop if policy does not block)
+      v
+Start owned payment JVM / loopback ATM listener
+      |
+      v
+Send synthetic ISO 8583 0200 (fresh RRN)
+      |
+      v
+Real fraud-service returns BLOCKED
+      |  (same opaque correlation UUID in client and controller)
+      v
+Payment declines transaction (no synthetic issuer decision)
+      |
+      v
+Persist DECLINED in isolated PostgreSQL
+      |  (issuer response code NONE)
+      v
+Return ISO 8583 0210 / DE39 = 05
+      |
+      v
+Run separate-process ISO + database smoke verifier
+      |
+      v
+Stop owned payment JVM; confirm port 19090 free
+```
+
+**Observed local outcome:** the operator used `SYN000000905`, received `response=05 persistedAuthorization=DECLINED persistedIssuerCode=NONE`, and matched `atmFraudAssessment=BLOCKED` correlation UUID `6a40f449-67d1-4070-9780-eea5d73601fa` between the host payment client and real fraud-service (`ATM-V1`, authenticated `payment-gateway`). Post-run port 19090 had no listener. TC-09-010 is **OPERATOR OBSERVED PASS**; a separate live issuer invocation counter has not been captured. See [the evidence register](../specs/09-payment-lifecycle-test-evidence.md).
+
+
 A reproducible **actual fraud-service**, not injected HTTP stub, decline can be exercised using a *server-owned synthetic terminal-country fixture*. The default country-blocklist configuration contains `NG,KP,IR`; `ZA` remains the original approval context. This is **test-only synthetic data**, not a statement about a real customer's jurisdiction or risk.
 
 The new scripts require the **current** running ATM-V1 policy itself to confirm that synthetic `NG` is BLOCKED *before* an ISO request is sent. If administrators have changed the fraud rule configuration, the preflight fails and no transaction is submitted. No shared fraud-rule/database configuration is mutated. The configured terminal context comes from the operator's trusted test fixture, **not** an ISO user-supplied country field.
@@ -247,7 +286,7 @@ bash scripts/local-atm.sh run-blocked SYN000000905
 mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedIssuerCode=NONE sourceFraudVerification=REQUIRES_SERVICE_TRACE
 ```
 
-**Acceptance evidence still required:** provide the actual CLI result, post-run `ss -ltnp 'sport = :19090'`, matched payment `REQUEST`/`BLOCKED` and fraud-service `BLOCKED policyVersion=ATM-V1 clientName=payment-gateway` correlation UUIDs. The implementation routes non-approved fraud results back **before** calling the issuer resolver; the existing controlled HTTP/PostgreSQL test asserts the issuer call count. A separate live issuer-call counter has **not** been instrumented, so do not misrepresent a null issuer code as a fully independent runtime invocation-count proof. TC-09-010 remains OPEN until operator test results and sufficient issuer-bypass evidence are recorded.
+**Repeat-run acceptance evidence:** for each new RRN, provide the actual CLI result, post-run `ss -ltnp 'sport = :19090'`, matched payment `REQUEST`/`BLOCKED` and fraud-service `BLOCKED policyVersion=ATM-V1 clientName=payment-gateway` correlation UUIDs. The implementation routes non-approved fraud results back **before** calling the issuer resolver; the existing controlled HTTP/PostgreSQL test asserts the issuer call count. A separate live issuer-call counter has **not** been instrumented, so do not misrepresent a null issuer code as a fully independent runtime invocation-count proof. The original TC-09-010 local end-to-end scenario passed on 2026-11-17; independent live issuer invocation counting remains a separate evidence limitation.
 
 ## 8. TC-09-011 — controlled real fraud-service outage and automatic recovery
 
