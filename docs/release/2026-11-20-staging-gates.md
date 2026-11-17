@@ -1,37 +1,57 @@
-# Friday release: CI to staging promotion gates
+# 20 November 2026 — synthetic ATM release versus staging promotion gates
 
-Status on 16 Nov 2026: **PROPOSED, NOT DEPLOYED**. An opt-in Compose smoke test exists and is distinct from a continuously running payment service. There is no claim of AWS staging configuration, cloud account access, secrets, signed image artifacts or a working external ATM fraud adapter.
+**Reconciled 17 November 2026.** This document **separates** the achievable local synthetic portfolio demonstration from a later continuously deployed staging service. Original 16 November proposals are superseded by verified evidence below. No AWS staging deployment has been demonstrated, and the current branch is draft PR #6.
 
-## Gate 1 — build and isolated synthetic smoke (automatic after merge)
+## Release scope decisions
 
-Workflow: `.github/workflows/payment-demo-smoke.yml`. It validates the isolated Docker Compose PostgreSQL schema, password-authenticated TCP connection, actual framed `0200/0210`, persisted approved/blocked/unavailable outcomes and repeat-identity replay. Failure must stop promotion. Record workflow run ID, source commit SHA, exit status and sanitized assertion summaries. Never publish fixture credentials or raw payloads.
+| Milestone | Readiness on 17 Nov | What is actually supported |
+| --- | --- | --- |
+| **A. Synthetic ATM portfolio demonstration (20 Nov)** | **CONDITIONAL GO — final owner review/PR approval pending** | Real operator-local ATM `0200/0210` → authenticated ATM-specific three-rule fraud endpoint → synthetic issuer → isolated PostgreSQL, with identity replay/conflict/blocked/unavailable and partial dispense/reversal recovery evidence |
+| **B. Deterministic payment fixture CI** | **PASS** | [Payment Demo Smoke (Compose) #45](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44094738324): independent containerized fixture approved/block/unavailable/replay paths. Injected verdict is **not** evidence of live fraud |
+| **C. Continuously running deployable payment service** | **NOT VERIFIED** | Current host-JVM local listener with bounded startup and cleanup is valid for a synthetic operator demo, but not a long-lived independently promoted container/service |
+| **D. AWS staging** | **NOT DEPLOYED / NO GO** | No deployment digest, cloud health, registry, target permissions or hosted end-to-end proof |
+| **E. General fraud / merchant platform** | **SEPARATE WORKSTREAM** | Redis/Kafka/Keycloak/merchant UI need their own acceptance and deployment. ATM V2 policy does not call the general weighted engine or merchant rules |
 
-**Limit:** A green Java CI or fixture smoke build does *not* establish a live payment service, a running Keycloak UI, a deployed staging container, or a real fraud evaluation call. Workflow is configured for pushes to both `spec/09-payment-lifecycle-recovery` and `main`, and for manual dispatch. The first successful Compose workflow run still needs to be inspected; configuration is not proof of execution. PR #6 stays draft/unmerged pending human decision.
+## Gate A — 20 November local synthetic operator demonstration
 
-## Gate 2 — continuously runnable local integration
+- [x] Payment Java test baseline: **117/117 PASS** (operator local Maven, 17 Nov); Java [CI #752](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44094738364) **SUCCESS** at `1a626587525467d82a02eb63f02eefaa65c3e11e`.
+- [x] Payment synthetic Compose fixture: [#45](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44094738324) **SUCCESS**, same payment source SHA.
+- [x] Real ATM V2 amount threshold (real rule objects, test configuration): Java [CI #753](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44134945816) **SUCCESS**, code SHA `df9d2d9950e211323dc7c75709659a3c69a33356`.
+- [x] ATM rule-exception fail-closed regression: operator **6/6 PASS**, Java [CI #754](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44137562696) **SUCCESS**, code SHA `61447ad8cba29cf76b6717cd46828dac027ee345`.
+- [x] ATM V2 HTTP SYSTEM authentication, RISK_MANAGER denial, malformed input and UUID audit behavior: [CI #755](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44140445583) **SUCCESS**, code SHA `352469ca7da0b97901837e0b6e31615296fc5cc6`. No claim of live negative-case demonstration solely from MockMvc CI.
+- [x] Local actual ATM↔fraud approval with matching correlation UUID; operator approved RRN `SYN000000909` and country-blocked `SYN000000905` on 17 Nov. Protected credentials and isolated PostgreSQL preserved.
+- [x] Local failure/replay/conflict first slices recorded: TC-09-011 (unavailable), TC-09-012 (conflict) and TC-09-013 (synthetic dispense/recovery initial slice); inspect [test cases](../specs/09-payment-lifecycle-test-cases.md) and [evidence](../specs/09-payment-lifecycle-test-evidence.md) for nuanced limitations.
+- [x] Single local deployment entry point with startup, credential protection, health, rollback and log correlation: [DEPLOYMENT.md](../DEPLOYMENT.md).
+- [ ] **Final release owner signoff / PR #6 review.** Capture reviewed current branch SHA and exact evidence; no automatic merge.
+- [ ] **Final case reconciliation:** TC-09-013 remains partial for full reversal effects; TC-09-014 outbox/latency operational/performance acceptance remains OPEN. Record limitations rather than claiming full Spec 09 closure.
+- [ ] **Optional evidence enhancement:** true live, above-threshold ATM transaction using fresh RRN; focused real-rule test already passed, but existing live smoke uses fixed amount and does not prove this HTTP→ISO scenario.
+- [ ] **If quoting aggregate current coverage:** obtain a clean full Maven `verify` report. A prior targeted local test emitted mismatched JaCoCo execution-data warnings; CI #755 itself passed coverage enforcement.
 
-Before any staging deployment:
-- Introduce a real payment-service startup / container entrypoint and graceful shutdown, independent of short-lived Maven `exec:java` fixture.
-- Connect to a separately owned payment PostgreSQL schema via least-privilege runtime identity and explicit migrations. No Hibernate auto-DDL, developer password defaults, or shared merchant ownership.
-- Replace environment-selected `SYNTHETIC_DEMO_FRAUD_VERDICT` with an authenticated, ATM-specific fraud endpoint with fail-closed timeouts, safe idempotency and explicit signed/traceable response semantics. Fraud approval must remain distinct from simulated issuer approval.
-- Verify synthetic `0200/0210`, duplicate replay and durable dispense-failure/reversal behaviour with running services. No `0430/00` may be labelled durable reversal confirmation without an authoritative committed record.
-- Validate the actual Keycloak login, role authorization and maker/checker actions for the merchant admin UI independently. Do not repoint that UI to ATM APIs or expose local realm passwords.
-- Prove restart and database persistence with a new process/container, collect sanitized diagnostic evidence and log correlation.
+**Gate A criterion:** an assessor can reproduce verified synthetic payment and fraud scenarios from the documented runbook with no real financial operations, see sanitized logs/test evidence, and understand what is deferred. Gate A does **not** require AWS staging, complete Spec 10, all general fraud rules or a merchant web UI.
 
-## Gate 3 — staging environment (operator-provisioned)
+## Gate B — continuously running local or containerized service (follow-up)
 
-- Choose an AWS staging target (existing application platform preferred; avoid a new EKS cluster for the Friday deadline) with reachable container registry, network isolation, private PostgreSQL and secrets store.
-- Require explicit environment approval, HTTPS for browsers and authenticated internal APIs; **never publish raw ISO loopback TCP**, PostgreSQL, Redis, Keycloak dev admin or Maven smoke containers to the internet.
-- On a protected staging deployment job: resolve the immutable image digest built from the exact green commit, verify image provenance, deploy infrastructure-reviewed manifests, wait for health, run the same end-to-end scenarios using dedicated synthetic fixtures, and capture deploy SHA/digest, startup/health and sanitized response/persistence evidence.
-- Disable automatic promotion on flaky tests, missing secrets, lost connectivity, or unresolved financial state; no fallback to synthetic fraud verdict in staging.
-- Configure rollback to last verified image without deleting transaction data. Require that database migrations are compatible with rollback.
+1. Package and document a long-running payment-service/container entrypoint rather than only a one-shot host JVM; readiness/liveness, controlled shutdown, immutable image provenance.
+2. Use least-privilege PostgreSQL credentials, explicit versioned migrations and backward-compatible schema changes. No destructive reset of `fraud-rule-engine_payment-demo-data`.
+3. Carry authenticated ATM V2 rule decisions over protected service network, with bounded timeout/error classification, durable idempotency and safe correlation. **Do not** use `SYNTHETIC_DEMO_FRAUD_VERDICT` outside the fixture.
+4. Repeat replay, concurrency, live BLOCKED/UNAVAILABLE, restart and recovery scenarios on the packaged service, and measure downstream calls without presuming exactly-once.
+5. Establish diagnostics, alerting, metrics and clean local rollback; verify configuration/security independently.
 
-## Gate 4 — ongoing verification and release
+## Gate C — operator-provisioned AWS staging (future)
 
-- Once staging credentials, target deployment manifests and signed image supply chain are actually configured, enable branch-to-staging promotion on successful relevant `main` CI only; block production release pending independent authorization and operational/security review.
-- Schedule a staging health + smoke check at a sensible cadence after its environment is available; no fake health check against a nonexistent endpoint.
-- Keep distinct evidence ledgers for **CI Java**, **containerized fixture**, **local integration**, **staging end-to-end**, **security** and **reversal/recovery**. A green earlier gate never substitutes for later gates.
+- Approved target, network, registry, secrets store, private databases and IAM, immutable image digest, deploy workflow and controlled environment config.
+- HTTPS/authenticated internal services. Never expose raw ISO loopback listener, PostgreSQL, Redis or local Keycloak dev credentials to the internet.
+- Deploy exact reviewed build, wait for readiness, run protected synthetic acceptance smoke with genuine ATM fraud endpoint and database evidence, collect SHA/digest/health and rollback proof.
+- Separate merchant Keycloak/BFF/UI work and full generalized fraud evaluation from ATM-only staging, unless intentionally included through reviewed requirements.
+- Promotion is **fail-closed** on missing credentials, failed CI, schema drift, connectivity failure, unresolved payment state or incomplete risk/security review. No automatic production release.
 
-## Current blockers
+## Portfolio acceptance record — source of truth
 
-**REL-P0-06 remains OPEN**: owner-local Podman smoke success is not yet observed, payment service lacks a long-running entrypoint and real fraud API integration, and AWS staging target/auth/secrets/deploy permissions are not established. These are blockers, not items silently resolved by the new CI workflow.
+- [Current implementation status](../CURRENT-IMPLEMENTATION-STATUS.md)
+- [Local deployment/operations](../DEPLOYMENT.md)
+- [Fraud readiness audit](2026-11-17-fraud-detection-readiness-audit.md)
+- [Release blockers and observed checks](2026-11-20-release-blockers.md)
+- [Spec 09 test-case catalogue](../specs/09-payment-lifecycle-test-cases.md)
+- [Spec 09 test-evidence ledger](../specs/09-payment-lifecycle-test-evidence.md)
+
+**Decision:** prepared for **local synthetic portfolio demonstration**, contingent on final reviewed revision and owner approval. **Not ready to claim AWS staging or production deployment.**
