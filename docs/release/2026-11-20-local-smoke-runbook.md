@@ -103,3 +103,18 @@ Then run the approved, blocked and unavailable Compose smoke cases from section 
 This proves a local **synthetic fixture** path only; it must not be represented as integration with the live ATM fraud service, Keycloak, external issuer, or dispensing device.
 
 See `docs/release/2026-11-20-staging-gates.md` for the separate staging readiness checks.
+
+
+## 17 Nov 2026 — existing database reversal migration (non-destructive)
+
+An existing persistent `payment_demo` volume has been operator-confirmed to contain `payment_lifecycle` and `payment_original_routing` but **not** `payment_reversal_attempt` or `payment_reversal_outcome_evidence` (`t|f|f|t`). The bootstrap SQL file only runs on initial empty-volume initialization. **Do not reset, remove, or replace the volume.**
+
+From the repository root after pulling the latest branch and confirming the intended local Docker/Podman Compose context, inspect `docs/sql/migrations/2026-11-17-synthetic-reversal-tables.sql`. Then, for your existing local *synthetic* payment DB only, run:
+
+```bash
+docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db \\
+  psql -U payment_demo -d payment_demo -X -v ON_ERROR_STOP=1 \\
+  < docs/sql/migrations/2026-11-17-synthetic-reversal-tables.sql
+```
+
+The migration creates exactly two missing tables, inside `BEGIN/COMMIT`, checks preconditions and reports a read-only four-table result. Expected final line is `t|t|t|t` (psql output may also include DDL/transaction messages). It intentionally refuses a second run or a partially present schema rather than silently glossing over drift. Existing transaction rows must remain untouched. **This runbook is not evidence it has been executed; require operator-observed exit status and post-check result.** For a production environment, require backups, grants, schema migration/versioning and separate change approval.
