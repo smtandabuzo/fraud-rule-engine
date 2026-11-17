@@ -118,6 +118,7 @@ class FraudServiceIntegrationTest {
 
         // Provide a raw key so ApiKeyDataSeeder creates a SYSTEM client on startup.
         registry.add("API_KEY_PAYMENT_GATEWAY", () -> TEST_API_KEY);
+        registry.add("API_KEY_RISK_MANAGEMENT", () -> "atm-v2-risk-role-rejected-test-key");
     }
 
 
@@ -759,6 +760,13 @@ class FraudServiceIntegrationTest {
         var invalidKey=restTemplate.exchange(endpoint,HttpMethod.POST,
                 new HttpEntity<>(payload,invalidKeyHeaders),String.class);
         assertThat(invalidKey.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        var riskHeaders=new HttpHeaders();
+        riskHeaders.set("X-API-Key","atm-v2-risk-role-rejected-test-key");
+        riskHeaders.setContentType(MediaType.APPLICATION_JSON);
+        var nonSystem=restTemplate.exchange(endpoint,HttpMethod.POST,
+                new HttpEntity<>(payload,riskHeaders),String.class);
+        assertThat(nonSystem.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
         var authenticated=restTemplate.exchange(endpoint,HttpMethod.POST,
                 requestWithKey(payload),Map.class);
