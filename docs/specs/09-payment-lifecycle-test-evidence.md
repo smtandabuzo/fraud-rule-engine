@@ -454,3 +454,15 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Updated the existing PostgreSQL/real-TCP test to assert **no attempt before first wire `0420`**, then one PENDING attempt created via listener, identical token on repeated wire `0420`, unchanged lifecycle, no repeated fraud/issuer calls, and concurrency/DE90 conflict safety. Read-only `find` added to attempt repository; listener dependency fields immutable and partial wiring rejected.
 - Source commits: `f46bd34`, `606fba2`, `3c6d8fb`, `15b9e6d`, `b41e9cd`. **NEW CODE NOT YET COMPILED/TESTED.** The 113/113 operator PASS at 14:31 SAST predates these changes. Expected payment module count remains 113 if existing tests execute; exact-head source/CI verification required.
 - **Runtime schema gate:** Existing local payment PostgreSQL deployments created before `payment_reversal_attempt` was added must receive the reviewed `CREATE TABLE` change before the wire scenario; automated CI/Testcontainers initializes review DDL from scratch. No live money movement, successful compensation, UNKNOWN reconciliation or real switch/device support.
+
+
+## TC-09-013 live TCP-to-JDBC reversal registration — local regression PASS (2026-11-17 14:40:58 SAST)
+
+The operator provided the completed local Maven reactor summary after the live `0420` → durable attempt registration integration changes (source commits `f46bd34`, `606fba2`, `3c6d8fb`, `15b9e6d`, `b41e9cd`):
+
+- `payment-integration-service`: **113 tests, 0 failures, 0 errors, 0 skipped**.
+- Reactor modules `fraud-rule-engine`, `fraud-common`, `transaction-service` and `payment-integration-service`: **SUCCESS**, with final **BUILD SUCCESS**.
+- Total elapsed **03:18 min**, completed **2026-11-17T14:40:58+02:00**.
+- **Evidence classification: OPERATOR-OBSERVED LOCAL PASS**. Provided Maven summary does not show the exact local checkout SHA, individual test execution lines or a corresponding GitHub Actions run/job; do not claim independently verified exact-head CI execution.
+- **Acceptance interpretation:** the existing integration regression exercises valid synthetic `0420` input through the listener, first durable reversal attempt registered by the listener, repeat advice maintaining the same token, independent trusted institution checks, direct concurrent duplicate registration, and no synthetic fraud/issuer repeat. The listener returns correlated **`0430/91`** and does not execute or confirm compensation.
+- Full TC-09-013 remains **PARTIAL/OPEN**: implement authoritative synthetic reversal outcome, atomic confirmation/compensation semantics, UNKNOWN reconciliation and real crash/restart acceptance. The separate operator-local PostgreSQL schema migration is still not demonstrated.
