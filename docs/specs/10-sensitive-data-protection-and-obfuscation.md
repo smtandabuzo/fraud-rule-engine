@@ -54,3 +54,11 @@ This is a portfolio security baseline inspired by payment-data protection princi
 **Evidence classification:** New `AuthenticatedAtmFraudHttpClientTest.sec10UntrustedHttpErrorBodyDoesNotAppearInOperationalLog` uses clearly synthetic marker values in HTTP credentials, synthetic account/customer context and an untrusted HTTP 503 body, then asserts they do not appear in the Java HTTP client's operational log messages. Committed in `5c1989f`; **NOT YET RUN**. Expected payment module test count: **116** if all prior 115 and this new test execute.
 
 **Release principle:** An allowlisted synthetic ATM protocol and negative Java logging regression support only the synthetic-demo security baseline. They do not establish PCI DSS/POPIA certification, estate-wide secret scanning, distributed telemetry redaction, or suitability for real cardholder information.
+
+
+## SEC-10-03 focused HTTP error-path log regression — operator local PASS (17 Nov 2026 15:26:58 SAST)
+
+- Operator reported Maven reactor **BUILD SUCCESS** at `2026-11-17T15:26:58+02:00`; `payment-integration-service` **116 tests, 0 failures, 0 errors, 0 skips**; all four selected reactor projects SUCCESS; 03:25 elapsed.
+- The added `sec10UntrustedHttpErrorBodyDoesNotAppearInOperationalLog` is included in this payment-module regression. It checks synthetic credential, account/customer, response marker and RRN absence in the ATM HTTP client's Java operational logs on a synthetic HTTP failure, while preserving a safe UNAVAILABLE outcome.
+- **Evidence classification: OPERATOR-OBSERVED LOCAL PASS.** The supplied summary does not establish exact git checkout SHA, individual Surefire report contents or an independently verified GitHub CI job.
+- **Boundary:** this is a single HTTP-client negative logging test, not completed application-wide redaction, CI secret scanning, Kafka/outbox minimization, or PCI DSS/POPIA compliance. The broader Spec 10 acceptance checklist remains open.
