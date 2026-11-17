@@ -40,6 +40,11 @@ public final class JdbcPaymentLifecycleRepository {
                     SELECT 1 FROM payment_recovery_work w
                      WHERE w.payment_id=payment_lifecycle.payment_id
                        AND w.processing_started=TRUE))
+              -- Once a durable reversal attempt exists, generic lifecycle
+              -- transitions cannot independently confirm, fail or alter it.
+              AND (? = ? OR NOT EXISTS (
+                    SELECT 1 FROM payment_reversal_attempt r
+                     WHERE r.payment_id=payment_lifecycle.payment_id))
             """;
     private record Stored(SyntheticPaymentLifecycle payment, String fingerprint) {}
     public record RecordedAuthorization(SyntheticPaymentLifecycle payment, String issuerResponseCode) {
@@ -455,6 +460,8 @@ public final class JdbcPaymentLifecycleRepository {
             ps.setString(16,before.reversal().name());
             ps.setString(17,before.authorization().name());
             ps.setString(18,after.authorization().name());
+            ps.setString(19,before.reversal().name());
+            ps.setString(20,after.reversal().name());
             if(ps.executeUpdate()!=1) throw new StalePaymentVersionException();
             return after;
         }
