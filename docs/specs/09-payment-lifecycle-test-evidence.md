@@ -147,3 +147,16 @@ SYSTEM credential accepted by live ATM V2 endpoint: HTTP 200.
 **OPERATOR OBSERVED PASS for local stored-credential verification:** `.local/atm-secrets.env` was previously provisioned with a 0600 file; the script successfully loaded the stored SYSTEM key and the real ATM V2 endpoint accepted it over the local gateway. No credential values were displayed or committed.
 
 **Still OPEN for TC-09-015 full acceptance:** `bash scripts/local-atm.sh run SYN000000904 00` has not yet been operator executed and reported, so successful owned JVM startup, separate-process ISO 0200/0210, PostgreSQL decision and process cleanup via the wrapper remain unverified. TC-09-009 source-to-destination fraud trace matching remains OPEN independently. Existing port 19090 listener must be stopped before the one-shot run.
+
+
+## TC-09-015 one-command ATM smoke — 17 November 2026
+
+The operator executed the automated `bash scripts/local-atm.sh run SYN000000904 00` sequence after successfully verifying the stored SYSTEM credential via `bash scripts/local-atm.sh verify` (HTTP `200`) and reported the following output from the separate-process ATM verifier:
+
+```text
+mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00 sourceFraudVerification=REQUIRES_SERVICE_TRACE
+```
+
+**OPERATOR OBSERVED PASS:** automated local synthetic ATM ISO 0200/0210 transaction returned DE39 `00`; the separate-process verifier confirmed the matching `APPROVED` payment record and issuer response `00` in PostgreSQL using a fresh RRN `SYN000000904`. This supports successful provisioning reuse and the wrapper's invocation of the verifier. This **does not independently verify** the `run` wrapper's JVM termination/port cleanup after successful exit, or the exact fraud-service UUID provenance for the assessment. These remain separate evidence gates.
+
+**Next evidence:** `ss -ltnp 'sport = :19090'` should show no listening process after the wrapper has returned; read the most recent protected `.local/atm-runtime.*.log` and match its `atmFraudAssessment=REQUEST` and `atmFraudAssessment=APPROVED` UUID with the same UUID in `docker compose -f docker-compose.yml logs --since=15m fraud-service`. Never paste or commit full log files or credentials. TC-09-009 remains OPEN until both sides match.
