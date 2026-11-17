@@ -375,3 +375,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Operator reported `payment-integration-service` **114 tests, 0 failures, 0 errors, 0 skips**. All selected Maven reactor modules **SUCCESS**, full **BUILD SUCCESS** in **03:18 min**.
 - **OPERATOR-OBSERVED LOCAL PASS**, not exact-checkout or independently verified GitHub Actions run. This replaces the earlier verification-pending flag for the new signed-fixture reconciliation regression.
 - The HMAC-signed synthetic fixture and atomic evidence/payment/attempt update now have passing regression coverage, but are **not evidence of real issuer compensation**. The reversal listener still replies `0430/91`. Genuine restart/reconciliation, independently sourced outcome, once-only simulated effect, local schema rollout, Spec 10 and final exact-head CI remain pending; **REL-P0-04 remains BLOCKED**.
+
+
+## 17 November — focused reversal JVM crash/restart acceptance test (verification pending)
+
+- Test-only multi-process acceptance added: first child JVM commits failed-dispense PENDING reversal attempt; parent force-kills JVM after marker; a NEW JVM reopens same disposable PostgreSQL, validates identity/token, refuses new attempt, reconciles synthetic signed fixture UNKNOWN→CONFIRMED once, and parent verifies a single durable outcome receipt.
+- **Source committed, test NOT RUN:** `50b2ad8`, `8d3fbc1`; expected payment tests **115**. Previous operator 114/114 PASS predates this work. Require `mvn -pl payment-integration-service -am test -B --no-transfer-progress` and capture full summary.
+- This proves survival of a committed intent through process termination only if the test passes; it does NOT prove actual cash/issuer reversal, crash during an external effect, or production reconciliation service. P0-04 still conditional on explicit synthetic-demo scope, schema review/rollout, security and final release checks.
