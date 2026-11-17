@@ -9,6 +9,11 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -78,5 +83,54 @@ class AuthenticatedAtmFraudHttpClientTest {
         assertEquals(SyntheticAtmFraudGate.Outcome.UNKNOWN,
                 SyntheticAtmFraudGate.evaluate(assessment(),client,
                         Duration.ofMillis(200)));
+    }
+
+    @Test void sec10UntrustedHttpErrorBodyDoesNotAppearInOperationalLog()
+            throws Exception {
+        var serviceKey="SYNTH_DEMO_MARKER_KEY_01";
+        var accountMarker="SYNTH_DEMO_MARKER_ACCOUNT_02";
+        var responseMarker="SYNTH_DEMO_MARKER_REMOTE_03";
+        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),1);
+        server.createContext("/api/v2/atm/assessments",exchange->{
+            try(exchange) {
+                exchange.getRequestBody().readAllBytes();
+                byte[] body=responseMarker.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(503,body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        var logger=Logger.getLogger(AuthenticatedAtmFraudHttpClient.class.getName());
+        List<String> messages=new ArrayList<>();
+        Handler collector=new Handler() {
+            @Override public void publish(LogRecord record) {
+                if (record!=null) messages.add(record.getMessage());
+            }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        logger.addHandler(collector);
+        server.start();
+        try {
+            var client=new AuthenticatedAtmFraudHttpClient(
+                    URI.create("http://127.0.0.1:"+server.getAddress().getPort()
+                            +"/api/v2/atm/assessments"),serviceKey);
+            var assessment=new SyntheticAtmFraudGate.Assessment(
+                    assessment().command(),
+                    new SyntheticAtmFraudGate.TrustedAtmContext(
+                            accountMarker,"SYNTH_DEMO_CUSTOMER_04","ZA","ATM-V1"));
+            assertEquals(SyntheticAtmFraudGate.Verdict.UNAVAILABLE,
+                    client.assess(assessment,Duration.ofSeconds(2)));
+            assertFalse(messages.isEmpty());
+            var output=String.join("\n",messages);
+            for (var marker : List.of(serviceKey,accountMarker,responseMarker,
+                    "SYNTH_DEMO_CUSTOMER_04","SYN000000001")) {
+                assertFalse(output.contains(marker),
+                        "Operational logs may not contain synthetic boundary identifiers");
+            }
+            assertTrue(output.contains("UNAVAILABLE"));
+        } finally {
+            server.stop(0);
+            logger.removeHandler(collector);
+        }
     }
 }
