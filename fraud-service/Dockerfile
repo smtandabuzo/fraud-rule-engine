@@ -28,6 +28,8 @@ COPY fraud-common/pom.xml fraud-common/
 COPY fraud-service/pom.xml fraud-service/
 COPY transaction-service/pom.xml transaction-service/
 COPY api-gateway/pom.xml api-gateway/
+# The root reactor lists this module even when this build selects another one.
+COPY payment-integration-service/pom.xml payment-integration-service/
 RUN mvn dependency:go-offline -pl fraud-common,fraud-service -B
 
 COPY fraud-common/src fraud-common/src

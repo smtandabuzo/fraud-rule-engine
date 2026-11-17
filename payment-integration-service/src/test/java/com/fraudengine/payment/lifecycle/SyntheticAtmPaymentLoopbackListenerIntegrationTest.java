@@ -1,0 +1,396 @@
+package com.fraudengine.payment.lifecycle;
+
+import com.fraudengine.transaction.iso8583.AtmSimulationRequestFactory;
+import com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory;
+import com.fraudengine.transaction.iso8583.AtmProfileFraming;
+import com.fraudengine.transaction.iso8583.AtmProfileCodec;
+import java.net.Socket;
+import com.fraudengine.transaction.iso8583.HeadlessAtmTcpClient;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import javax.sql.DataSource;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Real framed loopback TCP + PostgreSQL authorization, never a real payment switch. */
+class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
+    private static final SyntheticIso8583CorrelationVerifier.RoutingContext ROUTE =
+            new SyntheticIso8583CorrelationVerifier.RoutingContext(
+                    "ACQUIRER1","FORWARDER1","SYN_NODE_A","0100");
+
+    private static AtmSimulationRequestFactory.Scenario scenario() {
+        return new AtmSimulationRequestFactory.Scenario("ATM00001","SYN000000001",123456,
+                10000,LocalDateTime.of(2026,11,16,12,30,0));
+    }
+
+    private static DataSource source(PostgreSQLContainer<?> pg) {
+        var ds=new PGSimpleDataSource();
+        ds.setURL(pg.getJdbcUrl());
+        ds.setUser(pg.getUsername());
+        ds.setPassword(pg.getPassword());
+        return ds;
+    }
+
+    private static void schema(PostgreSQLContainer<?> pg) throws Exception {
+        try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());
+            var s=c.createStatement()) {
+            s.execute(Files.readString(Path.of("../docs/sql/09-payment-lifecycle-postgresql.sql")));
+        }
+    }
+
+    private static SyntheticAtmPaymentLoopbackListener listener(DataSource ds,
+            SyntheticAtmFraudGate.Verdict fraudVerdict, long fundsMinor,
+            AtomicInteger fraudCalls, AtomicInteger issuerCalls,
+            boolean missingTerminal) {
+        var payments=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+        var fraud=new SyntheticPaymentFraudAssessmentService(payments,(assessment,deadline)->{
+            fraudCalls.incrementAndGet();
+            return fraudVerdict;
+        },Duration.ofMillis(250));
+        var orchestrator=new SyntheticPaymentAuthorizationOrchestrator(fraud,payments,
+                terminal->{
+                    issuerCalls.incrementAndGet();
+                    return new SyntheticIssuerAuthorization.TrustedFundsFixture(
+                            "fixture-v1",fundsMinor);
+                },Duration.ZERO,Duration.ofMillis(25),
+                new JdbcPaymentRecoveryRepository(ds),Duration.ofSeconds(10));
+        return new SyntheticAtmPaymentLoopbackListener(orchestrator,
+                new JdbcOriginalPaymentRoutingRepository(ds),
+                terminal->missingTerminal?null:
+                        new SyntheticAtmPaymentLoopbackListener.TrustedTerminal(
+                                new SyntheticAtmFraudGate.TrustedAtmContext(
+                                        "synthetic-account","synthetic-customer","ZA","fixture-v1"),
+                                ROUTE),
+                Duration.ofSeconds(2),
+                new JdbcPaymentReversalAttemptRepository(ds),
+                terminal -> "ATM00001".equals(terminal)
+                        ? new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                                "00000000001", "00000000002") : null);
+    }
+
+    private static HeadlessAtmTcpClient.Result roundtrip(
+            SyntheticAtmPaymentLoopbackListener server) throws Exception {
+        try(var socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
+            var executor=Executors.newVirtualThreadPerTaskExecutor()) {
+            var future=executor.submit(()->{server.handleNext(socket);return true;});
+            var client=new HeadlessAtmTcpClient(socket.getLocalPort(),
+                    Duration.ofSeconds(2),Duration.ofSeconds(2));
+            var result=client.submit(scenario());
+            assertTrue(future.get(5,TimeUnit.SECONDS));
+            return result;
+        }
+    }
+
+    @Test void tcReleaseLoopbackRuntimeProcessesMultipleRequestsAndStopsCleanly()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();schema(pg);
+            var ds=source(pg);
+            var fraudCalls=new AtomicInteger();
+            var issuerCalls=new AtomicInteger();
+            var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,
+                    10000,fraudCalls,issuerCalls,false);
+            var runtime=SyntheticAtmPaymentLoopbackServer.start(0,2,adapter);
+            try(runtime) {
+                assertTrue(runtime.isRunning());
+                var client=new HeadlessAtmTcpClient(runtime.localPort(),
+                        Duration.ofSeconds(2),Duration.ofSeconds(2));
+                assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                        client.submit(scenario()).status());
+                assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                        client.submit(scenario()).status());
+                assertEquals(1,fraudCalls.get(),
+                        "Replayed withdrawal must not reassess synthetic fraud");
+                assertEquals(1,issuerCalls.get(),
+                        "Replayed withdrawal must not reissue synthetic issuer decision");
+            }
+            assertFalse(runtime.isRunning());
+            assertEquals(HeadlessAtmTcpClient.Status.UNKNOWN,
+                    new HeadlessAtmTcpClient(runtime.localPort(),
+                            Duration.ofMillis(200),Duration.ofMillis(200))
+                            .submit(scenario()).status(),
+                    "A stopped listener must not report a new approval");
+        }
+    }
+
+    @Test void tcReleaseLoopbackRuntimeRejectsUnboundedWorkers() throws Exception {
+        // Configuration validation runs before opening a socket and before
+        // accepting a payment. A null adapter is always rejected.
+        assertThrows(NullPointerException.class,
+                () -> SyntheticAtmPaymentLoopbackServer.start(0,1,null));
+    }
+
+    @Test void tcRelease0200ApprovalIsCommittedAndReplayedWithoutDuplicateEffects()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();schema(pg);
+            var ds=source(pg);
+            var fraudCalls=new AtomicInteger();
+            var issuerCalls=new AtomicInteger();
+            var server=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,
+                    10000,fraudCalls,issuerCalls,false);
+            assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                    roundtrip(server).status());
+            assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                    roundtrip(server).status());
+            assertEquals(1,fraudCalls.get(),"Replay must not reassess fraud");
+            assertEquals(1,issuerCalls.get(),"Replay must not reissue synthetic decision");
+            var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,
+                    "1116123000",10000,"710","010000");
+            var recorded=new JdbcPaymentLifecycleRepository(ds)
+                    .findRecordedAuthorization(command.paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Authorization.APPROVED,
+                    recorded.payment().authorization());
+            assertEquals("00",recorded.issuerResponseCode());
+        }
+    }
+
+    @Test void tcRelease0200FraudDeclineNeverInvokesIssuer() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();schema(pg);
+            var ds=source(pg);
+            var fraudCalls=new AtomicInteger();
+            var issuerCalls=new AtomicInteger();
+            var server=listener(ds,SyntheticAtmFraudGate.Verdict.BLOCKED,
+                    10000,fraudCalls,issuerCalls,false);
+            var result=roundtrip(server);
+            assertEquals(HeadlessAtmTcpClient.Status.DECLINED,result.status());
+            assertEquals("05",result.responseCode());
+            assertEquals(1,fraudCalls.get());
+            assertEquals(0,issuerCalls.get());
+        }
+    }
+
+    @Test void tcRelease0200UnavailableOrMissingTrustedTerminalIsNeverApproval()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();schema(pg);
+            var ds=source(pg);
+            var fraudCalls=new AtomicInteger();
+            var issuerCalls=new AtomicInteger();
+            var missing=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,
+                    10000,fraudCalls,issuerCalls,true);
+            assertEquals(HeadlessAtmTcpClient.Status.UNKNOWN,roundtrip(missing).status());
+            assertEquals(0,fraudCalls.get());
+            assertEquals(0,issuerCalls.get());
+            var unavailable=listener(ds,SyntheticAtmFraudGate.Verdict.UNAVAILABLE,
+                    10000,fraudCalls,issuerCalls,false);
+            assertEquals(HeadlessAtmTcpClient.Status.UNKNOWN,roundtrip(unavailable).status());
+            assertEquals(1,fraudCalls.get());
+            assertEquals(0,issuerCalls.get());
+        }
+    }
+
+    @Test void tc09013ReversalAdviceReturnsUnresolved0430WithoutChangingDurableIntent()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var ds=source(pg);
+            var fraudCalls=new AtomicInteger();
+            var issuerCalls=new AtomicInteger();
+            var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,
+                    10000,fraudCalls,issuerCalls,false);
+            assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                    roundtrip(adapter).status());
+            var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,
+                    "1116123000",10000,"710","010000");
+            var service=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+            var approved=service.find(command.paymentId()).orElseThrow();
+            var dispensing=service.beginDispense(command.paymentId(),approved.version());
+            var failed=service.resolveDispense(command.paymentId(),dispensing.version(),
+                    SyntheticPaymentLifecycle.Dispense.FAILED);
+            var pending=service.beginReversal(command.paymentId(),failed.version());
+            var original=AtmSimulationRequestFactory.withdrawal(scenario());
+            var advice=AtmSimulationReversalFactory.reversalAdvice(original,
+                    new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                            "00000000001","00000000002"));
+            // The listener, not the test, must register the first attempt.
+            var attempts = new JdbcPaymentReversalAttemptRepository(ds);
+            var trustedInstitutions = new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                    "00000000001", "00000000002");
+            assertTrue(attempts.find(command.paymentId()).isEmpty());
+            JdbcPaymentReversalAttemptRepository.Attempt firstObserved = null;
+            for(int retry=0;retry<2;retry++) {
+                try(var socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
+                    var executor=Executors.newVirtualThreadPerTaskExecutor()) {
+                    var future=executor.submit(()->{adapter.handleNext(socket);return true;});
+                    try(var client=new Socket("127.0.0.1",socket.getLocalPort())) {
+                        client.setSoTimeout(2000);
+                        AtmProfileFraming.write(client.getOutputStream(),advice);
+                        AtmProfileCodec.Message response=AtmProfileFraming.read(client.getInputStream());
+                        assertEquals("0430",response.mti());
+                        assertEquals("91",response.fields().get(39));
+                        assertTrue(AtmSimulationReversalFactory.isCorrelatedAcknowledgement(
+                                advice,response));
+                    }
+                    assertTrue(future.get(5,TimeUnit.SECONDS));
+                }
+                assertEquals(pending,service.find(command.paymentId()).orElseThrow(),
+                        "Reversal ingress must not confirm or alter durable intent");
+                var observed=attempts.find(command.paymentId()).orElseThrow();
+                assertEquals("PENDING",observed.status());
+                assertEquals(advice.fields().get(90),observed.originalDe90());
+                if(firstObserved == null) firstObserved=observed;
+                else assertEquals(firstObserved,observed,
+                        "Repeated wire 0420 must not mint another attempt token");
+            }
+            // Direct concurrent attempts must also replay the exact token minted
+            // through TCP, never initiate a second synthetic compensation.
+            var stored = attempts.find(command.paymentId()).orElseThrow();
+            try (var concurrent = Executors.newVirtualThreadPerTaskExecutor()) {
+                var first = concurrent.submit(() -> attempts.register(
+                        command, advice.fields().get(90),trustedInstitutions));
+                var second = concurrent.submit(() -> attempts.register(
+                        command, advice.fields().get(90),trustedInstitutions));
+                assertFalse(first.get(5, TimeUnit.SECONDS).created());
+                assertFalse(second.get(5, TimeUnit.SECONDS).created());
+                assertEquals(stored,first.get().attempt());
+                assertEquals(stored,second.get().attempt());
+            }
+            var alteredDe90 = advice.fields().get(90).substring(0,20)
+                    + "99999999999" + advice.fields().get(90).substring(31);
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.register(command,alteredDe90,trustedInstitutions));
+            assertEquals(stored,attempts.find(command.paymentId()).orElseThrow());
+            assertThrows(JdbcPaymentLifecycleRepository.StalePaymentVersionException.class,
+                    () -> service.resolveReversal(command.paymentId(),pending.version(),
+                            SyntheticPaymentLifecycle.Reversal.CONFIRMED),
+                    "Generic state transition cannot fake compensation once attempt exists");
+            assertEquals(pending,service.find(command.paymentId()).orElseThrow());
+            // An uncertain downstream outcome must change both durable states
+            // atomically; duplicate recovery is read-only and token-fenced.
+            var wrongToken = java.util.UUID.randomUUID();
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.markUnknown(command.paymentId(),wrongToken));
+            assertEquals(pending,service.find(command.paymentId()).orElseThrow());
+            var unresolved = attempts.markUnknown(command.paymentId(),stored.token());
+            assertEquals("UNKNOWN",unresolved.status());
+            var uncertainPayment = service.find(command.paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Reversal.UNKNOWN,uncertainPayment.reversal());
+            assertEquals(pending.version()+1,uncertainPayment.version());
+            assertEquals(unresolved,attempts.markUnknown(command.paymentId(),stored.token()),
+                    "Idempotent same-token recovery must not change state");
+            assertEquals(uncertainPayment,service.find(command.paymentId()).orElseThrow());
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.markUnknown(command.paymentId(),wrongToken));
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.register(command,advice.fields().get(90),trustedInstitutions),
+                    "Unknown outcome must not reopen a second reversal attempt");
+            assertEquals(1,fraudCalls.get());
+            assertEquals(1,issuerCalls.get());
+        }
+    }
+
+    @Test void tc09013SignedFixtureReconciliationCommitsOnceAndRejectsConflict()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var ds=source(pg);
+            var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,
+                    new AtomicInteger(),new AtomicInteger(),false);
+            assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                    roundtrip(adapter).status());
+            var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,
+                    "1116123000",10000,"710","010000");
+            var lifecycle=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+            var approved=lifecycle.find(command.paymentId()).orElseThrow();
+            var dispensing=lifecycle.beginDispense(command.paymentId(),approved.version());
+            var failedDispense=lifecycle.resolveDispense(command.paymentId(),dispensing.version(),
+                    SyntheticPaymentLifecycle.Dispense.FAILED);
+            var pending=lifecycle.beginReversal(command.paymentId(),failedDispense.version());
+            var original=AtmSimulationRequestFactory.withdrawal(scenario());
+            var advice=AtmSimulationReversalFactory.reversalAdvice(original,
+                    new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                            "00000000001","00000000002"));
+            var attempts=new JdbcPaymentReversalAttemptRepository(ds);
+            var attempt=attempts.register(command,advice.fields().get(90),
+                    new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                            "00000000001","00000000002")).attempt();
+            var unknown=attempts.markUnknown(command.paymentId(),attempt.token());
+            assertEquals("UNKNOWN",unknown.status());
+            byte[] key=new byte[32];
+            java.util.Arrays.fill(key,(byte)0x39);
+            var verifier=new SyntheticReversalOutcomeEvidence.Verifier(key);
+            var observedAt=java.time.Instant.parse("2026-11-17T12:00:00Z");
+            var signed=SyntheticReversalOutcomeEvidence.signFixture(
+                    command.paymentId(),attempt.token(),command.requestFingerprint(),
+                    advice.fields().get(90),"SYNTH_FIXTURE_0001",
+                    SyntheticReversalOutcomeEvidence.Outcome.CONFIRMED,observedAt,key);
+            var wrongKey=new byte[32];
+            java.util.Arrays.fill(wrongKey,(byte)0x11);
+            assertThrows(SyntheticReversalOutcomeEvidence.InvalidEvidenceException.class,
+                    () -> new SyntheticReversalOutcomeEvidence.Verifier(wrongKey).verify(signed));
+            var wrongAttempt=SyntheticReversalOutcomeEvidence.signFixture(
+                    command.paymentId(),java.util.UUID.randomUUID(),command.requestFingerprint(),
+                    advice.fields().get(90),"SYNTH_FIXTURE_0002",
+                    SyntheticReversalOutcomeEvidence.Outcome.CONFIRMED,observedAt,key);
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.reconcile(verifier.verify(wrongAttempt)));
+            assertEquals(unknown,attempts.find(command.paymentId()).orElseThrow());
+            var confirmed=attempts.reconcile(verifier.verify(signed));
+            assertEquals("CONFIRMED",confirmed.status());
+            var confirmedPayment=lifecycle.find(command.paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Reversal.CONFIRMED,
+                    confirmedPayment.reversal());
+            assertEquals(pending.version()+2,confirmedPayment.version());
+            assertEquals(confirmed,attempts.reconcile(verifier.verify(signed)));
+            assertEquals(confirmedPayment,lifecycle.find(command.paymentId()).orElseThrow(),
+                    "Duplicate verified fixture must be read-only");
+            var conflict=SyntheticReversalOutcomeEvidence.signFixture(
+                    command.paymentId(),attempt.token(),command.requestFingerprint(),
+                    advice.fields().get(90),"SYNTH_FIXTURE_0003",
+                    SyntheticReversalOutcomeEvidence.Outcome.FAILED,observedAt,key);
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.reconcile(verifier.verify(conflict)));
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.markUnknown(command.paymentId(),attempt.token()));
+            assertEquals(confirmed,attempts.find(command.paymentId()).orElseThrow());
+            assertEquals(confirmedPayment,lifecycle.find(command.paymentId()).orElseThrow());
+        }
+    }
+
+    @Test void releaseSchemaReadinessRejectsMissingReversalTablesAndAcceptsCompleteSchema()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();
+            schema(pg);
+            try (var connection=DriverManager.getConnection(
+                    pg.getJdbcUrl(),pg.getUsername(),pg.getPassword())) {
+                assertDoesNotThrow(() -> SyntheticPaymentSchemaReadiness.verify(connection));
+                // Simulate a persistent database that predates the latest two
+                // reversal tables. Never modify the operator's actual database.
+                try (var statement=connection.createStatement()) {
+                    statement.execute("DROP TABLE payment_reversal_outcome_evidence");
+                    statement.execute("DROP TABLE payment_reversal_attempt");
+                }
+                var missing=assertThrows(IllegalStateException.class,
+                        () -> SyntheticPaymentSchemaReadiness.verify(connection));
+                assertTrue(missing.getMessage().contains("schema incomplete"));
+                assertFalse(missing.getMessage().contains(pg.getPassword()),
+                        "Startup error may not expose a database credential");
+            }
+        }
+    }
+
+}

@@ -1,0 +1,139 @@
+package com.fraudengine.authorization;
+
+import com.fraudengine.domain.model.RuleResult;
+import com.fraudengine.domain.model.Transaction;
+import com.fraudengine.domain.service.RuleConfigService;
+import com.fraudengine.engine.FraudRule;
+import com.fraudengine.engine.rules.AmountThresholdRule;
+import com.fraudengine.engine.rules.TimeOfDayRule;
+import com.fraudengine.engine.rules.CountryBlocklistRule;
+import io.micrometer.observation.ObservationRegistry;
+import java.math.BigDecimal;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class AtmRuleAssessmentServiceTest {
+    private static AtmRuleAssessmentService.Request request() {
+        return new AtmRuleAssessmentService.Request(
+                "ATM00001", "synthetic-account", "synthetic-customer", "ZA", 10_000,
+                Instant.parse("2026-11-16T12:00:00Z"));
+    }
+
+    private static FraudRule rule(String name, boolean triggered) {
+        var rule=mock(FraudRule.class);
+        when(rule.name()).thenReturn(name);
+        when(rule.evaluate(any(Transaction.class)))
+                .thenReturn(new RuleResult(name,triggered,triggered?50:0,"fixture"));
+        return rule;
+    }
+
+    private static List<FraudRule> rules(boolean amountTriggered) {
+        return List.of(
+                rule("AMOUNT_THRESHOLD",amountTriggered),
+                rule("TIME_OF_DAY",false),
+                rule("COUNTRY_BLOCKLIST",false),
+                rule("MERCHANT_RISK",true));
+    }
+
+    @Test void atmPolicyExcludesMerchantRulesAndApprovesWhenApplicableRulesClear() {
+        var policies=rules(false);
+        var cfg=mock(RuleConfigService.class);
+        when(cfg.isEnabled(anyString())).thenReturn(true);
+        var response=new AtmRuleAssessmentService(policies,cfg).assess(request());
+        assertEquals(AtmRuleAssessmentService.Verdict.APPROVED,response.verdict());
+        verify(policies.get(3),never()).evaluate(any());
+        verify(policies.get(0)).evaluate(argThat(tx ->
+                tx.merchantId()==null && tx.merchantCategory()==null
+                && tx.ipAddress()==null && tx.amount().compareTo(
+                        new java.math.BigDecimal("100.00"))==0));
+    }
+
+    @Test void atmApplicableRuleTriggersBlockWithoutMerchantAssessment() {
+        var policies=rules(true);
+        var cfg=mock(RuleConfigService.class);
+        when(cfg.isEnabled(anyString())).thenReturn(true);
+        assertEquals(AtmRuleAssessmentService.Verdict.BLOCKED,
+                new AtmRuleAssessmentService(policies,cfg).assess(request()).verdict());
+        verify(policies.get(3),never()).evaluate(any());
+    }
+
+    @Test void missingDisabledOrFailedApplicableRulesNeverApprove() {
+        var cfg=mock(RuleConfigService.class);
+        when(cfg.isEnabled(anyString())).thenReturn(true);
+        assertEquals(AtmRuleAssessmentService.Verdict.UNAVAILABLE,
+                new AtmRuleAssessmentService(List.of(rule("AMOUNT_THRESHOLD",false)),cfg)
+                        .assess(request()).verdict());
+        var all=rules(false);
+        when(cfg.isEnabled("TIME_OF_DAY")).thenReturn(false);
+        assertEquals(AtmRuleAssessmentService.Verdict.UNAVAILABLE,
+                new AtmRuleAssessmentService(all,cfg).assess(request()).verdict());
+        reset(cfg);
+        when(cfg.isEnabled(anyString())).thenThrow(new IllegalStateException("outage"));
+        assertEquals(AtmRuleAssessmentService.Verdict.UNAVAILABLE,
+                new AtmRuleAssessmentService(all,cfg).assess(request()).verdict());
+    }
+
+    @Test void invalidTrustedContextRejected() {
+        assertThrows(IllegalArgumentException.class, () ->
+                new AtmRuleAssessmentService.Request(
+                        "ATM00001","account","customer","ZA",0,Instant.now()));
+        assertThrows(IllegalArgumentException.class, () ->
+                new AtmRuleAssessmentService.Request(
+                        "ATM00001","account","customer","XX1",100,Instant.now()));
+    }
+
+    @Test void atmRealAmountRuleBlocksAboveConfiguredThresholdButNotAtThreshold() {
+        var config=mock(RuleConfigService.class);
+        when(config.isEnabled(anyString())).thenReturn(true);
+        when(config.getWeight(anyString())).thenReturn(50);
+        when(config.getParameter(eq("AMOUNT_THRESHOLD"),eq("threshold")))
+                .thenReturn(Optional.of("100.00"));
+        when(config.getParameter(eq("TIME_OF_DAY"),anyString()))
+                .thenReturn(Optional.empty());
+        when(config.getParameter(eq("COUNTRY_BLOCKLIST"),anyString()))
+                .thenReturn(Optional.empty());
+
+        var policy=new AtmRuleAssessmentService(List.of(
+                new AmountThresholdRule(new BigDecimal("50000"),config,ObservationRegistry.NOOP),
+                new TimeOfDayRule(config,ObservationRegistry.NOOP),
+                new CountryBlocklistRule("NG,KP,IR",config,ObservationRegistry.NOOP)),config);
+
+        // At exactly R100.00 the real rule evaluates amount > threshold as false.
+        assertEquals(AtmRuleAssessmentService.Verdict.APPROVED,
+                policy.assess(new AtmRuleAssessmentService.Request(
+                        "ATM00001","synthetic-account","synthetic-customer","ZA",
+                        10_000,Instant.parse("2026-11-16T12:00:00Z"))).verdict());
+        // One cent above the configured limit blocks immediately, regardless
+        // of the general scoring engine's independent weighted-score bands.
+        assertEquals(AtmRuleAssessmentService.Verdict.BLOCKED,
+                policy.assess(new AtmRuleAssessmentService.Request(
+                        "ATM00001","synthetic-account","synthetic-customer","ZA",
+                        10_001,Instant.parse("2026-11-16T12:00:00Z"))).verdict());
+        // A larger amount also blocks, without inventing merchant-category data.
+        assertEquals(AtmRuleAssessmentService.Verdict.BLOCKED,
+                policy.assess(new AtmRuleAssessmentService.Request(
+                        "ATM00001","synthetic-account","synthetic-customer","ZA",
+                        5_000_001,Instant.parse("2026-11-16T12:00:00Z"))).verdict());
+    }
+
+    @Test void atmRuleExecutionFailureReturnsUnavailableWithoutLeakingDependencyDetails() {
+        var config=mock(RuleConfigService.class);
+        when(config.isEnabled(anyString())).thenReturn(true);
+        var amount=mock(FraudRule.class);
+        when(amount.name()).thenReturn("AMOUNT_THRESHOLD");
+        when(amount.evaluate(any(Transaction.class)))
+                .thenThrow(new IllegalStateException("SYNTH_ATM_DEPENDENCY_MARKER_73"));
+        var outcome=new AtmRuleAssessmentService(List.of(
+                amount,rule("TIME_OF_DAY",false),rule("COUNTRY_BLOCKLIST",false)),config)
+                .assess(request());
+        assertEquals(AtmRuleAssessmentService.Verdict.UNAVAILABLE,outcome.verdict());
+        assertEquals("ATM-V1",outcome.policyVersion());
+        assertFalse(outcome.toString().contains("SYNTH_ATM_DEPENDENCY_MARKER_73"));
+    }
+}

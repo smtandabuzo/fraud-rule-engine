@@ -1,0 +1,5 @@
+# Linux-run automation must retain LF line endings across Windows/Linux checkouts.
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf

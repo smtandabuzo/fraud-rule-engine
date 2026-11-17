@@ -37,3 +37,28 @@
 
 ## Governance note
 This is a portfolio security baseline inspired by payment-data protection principles; it does not itself establish PCI DSS, POPIA or any other certification/compliance status. Review applicable obligations before deployment with real data.
+
+
+## 20 November synthetic demonstration — minimum security gate (incremental)
+
+**Boundary inventory (observed source, not full-stack audit):**
+
+| Boundary | Current synthetic handling | Remaining security gate |
+| --- | --- | --- |
+| ATM framed ISO 8583 subset | `AtmProfileCodec` allowlists MTI and DE3/4/7/11/12/13/37/39/41/49/90; PAN DE2, PIN DE52, track DE35 and cryptographic MAC fields are not supported. The listener returns sanitized ISO response codes without logging frame bytes. | Verify rejection of disallowed fields and malformed frames in regression; never add raw-frame diagnostic logging. |
+| ATM fraud HTTP client | `AuthenticatedAtmFraudHttpClient` sends synthetic account/customer IDs over HTTPS (HTTP only for loopback), authenticates via injected SYSTEM credential, logs opaque correlation UUID, verdict and HTTP status only. | Added negative error-body/log sentinel regression; run and inspect results. Environment/secret provisioning must be checked separately. |
+| Payment PostgreSQL | Payment lifecycle stores synthetic terminal/RRN/STAN, amount/fingerprint, reversal routing and signed synthetic outcome evidence; no PAN/PIN or real cardholder data fields. | Inspect grants, retention, migration/backups, and verify no real identities entered via fixture configuration. |
+| ATM telemetry | `AtmScenarioTelemetry` permits fixed status enumerations and process-salted opaque correlation reference; no raw request or secret fields. | Retain existing telemetry tests; confirm operational log collection outside the Java code does not capture environment variables or raw requests. |
+| Kafka/outbox and other services | Shared Spec 10 scope still includes Kafka, Avro, outbox, API gateway, fraud service, trace pipeline and CI. | **NOT VERIFIED here**; preserve contract compatibility and do not claim whole-project masking compliance. |
+
+**Evidence classification:** New `AuthenticatedAtmFraudHttpClientTest.sec10UntrustedHttpErrorBodyDoesNotAppearInOperationalLog` uses clearly synthetic marker values in HTTP credentials, synthetic account/customer context and an untrusted HTTP 503 body, then asserts they do not appear in the Java HTTP client's operational log messages. Committed in `5c1989f`; **NOT YET RUN**. Expected payment module test count: **116** if all prior 115 and this new test execute.
+
+**Release principle:** An allowlisted synthetic ATM protocol and negative Java logging regression support only the synthetic-demo security baseline. They do not establish PCI DSS/POPIA certification, estate-wide secret scanning, distributed telemetry redaction, or suitability for real cardholder information.
+
+
+## SEC-10-03 focused HTTP error-path log regression — operator local PASS (17 Nov 2026 15:26:58 SAST)
+
+- Operator reported Maven reactor **BUILD SUCCESS** at `2026-11-17T15:26:58+02:00`; `payment-integration-service` **116 tests, 0 failures, 0 errors, 0 skips**; all four selected reactor projects SUCCESS; 03:25 elapsed.
+- The added `sec10UntrustedHttpErrorBodyDoesNotAppearInOperationalLog` is included in this payment-module regression. It checks synthetic credential, account/customer, response marker and RRN absence in the ATM HTTP client's Java operational logs on a synthetic HTTP failure, while preserving a safe UNAVAILABLE outcome.
+- **Evidence classification: OPERATOR-OBSERVED LOCAL PASS.** The supplied summary does not establish exact git checkout SHA, individual Surefire report contents or an independently verified GitHub CI job.
+- **Boundary:** this is a single HTTP-client negative logging test, not completed application-wide redaction, CI secret scanning, Kafka/outbox minimization, or PCI DSS/POPIA compliance. The broader Spec 10 acceptance checklist remains open.

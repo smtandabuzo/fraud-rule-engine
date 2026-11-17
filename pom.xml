@@ -16,6 +16,7 @@
         <module>fraud-common</module>
         <module>fraud-service</module>
         <module>transaction-service</module>
+        <module>payment-integration-service</module>
         <module>api-gateway</module>
     </modules>
 

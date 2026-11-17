@@ -28,6 +28,8 @@ COPY fraud-common/pom.xml fraud-common/
 COPY transaction-service/pom.xml transaction-service/
 COPY fraud-service/pom.xml fraud-service/
 COPY api-gateway/pom.xml api-gateway/
+# The root reactor lists this module even when this build selects another one.
+COPY payment-integration-service/pom.xml payment-integration-service/
 RUN mvn dependency:go-offline -pl fraud-common,transaction-service -B
 
 COPY fraud-common/src fraud-common/src
@@ -37,7 +39,7 @@ RUN mvn -pl fraud-common,transaction-service package -DskipTests -B
 FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S app && adduser -S app -G app
 WORKDIR /app
-COPY --from=build /app/transaction-service/target/*.jar app.jar
+COPY --from=build /app/transaction-service/target/transaction-service-*-exec.jar app.jar
 USER app
 EXPOSE 8081
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

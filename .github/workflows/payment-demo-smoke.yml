@@ -1,0 +1,97 @@
+name: Payment Demo Smoke (Compose)
+
+# Run on relevant Spec 09 branch pushes as well as main; keep the container
+# acceptance job separate from the broad Java test suite. This does NOT deploy AWS.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, spec/09-payment-lifecycle-recovery]
+    paths:
+      - 'payment-integration-service/**'
+      - 'transaction-service/**'
+      - 'fraud-common/**'
+      - 'pom.xml'
+      - 'docker-compose.payment-demo.yml'
+      - 'docs/sql/09-payment-lifecycle-postgresql.sql'
+      - '.github/workflows/payment-demo-smoke.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payment-demo-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  composed-payment-smoke:
+    name: Containerized PostgreSQL + ISO payment smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Generated per run and kept outside logs; no real identity or payment data.
+      COMPOSE_PROJECT_NAME: ci-payment-smoke
+      COMPOSE_FILE: docker-compose.payment-demo.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate isolated CI-only database credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "SYNTHETIC_PAYMENT_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Validate isolated Compose configuration
+        run: |
+          docker compose --profile smoke config --quiet
+          docker compose --profile smoke config --services | grep -x 'payment-demo-db'
+          docker compose --profile smoke config --services | grep -x 'payment-demo-smoke'
+
+      - name: Start isolated PostgreSQL
+        run: docker compose up -d --wait payment-demo-db
+
+      - name: Verify password-authenticated PostgreSQL TCP access
+        run: |
+          docker compose exec -T -e PGPASSWORD="$SYNTHETIC_PAYMENT_DB_PASSWORD" payment-demo-db \
+            psql -h 127.0.0.1 -U payment_demo -d payment_demo \
+            -X -v ON_ERROR_STOP=1 -tAc 'SELECT 1' | grep -x 1
+
+      - name: Build disposable Java smoke image once
+        run: docker compose --profile smoke build payment-demo-smoke
+
+      - name: Approved withdrawal (0210/00 persisted)
+        env:
+          SYNTHETIC_DEMO_FRAUD_VERDICT: APPROVED
+          SYNTHETIC_DEMO_RRN: SYN000000001
+          SYNTHETIC_DEMO_EXPECTED_CODE: '00'
+        run: docker compose --profile smoke run --no-deps --rm payment-demo-smoke
+
+      - name: Durable replay (same identity, altered fixture verdict)
+        env:
+          SYNTHETIC_DEMO_FRAUD_VERDICT: BLOCKED
+          SYNTHETIC_DEMO_RRN: SYN000000001
+          SYNTHETIC_DEMO_EXPECTED_CODE: '00'
+        run: docker compose --profile smoke run --no-deps --rm payment-demo-smoke
+
+      - name: Fraud-blocked withdrawal (0210/05 persisted)
+        env:
+          SYNTHETIC_DEMO_FRAUD_VERDICT: BLOCKED
+          SYNTHETIC_DEMO_RRN: SYN000000002
+          SYNTHETIC_DEMO_EXPECTED_CODE: '05'
+        run: docker compose --profile smoke run --no-deps --rm payment-demo-smoke
+
+      - name: Unavailable fraud assessment (0210/91 unresolved)
+        env:
+          SYNTHETIC_DEMO_FRAUD_VERDICT: UNAVAILABLE
+          SYNTHETIC_DEMO_RRN: SYN000000003
+          SYNTHETIC_DEMO_EXPECTED_CODE: '91'
+        run: docker compose --profile smoke run --no-deps --rm payment-demo-smoke
+
+      - name: Show sanitized container status on failure
+        if: failure()
+        run: docker compose ps
+
+      - name: Stop isolated containers without deleting evidence volume
+        if: always()
+        run: docker compose down --remove-orphans

@@ -1,0 +1,59 @@
+# Opt-in disposable Spec 09 local database. Does not alter the existing merchant,
+# Keycloak, Redis or Kafka Compose stack. Start only on the user's chosen Podman
+# Desktop-compatible Compose context; never mix engines or delete other volumes.
+# Dedicated project avoids root fraud-rule-engine Compose orphan/network collisions.
+# The existing named volume is intentionally retained across this migration.
+name: fraud-payment-demo
+
+services:
+  payment-demo-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: payment_demo
+      POSTGRES_USER: payment_demo
+      POSTGRES_PASSWORD: ${SYNTHETIC_PAYMENT_DB_PASSWORD:?Set a disposable local demo password}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - payment-demo-data:/var/lib/postgresql/data
+      - ./docs/sql/09-payment-lifecycle-postgresql.sql:/docker-entrypoint-initdb.d/01-payment-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment_demo -d payment_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Opt-in ephemeral smoke container; starts no TCP port on host. Run with
+  # --profile smoke run --rm payment-demo-smoke, not with the ordinary merchant
+  # stack. Shares only the isolated payment database and synthetic fixture.
+  payment-demo-smoke:
+    profiles: ["smoke"]
+    build:
+      context: .
+      dockerfile: payment-integration-service/Dockerfile.smoke
+    working_dir: /workspace
+    entrypoint: ["/bin/sh", "-eu", "-c"]
+    command:
+      - |
+        mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+        mvn -pl payment-integration-service org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
+          -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmLocalDemoMain \
+          -Dexec.classpathScope=runtime -B --no-transfer-progress
+    environment:
+      SYNTHETIC_PAYMENT_JDBC_URL: jdbc:postgresql://payment-demo-db:5432/payment_demo
+      SYNTHETIC_PAYMENT_DB_USER: payment_demo
+      SYNTHETIC_PAYMENT_DB_PASSWORD: ${SYNTHETIC_PAYMENT_DB_PASSWORD:?Set a disposable local demo password}
+      SYNTHETIC_DEMO_FRAUD_VERDICT: ${SYNTHETIC_DEMO_FRAUD_VERDICT:-APPROVED}
+      SYNTHETIC_DEMO_RRN: ${SYNTHETIC_DEMO_RRN:-SYN000000001}
+      SYNTHETIC_DEMO_EXPECTED_CODE: ${SYNTHETIC_DEMO_EXPECTED_CODE:-00}
+      MAVEN_OPTS: -Xmx768m
+    volumes:
+      - ./:/workspace
+    depends_on:
+      payment-demo-db:
+        condition: service_healthy
+
+volumes:
+  payment-demo-data:
+    # Stable existing name on developer machines; CI can create it on fresh runners.
+    name: fraud-rule-engine_payment-demo-data
