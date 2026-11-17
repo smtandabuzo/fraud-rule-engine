@@ -1,6 +1,10 @@
 package com.fraudengine.payment.lifecycle;
 
 import com.fraudengine.transaction.iso8583.AtmSimulationRequestFactory;
+import com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory;
+import com.fraudengine.transaction.iso8583.AtmProfileFraming;
+import com.fraudengine.transaction.iso8583.AtmProfileCodec;
+import java.net.Socket;
 import com.fraudengine.transaction.iso8583.HeadlessAtmTcpClient;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -188,6 +192,53 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             assertEquals(HeadlessAtmTcpClient.Status.UNKNOWN,roundtrip(unavailable).status());
             assertEquals(1,fraudCalls.get());
             assertEquals(0,issuerCalls.get());
+        }
+    }
+
+    @Test void tc09013ReversalAdviceReturnsUnresolved0430WithoutChangingDurableIntent()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var ds=source(pg);
+            var fraudCalls=new AtomicInteger();
+            var issuerCalls=new AtomicInteger();
+            var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,
+                    10000,fraudCalls,issuerCalls,false);
+            assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                    roundtrip(adapter).status());
+            var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,
+                    "1116123000",10000,"710","010000");
+            var service=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+            var approved=service.find(command.paymentId()).orElseThrow();
+            var dispensing=service.beginDispense(command.paymentId(),approved.version());
+            var failed=service.resolveDispense(command.paymentId(),dispensing.version(),
+                    SyntheticPaymentLifecycle.Dispense.FAILED);
+            var pending=service.beginReversal(command.paymentId(),failed.version());
+            var original=AtmSimulationRequestFactory.withdrawal(scenario());
+            var advice=AtmSimulationReversalFactory.reversalAdvice(original,
+                    new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                            "00000000001","00000000002"));
+            for(int retry=0;retry<2;retry++) {
+                try(var socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
+                    var executor=Executors.newVirtualThreadPerTaskExecutor()) {
+                    var future=executor.submit(()->{adapter.handleNext(socket);return true;});
+                    try(var client=new Socket("127.0.0.1",socket.getLocalPort())) {
+                        client.setSoTimeout(2000);
+                        AtmProfileFraming.write(client.getOutputStream(),advice);
+                        AtmProfileCodec.Message response=AtmProfileFraming.read(client.getInputStream());
+                        assertEquals("0430",response.mti());
+                        assertEquals("91",response.fields().get(39));
+                        assertTrue(AtmSimulationReversalFactory.isCorrelatedAcknowledgement(
+                                advice,response));
+                    }
+                    assertTrue(future.get(5,TimeUnit.SECONDS));
+                }
+                assertEquals(pending,service.find(command.paymentId()).orElseThrow(),
+                        "Reversal ingress must not confirm or alter durable intent");
+            }
+            assertEquals(1,fraudCalls.get());
+            assertEquals(1,issuerCalls.get());
         }
     }
 }
