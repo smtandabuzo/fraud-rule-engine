@@ -203,7 +203,7 @@ docker compose -f docker-compose.yml logs --since=30m fraud-service \
 | Same-identity replay | Persistent `start` + repeated `smoke` with *same* identity | Same durable response, no new assessment/issuer side effects | Prior local replay observed; downstream counts still not independently proven |
 | Fraud BLOCKED | Actual ATM-V1 country rule; `run-blocked <UNUSED_RRN>` | Real fraud-controller `BLOCKED`; ISO `0210/05`, durable `DECLINED`, issuer code `NONE` | **Operator-observed PASS** 2026-11-17 TC-09-010; independent live issuer invocation count outstanding |
 | Fraud unavailable | Opt-in controlled outage with fresh RRN: `run-unavailable <UNUSED_RRN>` | ISO `0210/91`, durable `UNKNOWN`, restored fraud-service HTTP `200` | **Operator-observed PASS** 2026-11-17 TC-09-011; raw runtime excerpt not independently captured |
-| Conflicting RRN | Controlled change in payload for previously used transaction identity | Reject conflict instead of replaying unrelated success | **OPEN**, TC-09-012 |
+| Conflicting RRN | `run-conflict SYN000000907`: same terminal/RRN/STAN/DE7, changed amount 10000 → 11000 | First ISO `0210/00`, conflict fails closed `0210/91`; durable original `APPROVED`/issuer `00` remains unchanged | **OPERATOR OBSERVED PASS** 2026-11-17 TC-09-012; downstream invocation counts and exact-head Java CI remain unverified |
 | Reversal/dispense recovery | Use dedicated Spec 09 scenarios/tests | Correct `0420/0430` original linkage and recovery without duplicated compensation | **OPEN/PARTIAL**, TC-09-013 |
 | Outbox/load and latency | Dedicated tests and instrumentation | Durable event integrity, measured p95/p99, controlled failures | **OPEN**, TC-09-014 |
 
@@ -396,7 +396,7 @@ mode=SEPARATE_ATM_CONFLICT conflictResponse=91 originalAuthorization=APPROVED or
 
 Then confirm `ss -ltnp 'sport = :19090'` is empty and inspect the most recent protected payment-runtime log for exactly **one** actual fraud assessment on the original RRN; an absence of a second assessment would support (but not independently instrument) the no-extra-call claim. Only the original approval should have a fraud-service correlation UUID. Any code path that returns `00` for the changed amount or changes the durable original state is an acceptance failure.
 
-**Status: implemented, live operator acceptance and latest Java CI pending.** See [TC-09-012 catalogue](../specs/09-payment-lifecycle-test-cases.md) and [evidence ledger](../specs/09-payment-lifecycle-test-evidence.md).
+**Status: OPERATOR OBSERVED PASS (2026-11-17, RRN `SYN000000907`).** Original ISO `00` and approved PostgreSQL record; changed-amount ISO `91` with `originalRecordUnchanged=true`; both Maven runs successful and post-run port 19090 free. Independent downstream invocation counts and exact-head Java CI remain unverified. See [TC-09-012 catalogue](../specs/09-payment-lifecycle-test-cases.md) and [evidence ledger](../specs/09-payment-lifecycle-test-evidence.md).
 
 ## 10. Troubleshooting
 
