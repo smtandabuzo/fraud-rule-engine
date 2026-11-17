@@ -421,3 +421,11 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Added `SyntheticPaymentSchemaReadiness.verify(connection)` (commit `2b5e790`): read-only JDBC metadata gate for required tables and columns across payment lifecycle, recovery work, original routing, reversal attempts and signed outcome receipts. The owned `SyntheticAtmLocalServerMain` now refuses to bind the TCP listener if the database lacks these objects (commit `e1af70f`). Credentials and raw database error content are not included in the explicit readiness exception.
 - Added disposable Testcontainers regression `releaseSchemaReadinessRejectsMissingReversalTablesAndAcceptsCompleteSchema` (commit `1a62658`) to verify complete-schema pass and missing-reversal-table fail-closed behavior. **UNVERIFIED:** target payment-module count **117** (prior 116 + 1). Latest operator 116/116 pass predates these changes.
 - After migration is applied and latest tests pass, run local listener startup/cleanup and exact-head CI. Presence of table/column names alone does not validate schema constraints, grants, role privileges or data retention policies.
+
+
+## 17 November 2026 15:43:44 SAST — DB startup schema regression PASS
+
+- Operator reported `mvn -pl payment-integration-service -am test -B --no-transfer-progress` reactor **BUILD SUCCESS**: `payment-integration-service` **117 tests, 0 failures, 0 errors, 0 skips**; all selected reactor modules SUCCESS; elapsed **02:33**, finished `2026-11-17T15:43:44+02:00`.
+- **Classification: OPERATOR-OBSERVED LOCAL PASS.** The pasted report does not show exact HEAD SHA, per-test report detail or GitHub Actions workflow run. The new read-only `SyntheticPaymentSchemaReadiness` readiness regression is included in the latest passing suite.
+- **Existing persistent payment_demo schema remains unverified since initial `t|f|f|t` observation.** The non-destructive two-table migration is prepared but no operator success output has been provided. Do not claim migrated, ready-to-start, or a successful local payment listener startup until that evidence is supplied.
+- Next gate: operator applies reviewed local migration (no volume reset), verifies all four tables `t|t|t|t`, runs local owned ATM smoke with fresh synthetic RRN and records cleanup; then capture exact-head CI and release artifacts.
