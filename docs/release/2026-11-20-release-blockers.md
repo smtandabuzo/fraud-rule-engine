@@ -233,3 +233,21 @@ First engineering action: obtain a real full-build CI result for the branch sour
 - `payment-integration-service` **109 tests, 0 failures/errors/skips**; independently established cross-protocol fixture baseline retained. Frontend/Terraform were skipped by selective execution, not verified here.
 - **Local runtime remains UNVERIFIED**: existing fraud-service has not yet been started with operator's `API_KEY_PAYMENT_GATEWAY`, cross-process payment listener hasn't been exercised using `SyntheticAtmLiveSmokeMain`, and neither actual fraud trace nor restart/replay across processes was captured. API-key seeder is idempotent: variable changes alone do not rotate a previously seeded `payment-gateway` key.
 - Latest audit docs and runbook are documentation-only after the tested SHA. PR #6 stays draft/unmerged. AWS staging and Keycloak end-to-end remain outstanding.
+
+
+## Owner-local authenticated ATM V2 / payment PostgreSQL smoke — 17 Nov 2026
+
+**Operator-reported execution evidence (not independently observed by CI):** The owner successfully separated the disposable payment Compose project `fraud-payment-demo` while preserving `fraud-rule-engine_payment-demo-data`; payment PostgreSQL at `127.0.0.1:5434` was healthy and SQL login succeeded. Main fraud-service and API Gateway reported healthy, gateway `/actuator/health` returned `{"status":"UP"}`. With a provisioned SYSTEM credential, the real fraud endpoint `POST /api/v2/atm/assessments` returned HTTP `200` and `{"policyVersion":"ATM-V1","verdict":"APPROVED"}`.
+
+The owner then reported the persistent JVM log:
+```text
+syntheticPaymentMode=AUTHENTICATED_ATM_V2_LOCAL startup=LOOPBACK_ONLY port=19090 paymentReadiness=NOT_PRODUCTION
+```
+and the separate-process `SyntheticAtmLiveSmokeMain` output:
+```text
+mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00 sourceFraudVerification=REQUIRES_SERVICE_TRACE
+```
+
+**Verified by the operator's smoke verifier:** synthetic framed ATM ISO 0200 received response `00`; matching PostgreSQL recorded `APPROVED` and issuer `00`; the payment runtime was separately running on local loopback. In conjunction with the independent authenticated fraud API probe, this is strong **local integration readiness evidence**, but the smoke verifier itself **does not capture fraud-service trace provenance** for the exact ISO transaction.
+
+**Still open:** capture sanitized fraud-service V2 request tracing for this transaction, repeat exact-identity replay, terminate/restart the persistent payment JVM and repeat with unchanged DB (should return same `00`), verify no repeated external fraud/issuer action via observable counters or trace evidence; assess new RRN fraud BLOCKED and UNAVAILABLE cases; staging/CI deployment and merchant Keycloak remain separate scope. No live card data or money movement.
