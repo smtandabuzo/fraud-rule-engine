@@ -419,3 +419,12 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Elapsed: **02:17 min**; finished `2026-11-17T14:13:45+02:00`.
 - **Classification: OPERATOR OBSERVED LOCAL PASS.** Operator excerpt omitted exact HEAD SHA and a matching GitHub Actions workflow/job ID; the report confirms the Maven summary, not a production deployment or independent CI certification.
 - **Coverage boundary:** the added regression exercises repeated framed `0420` / correlated `0430/91`, confirms committed `reversal=PENDING` is not mutated, and guards against extra synthetic fraud/issuer calls in an isolated integration fixture. The code deliberately does not acknowledge successful reversal. Durable reversal attempt ownership, compensation state/once-only semantics, authoritative reconciliation, genuine process termination/restart, and Spec 10 security remain incomplete. TC-09-013 **PARTIAL**.
+
+
+## LIFE-09-07 — durable reversal-attempt registration foundation (new code, verification pending)
+
+- Review/test PostgreSQL schema adds `payment_reversal_attempt`, keyed by `payment_id` with unique attempt token, immutable request fingerprint, original DE90 and status PENDING; not a deployed migration.
+- New `JdbcPaymentReversalAttemptRepository.register` locks the committed approved payment, requires dispense FAILED and reversal PENDING, matches original payment fields and request fingerprint, and requires caller-provided trusted acquiring/forwarding identifiers to match DE90. The single transaction inserts or returns the existing once-only attempt; conflicting identities/DE90 fail closed.
+- Extended `tc09013ReversalAdviceReturnsUnresolved0430WithoutChangingDurableIntent` with first registration, exact replay, concurrent registration, institution-ID mismatch and unchanged state assertions. The listener's `0420` branch is **not yet wired** to this repository: it still returns unresolved `0430/91` with no compensation. This test exercises repository registration directly after staging, not complete wire-to-DB orchestration.
+- **NEW CODE UNVERIFIED**. Prior operator-observed payment-module result was 113/113 on 2026-11-17 14:13:45 SAST, before these commits. Expected payment module remains 113 tests (existing method expanded), subject to full Maven/Testcontainers execution.
+- No CONFIRMED write API, external compensation call, outcome-reconciliation authority, restart takeover or production database migration. Full TC-09-013 and P0-04 remain **OPEN/PARTIAL**.
