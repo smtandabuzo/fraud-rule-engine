@@ -26,6 +26,78 @@ public final class JdbcPaymentReversalAttemptRepository {
         public ReversalMismatchException() { super("Unmatched synthetic reversal attempt"); }
     }
 
+    /**
+     * Fail-closed synthetic recovery: persist unresolved reversal uncertainty in
+     * BOTH tables atomically, guarded by the originally recorded attempt token.
+     * Repeated calls with the same token are read-only; a stale/wrong token fails.
+     * This NEVER creates permission to send another 0420 or confirm compensation.
+     */
+    public Attempt markUnknown(UUID paymentId, UUID attemptToken) throws SQLException {
+        Objects.requireNonNull(paymentId);
+        Objects.requireNonNull(attemptToken);
+        try (var c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try {
+                String lifecycleStatus;
+                try (var lock = c.prepareStatement("""
+                        SELECT reversal_status FROM payment_lifecycle
+                         WHERE payment_id=? AND authorization_status='APPROVED'
+                           AND dispense_status='FAILED' FOR UPDATE
+                        """)) {
+                    lock.setObject(1, paymentId);
+                    try (var rs = lock.executeQuery()) {
+                        if (!rs.next()) throw new ReversalMismatchException();
+                        lifecycleStatus = rs.getString(1);
+                    }
+                }
+                Attempt before;
+                try (var lock = c.prepareStatement("""
+                        SELECT attempt_token,request_fingerprint,original_de90,status
+                          FROM payment_reversal_attempt WHERE payment_id=? FOR UPDATE
+                        """)) {
+                    lock.setObject(1, paymentId);
+                    try (var rs = lock.executeQuery()) {
+                        if (!rs.next()) throw new ReversalMismatchException();
+                        before = new Attempt(paymentId, (UUID)rs.getObject(1),
+                                rs.getString(2),rs.getString(3).trim(),rs.getString(4));
+                    }
+                }
+                if (!before.token().equals(attemptToken))
+                    throw new ReversalMismatchException();
+                if ("UNKNOWN".equals(before.status()) && "UNKNOWN".equals(lifecycleStatus)) {
+                    c.commit();
+                    return before;
+                }
+                if (!"PENDING".equals(before.status()) || !"PENDING".equals(lifecycleStatus))
+                    throw new ReversalMismatchException();
+                try (var update = c.prepareStatement("""
+                        UPDATE payment_lifecycle
+                           SET reversal_status='UNKNOWN',version=version+1,updated_at=now()
+                         WHERE payment_id=? AND reversal_status='PENDING'
+                           AND authorization_status='APPROVED' AND dispense_status='FAILED'
+                        """)) {
+                    update.setObject(1,paymentId);
+                    if (update.executeUpdate()!=1) throw new ReversalMismatchException();
+                }
+                try (var update = c.prepareStatement("""
+                        UPDATE payment_reversal_attempt
+                           SET status='UNKNOWN',updated_at=now()
+                         WHERE payment_id=? AND attempt_token=? AND status='PENDING'
+                        """)) {
+                    update.setObject(1,paymentId);
+                    update.setObject(2,attemptToken);
+                    if (update.executeUpdate()!=1) throw new ReversalMismatchException();
+                }
+                c.commit();
+                return new Attempt(paymentId,attemptToken,before.fingerprint(),
+                        before.originalDe90(),"UNKNOWN");
+            } catch(SQLException | RuntimeException ex) {
+                c.rollback();
+                throw ex;
+            }
+        }
+    }
+
     /** Read-only inspection; never creates an attempt or changes a payment. */
     public Optional<Attempt> find(UUID paymentId) throws SQLException {
         Objects.requireNonNull(paymentId);
