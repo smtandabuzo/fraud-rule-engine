@@ -292,3 +292,10 @@ mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedI
 **TC-09-014 remains OPEN** for payment outbox (if events are added), operational metrics, and reproducible latency baseline. Web ATM UI and advanced stress/soak remain deferrable, not substitutes for P0 safety.
 
 **Release decision:** AMBER / NO-GO for a production-grade synthetic release pending reversal, Spec 10 and final operational checks. A labeled synthetic demonstration with limitations may still be presented on 20 November if release checks are not all satisfied. No approval to merge PR #6 is implied.
+
+## TC-09-013 fail-closed reversal network foundation — 17 November 2026
+
+- Commit `044d06f`: listener accepts synthetic `0420` messages, requires server-side trusted terminal and an existing captured original routing snapshot, rejects mismatched DE90 original STAN/DE7, and replies with a correlated `0430/91` **without changing payment state or claiming compensation**.
+- Commit `8aa36e0`: new TCP/PostgreSQL integration regression, two repeated reversal-advice requests while durable `reversal=PENDING`, checks `0430/91` and no fraudulent or issuer side effects.
+- **CI PENDING** for new code. Previous owner-local regression **112/112** predates this increment. Expected payment test count **113**, conditional on execution.
+- P0-04 remains **BLOCKED**: this deliberately cannot return successful reversal confirmation. Next safe increment is DB-owned atomic reversal-attempt/compensation state with authenticated original route and once-only semantics under concurrency and restart. Then test success/failure/UNKNOWN, not before.
