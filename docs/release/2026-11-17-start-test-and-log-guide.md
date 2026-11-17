@@ -222,7 +222,34 @@ python3 -m unittest discover -s scripts -p 'test_local_secrets.py' -v
 
 Corresponding workflows: [full selective CI](../../.github/workflows/ci.yml) and [local credentials](../../.github/workflows/local-credential-check.yml). Only label CI passing after checking actual job/test results for the exact commit.
 
-## 7. Troubleshooting
+## 7. TC-09-010 — authenticated real-policy BLOCKED test
+
+A reproducible **actual fraud-service**, not injected HTTP stub, decline can be exercised using a *server-owned synthetic terminal-country fixture*. The default country-blocklist configuration contains `NG,KP,IR`; `ZA` remains the original approval context. This is **test-only synthetic data**, not a statement about a real customer's jurisdiction or risk.
+
+The new scripts require the **current** running ATM-V1 policy itself to confirm that synthetic `NG` is BLOCKED *before* an ISO request is sent. If administrators have changed the fraud rule configuration, the preflight fails and no transaction is submitted. No shared fraud-rule/database configuration is mutated. The configured terminal context comes from the operator's trusted test fixture, **not** an ISO user-supplied country field.
+
+```bash
+# Update branch after checking local changes. Keep fraud-service/gateway and
+# payment-demo PostgreSQL running, and stop the old ATM listener on port 19090.
+bash scripts/local-atm.sh verify-blocked
+# Expected: Real ATM-V1 fraud preflight: BLOCKED (synthetic country NG).
+
+# Optional after source changes:
+mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+
+# New 12-character RRN only. Use 905 only if it has never been processed locally.
+bash scripts/local-atm.sh run-blocked SYN000000905
+```
+
+`run-blocked` sets `SYNTHETIC_ATM_COUNTRY=NG` **only for its new host payment runtime** and automatically delegates to the existing one-shot `run <RRN> 05` workflow, including credential verification, readiness, durable DB assertions and owned JVM cleanup. The real controller should log `atmFraudAssessment=BLOCKED` with the **same correlation UUID** as the payment client; the synthetic ATM should receive `0210/05`, with `persistedAuthorization=DECLINED` and `persistedIssuerCode=NONE` (no issuer response). If the real rule is not blocking, the script fails before ISO submission.
+
+```text
+mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedIssuerCode=NONE sourceFraudVerification=REQUIRES_SERVICE_TRACE
+```
+
+**Acceptance evidence still required:** provide the actual CLI result, post-run `ss -ltnp 'sport = :19090'`, matched payment `REQUEST`/`BLOCKED` and fraud-service `BLOCKED policyVersion=ATM-V1 clientName=payment-gateway` correlation UUIDs. The implementation routes non-approved fraud results back **before** calling the issuer resolver; the existing controlled HTTP/PostgreSQL test asserts the issuer call count. A separate live issuer-call counter has **not** been instrumented, so do not misrepresent a null issuer code as a fully independent runtime invocation-count proof. TC-09-010 remains OPEN until operator test results and sufficient issuer-bypass evidence are recorded.
+
+## 8. Troubleshooting
 
 | Symptom | Likely cause and action |
 | --- | --- |
@@ -234,7 +261,7 @@ Corresponding workflows: [full selective CI](../../.github/workflows/ci.yml) and
 | No matching fraud UUID | Inspect freshest private payment log, exact timestamp/UUID and server log window; preflight `verify` requests use separate IDs and are not ISO transactions. |
 | No logs in `--since=15m` | Test may be outside window; widen date range, but avoid exporting unredacted logs. |
 
-## 8. Maintenance and security
+## 9. Maintenance and security
 
 Do not put raw API keys, `.local/` files, customer identifiers, ISO PAN/PIN/track fields, or personal transaction data into PRs, screenshots, tickets or GitHub CI output. Keep synthetic examples and sanitized UUIDs only. Attach results to [Spec 09 test cases](../specs/09-payment-lifecycle-test-cases.md) and [evidence](../specs/09-payment-lifecycle-test-evidence.md). Document *what ran, date/time, RRN, observed ISO/DB outcomes, correlated UUID and process/CI status* while distinguishing pending tests from passing ones.
 
