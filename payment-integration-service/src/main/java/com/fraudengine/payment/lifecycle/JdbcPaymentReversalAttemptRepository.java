@@ -4,6 +4,7 @@ import javax.sql.DataSource;
 import com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory.SyntheticInstitutionIds;
 import java.sql.SQLException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -23,6 +24,23 @@ public final class JdbcPaymentReversalAttemptRepository {
 
     public static final class ReversalMismatchException extends RuntimeException {
         public ReversalMismatchException() { super("Unmatched synthetic reversal attempt"); }
+    }
+
+    /** Read-only inspection; never creates an attempt or changes a payment. */
+    public Optional<Attempt> find(UUID paymentId) throws SQLException {
+        Objects.requireNonNull(paymentId);
+        try (var connection = dataSource.getConnection();
+             var lookup = connection.prepareStatement("""
+                     SELECT attempt_token,request_fingerprint,original_de90,status
+                       FROM payment_reversal_attempt WHERE payment_id=?
+                     """)) {
+            lookup.setObject(1, paymentId);
+            try (var rs=lookup.executeQuery()) {
+                if (!rs.next()) return Optional.empty();
+                return Optional.of(new Attempt(paymentId, (UUID)rs.getObject(1),
+                        rs.getString(2), rs.getString(3).trim(), rs.getString(4)));
+            }
+        }
     }
 
     /**
