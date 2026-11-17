@@ -130,3 +130,40 @@ A Testcontainers regression tests success on the complete review schema and fail
 ## Startup schema test locally PASSED — runtime migration still pending
 
 The operator's 17 November 2026 15:43:44 SAST Maven summary reported **117/117 payment tests passing** and reactor BUILD SUCCESS. The regression exercising a complete PostgreSQL schema and a missing-reversal-table startup refusal is included. This is a **local unit/integration regression**, not evidence that the existing persistent `payment_demo` volume has been migrated. Its last confirmed schema presence result was `t|f|f|t`; apply and verify the previously committed forward-only two-table migration before attempting runtime smoke.
+
+
+## Release acceptance: reversal constraints and non-destructive runtime smoke
+
+**Observed local DB baseline (17 Nov):** all four core tables exist (`t|t|t|t`); `payment_reversal_attempt` and `payment_reversal_outcome_evidence` each have seven expected NOT NULL columns. The two-table migration correctly refused to run once at least one reversal table already existed. **Do not reapply it**.
+
+**1. Inspect actual installed constraints (READ ONLY):**
+
+```bash
+docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db \
+  psql -U payment_demo -d payment_demo -X -P pager=off -c "
+SELECT c.conrelid::regclass AS table_name, c.contype AS kind,
+       c.conname AS constraint_name, pg_get_constraintdef(c.oid) AS definition
+  FROM pg_constraint c
+ WHERE c.conrelid IN ('public.payment_reversal_attempt'::regclass,
+                      'public.payment_reversal_outcome_evidence'::regclass)
+ ORDER BY c.conrelid::regclass::text, c.contype, c.conname;"
+```
+
+Expected per installed review schema (inspect full definitions, not just counts):
+- `payment_reversal_attempt`: one primary key on `payment_id`, one unique `attempt_token`, one foreign key to `payment_lifecycle(payment_id)`, and checks on fingerprint, original DE90 and status.
+- `payment_reversal_outcome_evidence`: one primary key on `payment_id`, one unique `source_reference`, two foreign keys (payment ID and attempt token) to reversal attempt, and checks on source reference, outcome and MAC.
+- Any difference is a **schema drift blocker**. Do not run a blanket bootstrap migration, reinitialize the volume or manually drop objects. Compare with the authoritative `docs/sql/09-payment-lifecycle-postgresql.sql`.
+
+**2. Verify actual persisted operating path once constraints are accepted:**
+
+Use the already validated protected credential store, keep fraud-service running, and choose an unused 12-character synthetic RRN.
+
+```bash
+bash scripts/local-atm.sh verify
+bash scripts/local-atm.sh run SYN000000910 00
+ss -ltnp '( sport = :19090 )'
+```
+
+Expected: SYSTEM credential accepted, `0210/00` synthetic authorization with matching durable PostgreSQL state; after the one-shot script returns there should be no LISTEN line for port 19090. If `SYN000000910` was used before, choose another unused RRN. **Neither this runbook nor the passing Testcontainers suite proves this local runtime command has executed.**
+
+**3. Final evidence:** record operator command output, tested `git rev-parse HEAD`, relevant GitHub Actions workflow/job SHA and status, and any database drift. A successful `Local credential bootstrap checks` job on a commit is not equivalent to the payment Java CI job.
