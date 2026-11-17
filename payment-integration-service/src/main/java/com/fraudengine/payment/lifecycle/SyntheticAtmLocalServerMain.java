@@ -1,6 +1,7 @@
 package com.fraudengine.payment.lifecycle;
 
 import org.postgresql.ds.PGSimpleDataSource;
+import com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory.SyntheticInstitutionIds;
 
 import java.time.Duration;
 import java.net.URI;
@@ -69,7 +70,15 @@ public final class SyntheticAtmLocalServerMain {
                 new JdbcOriginalPaymentRoutingRepository(ds),
                 terminal -> configured && "ATM00001".equals(terminal)
                         ? verifiedTerminal : null,
-                Duration.ofSeconds(3));
+                Duration.ofSeconds(3),
+                new JdbcPaymentReversalAttemptRepository(ds),
+                terminal -> configured && "ATM00001".equals(terminal)
+                        ? new SyntheticInstitutionIds(
+                                System.getenv().getOrDefault(
+                                        "SYNTHETIC_ATM_ACQUIRING_ID", "00000000001"),
+                                System.getenv().getOrDefault(
+                                        "SYNTHETIC_ATM_FORWARDING_ID", "00000000002"))
+                        : null);
         int port = Integer.parseInt(
                 System.getenv().getOrDefault("SYNTHETIC_ATM_LOCAL_PORT", "19090"));
         if (port < 1 || port > 65535)
