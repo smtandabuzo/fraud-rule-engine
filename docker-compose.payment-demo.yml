@@ -1,6 +1,10 @@
 # Opt-in disposable Spec 09 local database. Does not alter the existing merchant,
 # Keycloak, Redis or Kafka Compose stack. Start only on the user's chosen Podman
 # Desktop-compatible Compose context; never mix engines or delete other volumes.
+# Dedicated project avoids root fraud-rule-engine Compose orphan/network collisions.
+# The existing named volume is intentionally retained across this migration.
+name: fraud-payment-demo
+
 services:
   payment-demo-db:
     image: postgres:16-alpine
@@ -51,3 +55,5 @@ services:
 
 volumes:
   payment-demo-data:
+    external: true
+    name: fraud-rule-engine_payment-demo-data
