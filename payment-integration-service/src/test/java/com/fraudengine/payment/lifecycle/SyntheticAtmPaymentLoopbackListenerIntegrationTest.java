@@ -299,4 +299,73 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             assertEquals(1,issuerCalls.get());
         }
     }
+
+    @Test void tc09013SignedFixtureReconciliationCommitsOnceAndRejectsConflict()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start(); schema(pg);
+            var ds=source(pg);
+            var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,
+                    new AtomicInteger(),new AtomicInteger(),false);
+            assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                    roundtrip(adapter).status());
+            var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,
+                    "1116123000",10000,"710","010000");
+            var lifecycle=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+            var approved=lifecycle.find(command.paymentId()).orElseThrow();
+            var dispensing=lifecycle.beginDispense(command.paymentId(),approved.version());
+            var failedDispense=lifecycle.resolveDispense(command.paymentId(),dispensing.version(),
+                    SyntheticPaymentLifecycle.Dispense.FAILED);
+            var pending=lifecycle.beginReversal(command.paymentId(),failedDispense.version());
+            var original=AtmSimulationRequestFactory.withdrawal(scenario());
+            var advice=AtmSimulationReversalFactory.reversalAdvice(original,
+                    new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                            "00000000001","00000000002"));
+            var attempts=new JdbcPaymentReversalAttemptRepository(ds);
+            var attempt=attempts.register(command,advice.fields().get(90),
+                    new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                            "00000000001","00000000002")).attempt();
+            var unknown=attempts.markUnknown(command.paymentId(),attempt.token());
+            assertEquals("UNKNOWN",unknown.status());
+            byte[] key=new byte[32];
+            java.util.Arrays.fill(key,(byte)0x39);
+            var verifier=new SyntheticReversalOutcomeEvidence.Verifier(key);
+            var observedAt=java.time.Instant.parse("2026-11-17T12:00:00Z");
+            var signed=SyntheticReversalOutcomeEvidence.signFixture(
+                    command.paymentId(),attempt.token(),command.requestFingerprint(),
+                    advice.fields().get(90),"SYNTH_FIXTURE_0001",
+                    SyntheticReversalOutcomeEvidence.Outcome.CONFIRMED,observedAt,key);
+            var wrongKey=new byte[32];
+            java.util.Arrays.fill(wrongKey,(byte)0x11);
+            assertThrows(SyntheticReversalOutcomeEvidence.InvalidEvidenceException.class,
+                    () -> new SyntheticReversalOutcomeEvidence.Verifier(wrongKey).verify(signed));
+            var wrongAttempt=SyntheticReversalOutcomeEvidence.signFixture(
+                    command.paymentId(),java.util.UUID.randomUUID(),command.requestFingerprint(),
+                    advice.fields().get(90),"SYNTH_FIXTURE_0002",
+                    SyntheticReversalOutcomeEvidence.Outcome.CONFIRMED,observedAt,key);
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.reconcile(verifier.verify(wrongAttempt)));
+            assertEquals(unknown,attempts.find(command.paymentId()).orElseThrow());
+            var confirmed=attempts.reconcile(verifier.verify(signed));
+            assertEquals("CONFIRMED",confirmed.status());
+            var confirmedPayment=lifecycle.find(command.paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Reversal.CONFIRMED,
+                    confirmedPayment.reversal());
+            assertEquals(pending.version()+2,confirmedPayment.version());
+            assertEquals(confirmed,attempts.reconcile(verifier.verify(signed)));
+            assertEquals(confirmedPayment,lifecycle.find(command.paymentId()).orElseThrow(),
+                    "Duplicate verified fixture must be read-only");
+            var conflict=SyntheticReversalOutcomeEvidence.signFixture(
+                    command.paymentId(),attempt.token(),command.requestFingerprint(),
+                    advice.fields().get(90),"SYNTH_FIXTURE_0003",
+                    SyntheticReversalOutcomeEvidence.Outcome.FAILED,observedAt,key);
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.reconcile(verifier.verify(conflict)));
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.markUnknown(command.paymentId(),attempt.token()));
+            assertEquals(confirmed,attempts.find(command.paymentId()).orElseThrow());
+            assertEquals(confirmedPayment,lifecycle.find(command.paymentId()).orElseThrow());
+        }
+    }
 }
