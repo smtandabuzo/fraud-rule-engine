@@ -361,3 +361,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - New signed synthetic fixture observation and one-per-attempt outcome evidence table; reconciler transactionally writes durable outcome and payment lifecycle only after a configured-key HMAC verifier returns a validated observation matching the exact attempt, original request fingerprint and DE90. Conflicts fail closed; exact signed replay is read-only.
 - PostgreSQL test for signature tampering/key mismatch, original attempt mismatch, UNKNOWN→CONFIRMED and conflicting outcomes was added. **NEW SOURCE/TEST NOT YET EXECUTED**; expected payment-module count **114**. Last operator-observed payment suite **113/113** predates this increment.
 - **REL-P0-04 remains BLOCKED** for genuine process crash/restart, trusted real issuer/processor inquiry, proof of once-only external effect, audited secret/key lifecycle and local DB migration. TCP remains `0430/91`. An HMAC fixture does not demonstrate real settlement or physical cash compensation.
+
+
+## 17 Nov 2026 15:01:34 SAST — signed synthetic reversal reconciliation local PASS
+
+- Operator-reported complete Maven reactor **BUILD SUCCESS** with `payment-integration-service` **114 tests, 0 failures, 0 errors, 0 skipped**; 03:18 min. The new signed synthetic fixture reconciliation and once-only evidence receipt regressions are included in the locally passing suite.
+- Classification: **OPERATOR-OBSERVED LOCAL PASS**; exact checkout HEAD and GitHub Actions job not supplied in summary.
+- **REL-P0-04 remains BLOCKED**: an HMAC-authenticated local synthetic fixture is not real processor/issuer posting evidence. Need genuine process crash/restart recovery, authoritative outcome source, proved once-only synthetic effect where in-scope, migration/operational verification and safe acknowledgement policy. Live wire still `0430/91`.
