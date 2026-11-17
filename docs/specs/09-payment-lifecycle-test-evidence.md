@@ -101,3 +101,17 @@ java.lang.IllegalStateException: Live ATM response differs from expected code: e
 ```
 
 **Operator observed:** ATM listener returned ISO `91`; Maven exec goal exited with `BUILD FAILURE` because test expected `00`. The unrelated JVM `sun.misc.Unsafe` warning is not a payment failure. **Not established yet:** whether RRN `SYN000000903` is durably `UNKNOWN`, whether the running payment JVM actually restarted with the verified credential, or the matching payment/fraud service correlation logs. A direct curl HTTP 200 from a shell cannot establish the credential already held by a running JVM. **Keep TC-09-009 OPEN.** Investigate the runtime's `atmFraudAssessment=` lines before a fresh RRN `SYN000000904`; avoid retrying `903` for approval, as its result may already be durable.
+
+
+## TC-09-009 RRN 903 correlated client-side HTTP 401 — 17 November 2026
+
+The owner provided payment runtime logs from the fresh RRN `SYN000000903` test at **09:34:05 (+02:00)**:
+
+```text
+atmFraudAssessment=REQUEST correlationId=75228b28-70a6-4e6c-b687-8434a3857ce5
+atmFraudAssessment=UNAVAILABLE correlationId=75228b28-70a6-4e6c-b687-8434a3857ce5 httpStatus=401
+```
+
+These logs demonstrate that the **updated** payment-side HTTP correlation code executed and that the HTTP destination rejected the payment runtime request with `401 Unauthorized`. That explains the `0210/91` wire result from `SYN000000903` and is consistent with fail-closed ATM authorization. A direct probe from a shell had returned `200` after the SYSTEM credential was corrected. **Hypothesis:** the persistent payment JVM was started earlier with a stale/different key. The currently running JVM environment has not been inspected or verified, so credential mismatch remains the leading hypothesis rather than an independently proven fact. No matching fraud-service log is expected for unauthorized traffic, as API-key filter rejects before controller execution; precise rejecting component (gateway vs fraud-service) has not been verified.
+
+**Next action:** stop only the persistent payment JVM, validate HTTP `200` from the **exact same shell** using the exported `SYNTHETIC_ATM_FRAUD_SYSTEM_KEY`, then immediately start the persistent payment JVM in that shell. Do not overwrite the verified value from `API_KEY_PAYMENT_GATEWAY` again. Use new unused `SYN000000904` for the next live trace; `902` is durably UNKNOWN, `903` already received `91` and may also be persisted. The local positive fraud-service UUID match for TC-09-009 remains OPEN.
