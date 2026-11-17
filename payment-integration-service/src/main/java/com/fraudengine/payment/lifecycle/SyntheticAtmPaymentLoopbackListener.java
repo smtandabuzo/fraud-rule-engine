@@ -2,6 +2,7 @@ package com.fraudengine.payment.lifecycle;
 
 import com.fraudengine.transaction.iso8583.AtmProfileCodec;
 import com.fraudengine.transaction.iso8583.AtmProfileFraming;
+import com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory.SyntheticInstitutionIds;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -39,6 +40,8 @@ public final class SyntheticAtmPaymentLoopbackListener {
     private final SyntheticPaymentAuthorizationOrchestrator authorization;
     private final JdbcOriginalPaymentRoutingRepository routes;
     private final TrustedTerminalResolver terminals;
+    private JdbcPaymentReversalAttemptRepository reversalAttempts;
+    private java.util.function.Function<String, SyntheticInstitutionIds> reversalInstitutions;
     private final int readTimeoutMillis;
 
     public SyntheticAtmPaymentLoopbackListener(
@@ -56,6 +59,23 @@ public final class SyntheticAtmPaymentLoopbackListener {
     }
 
     /**
+     * Reversal-enabled local fixture constructor. Identifiers are obtained from
+     * independent server-side terminal configuration, NEVER from the ISO frame.
+     * The legacy constructor remains inspection-only and cannot register advice.
+     */
+    public SyntheticAtmPaymentLoopbackListener(
+            SyntheticPaymentAuthorizationOrchestrator authorization,
+            JdbcOriginalPaymentRoutingRepository routes,
+            TrustedTerminalResolver terminals,
+            Duration readTimeout,
+            JdbcPaymentReversalAttemptRepository reversalAttempts,
+            java.util.function.Function<String, SyntheticInstitutionIds> reversalInstitutions) {
+        this(authorization, routes, terminals, readTimeout);
+        this.reversalAttempts = Objects.requireNonNull(reversalAttempts);
+        this.reversalInstitutions = Objects.requireNonNull(reversalInstitutions);
+    }
+
+    /**
      * Handle exactly one client; useful for deterministic loopback integration tests.
      * An operational server must separately enforce authentication, admission
      * control, bounded concurrency and shutdown. No sensitive payload is logged.
@@ -70,8 +90,8 @@ public final class SyntheticAtmPaymentLoopbackListener {
             var request = AtmProfileFraming.read(peer.getInputStream());
             if (request == null) return;
             if (!"0200".equals(request.mti()) && !"0420".equals(request.mti())) return;
-            // Until an atomic reversal-attempt ledger exists, all 0420 advice is
-            // acknowledged only as unresolved. Never invent a compensation success.
+            // A registered intent is not compensation: all 0420 advice remains
+            // unresolved (0430/91), never a fabricated successful reversal.
             String responseCode = "0420".equals(request.mti())
                     ? inspectReversalSafely(request) : authorizeSafely(request);
             Map<Integer, String> responseFields = new HashMap<>(request.fields());
@@ -84,12 +104,12 @@ public final class SyntheticAtmPaymentLoopbackListener {
     }
 
     /**
-     * TC-09-013 protocol ingress foundation, inspection-only.
+     * TC-09-013 protocol ingress and durable intent registration (opt-in).
      * A 0430/91 is a fail-closed unresolved response, never confirmation of a
      * completed compensation. The original routing snapshot must already exist.
      * DE90 original MTI/identity is verified against persisted command data;
-     * independently authenticated institution ID verification and an atomic
-     * reversal-attempt ledger are required before any successful acknowledgement.
+     * source authentication and authoritative compensation evidence are required
+     * before any successful acknowledgement.
      */
     private String inspectReversalSafely(AtmProfileCodec.Message request) {
         try {
@@ -108,9 +128,12 @@ public final class SyntheticAtmPaymentLoopbackListener {
             var storedRoute = routes.find(command.paymentId());
             if (storedRoute.isEmpty() || !storedRoute.orElseThrow().equals(trusted.originalRoute()))
                 return "91";
-            // No new payment is ever created by reversal advice. Even when the
-            // original exists, do not imply it is reversed without a durable effect.
-            // Correlation alone cannot authenticate the acquiring/forwarding IDs.
+            if (reversalAttempts == null || reversalInstitutions == null) return "91";
+            var institutions = reversalInstitutions.apply(command.terminalId());
+            if (institutions == null) return "91";
+            // Atomic insert-or-read; requires previously persisted FAILED/PENDING.
+            // No new payment, compensation, or confirmation is produced.
+            reversalAttempts.register(command, de90, institutions);
             return "91";
         } catch (SQLException | RuntimeException invalidOrUnavailable) {
             return "91";
