@@ -503,3 +503,12 @@ The operator provided the completed local Maven reactor summary after the live `
 - **Evidence classification: OPERATOR-OBSERVED LOCAL PASS.** Summary does not contain checkout HEAD or GitHub Actions run/job ID, so do not claim independently confirmed exact-head CI.
 - The additional regression exercises configured-key HMAC fixture verification, attempt-token/original-transaction correlation, transactionally committing synthetic evidence and reversal statuses, idempotent exact-evidence replay, and conflict rejection. This is **synthetic fixture evidence**, not authoritative issuer settlement or actual funds compensation.
 - **TC-09-013 OPEN/PARTIAL:** no external compensation effect, no authenticated source-of-truth issuer inquiry, genuine process termination/restart reconciliation, successful live `0430/00` path, or release-environment database migration. TCP remains `0430/91` pending safe end-to-end outcome semantics.
+
+
+## TC-09-013 signed synthetic reconciliation — operator local Maven PASS (2026-11-17 15:01:34 SAST)
+
+- Operator supplied Maven reactor output after signed synthetic outcome commits (`c6f7582`, `cfda58c`, `ac2a678`, `455dd94`): `payment-integration-service` **114 tests, 0 failures, 0 errors, 0 skipped**. Maven reactor modules Fraud Rule Engine, Fraud Common, Transaction Service and payment-integration-service all **SUCCESS**; **BUILD SUCCESS**.
+- Total elapsed **03:18 min**; completion **2026-11-17T15:01:34+02:00**.
+- **Evidence type: OPERATOR-OBSERVED LOCAL PASS**, not independently verified GitHub Actions. The pasted Maven summary does not include the precise tested checkout SHA, CI run/job identifiers or individual test report contents.
+- The new regression tests fixture HMAC verification, payment/attempt correlation, one-transaction synthetic outcome/evidence persistence, identical signed replay and conflicting outcome rejection. A signed synthetic fixture is **not an issuer-authenticated reversal or proof of financial effect**. TCP advice is still acknowledged as unresolved **`0430/91`**.
+- **TC-09-013 OPEN/PARTIAL**: real process termination/restart test, independently established synthetic compensation effect/authoritative inquiry beyond self-signed fixture, live end-to-end reversal acceptance, migration, security and final CI evidence remain outstanding.
