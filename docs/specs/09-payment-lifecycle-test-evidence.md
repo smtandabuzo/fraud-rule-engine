@@ -90,3 +90,14 @@ atmFraudAssessment=UNAVAILABLE correlationId=1817d8dc-1c96-43b8-92a8-233488e3be9
 This directly diagnoses the previously observed RRN `SYN000000902` `0210/91`, durable `UNKNOWN`, issuer `NONE` as consistent with failure of authenticated HTTP assessment: the fraud endpoint or gateway returned **HTTP 401**. No successful fraud policy decision was returned; no approval should have been granted. The payment client had the new UUID correlation code loaded. **Exact source of the 401** (gateway vs fraud-service) and precise credential mismatch have not yet been independently demonstrated; a stale/mismatched SYSTEM key after fraud-service recreation is the main hypothesis. The seeded `payment-gateway` API key is not rotated automatically merely by changing the environment variable or recreating the container.
 
 **Required next evidence:** make a status-only authenticated POST with the *same key exported in the payment JVM*; determine whether this is accepted. Provision the existing registered key or rotate it using the project's supported secure mechanism; do not expose a key in GitHub or logs. Restart payment JVM with correct exported key and use a new unused RRN (e.g. `SYN000000903`) to record a successful UUID-match between the payment and fraud-service logs. Retain RRN `SYN000000902` as an intentional negative-path observation; replay cannot heal its persisted `UNKNOWN` outcome. TC-09-009 remains **OPEN** until positive correlation.
+
+
+## TC-09-009 RRN SYN000000903 approval attempt — 17 November 2026
+
+After an operator reported a successful direct authenticated fraud-assessment probe (HTTP 200) using a corrected `SYNTHETIC_ATM_FRAUD_SYSTEM_KEY` in a shell, a new synthetic ISO test using `SYNTHETIC_ATM_LIVE_RRN=SYN000000903`, `SYNTHETIC_ATM_EXPECTED_CODE=00` failed at local time **09:34:05 +02:00**:
+
+```text
+java.lang.IllegalStateException: Live ATM response differs from expected code: expected=00 actual=91 (synthetic test; inspect persisted result and payment/fraud logs)
+```
+
+**Operator observed:** ATM listener returned ISO `91`; Maven exec goal exited with `BUILD FAILURE` because test expected `00`. The unrelated JVM `sun.misc.Unsafe` warning is not a payment failure. **Not established yet:** whether RRN `SYN000000903` is durably `UNKNOWN`, whether the running payment JVM actually restarted with the verified credential, or the matching payment/fraud service correlation logs. A direct curl HTTP 200 from a shell cannot establish the credential already held by a running JVM. **Keep TC-09-009 OPEN.** Investigate the runtime's `atmFraudAssessment=` lines before a fresh RRN `SYN000000904`; avoid retrying `903` for approval, as its result may already be durable.
