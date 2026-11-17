@@ -62,3 +62,17 @@ In #694: `FraudServiceIntegrationTest.atmV2RealSpringControllerEnforcesSystemKey
 - **Diagnosis priority:** inspect actual issuer DE39 and durable row; because pending/declined/unknown outcomes are committed, do **not** use this RRN as a new-transaction probe again. After obtaining actual DE39, use a fresh unused RRN and correlate only when both services' new code is confirmed loaded.
 - Diagnostic improvement committed as `6d1f4ac`: failure exception now prints the **actual** returned synthetic ISO response code alongside expected code. **CI pending** for this new commit; no retrospective verification of the failed run.
 - **Status TC-09-009: OPEN** pending actual response capture and new-RRN correlated trace; do not mark the unobserved case as PASS.
+
+
+## TC-09-009 actual ISO DE39 confirmed — 17 November 2026
+
+Following diagnostic code commit `6d1f4acc2d2a0044d6e7962733b1988d97cb57fb`, the owner reran the synthetic live smoke verifier for the already-used RRN `SYN000000902` with expected `00`. The operator-observed failure explicitly reported:
+
+```text
+java.lang.IllegalStateException: Live ATM response differs from expected code: expected=00 actual=91 (synthetic test; inspect persisted result and payment/fraud logs)
+```
+
+- **Observed:** ISO `0210` response field DE39 was `91` rather than the expected `00`. ATM TCP was reachable. This is an **unresolved/fail-closed** outcome for the intended approval test, not a successful TC-09-009 correlation test.
+- **Not yet known:** exact persisted authorization for this payment, whether fraud HTTP was invoked on its *first* submission, whether the payment JVM actually loaded the updated UUID logger, and whether the live SYSTEM credential still authenticates after fraud-service container recreation. Replays can return the same stored `91` without re-assessment.
+- **Next diagnostic gate:** query persisted authorization using `SYNTHETIC_ATM_EXPECTED_CODE=91` only as a **diagnostic assertion** if appropriate; inspect payment runtime's `atmFraudAssessment=` logs; validate live fraud endpoint with the same SYSTEM key via status-only curl; verify fresh-run process loaded correlation code. Then use a new unused synthetic RRN for live end-to-end trace.
+- **Status:** TC-09-009 remains OPEN; original payment approval TC-09-006 and replay TC-09-007/008 evidence unchanged.
