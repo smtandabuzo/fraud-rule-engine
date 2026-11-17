@@ -256,3 +256,10 @@ This exactly matches the **same request and BLOCKED UUID** already observed in t
 - **TC-09-011 remains OPEN** pending real operator `run-unavailable` command outcome, wire `0210/91`, persisted `UNKNOWN`/issuer `NONE`, evidence of stopped original service, private payment runtime assessment correlation, clean loopback listener termination and authenticated fraud-service recovery. Unlike TC-09-009/010, a successfully stopped fraud-service should not produce an actual fraud-controller assessment for the same UUID during the outage.
 - Previous `401` API-key diagnostic attempts (RRNs `SYN000000902`/`903`) are not a controlled dependency outage. Existing controlled HTTP stub/PostgreSQL integration tests assert issuer bypass for UNAVAILABLE but do not prove the live issuer invocation count.
 - Runbook: [Local start/test/log guide §8](../release/2026-11-17-start-test-and-log-guide.md#8-tc-09-011--controlled-real-fraud-service-outage-and-automatic-recovery).
+
+
+## TC-09-011 isolated script CI verification — run 44062422356
+
+- [GitHub Actions local credential bootstrap checks run #44062422356](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44062422356), commit `07e1b81e16973e37a3fd9fa53201b73e3cd90c35`, **completed SUCCESS**; job `Credential scripts lint and unit tests` / ID `133967424328` **SUCCESS**.
+- Independently inspected job steps: checkout PASS, `Syntax-check local shell and Python` PASS (includes `bash -n scripts/local-atm-unavailable.sh` and LF guard), and `Verify credential bootstrap failure and permissions logic` PASS. This is a dedicated lightweight script check, not a Java reactor verification.
+- **Boundary:** passing CI validates syntax and the existing isolated credential-script tests only. It **does not simulate Docker container failure**, demonstrate that stopped fraud-service returns actual ISO `91`, prove durable `UNKNOWN`, or confirm cleanup/recovery on the operator's machine. **TC-09-011 remains OPEN for live local operator verification.**
