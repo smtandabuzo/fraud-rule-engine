@@ -56,6 +56,29 @@ class SyntheticPaymentLifecycleTest {
         assertEquals(SyntheticPaymentLifecycle.Reversal.CONFIRMED, confirmed.reversal());
     }
 
+    @Test void tc09013PendingReversalSurvivesModelReconstructionAndForbidsDoubleCompensationIntent() {
+        var pendingReversal = pending()
+                .resolveAuthorization(SyntheticPaymentLifecycle.Authorization.APPROVED)
+                .beginDispense()
+                .resolveDispense(SyntheticPaymentLifecycle.Dispense.FAILED)
+                .beginReversal();
+        // Separate read/reconstruction is exercised against PostgreSQL by the
+        // live smoke verifier; this checks the pure lifecycle's guards.
+        var restored = new SyntheticPaymentLifecycle(
+                pendingReversal.paymentId(), pendingReversal.terminalId(), pendingReversal.rrn(),
+                pendingReversal.stan(), pendingReversal.originalTransmissionTimestamp(),
+                pendingReversal.amountMinorUnits(), pendingReversal.currency(),
+                pendingReversal.processingCode(), pendingReversal.version(),
+                pendingReversal.authorization(), pendingReversal.dispense(),
+                pendingReversal.reversal());
+        assertEquals(pendingReversal, restored);
+        assertEquals(SyntheticPaymentLifecycle.Reversal.PENDING, restored.reversal());
+        assertThrows(IllegalStateException.class, restored::beginReversal);
+        assertThrows(IllegalStateException.class, () ->
+                restored.resolveReversal(SyntheticPaymentLifecycle.Reversal.CONFIRMED));
+        assertThrows(IllegalStateException.class, restored::beginDispense);
+    }
+
     @Test void tc09004UnknownAuthorizationCannotBeImplicitlyPromotedToApproved() {
         var unknown = pending().resolveAuthorization(SyntheticPaymentLifecycle.Authorization.UNKNOWN);
         assertThrows(IllegalStateException.class, () ->
