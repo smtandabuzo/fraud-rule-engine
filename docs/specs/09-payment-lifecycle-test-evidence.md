@@ -1,0 +1,39 @@
+# Spec 09 — Payment Lifecycle, ATM V2 and Recovery Test Evidence
+
+This ledger maps to [Spec 09 test cases](09-payment-lifecycle-test-cases.md) and requirements in [the specification](09-payment-lifecycle-reversals-recovery.md).
+
+**Evidence categories:** **CI VERIFIED** = independently inspected GitHub Actions job and Maven result. **OPERATOR OBSERVED** = operator pasted local console output; not a captured CI artifact. **OPEN** = not yet proven. Scope is synthetic, diagnostic only; no actual issuer, funds posting, ATM hardware or dispensing.
+
+## CI evidence — exact tested commits
+
+| Run | Tested source | Job / result | Supported cases |
+| --- | --- | --- | --- |
+| [#691](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/43925988849) | `3a3faa9722391b8ac42f5cd0243f3d97f032b559` | Java `133505771390`, **SUCCESS**, payment module **109/109**, 0 failures/errors/skips; full Maven BUILD SUCCESS | TC-09-001, 002, 003. Authenticated HTTP transport is a **controlled stub**. |
+| [#694](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44015383320) | `c0e650e81b644cec1924696c27bc44ea9d7487cd` | Java `133812011095`, **SUCCESS**, `FraudServiceIntegrationTest` **17/17**, payment module **109/109**, 0 failures/errors/skips; full Maven BUILD SUCCESS | TC-09-001 through 004, including actual Spring ATM V2 API-key role enforcement. |
+
+In #694: `FraudServiceIntegrationTest.atmV2RealSpringControllerEnforcesSystemKeyAndNoMerchantFields` checks missing/invalid key **401**, non-SYSTEM RISK_MANAGER key **403**, valid SYSTEM key **200**, invalid trusted country **400**. It starts Spring in an isolated CI integration environment; it is **not** evidence that the user's payment JVM reached a deployed fraud-service.
+
+## Local execution — operator-reported on 17 November 2026
+
+| Case | Observed evidence | Result | Limitations |
+| --- | --- | --- | --- |
+| Environment prerequisite | `fraud-payment-demo-payment-demo-db-1` healthy on `127.0.0.1:5434`; original named volume `fraud-rule-engine_payment-demo-data` mounted; `psql` showed `payment_demo / payment_demo`. Root fraud-service and API Gateway healthy, gateway health `{"status":"UP"}`. | **PASS — OPERATOR OBSERVED** | Runtime health only, not end-to-end policy provenance. |
+| TC-09-005 | Authorized `POST /api/v2/atm/assessments` returned HTTP `200` and `{"policyVersion":"ATM-V1","verdict":"APPROVED"}`. | **PASS — OPERATOR OBSERVED** | A separate direct API probe; not correlated to the subsequent ISO request. |
+| TC-09-006 | Persistent process reported `syntheticPaymentMode=AUTHENTICATED_ATM_V2_LOCAL startup=LOOPBACK_ONLY port=19090 paymentReadiness=NOT_PRODUCTION`; separate smoke verifier reported `mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00 sourceFraudVerification=REQUIRES_SERVICE_TRACE`. Synthetic RRN `SYN000000901`. | **PASS — OPERATOR OBSERVED** | Separate JVM TCP, wire result and PostgreSQL assertion verified. Exact fraud-service call provenance still **OPEN**. |
+| TC-09-007 | The operator reran the **same** verifier against the running listener, repeating `response=00 persistedAuthorization=APPROVED persistedIssuerCode=00`. | **PASS — OPERATOR OBSERVED** | Deterministic replay response/persistence demonstrated; no independent fraud or issuer invocation counters captured. |
+| TC-09-008 | Payment JVM restart and same-identity replay not yet supplied. | **OPEN** | Do not infer from the same-process replay. |
+| TC-09-009 through 014 | No subsequent local evidence supplied. | **OPEN** | CI tests using test doubles do not close these live gates. |
+
+## Procedure for the next execution: TC-09-008
+
+1. Stop only the **persistent payment listener JVM** on port 19090 using Ctrl+C; leave PostgreSQL (5434), fraud-service and gateway running.
+2. Restart `com.fraudengine.payment.lifecycle.SyntheticAtmLocalServerMain` from the same payment configuration and SYSTEM key.
+3. Rerun `com.fraudengine.payment.lifecycle.SyntheticAtmLiveSmokeMain` with `SYNTHETIC_ATM_LIVE_RRN=SYN000000901` and `SYNTHETIC_ATM_EXPECTED_CODE=00`.
+4. The verifier should report `response=00 persistedAuthorization=APPROVED persistedIssuerCode=00`. Record the actual result *after execution*. An identical wire/DB outcome supports persisted replay across restart; it does not, by itself, prove zero repeated fraud/issuer invocations.
+
+## Evidence hygiene and limitations
+
+- Never commit or paste actual API keys, passwords, customer/account identifiers, PAN/PIN or raw card-related ISO fields.
+- Capture sanitized request correlation and source fraud-service tracing separately for **TC-09-009**; avoid assuming that an earlier direct API probe proves the origin of the later payment decision.
+- Do not claim complete Spec 09: reversal/reconciliation, operator live BLOCKED/UNAVAILABLE, crash/restart proof, and staging remain open.
+- Full release audit, including earlier failures and superseded runs: [Release Blocker Audit](../release/2026-11-20-release-blockers.md).
