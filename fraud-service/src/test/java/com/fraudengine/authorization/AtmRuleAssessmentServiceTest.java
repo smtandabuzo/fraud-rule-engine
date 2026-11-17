@@ -121,4 +121,19 @@ class AtmRuleAssessmentServiceTest {
                         "ATM00001","synthetic-account","synthetic-customer","ZA",
                         5_000_001,Instant.parse("2026-11-16T12:00:00Z"))).verdict());
     }
+
+    @Test void atmRuleExecutionFailureReturnsUnavailableWithoutLeakingDependencyDetails() {
+        var config=mock(RuleConfigService.class);
+        when(config.isEnabled(anyString())).thenReturn(true);
+        var amount=mock(FraudRule.class);
+        when(amount.name()).thenReturn("AMOUNT_THRESHOLD");
+        when(amount.evaluate(any(Transaction.class)))
+                .thenThrow(new IllegalStateException("SYNTH_ATM_DEPENDENCY_MARKER_73"));
+        var outcome=new AtmRuleAssessmentService(List.of(
+                amount,rule("TIME_OF_DAY",false),rule("COUNTRY_BLOCKLIST",false)),config)
+                .assess(request());
+        assertEquals(AtmRuleAssessmentService.Verdict.UNAVAILABLE,outcome.verdict());
+        assertEquals("ATM-V1",outcome.policyVersion());
+        assertFalse(outcome.toString().contains("SYNTH_ATM_DEPENDENCY_MARKER_73"));
+    }
 }
