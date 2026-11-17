@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 usage() {
-  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|compose-up|start|smoke|run} [RRN] [EXPECTED_CODE]" >&2
+  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|verify-blocked|compose-up|start|smoke|run|run-blocked} [RRN] [EXPECTED_CODE]" >&2
   exit 2
 }
 command="${1:-}"
@@ -31,6 +31,9 @@ case "$command" in
   verify)
     python3 scripts/local-secrets.py verify
     ;;
+  verify-blocked)
+    python3 scripts/local-secrets.py verify-blocked
+    ;;
   compose-up)
     # Root Compose inherits API_KEY_PAYMENT_GATEWAY; existing hashes are NOT rotated.
     docker compose -f docker-compose.yml up -d --no-deps fraud-service
@@ -52,6 +55,19 @@ case "$command" in
       org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
       -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmLocalServerMain \
       -Dexec.classpathScope=runtime -B --no-transfer-progress
+    ;;
+  run-blocked)
+    # A real policy BLOCKED scenario: use a server-owned synthetic country
+    # fixture known to the normal seed blocklist. Never change database rules.
+    # Preflight first; if the installed policy differs, exit before ISO request.
+    rrn="${2:-}"
+    [[ "$rrn" =~ ^[A-Z0-9]{12}$ ]] || {
+      echo "Usage: bash scripts/local-atm.sh run-blocked <UNUSED_12_CHAR_RRN>" >&2
+      exit 2
+    }
+    python3 scripts/local-secrets.py verify-blocked
+    export SYNTHETIC_ATM_COUNTRY=NG
+    exec bash scripts/local-atm.sh run "$rrn" 05
     ;;
   run)
     # One-shot local E2E smoke: starts *only* the JVM it owns, then cleans it up.
