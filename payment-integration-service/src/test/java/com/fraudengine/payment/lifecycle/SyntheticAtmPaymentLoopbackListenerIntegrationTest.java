@@ -222,15 +222,17 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             // The first 0420 registration is durable; replay and concurrent
             // claimants must recover the exact original attempt token.
             var attempts = new JdbcPaymentReversalAttemptRepository(ds);
-            var initial = attempts.register(command, advice.fields().get(90));
+            var trustedInstitutions = new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                    "00000000001", "00000000002");
+            var initial = attempts.register(command, advice.fields().get(90), trustedInstitutions);
             assertTrue(initial.created());
             assertEquals("PENDING", initial.attempt().status());
-            var repeated = attempts.register(command, advice.fields().get(90));
+            var repeated = attempts.register(command, advice.fields().get(90), trustedInstitutions);
             assertFalse(repeated.created());
             assertEquals(initial.attempt(), repeated.attempt());
             try (var concurrent = Executors.newVirtualThreadPerTaskExecutor()) {
-                var first = concurrent.submit(() -> attempts.register(command, advice.fields().get(90)));
-                var second = concurrent.submit(() -> attempts.register(command, advice.fields().get(90)));
+                var first = concurrent.submit(() -> attempts.register(command, advice.fields().get(90), trustedInstitutions));
+                var second = concurrent.submit(() -> attempts.register(command, advice.fields().get(90), trustedInstitutions));
                 assertEquals(initial.attempt(), first.get(5, TimeUnit.SECONDS).attempt());
                 assertEquals(initial.attempt(), second.get(5, TimeUnit.SECONDS).attempt());
                 assertFalse(first.get().created());
@@ -239,7 +241,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             var alteredDe90 = advice.fields().get(90).substring(0, 20)
                     + "99999999999" + advice.fields().get(90).substring(31);
             assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
-                    () -> attempts.register(command, alteredDe90));
+                    () -> attempts.register(command, alteredDe90, trustedInstitutions));
             assertEquals(initial.attempt(), attempts.register(
                     command, advice.fields().get(90)).attempt());
             for(int retry=0;retry<2;retry++) {
