@@ -194,3 +194,34 @@ service=fraud-service
 - The existing `AuthenticatedAtmFraudPaymentIntegrationTest` uses a controlled authenticated HTTP **stub** for BLOCKED and asserts `issuerCalls==1` across APPROVED/BLOCKED/UNAVAILABLE; this proves the implementation bypasses issuer resolution for blocked/unavailable *in that test*. `SyntheticPaymentAuthorizationOrchestrator` returns early on non-approved fraud. For **live** evidence, `persistedIssuerCode=NONE` is necessary but not by itself independent proof of zero issuer invocations.
 - **Operator execution OPEN**: update checkout, keep root gateway/fraud and payment demo DB running, stop old listener, run `bash scripts/local-atm.sh verify-blocked` then `bash scripts/local-atm.sh run-blocked SYN000000905` **only if unused**; preserve separate process ISO `0210/05`, PostgreSQL `DECLINED`, no issuer response, listener cleanup and matching `BLOCKED` correlation UUIDs in payment/fraud-service logs. **TC-09-010 remains OPEN.**
 - Runbook: [Local start/test/log guide §7](../release/2026-11-17-start-test-and-log-guide.md#7-tc-09-010--authenticated-real-policy-blocked-test). Nothing in this implementation authorises physical ATM or live financial execution.
+
+
+## TC-09-010 operator blocked run — 17 November 2026 11:56 SAST
+
+The operator independently executed a new real-policy synthetic ATM scenario with RRN `SYN000000905`, reporting:
+
+```text
+bash scripts/local-atm.sh verify-blocked
+Real ATM-V1 fraud preflight: BLOCKED (synthetic country NG).
+ss -ltnp 'sport = :19090'
+State  Recv-Q  Send-Q  Local Address:Port  Peer Address:Port  Process
+bash scripts/local-atm.sh run-blocked SYN000000905
+Real ATM-V1 fraud preflight: BLOCKED (synthetic country NG).
+SYSTEM credential accepted by live ATM V2 endpoint: HTTP 200.
+Starting synthetic ATM listener; private runtime log: .local/atm-runtime.qtCNpkEA.log
+Synthetic ATM listener ready; submitting new RRN=SYN000000905 expected=05
+mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedIssuerCode=NONE sourceFraudVerification=REQUIRES_SERVICE_TRACE
+BUILD SUCCESS
+Finished at: 2026-11-17T11:56:51+02:00
+```
+
+The operator inspected the actual payment JVM log and reported:
+
+```text
+atmFraudAssessment=REQUEST correlationId=6a40f449-67d1-4070-9780-eea5d73601fa
+atmFraudAssessment=BLOCKED correlationId=6a40f449-67d1-4070-9780-eea5d73601fa
+```
+
+**Operator-observed PASS (partial acceptance):** actual authenticated ATM-V1 `NG` synthetic fraud policy preflight returns `BLOCKED`, automated one-shot listener sends real synthetic `0200` and returns ISO `0210/05`, verifier reads durable `DECLINED` payment record and `NONE` issuer response, and the payment fraud client reports `BLOCKED` with matching request UUID. Java/Maven finished successfully; the JDK `sun.misc.Unsafe` deprecation warning is unrelated.
+
+**TC-09-010 still OPEN for two independent evidence requirements:** (1) inspect fraud-service's actual `atmFraudAssessment=BLOCKED` controller log with exact UUID `6a40f449-67d1-4070-9780-eea5d73601fa`, policyVersion `ATM-V1` and authenticated client `payment-gateway`; (2) post-run `ss -ltnp 'sport = :19090'` must show no listener. The pre-run port check was empty, **not yet a post-run cleanup check**. No live independent issuer-invocation count has been captured; `NONE` issuer response and the controlled CI test's no-issuer assertion must not be portrayed as runtime call-count proof. Await these two outputs before closing operator acceptance. Script CI remains unverified for this change until inspected.
