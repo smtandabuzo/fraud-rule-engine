@@ -368,4 +368,29 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             assertEquals(confirmedPayment,lifecycle.find(command.paymentId()).orElseThrow());
         }
     }
+
+    @Test void releaseSchemaReadinessRejectsMissingReversalTablesAndAcceptsCompleteSchema()
+            throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try (var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            pg.start();
+            schema(pg);
+            try (var connection=DriverManager.getConnection(
+                    pg.getJdbcUrl(),pg.getUsername(),pg.getPassword())) {
+                assertDoesNotThrow(() -> SyntheticPaymentSchemaReadiness.verify(connection));
+                // Simulate a persistent database that predates the latest two
+                // reversal tables. Never modify the operator's actual database.
+                try (var statement=connection.createStatement()) {
+                    statement.execute("DROP TABLE payment_reversal_outcome_evidence");
+                    statement.execute("DROP TABLE payment_reversal_attempt");
+                }
+                var missing=assertThrows(IllegalStateException.class,
+                        () -> SyntheticPaymentSchemaReadiness.verify(connection));
+                assertTrue(missing.getMessage().contains("schema incomplete"));
+                assertFalse(missing.getMessage().contains(pg.getPassword()),
+                        "Startup error may not expose a database credential");
+            }
+        }
+    }
+
 }
