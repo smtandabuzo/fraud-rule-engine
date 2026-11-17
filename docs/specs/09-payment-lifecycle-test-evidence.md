@@ -436,3 +436,12 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - The payment module compiled **22 main Java files**, but `testCompile` **FAILED** before executing payment tests. Java compiler reported `SyntheticAtmPaymentLoopbackListenerIntegrationTest.java:245`: last `attempts.register(command, advice.fields().get(90))` call had only two arguments, while the API now requires a third `SyntheticInstitutionIds` argument.
 - Corrected the final replay assertion in commit `f9014ec2163a3fb9a7805ab013da5e389914e25b` to pass `trustedInstitutions`. This is a test-compilation correction only; no payment runtime behavior changed.
 - **VERIFICATION PENDING**: no claim of 113 passing payment tests on the new reversal-attempt implementation until a subsequent full Maven run executes successfully. Retain previous 113/113 local PASS as the prior baseline only.
+
+
+## LIFE-09-07 corrected local Maven regression PASS — 2026-11-17 14:31:06 SAST
+
+- Operator reported successful rerun of the payment reactor after correcting the missing trusted institution argument (`f9014ec`).
+- `payment-integration-service`: **113 tests, 0 failures, 0 errors, 0 skipped**. Full Maven reactor `fraud-rule-engine`, `fraud-common`, `transaction-service`, `payment-integration-service`: **SUCCESS / BUILD SUCCESS**.
+- Total elapsed **03:15 min**; Maven finished `2026-11-17T14:31:06+02:00`.
+- **Classification: OPERATOR OBSERVED LOCAL PASS**, not an independently inspected GitHub Actions job. Supplied summary does not contain exact checked-out commit SHA or per-test output, so do not infer exact-head CI verification. This resolves the prior testCompile error; new reversal-attempt repository changes now compile and the payment-module test suite reports green.
+- **Full TC-09-013 stays OPEN/PARTIAL**: registration is exercised by PostgreSQL regression but not wired to live 0420 ingress; 0430 response remains fail-closed 91; no executed/confirmed synthetic compensation, source-of-truth reconciliation, genuine process-restart recovery or production schema migration.
