@@ -271,6 +271,11 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
                     () -> attempts.register(command,alteredDe90,trustedInstitutions));
             assertEquals(stored,attempts.find(command.paymentId()).orElseThrow());
+            assertThrows(JdbcPaymentLifecycleRepository.StalePaymentVersionException.class,
+                    () -> service.resolveReversal(command.paymentId(),pending.version(),
+                            SyntheticPaymentLifecycle.Reversal.CONFIRMED),
+                    "Generic state transition cannot fake compensation once attempt exists");
+            assertEquals(pending,service.find(command.paymentId()).orElseThrow());
             // An uncertain downstream outcome must change both durable states
             // atomically; duplicate recovery is read-only and token-fenced.
             var wrongToken = java.util.UUID.randomUUID();
