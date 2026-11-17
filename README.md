@@ -164,6 +164,17 @@ bash scripts/local-atm.sh run-conflict SYN000000907
 
 The script runs both requests against the same owned payment JVM and automatically cleans up. A `91` result by itself is **not** a special ISO identity-conflict code; the verifier additionally checks fingerprint difference and durable-record immutability. See [TC-09-012 operator procedure](docs/release/2026-11-17-start-test-and-log-guide.md#9-tc-09-012--same-identity-changed-amount-conflict-automated). **Implementation committed; local acceptance and exact-head Java CI pending.**
 
+### Dispense failure and pending reversal recovery — TC-09-013 (partial, pending verification)
+
+This workflow exercises **durable simulation state**, not cash dispensing or reversal settlement. It first approves a fresh `0200` against the actual fraud-service, records a **simulated** failed dispense and `reversal=PENDING` through PostgreSQL transitions, checks a correlated synthetic `0420/DE90` *format*, then reopens the record from a separate Java verifier JVM and ensures a duplicate reversal-intent transition fails without altering the original state.
+
+```bash
+# SYN000000908 is only an example; require an unused RRN.
+bash scripts/local-atm.sh run-dispense-recovery SYN000000908
+```
+
+**Not implemented by this command:** sending `0420`, receiving `0430`, durable financial compensation, real cash dispense, true process-crash recovery or issuer reconciliation. See the [TC-09-013 step-by-step runbook](docs/release/2026-11-17-start-test-and-log-guide.md#10-tc-09-013--durable-simulated-dispense-failure-and-reversal-intent-recovery-partial). **New Java CI and operator acceptance pending.**
+
 ## Read the fraud and payment decision logs
 
 ```bash
