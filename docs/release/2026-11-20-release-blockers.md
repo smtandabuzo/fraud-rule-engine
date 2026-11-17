@@ -318,3 +318,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Enhanced existing PostgreSQL/TCP test with concurrent and repeated registration assertions, but repository registration is currently separate from the `0420` listener flow. The wire response remains `0430/91` and no simulated compensation is performed or confirmed.
 - **TESTS NOT YET RUN against these commits.** Previous operator local pass 113/113 predates new repository/schema changes. Require exact-source CI/local Maven and explicitly verify PostgreSQL DDL and concurrency cases.
 - P0-04 not closed: listener integration, atomic attempt+business transition boundary, authoritative CONFIRMED/UNKNOWN reconciliation, restart, trusted channel admission and production migration remain to implement.
+
+
+## 17 November 2026 14:31 SAST — LIFE-09-07 local Maven PASS
+
+- Following the prior testCompile failure and correction at `f9014ec`, the operator reported a successful Maven reactor: `payment-integration-service` **113 tests, 0 failures, 0 errors, 0 skips**; all four selected reactor modules SUCCESS, **BUILD SUCCESS** (total 03:15; finished `2026-11-17T14:31:06+02:00`).
+- This is **OPERATOR-OBSERVED LOCAL PASS**. The pasted summary did not include the exact checkout SHA or a GitHub CI job ID; avoid labeling the release candidate independently CI VERIFIED.
+- The new PostgreSQL reversal-attempt registration and concurrency/replay assertions are in the passing test suite. **No change to P0-04 closure:** the new repository is not called by the live `0420` listener; its `0430/91` response indicates unresolved reversal and does not execute or confirm synthetic compensation. Still require live path wiring, trusted route/provenance, consistent committed state, duplicate-safe effect boundary, authoritative reconciliation, restart and migration evidence.
