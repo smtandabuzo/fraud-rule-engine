@@ -308,3 +308,28 @@ State  Recv-Q  Send-Q  Local Address:Port  Peer Address:Port  Process
 - **Local execution still OPEN**: use a genuinely unused 12-character RRN (example `SYN000000907` only if unused), run `bash scripts/local-atm.sh run-conflict SYN000000907`, and verify both CLI summaries plus empty post-run `ss -ltnp 'sport = :19090'`. Inspect the payment/fraud-service logs for unexpected extra fraud assessments; a generic `91` alone is insufficient evidence of identity conflict, so the immutable DB snapshot and distinct fingerprint are required.
 - **Evidence boundaries:** The verifier's `reason=CONFLICT_INFERRED_FROM_PRESERVED_IDENTITY_AND_FINGERPRINT` is an inference from identity/fingerprint and immutable DB checks; it is not a dedicated HTTP/ISO conflict reason. No independent live downstream-call count was captured and no real issuer/ATM cash/settlement is involved.
 - Runbook: [TC-09-012 conflict procedure](../release/2026-11-17-start-test-and-log-guide.md#9-tc-09-012--same-identity-changed-amount-conflict-automated).
+
+
+## TC-09-012 actual same-identity conflict — operator result 2026-11-17
+
+**OPERATOR OBSERVED PASS:** the operator ran `bash scripts/local-atm.sh run-conflict SYN000000907` against the existing running local fraud stack and an initially unoccupied synthetic ATM listener port `19090`. The script reported the shared SYSTEM credential accepted by the actual fraud-service with HTTP `200`, then started the owned ATM listener, tested both requests in the same listener process, and stopped it on exit.
+
+**Original approval:**
+```text
+mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00 sourceFraudVerification=REQUIRES_SERVICE_TRACE
+BUILD SUCCESS
+Finished at: 2026-11-17T12:31:40+02:00
+```
+
+**Conflicting request (same terminal, RRN, STAN, DE7; different synthetic amount):**
+```text
+mode=SEPARATE_ATM_CONFLICT conflictResponse=91 originalAuthorization=APPROVED originalIssuerCode=00 originalAmountMinor=10000 conflictingAmountMinor=11000 originalRecordUnchanged=true reason=CONFLICT_INFERRED_FROM_PRESERVED_IDENTITY_AND_FINGERPRINT
+BUILD SUCCESS
+Finished at: 2026-11-17T12:31:41+02:00
+```
+
+**Process cleanup:** operator ran `ss -ltnp 'sport = :19090'` after completion and only the column headings appeared (no listening process). Both Maven invocations completed `BUILD SUCCESS`. The JDK Guava/Unsafe warnings are deprecation warnings, not test assertion failures.
+
+**Supported conclusion:** the second synthetic ISO attempt with identical stable payment identity and altered amount failed closed with `0210/91` rather than replaying the initial `0210/00` approval. The dedicated Java verifier checked equal stable payment IDs, different request fingerprints, and exact unchanged original `RecordedAuthorization` snapshot in real PostgreSQL. This proves the local transaction's durable original was not overwritten.
+
+**Limits:** `91` is generic fail-closed from the listener, not a distinct ISO conflict result; the dedicated reason string states an inference rather than a logged server-side conflict exception. The operator did not provide independently matched fraud-service controller logs or counted fraud/issuer invocation deltas for the second attempt. The lightweight shell workflow may pass but the **exact-head Java CI is not yet established here**. No real banking transaction, clearing, cash dispense or settlement was performed.
