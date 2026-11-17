@@ -347,3 +347,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Committed atomic, token-fenced reversal `PENDING→UNKNOWN` recovery in the payment-owned attempt repository; both ledger and lifecycle statuses update in a single PostgreSQL transaction. Exact same-token repeat is idempotent; stale token, malformed state or attempted generic `CONFIRMED` bypass fail closed.
 - Existing real TCP/PostgreSQL reversal test expanded; **not yet executed on current branch**. Last successful operator run was **113/113 at 14:40:58 SAST** on an older commit.
 - This increment deliberately retains `0430/91` on the wire and no compensation or external financial effect. It does not supply authoritative confirmation, reconciliation process, automated retry rights, process crash proof or migration. **REL-P0-04 BLOCKED / TC-09-013 OPEN/PARTIAL.**
+
+
+## 17 November 2026 14:49:32 SAST — token-fenced reversal UNKNOWN recovery local PASS
+
+- Operator-reported Maven: `payment-integration-service` **113 tests, 0 failures, 0 errors, 0 skips**, selected reactor **BUILD SUCCESS** in **03:16**. This follows the atomic PENDING→UNKNOWN recovery and generic CONFIRMED bypass fencing increment.
+- Classification: **OPERATOR-OBSERVED LOCAL PASS** only. Exact local HEAD SHA and GitHub Java workflow/run/job are not captured in this excerpt.
+- This confirms automated regression status of recovery state consistency, NOT an authoritative source-of-truth reversal outcome or executed synthetic compensation. Existing `0430/91` remains fail-closed and release P0-04 remains **BLOCKED** until outcome authenticity, durable confirmation, restart/reconciliation and schema rollout checks pass.
