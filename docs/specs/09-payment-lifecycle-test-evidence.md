@@ -389,3 +389,15 @@ Operator supplied complete local output for `mvn -pl payment-integration-service
 - Root cause: test incorrectly demanded that `reversal=PENDING` `resolveReversal(CONFIRMED)` throw. Existing `SyntheticPaymentLifecycle.resolveReversal` **permits** the transition `PENDING→CONFIRMED` as a pure state-machine operation; earlier `tc09006FailedDispenseCanBeginOneReversalAndKeepsUnknownUnresolved` already exercises that permitted transition. **No evidence of an observed reversal compensation event**.
 - Corrected test in commit `a085286bbb39f6d774add7bff1eb5c6aaa688434`: assert duplicate `beginReversal` rejection, assert `PENDING→CONFIRMED` is a valid *pure model* transition while the original immutable PENDING record remains unchanged, and assert a second confirmation/intent after CONFIRMED is rejected. **This does not authorize application code to infer financially confirmed reversal from an untrusted `0430`**.
 - **New exact-head Maven/Java test rerun required** before declaring the corrected suite PASS. The previously observed successful operator `run-dispense-recovery SYN000000908` only verifies the narrower durable `APPROVED/FAILED/PENDING` intent slice; full TC-09-013 reversal integration remains **OPEN/PARTIAL**. No live financial reversal was attempted.
+
+
+## TC-09-013 corrected full local Java regression — operator confirmed PASS (2026-11-17 13:46:50 SAST)
+
+The operator supplied the completed Maven reactor output after the incorrect pure-model assertion was corrected in commit `a085286bbb39f6d774add7bff1eb5c6aaa688434`:
+
+- Command context: local full payment reactor test execution (prior command: `mvn -pl payment-integration-service -am test -B --no-transfer-progress`).
+- `SyntheticOwnedRoutingAuthorizationIntegrationTest`: **4 tests, 0 failures/errors/skips** (5.537 s).
+- `payment-integration-service` module: **112 tests, 0 failures, 0 errors, 0 skipped**.
+- Reactor modules `fraud-common`, `transaction-service`, and `payment-integration-service`: **SUCCESS**; reactor **BUILD SUCCESS**; elapsed 02:22 min; completion **2026-11-17T13:46:50+02:00**.
+- **Evidence classification: OPERATOR OBSERVED LOCAL PASS**. The pasted excerpt does not identify the exact checkout HEAD SHA or a GitHub Actions run/job, and does not reproduce the complete transaction-service test summary. Do not reclassify this as exact-head CI VERIFIED or infer a full production deployment.
+- This result **resolves the 112-test regression failure** documented above. It **does not** close full TC-09-013: actual authenticated `0420/0430` exchange, trusted original-message lookup and durable once-only synthetic compensation, concurrent duplicate/recovery fencing, unresolved outcome reconciliation and real payment listener process crash/restart acceptance remain OPEN/PARTIAL.
