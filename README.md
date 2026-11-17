@@ -126,6 +126,20 @@ The final `REQUIRES_SERVICE_TRACE` field is a deliberate reminder: **the smoke v
 
 For deliberate same-identity replay or listener restart experiments, run `bash scripts/local-atm.sh start` in one terminal and `bash scripts/local-atm.sh smoke <RRN> <EXPECTED_CODE>` in another. Do not use a previously processed RRN to test a *different* decision: the persisted result can be replayed.
 
+### Real fraud-blocked test — TC-09-010 (pending operator acceptance)
+
+After updating the branch, with the live fraud-service/gateway and demo PostgreSQL running and the previous ATM listener stopped:
+
+```bash
+# Read-only actual fraud policy preflight using synthetic NG fixture:
+bash scripts/local-atm.sh verify-blocked
+
+# Only if SYN000000905 has never been used in the payment-demo database:
+bash scripts/local-atm.sh run-blocked SYN000000905
+```
+
+This uses the configured **ATM-V1 COUNTRY_BLOCKLIST** rule, not a mock verdict or a database-rule modification. The preflight requires the real controller to return `BLOCKED` before launching a fresh ISO `0200` transaction. Expected: ISO `0210/05`, durable `DECLINED`, issuer result `NONE` and matching `BLOCKED` UUID in payment and fraud-service logs. **Not yet operator-verified**; a null issuer result is not independently sufficient to prove the issuer method was never invoked. See the [detailed TC-09-010 runbook](docs/release/2026-11-17-start-test-and-log-guide.md#7-tc-09-010--authenticated-real-policy-blocked-test).
+
 ## Read the fraud and payment decision logs
 
 ```bash
