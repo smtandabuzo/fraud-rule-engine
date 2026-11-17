@@ -264,3 +264,31 @@ mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedI
 **Operator-observed PASS for same-process replay response and durable record:** repeated ISO response code `00`, matching `APPROVED` authorization and issuer code `00` persisted in PostgreSQL. The standalone verifier does not expose a fraud HTTP call count or issuer invocation count, so it is **not** independent proof of zero repeated downstream actions.
 
 **Next gate:** stop only the host JVM payment listener, restart with same database and environment, replay the same RRN/terminal/STAN/amount, verify response/record unchanged. Do not stop the database or the fraud-service during this step. Collect per-transaction source fraud-service trace and downstream invocation-count evidence separately. This is operator-reported evidence, not a CI assertion.
+
+## 17 November 2026 — release gate re-assessment after 112-test local Maven PASS
+
+**Evidence type:** operator-provided local Maven output; test execution completed `2026-11-17T13:46:50+02:00`. The `payment-integration-service` reports **112 tests / 0 failures / 0 errors / 0 skipped**, with complete Maven reactor **BUILD SUCCESS**. `SyntheticOwnedRoutingAuthorizationIntegrationTest` has **4/4 passing**. Corrected earlier test assertion in commit `a085286`. The operator's pasted output did not include an exact Git HEAD or CI job, so this is not an independently verified release-commit CI pass.
+
+### Current P0 gate decisions (supersede the 16 November snapshot; do not silently overwrite historical audit)
+
+| Gate | 17 November decision | Required next proof |
+| --- | --- | --- |
+| REL-P0-01 build | **LOCAL PASS, exact-head CI still OPEN** | Capture commit SHA, GitHub Java job, full executed/non-skipped test results and released artifact identity after final changes. |
+| REL-P0-02 topology | **PARTIAL** | Verify ATM vs merchant module boundaries, compile/build of both and intended release configuration without disturbing working ATM path. |
+| REL-P0-03 integrated ATM | **OPERATOR-OBSERVED PASS for synthetic 0200/0210** | Demonstrated live SYSTEM-key ATM-V1 APPROVED, BLOCKED and UNAVAILABLE via loopback and PostgreSQL; retain exact evidence, no external switch/issuer/physical ATM claim. |
+| REL-P0-04 reversals | **BLOCKED** | TC-09-013 only proves durable FAILED dispense + PENDING reversal intent and format-only DE90; must implement and independently test real synthetic 0420/0430 with trusted original route, atomic durable attempt/once-only compensation state, duplicate fencing and UNKNOWN reconciliation. |
+| REL-P0-05 data protection | **OPEN** | Implement minimum Spec 10 boundary inventory, sentinel redaction negative tests, secrets/fixture audit, error-path checks. |
+| REL-P0-06 runtime | **PARTIAL** | Local owned JVM loopback startup and authenticated real fraud request observed; clean reproducible start/restart, post-run cleanup, final deployment smoke and rollback evidence not fully closed. |
+| REL-P0-07 failure security | **PARTIAL** | Real fraud-service outage gives ISO 91 and durable UNKNOWN; validate complete transport timeout, authorization, trusted fixture and sensitive logging coverage. |
+
+### TC-09-013 implementation order (no unsupported confirmation)
+
+1. **Protocol ingress**: strict `0420` parsing; reject malformed DE90 / wrong MTI, require existing trusted synthetic terminal route. Do not infer trust from incoming DE90.
+2. **Original lookup**: resolve committed payment from stored terminal, RRN, STAN, DE7, amount, currency, processing code and immutable trusted routing snapshot; fail closed on mismatch or missing original; never create a replacement original during reversal.
+3. **Durable reversal operation**: introduce a unique reversal command/attempt identity and atomic PostgreSQL state transition, refusing duplicate compensation even under concurrent requests and after restart; maintain PENDING/UNKNOWN until an authoritative synthetic outcome is committed.
+4. **Response**: emit correlated `0430` ONLY for supported, durable outcome; uncertain/timeout does not become CONFIRMED or a false successful response. No real ledger or cash compensation.
+5. **Acceptance**: real loopback `0420/0430` with PostgreSQL/Testcontainers, conflicting and concurrent retries, controlled crash/restart, unknown reconciliation, operator runbook and exact-head CI evidence.
+
+**TC-09-014 remains OPEN** for payment outbox (if events are added), operational metrics, and reproducible latency baseline. Web ATM UI and advanced stress/soak remain deferrable, not substitutes for P0 safety.
+
+**Release decision:** AMBER / NO-GO for a production-grade synthetic release pending reversal, Spec 10 and final operational checks. A labeled synthetic demonstration with limitations may still be presented on 20 November if release checks are not all satisfied. No approval to merge PR #6 is implied.
