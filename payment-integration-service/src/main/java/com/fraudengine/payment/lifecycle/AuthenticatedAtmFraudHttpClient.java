@@ -11,6 +11,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.logging.Logger;
 
 /**
  * Separate ATM-only V2 fraud assessment client. Never calls merchant V1, never
@@ -22,6 +24,7 @@ import java.util.Objects;
  */
 public final class AuthenticatedAtmFraudHttpClient implements SyntheticAtmFraudGate.Client {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Logger LOG = Logger.getLogger(AuthenticatedAtmFraudHttpClient.class.getName());
     private final HttpClient http;
     private final URI endpoint;
     private final String systemApiKey;
@@ -66,26 +69,35 @@ public final class AuthenticatedAtmFraudHttpClient implements SyntheticAtmFraudG
                 "terminalCountryCode",trusted.terminalCountryCode(),
                 "amountMinor",command.amountMinorUnits(),
                 "occurredAt",Instant.now().toString());
+        // Random per-assessment ID, never derived from RRN, PAN, customer or account.
+        String correlationId=UUID.randomUUID().toString();
+        LOG.info("atmFraudAssessment=REQUEST correlationId=" + correlationId);
         var request=HttpRequest.newBuilder(endpoint)
                 .timeout(deadline)
                 .header("Content-Type","application/json")
                 .header("Accept","application/json")
                 .header("X-API-Key",systemApiKey)
+                .header("X-Correlation-ID",correlationId)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(fields)))
                 .build();
         var response=http.send(request,HttpResponse.BodyHandlers.ofByteArray());
-        if (response.statusCode()!=200 || response.body().length > 4096)
+        if (response.statusCode()!=200 || response.body().length > 4096) {
+            LOG.info("atmFraudAssessment=UNAVAILABLE correlationId=" + correlationId
+                    + " httpStatus=" + response.statusCode());
             return SyntheticAtmFraudGate.Verdict.UNAVAILABLE;
+        }
         JsonNode body=JSON.readTree(response.body());
         if (body == null || !body.isObject() || body.size()!=2
                 || !"ATM-V1".equals(body.path("policyVersion").asText())
                 || !body.path("verdict").isTextual())
             return SyntheticAtmFraudGate.Verdict.UNAVAILABLE;
-        return switch(body.path("verdict").asText()) {
+        var verdict=switch(body.path("verdict").asText()) {
             case "APPROVED" -> SyntheticAtmFraudGate.Verdict.APPROVED;
             case "BLOCKED" -> SyntheticAtmFraudGate.Verdict.BLOCKED;
             case "UNAVAILABLE" -> SyntheticAtmFraudGate.Verdict.UNAVAILABLE;
             default -> SyntheticAtmFraudGate.Verdict.UNAVAILABLE;
         };
+        LOG.info("atmFraudAssessment=" + verdict + " correlationId=" + correlationId);
+        return verdict;
     }
 }
