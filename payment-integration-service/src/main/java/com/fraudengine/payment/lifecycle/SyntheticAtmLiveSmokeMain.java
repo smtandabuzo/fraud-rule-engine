@@ -49,7 +49,9 @@ public final class SyntheticAtmLiveSmokeMain {
                 Duration.ofSeconds(5));
         var result=client.submit(request);
         if(!expected.equals(result.responseCode()))
-            throw new IllegalStateException("Live ATM response differs from expected code");
+            throw new IllegalStateException("Live ATM response differs from expected code: expected="
+                    + expected + " actual=" + result.responseCode()
+                    + " (synthetic test; inspect persisted result and payment/fraud logs)");
 
         var command=new SyntheticPaymentCommand("ATM00001",rrn,123456,
                 "1116123000",10_000,"710","010000");
