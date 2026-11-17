@@ -428,3 +428,11 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Extended `tc09013ReversalAdviceReturnsUnresolved0430WithoutChangingDurableIntent` with first registration, exact replay, concurrent registration, institution-ID mismatch and unchanged state assertions. The listener's `0420` branch is **not yet wired** to this repository: it still returns unresolved `0430/91` with no compensation. This test exercises repository registration directly after staging, not complete wire-to-DB orchestration.
 - **NEW CODE UNVERIFIED**. Prior operator-observed payment-module result was 113/113 on 2026-11-17 14:13:45 SAST, before these commits. Expected payment module remains 113 tests (existing method expanded), subject to full Maven/Testcontainers execution.
 - No CONFIRMED write API, external compensation call, outcome-reconciliation authority, restart takeover or production database migration. Full TC-09-013 and P0-04 remain **OPEN/PARTIAL**.
+
+
+## LIFE-09-07 local test compilation failure and correction — 2026-11-17 14:22 SAST
+
+- Operator updated branch through `4c8599e` and ran `mvn -pl payment-integration-service -am test -B --no-transfer-progress`. `transaction-service` completed **80 tests, 0 failures/errors, 1 skipped** (the skipped case is `TransactionReceivedBrokerVerificationTest`).
+- The payment module compiled **22 main Java files**, but `testCompile` **FAILED** before executing payment tests. Java compiler reported `SyntheticAtmPaymentLoopbackListenerIntegrationTest.java:245`: last `attempts.register(command, advice.fields().get(90))` call had only two arguments, while the API now requires a third `SyntheticInstitutionIds` argument.
+- Corrected the final replay assertion in commit `f9014ec2163a3fb9a7805ab013da5e389914e25b` to pass `trustedInstitutions`. This is a test-compilation correction only; no payment runtime behavior changed.
+- **VERIFICATION PENDING**: no claim of 113 passing payment tests on the new reversal-attempt implementation until a subsequent full Maven run executes successfully. Retain previous 113/113 local PASS as the prior baseline only.
