@@ -9,6 +9,8 @@ This repository's current focus is the **ATM payment journey**: accept a synthet
 
 > **Scope and evidence (17 November 2026).** The local approval path is **operator-observed passing**, with an actual running fraud-service, not just a mocked fraud verdict: ISO `0210/00`, durable `APPROVED`, issuer code `00`, matching cross-service correlation UUID and clean shutdown of the temporary ATM listener. This is an **engineering portfolio and synthetic local demonstration**. It is not a certified switch, real issuer integration, posted funds movement, cash dispensing, or a production deployment. Negative-path and reversal acceptance work remains open.
 
+**Deployment and operations:** [Authoritative ATM lab deployment guide](docs/DEPLOYMENT.md) covers full local startup, environment isolation, credential protection, live versus fixture smoke, health, failure handling and non-destructive rollback. The older date-specific runbooks are retained as detailed historical/test evidence.
+
 ## What this solution demonstrates
 
 | Capability | Current implementation / boundary |
