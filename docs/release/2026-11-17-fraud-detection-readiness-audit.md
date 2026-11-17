@@ -107,3 +107,12 @@ Do not merge PR #6, mutate existing local database/Redis or rotate secrets autom
 - Test scenarios: no/invalid key -> 401 and no policy call; valid `RISK_MANAGER` key -> 403; SYSTEM key -> only ATM-V1 decision; malformed JSON/zero amount/invalid country -> 400 and no policy call; malformed correlation marker never logged alongside synthetic account/customer IDs; valid UUID remains in audit log for cross-service correlation.
 - This validates the **controller/security filter boundary** via `@WebMvcTest`, not live API keys, database persistence or an independently running container. Existing live SYSTEM HTTP 200 and matching cross-service UUID remains separate operator evidence.
 - **New test file not yet executed** when committed; do not claim six controller tests PASSED until matching Maven/CI evidence. Run targeted `AtmRuleAssessmentControllerTest` plus `AtmRuleAssessmentServiceTest` before broader verification. Potential MockMvc context or Mockito compatibility should be addressed only if failures appear.
+
+
+## CI #755 — ATM V2 controller security gate VERIFIED (17 November 2026)
+
+- [GitHub Actions #755](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44140445583), run ID `44140445583`, tested application commit `352469ca7da0b97901837e0b6e31615296fc5cc6`: Java `Build, Test & Coverage` **SUCCESS**.
+- Independently inspected Java job `134241615788`: `Build, test and enforce coverage` SUCCESS, JaCoCo upload SUCCESS, Surefire test results upload SUCCESS, Pact publishing/provider verification and fraud-service `Can I deploy?` steps SUCCESS. This is the workflow gate's result, not a claim of a deployed service.
+- `AtmRuleAssessmentControllerTest` adds 6 controller-focused tests: missing/invalid API key 401; RISK_MANAGER 403; SYSTEM 200; malformed JSON/zero amount/invalid country 400; invalid correlation marker excluded from ATM controller log; valid UUID preserved. These six tests were included in the green Java job; individual test counts are not asserted from job status alone.
+- Frontend and Terraform jobs were **SKIPPED** under selective CI; no claim of frontend, Terraform, physical environment deployment or live HTTP negative-case acceptance.
+- **ATM V2 controller test CI gate PASS**. No changes to general `FraudRuleEngine`, `FraudEvaluationService` or merchant repo.
