@@ -42,7 +42,17 @@
 
    The smoke verifier still checks ISO response and PostgreSQL. Use a different RRN for each new assessment; replay an existing RRN only for the replay acceptance scenario.
 
-7. After each new assessment, check payment JVM `atmFraudAssessment=REQUEST correlationId=...` and fraud-service logs `docker compose -f docker-compose.yml logs --since=10m fraud-service | grep 'atmFraudAssessment='`; exact UUID and policy decision should match. Do not copy raw environment variables, secrets or ISO frames to PR or chat.
+7. **One-command mode (recommended for ordinary new-RRN smoke):** with fraud-service, gateway and payment DB already running, and the old payment listener **stopped**, run from any terminal:
+
+   ```bash
+   bash scripts/local-atm.sh run SYN000000904 00
+   ```
+
+   The wrapper loads the same protected secret store, verifies a live authenticated fraud-service HTTP 200, refuses to replace any process already listening on port 19090, launches its **own** payment JVM, polls for loopback listener readiness, runs `SyntheticAtmLiveSmokeMain` with the selected RRN and expected ISO code, and terminates the JVM it started on exit or failure. The diagnostic payment JVM output is written to a restricted `.local/atm-runtime.*.log` file (0600), which is gitignored. This is a separate-process integration run, **not** a spawned test double or complete bank authorization. Startup requires previously compiled current Java classes; rebuild with `mvn -pl payment-integration-service -am install -DskipTests` after changes. Use unique RRN for each fresh test.
+
+   The `start` + `smoke` commands remain available when deliberately testing **duplicate/restart replay**, because `run` stops its owned listener after one test.
+
+8. After each new assessment, check payment JVM `atmFraudAssessment=REQUEST correlationId=...` and fraud-service logs `docker compose -f docker-compose.yml logs --since=10m fraud-service | grep 'atmFraudAssessment='`; exact UUID and policy decision should match. Do not copy raw environment variables, secrets or ISO frames to PR or chat.
 
 ## Existing secret store
 
