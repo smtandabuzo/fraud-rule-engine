@@ -506,3 +506,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Operator's `AtmRuleAssessmentServiceTest` targeted Maven run passed **6/6** (0 failures/errors/skips); fraud-service and all selected reactor modules SUCCESS; completed `2026-11-17T19:30:39+02:00`. The new exception-sentinel fail-closed scenario is covered by this suite.
 - JaCoCo warned about stale or mismatched execution data for three fraud-service classes; **do not claim this targeted run satisfies clean full-project coverage**. Recommend later clean verify in controlled local/CI environment, without deleting DB volumes or changing working services.
 - CI [#754](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44137562696) was still running in the Java job when checked; no CI PASS yet. ATM V2 policy scope unchanged; shared scoring/evaluation services left untouched.
+
+
+## CI #754 — ATM-specific fraud-service Java quality gate SUCCESS
+
+- Independently confirmed GitHub [CI #754](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44137562696), run ID `44137562696`, for code SHA `61447ad8cba29cf76b6717cd46828dac027ee345`. `Build, Test & Coverage` and `Detect changed areas` both **SUCCESS**; unrelated Terraform/frontend jobs **SKIPPED**.
+- ATM V2 rule-error suppression regression now has operator local 6/6 PASS and GitHub Java CI PASS. JaCoCo stale execution-data warning in the prior targeted local Maven test is not evidence that the GitHub coverage job failed; it requires a separate clean local coverage report if presenting that local report.
+- Further audit remains limited to actual ATM endpoint/controller security; no broader general fraud/merchant scope expansion.
