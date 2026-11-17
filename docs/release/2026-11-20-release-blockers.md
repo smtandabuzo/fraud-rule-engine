@@ -429,3 +429,11 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - **Classification: OPERATOR-OBSERVED LOCAL PASS.** The pasted report does not show exact HEAD SHA, per-test report detail or GitHub Actions workflow run. The new read-only `SyntheticPaymentSchemaReadiness` readiness regression is included in the latest passing suite.
 - **Existing persistent payment_demo schema remains unverified since initial `t|f|f|t` observation.** The non-destructive two-table migration is prepared but no operator success output has been provided. Do not claim migrated, ready-to-start, or a successful local payment listener startup until that evidence is supplied.
 - Next gate: operator applies reviewed local migration (no volume reset), verifies all four tables `t|t|t|t`, runs local owned ATM smoke with fresh synthetic RRN and records cleanup; then capture exact-head CI and release artifacts.
+
+
+## 17 November — persistent payment DB schema reinspection (operator PASS: presence/columns)
+
+- Operator re-ran read-only PostgreSQL checks on the existing local `payment_demo` instance after an attempted forward-only migration refused preexisting reversal tables. `to_regclass` now returned **`t|t|t|t`** for `payment_lifecycle`, `payment_reversal_attempt`, `payment_reversal_outcome_evidence`, and `payment_original_routing`.
+- Operator queried `information_schema.columns`: `payment_reversal_attempt` has **7 expected columns** and `payment_reversal_outcome_evidence` has **7 expected columns**, all reported `is_nullable=NO`. No schema mutation was performed by the aborted migration; exact time/method of prior table creation is unknown.
+- **Evidence classification: OPERATOR-OBSERVED DB TABLE/COLUMN CHECK PASS.** This supersedes the earlier `t|f|f|t` discovery but does **not** verify primary/foreign/unique/check constraints, privilege configuration, table data correctness, live payment JVM startup or TCP behavior.
+- **Next:** read-only `pg_constraint` inventory for both reversal tables; then local owned JVM startup and fresh-RRN ATM smoke, with clean shutdown and matching DB outcome. Do **not** rerun the two-table migration against the now-present schema.
