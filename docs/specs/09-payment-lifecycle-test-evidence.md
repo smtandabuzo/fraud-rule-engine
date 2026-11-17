@@ -494,3 +494,12 @@ The operator provided the completed local Maven reactor summary after the live `
 - Added `tc09013SignedFixtureReconciliationCommitsOnceAndRejectsConflict` with PostgreSQL/Testcontainers, invalid-key rejection, altered attempt token, UNKNOWN→CONFIRMED, exact replay and conflicting later FAILED receipt; **expected payment-module test count increases from 113 to 114** if new test runs.
 - **NOT VERIFIED:** source commits `c6f7582`, `cfda58c`, `ac2a678`, `455dd94` have not been checked by the user's Maven run or GitHub CI. The last proven local regression was **113/113** at **2026-11-17 14:49:32 SAST** and predates these changes.
 - **NOT full TC-09-013 acceptance:** no authenticated live issuer inquiry adapter, independently authoritative real compensation effect, wire `0430/00` authorization, audited secret distribution/rotation, genuine process termination/restart reconciliation, or release environment migration. The TCP listener still replies **`0430/91`** for pending/unknown advice. This synthetic fixture model cannot justify a real financial reversal confirmation.
+
+
+## TC-09-013 signed synthetic reversal reconciliation — operator local Maven PASS (2026-11-17 15:01:34 SAST)
+
+- After the signed synthetic observation/reconciliation source changes (commits `c6f7582`, `cfda58c`, `ac2a678`, `455dd94`), the operator supplied the full Maven reactor summary: `payment-integration-service` **114 tests, 0 failures, 0 errors, 0 skipped**; all four reactor projects SUCCESS; **BUILD SUCCESS**.
+- Total elapsed **03:18 min**; completed at `2026-11-17T15:01:34+02:00`.
+- **Evidence classification: OPERATOR-OBSERVED LOCAL PASS.** Summary does not contain checkout HEAD or GitHub Actions run/job ID, so do not claim independently confirmed exact-head CI.
+- The additional regression exercises configured-key HMAC fixture verification, attempt-token/original-transaction correlation, transactionally committing synthetic evidence and reversal statuses, idempotent exact-evidence replay, and conflict rejection. This is **synthetic fixture evidence**, not authoritative issuer settlement or actual funds compensation.
+- **TC-09-013 OPEN/PARTIAL:** no external compensation effect, no authenticated source-of-truth issuer inquiry, genuine process termination/restart reconciliation, successful live `0430/00` path, or release-environment database migration. TCP remains `0430/91` pending safe end-to-end outcome semantics.
