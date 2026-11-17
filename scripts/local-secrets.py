@@ -80,6 +80,38 @@ def assess(key):
     except (urllib.error.URLError, TimeoutError):
         return None
 
+def verify_blocked():
+    """Safely preflight the real policy on a synthetic blocked-country fixture.
+
+    This does not rewrite rule configurations and is not a substitute for the
+    subsequent wire/DB and matching-UUID validation.
+    """
+    values = read_store()
+    if not values:
+        fail("No credential file; bootstrap or adopt an existing registered key first.")
+    body = dict(CHECK)
+    body["terminalCountryCode"] = "NG"
+    request = urllib.request.Request(
+        ENDPOINT, data=json.dumps(body).encode(), method="POST",
+        headers={"X-API-Key": values["API_KEY_PAYMENT_GATEWAY"],
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            if response.status != 200:
+                fail("Blocked scenario policy preflight did not return HTTP 200.")
+            raw = response.read(4097)
+            if len(raw) > 4096:
+                fail("Blocked scenario policy preflight response exceeds limit.")
+            result = json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        fail("Blocked scenario preflight failed: HTTP " + str(exc.code))
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        fail("Blocked scenario preflight failed to produce a valid policy result.")
+    if result != {"policyVersion": "ATM-V1", "verdict": "BLOCKED"}:
+        fail("ATM-V1 did not return BLOCKED for synthetic country NG. "
+             "Check current rule configurations; no transaction was sent.")
+    print("Real ATM-V1 fraud preflight: BLOCKED (synthetic country NG).")
+
 def bootstrap(fresh):
     if FILE.exists():
         fail("Already provisioned; refusing to regenerate credentials. Use 'verify' or 'adopt-system-key'.")
@@ -132,7 +164,7 @@ def verify():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["bootstrap", "verify", "adopt-system-key"])
+    parser.add_argument("action", choices=["bootstrap", "verify", "verify-blocked", "adopt-system-key"])
     parser.add_argument("--fresh-system-key", action="store_true",
                         help="only for EMPTY fraud API-key database; never rotates")
     args = parser.parse_args()
@@ -142,6 +174,8 @@ def main():
         bootstrap(args.fresh_system_key)
     elif args.action == "adopt-system-key":
         adopt()
+    elif args.action == "verify-blocked":
+        verify_blocked()
     else:
         verify()
 
