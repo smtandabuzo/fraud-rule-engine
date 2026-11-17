@@ -475,3 +475,12 @@ The operator provided the completed local Maven reactor summary after the live `
 - Expanded `tc09013ReversalAdviceReturnsUnresolved0430WithoutChangingDurableIntent` to assert generic fake-confirm rejection, wrong-token rejection, atomic UNKNOWN state consistency, no version bump on repeated same-token recovery, and refusal to create a replacement attempt after UNKNOWN. Test count expected to remain **113** because existing test expanded.
 - Source commits `68e2dad`, `4343a47`, `5a53a88`, `e105d71`. **UNVERIFIED**: the last operator-reported 113/113 passing local suite finished 2026-11-17 14:40:58 SAST, before these changes. Require fresh Maven/CI results.
 - **Scope:** this is durable fail-closed uncertainty handling, **not authoritative compensation verification**. Remaining: authenticated source-of-truth synthetic outcome, bounded reconciliation and restart test, migration verification, complete TC-09-013 acceptance and Spec 10.
+
+
+## TC-09-013 guarded UNKNOWN recovery — operator local Maven PASS (2026-11-17 14:49:32 SAST)
+
+- Operator pasted complete Maven reactor result after token-fenced unknown recovery and lifecycle bypass protection commits (`68e2dad`, `4343a47`, `5a53a88`, `e105d71`): `payment-integration-service` **113 tests, 0 failures, 0 errors, 0 skipped**; all four selected reactor projects SUCCESS and reactor **BUILD SUCCESS**.
+- Total elapsed **03:16 min**, completed **2026-11-17T14:49:32+02:00**.
+- **Evidence classification: OPERATOR-OBSERVED LOCAL PASS.** The supplied Maven summary does not identify the exact local checkout SHA or independent GitHub Actions workflow/job; do not claim CI verification or production deployment.
+- The suite includes assertions for atomically persisting reversal UNKNOWN in both payment lifecycle and attempt ledger, duplicate same-token read-only recovery, stale-token rejection and blocking generic CONFIRMED transition after a durable reversal attempt exists. The source is not a genuine crash/restart verification, nor proof of an actual compensation operation.
+- **TC-09-013 OPEN/PARTIAL / REL-P0-04 BLOCKED:** authoritative signed outcome validation, safe CONFIRMED decision, unresolved compensation reconciliation, process termination/restart acceptance and production schema migration remain outstanding. Wire remains `0430/91`.
