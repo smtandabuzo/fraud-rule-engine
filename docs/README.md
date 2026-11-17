@@ -1,12 +1,17 @@
 # Documentation Index — Fraud Rule Engine
 
-**Audience:** Technical assessor, reviewer, maintainer and engineer. **Source of truth:** committed code and CI logs; descriptions of planned infrastructure are not evidence of a deployed production system.
+**Audience:** Technical assessor, reviewer, maintainer and engineer. **Current project entry point:** synthetic ATM payment authorization; the earlier merchant/fraud-engine narrative is preserved in the original README archive. **Source of truth:** committed code and CI logs; descriptions of planned infrastructure are not evidence of a deployed production system.
 
 ## Assessment reading path
 
 | Document | Purpose | Evidence boundary |
 | --- | --- | --- |
-| [Project README](../README.md) | Business context, architecture overview, setup, APIs and CI | Architecture/deployment descriptions require environment-specific verification |
+| [Project README — ATM-focused](../README.md) | Current ATM payment authorization architecture, quick start, one-command smoke testing, verified and pending gates | Spec 09 local approval/operator evidence; **not** production payment readiness |
+| [ATM startup, test and log guide](release/2026-11-17-start-test-and-log-guide.md) | Exact local Compose/host-JVM startup, credential adoption, ISO verification, trace matching, JSON log fields and troubleshooting | Real fraud-service approval locally operator-verified; BLOCKED/unavailable and reversal cases still open |
+| [Spec 09 test catalogue](specs/09-payment-lifecycle-test-cases.md) | TC-09-001–015 accepted/pending scenarios, evidence boundaries | CI vs operator evidence explicitly distinguished |
+| [Spec 09 evidence register](specs/09-payment-lifecycle-test-evidence.md) | CI tested SHAs, live RRN SYN000000904, matched fraud UUID and cleanup | Dedicated script CI result not yet inspected |
+| [Local credential guide](release/2026-11-17-local-atm-credentials.md) | Stable SYSTEM identity, protected local store, no implicit key rotation, one-shot launcher | Local use only; no production secrets vault |
+| [Original README archive (17 Nov 2026)](archive/README-pre-ATM-focus-2026-11-17.md) | Complete pre-ATM-focused README preserved verbatim for historical reference | Includes historical implementation states, not current Spec 09 status |
 | [ADR-006 — Hybrid hosting decision](ADR-006-hybrid-low-cost-hosting.md) | Selected Option C, rejected alternatives, cost/security/availability trade-offs and future implementation gates | Decision recorded; infrastructure not deployed |
 | [System design](DESIGN.md) | Design rationale, components, event schemas and engineering decisions | Consult code and tests for implemented behaviour |
 | [Spec 05 — Transactional Outbox](specs/05-transactional-outbox.md) | Requirements, implementation boundaries and acceptance criteria | Some original checklist items predate recent implementation; use evidence register for current verification |
