@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 usage() {
-  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|verify-blocked|compose-up|start|smoke|run|run-blocked} [RRN] [EXPECTED_CODE]" >&2
+  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|verify-blocked|compose-up|start|smoke|run|run-blocked|run-unavailable} [RRN] [EXPECTED_CODE]" >&2
   exit 2
 }
 command="${1:-}"
@@ -55,6 +55,16 @@ case "$command" in
       org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
       -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmLocalServerMain \
       -Dexec.classpathScope=runtime -B --no-transfer-progress
+    ;;
+  run-unavailable)
+    # Controlled local infrastructure fault: intentionally stops fraud-service.
+    # Requires explicit operator opt-in and automatically restores the service.
+    rrn="${2:-}"
+    [[ "$rrn" =~ ^[A-Z0-9]{12}$ ]] || {
+      echo "Usage: SYNTHETIC_ATM_ALLOW_FRAUD_STOP=YES bash scripts/local-atm.sh run-unavailable <UNUSED_12_CHAR_RRN>" >&2
+      exit 2
+    }
+    exec bash scripts/local-atm-unavailable.sh "$rrn"
     ;;
   run-blocked)
     # A real policy BLOCKED scenario: use a server-owned synthetic country
