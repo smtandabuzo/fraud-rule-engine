@@ -27,6 +27,129 @@ public final class JdbcPaymentReversalAttemptRepository {
     }
 
     /**
+     * Commit verified synthetic fixture evidence and a terminal reversal state
+     * together. The caller cannot forge Verified without a configured HMAC key,
+     * but this is NOT evidence of real issuer posting or physical cash movement.
+     * Exact duplicate evidence is read-only; disagreement is always rejected.
+     */
+    public Attempt reconcile(SyntheticReversalOutcomeEvidence.Verified verified)
+            throws SQLException {
+        Objects.requireNonNull(verified);
+        var observation = verified.observation();
+        UUID paymentId = observation.paymentId();
+        UUID attemptToken = observation.attemptToken();
+        String terminal = observation.outcome().name();
+        try (var c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try {
+                String paymentStatus;
+                try (var lock = c.prepareStatement("""
+                        SELECT reversal_status FROM payment_lifecycle
+                         WHERE payment_id=? AND authorization_status='APPROVED'
+                           AND dispense_status='FAILED' FOR UPDATE
+                        """)) {
+                    lock.setObject(1, paymentId);
+                    try (var rs = lock.executeQuery()) {
+                        if (!rs.next()) throw new ReversalMismatchException();
+                        paymentStatus = rs.getString(1);
+                    }
+                }
+                Attempt before;
+                try (var lock = c.prepareStatement("""
+                        SELECT attempt_token,request_fingerprint,original_de90,status
+                          FROM payment_reversal_attempt
+                         WHERE payment_id=? FOR UPDATE
+                        """)) {
+                    lock.setObject(1, paymentId);
+                    try (var rs = lock.executeQuery()) {
+                        if (!rs.next()) throw new ReversalMismatchException();
+                        before = new Attempt(paymentId, (UUID)rs.getObject(1),
+                                rs.getString(2),rs.getString(3).trim(),rs.getString(4));
+                    }
+                }
+                if (!before.token().equals(attemptToken)
+                        || !before.fingerprint().equals(observation.fingerprint())
+                        || !before.originalDe90().equals(observation.originalDe90()))
+                    throw new ReversalMismatchException();
+                if (terminal.equals(before.status())) {
+                    if (!terminal.equals(paymentStatus)
+                            || !sameEvidence(c, verified))
+                        throw new ReversalMismatchException();
+                    c.commit();
+                    return before;
+                }
+                if (!(before.status().equals("PENDING") || before.status().equals("UNKNOWN"))
+                        || !paymentStatus.equals(before.status()))
+                    throw new ReversalMismatchException();
+                // A single source reference may not certify two payments.
+                try (var insert = c.prepareStatement("""
+                        INSERT INTO payment_reversal_outcome_evidence
+                            (payment_id,attempt_token,source_reference,outcome,
+                             evidence_mac,observed_at)
+                        VALUES (?,?,?,?,?,?)
+                        """)) {
+                    insert.setObject(1,paymentId);
+                    insert.setObject(2,attemptToken);
+                    insert.setString(3,observation.sourceReference());
+                    insert.setString(4,terminal);
+                    insert.setString(5,verified.digest());
+                    insert.setObject(6,java.time.OffsetDateTime.ofInstant(
+                            observation.observedAt(),java.time.ZoneOffset.UTC));
+                    if (insert.executeUpdate()!=1) throw new ReversalMismatchException();
+                }
+                try (var update = c.prepareStatement("""
+                        UPDATE payment_lifecycle
+                           SET reversal_status=?,version=version+1,updated_at=now()
+                         WHERE payment_id=? AND reversal_status=?
+                           AND authorization_status='APPROVED'
+                           AND dispense_status='FAILED'
+                        """)) {
+                    update.setString(1,terminal);
+                    update.setObject(2,paymentId);
+                    update.setString(3,paymentStatus);
+                    if (update.executeUpdate()!=1) throw new ReversalMismatchException();
+                }
+                try (var update = c.prepareStatement("""
+                        UPDATE payment_reversal_attempt
+                           SET status=?,updated_at=now()
+                         WHERE payment_id=? AND attempt_token=? AND status=?
+                        """)) {
+                    update.setString(1,terminal);
+                    update.setObject(2,paymentId);
+                    update.setObject(3,attemptToken);
+                    update.setString(4,before.status());
+                    if (update.executeUpdate()!=1) throw new ReversalMismatchException();
+                }
+                c.commit();
+                return new Attempt(paymentId,attemptToken,before.fingerprint(),
+                        before.originalDe90(),terminal);
+            } catch(SQLException | RuntimeException ex) {
+                c.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    private static boolean sameEvidence(java.sql.Connection c,
+            SyntheticReversalOutcomeEvidence.Verified verified) throws SQLException {
+        var observation=verified.observation();
+        try(var ps=c.prepareStatement("""
+                SELECT 1 FROM payment_reversal_outcome_evidence
+                 WHERE payment_id=? AND attempt_token=? AND source_reference=?
+                   AND outcome=? AND evidence_mac=? AND observed_at=?
+                """)) {
+            ps.setObject(1,observation.paymentId());
+            ps.setObject(2,observation.attemptToken());
+            ps.setString(3,observation.sourceReference());
+            ps.setString(4,observation.outcome().name());
+            ps.setString(5,verified.digest());
+            ps.setObject(6,java.time.OffsetDateTime.ofInstant(
+                    observation.observedAt(),java.time.ZoneOffset.UTC));
+            try(var rs=ps.executeQuery()) { return rs.next(); }
+        }
+    }
+
+    /**
      * Fail-closed synthetic recovery: persist unresolved reversal uncertainty in
      * BOTH tables atomically, guarded by the originally recorded attempt token.
      * Repeated calls with the same token are read-only; a stale/wrong token fails.
