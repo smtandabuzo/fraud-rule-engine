@@ -5,6 +5,17 @@
 - Target module: `payment-integration-service` scaffolded and included in Maven reactor, with no running integration service or database yet.
 - Depends on Tasks 05–08.
 
+## Latest implementation checkpoint — TC-09-013 first recovery slice (2026-11-17)
+
+This latest feature branch contains a **real-service ATM approval and durable simulated dispense/reversal intent test**, but full reversal lifecycle acceptance remains **OPEN/PARTIAL**. The previous 2026-11-13 and 2026-11-15 status entries below are preserved as historical checkpoints, not claims about today's implementation.
+
+- `payment-integration-service` does contain a loopback synthetic `0200/0210` payment listener, authenticated ATM-V1 fraud HTTP client, persistent PostgreSQL lifecycle and safe one-shot runner. The original test stages `APPROVED` authorization before any simulated dispense status is changed.
+- New `SyntheticAtmDispenseRecoverySmokeMain` `stage` persists `dispense: NOT_STARTED→PENDING→FAILED` and `reversal: NOT_REQUIRED→PENDING`; checks the **format-only** synthetic `0420/DE90` original-correlation data. It does **not** send a reversal advice or claim funds compensation.
+- A **separate verifier JVM** reopens payment PostgreSQL and proves the `APPROVED/FAILED/PENDING` record survives the process boundary. It rejects duplicate `beginReversal` calls and confirms no durable state mutation from the rejected duplicate. A separate verifier JVM is **not** proof of an actual ATM listener crash/restart.
+- One command: `bash scripts/local-atm.sh run-dispense-recovery <UNUSED_RRN>`. The existing one-shot owned listener and protected local credentials are reused. [Operational workflow](../release/2026-11-17-start-test-and-log-guide.md#10-tc-09-013--durable-simulated-dispense-failure-and-reversal-intent-recovery-partial).
+- **Not implemented/verified:** authenticated live `0420/0430` durable reversal acceptance, DE90 + trusted original route validation before effects, irreversible/duplicate-compensation fencing, external issuer/ledger semantics, `UNKNOWN` reversal reconciliation, crash-process recovery and payment-owned outbox. These remain the next TC-09-013 gates. No physical cash is handled.
+- **Verification status:** source and regression tests committed; exact-source Java CI and local operator execution pending at this checkpoint. Do not mark TC-09-013 as full PASS from format validation or PENDING intent alone.
+
 ## Core model
 - Payment aggregate: immutable internal payment ID, external request/message identifiers, terminal ID, STAN, RRN, original MTI/DE7, trusted simulated institution context, amount minor units, currency, processing code and version.
 - Separate outcomes:
