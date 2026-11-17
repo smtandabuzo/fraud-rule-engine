@@ -11,6 +11,45 @@
 - Default mode is **fail-closed**: no terminal is trusted unless `SYNTHETIC_ATM_ENABLE_V2_FRAUD=true` and all required settings are supplied. Without live fraud, no approval is possible.
 - This does **not** include actual cash dispense, reversal, approved staging deployment, live customer identities, real issuer, TLS termination or full Spec 06 fraud/Redis failure policy. The endpoint's synthetic terminal-context provenance is currently operator-managed, not protected by a separate provisioning service.
 
+## One-time Docker Compose project separation (existing local database)
+
+On 17 November the owner confirmed:
+- `fraud-rule-engine-payment-demo-db-1` was UP/healthy and published `127.0.0.1:5434`.
+- Its database volume is `fraud-rule-engine_payment-demo-data`.
+- The same container was attached to `fraud-rule-engine_default`, the root fraud-service project's network.
+- The root fraud-service container was exited and root gateway/Kafka/Redis were absent.
+- Trying to start root Compose produced `network fraud-rule-engine_default has active endpoints (fraud-rule-engine-payment-demo-db-1)`.
+
+**Fix in `docker-compose.payment-demo.yml`:** top-level `name: fraud-payment-demo` creates a dedicated network and container names; the `payment-demo-data` named volume explicitly uses `name: fraud-rule-engine_payment-demo-data`. The volume is **not external** so fresh CI runners can create it. This preserves the existing data volume on the operator machine, as long as the existing Docker context and volume are used. No payment schema data migration is required.
+
+After pulling the updated branch, from the repo root:
+
+```bash
+test -n "$SYNTHETIC_PAYMENT_DB_PASSWORD" || { echo "Missing local DB password"; exit 1; }
+docker volume inspect fraud-rule-engine_payment-demo-data --format '{{.Name}}'
+docker compose -f docker-compose.payment-demo.yml config --quiet
+# Controlled downtime for only the isolated payment DB container. DO NOT use down -v.
+docker stop fraud-rule-engine-payment-demo-db-1
+docker rm fraud-rule-engine-payment-demo-db-1
+docker compose -f docker-compose.payment-demo.yml up -d --wait payment-demo-db
+docker compose -f docker-compose.payment-demo.yml ps
+docker network inspect fraud-payment-demo_default --format '{{range .Containers}}{{println .Name}}{{end}}'
+```
+
+The new payment container should be `fraud-payment-demo-payment-demo-db-1` and use the original `fraud-rule-engine_payment-demo-data` volume. Verify `docker inspect fraud-payment-demo-payment-demo-db-1 --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}'`, then run the password-authenticated SQL check in the existing payment runbook. **Never run `docker volume rm`, `docker compose down -v`, `docker system prune --volumes` or delete the original volume.**
+
+Start the **root fraud stack** independently once its required dependencies are present:
+
+```bash
+docker compose -f docker-compose.yml up -d fraud-service api-gateway
+docker compose -f docker-compose.yml ps
+curl -fsS http://127.0.0.1:8080/actuator/health
+```
+
+The root Compose automatically creates its Kafka/Redis/PostgreSQL dependencies; it may take time because Kafka and Schema Registry require healthy services. Root Compose has fixed `10.89.0.0/24` addresses; this is deliberately separate from the new demo network. **Root stack startup has not been executed here.** Do not assume a green gateway until the local operator verifies health.
+
+**Important**: the user must explicitly check `git status` before pulling if there are uncommitted local changes, and use the existing Docker context; switching between Docker engines will hide volumes. If root `up` still fails, share redacted `docker compose ps -a` and `docker compose logs --tail=60 kafka kafka-init fraud-service api-gateway`, not credentials.
+
 ## Prerequisites
 
 1. Start PostgreSQL and initialize `docs/sql/09-payment-lifecycle-postgresql.sql` through the isolated payment-demo Compose fixture. Run the **password-authenticated TCP** database check in `2026-11-20-local-smoke-runbook.md`.
