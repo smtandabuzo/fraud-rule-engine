@@ -28,8 +28,7 @@ public final class SyntheticAtmLocalServerMain {
         ds.setUser(required("SYNTHETIC_PAYMENT_DB_USER"));
         ds.setPassword(required("SYNTHETIC_PAYMENT_DB_PASSWORD"));
         try (var connection = ds.getConnection()) {
-            if (!connection.isValid(3))
-                throw new IllegalStateException("Payment database is unavailable");
+            SyntheticPaymentSchemaReadiness.verify(connection);
         }
 
         boolean configured = "true".equalsIgnoreCase(
