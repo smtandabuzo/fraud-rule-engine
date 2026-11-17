@@ -354,3 +354,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Operator-reported Maven: `payment-integration-service` **113 tests, 0 failures, 0 errors, 0 skips**, selected reactor **BUILD SUCCESS** in **03:16**. This follows the atomic PENDING→UNKNOWN recovery and generic CONFIRMED bypass fencing increment.
 - Classification: **OPERATOR-OBSERVED LOCAL PASS** only. Exact local HEAD SHA and GitHub Java workflow/run/job are not captured in this excerpt.
 - This confirms automated regression status of recovery state consistency, NOT an authoritative source-of-truth reversal outcome or executed synthetic compensation. Existing `0430/91` remains fail-closed and release P0-04 remains **BLOCKED** until outcome authenticity, durable confirmation, restart/reconciliation and schema rollout checks pass.
+
+
+## P0-04 — verified synthetic fixture reversal outcome (unverified increment)
+
+- New signed synthetic fixture observation and one-per-attempt outcome evidence table; reconciler transactionally writes durable outcome and payment lifecycle only after a configured-key HMAC verifier returns a validated observation matching the exact attempt, original request fingerprint and DE90. Conflicts fail closed; exact signed replay is read-only.
+- PostgreSQL test for signature tampering/key mismatch, original attempt mismatch, UNKNOWN→CONFIRMED and conflicting outcomes was added. **NEW SOURCE/TEST NOT YET EXECUTED**; expected payment-module count **114**. Last operator-observed payment suite **113/113** predates this increment.
+- **REL-P0-04 remains BLOCKED** for genuine process crash/restart, trusted real issuer/processor inquiry, proof of once-only external effect, audited secret/key lifecycle and local DB migration. TCP remains `0430/91`. An HMAC fixture does not demonstrate real settlement or physical cash compensation.
