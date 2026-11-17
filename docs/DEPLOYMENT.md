@@ -87,7 +87,7 @@ The independent [Compose workflow](../.github/workflows/payment-demo-smoke.yml) 
 | Payment Java unit/integration | 117/117 operator Maven PASS (17 Nov) | Payment module, not entire full-stack security |
 | Java CI | [#752](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44094738364) code `1a62658` | Verified application code at that revision |
 | ATM fraud policy | [#753](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44134945816) and [#754](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44137562696) | Real threshold rule boundary and fail-closed exception regression |
-| ATM controller security | [#755](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44140445583) | **CI in progress at latest inspection; do not claim PASS** |
+| ATM controller security | [#755](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44140445583) | **CI #755 SUCCESS** — controller auth/role/validation/correlation regression, Java job passed |
 | Compose payment fixture | [#45](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44094738324) | Isolated deterministic payment smoke, not live fraud |
 | Real local ATM ↔ fraud | Operator `SYN000000909` 17 Nov with matching UUID | Actual authenticated ATM V2 flow and PostgreSQL outcome |
 | Live country BLOCKED | Operator `SYN000000905` documented in README | Real fraud policy `BLOCKED` → `0210/05` |
