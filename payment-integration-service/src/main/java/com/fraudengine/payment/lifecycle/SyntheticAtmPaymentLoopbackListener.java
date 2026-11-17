@@ -40,8 +40,8 @@ public final class SyntheticAtmPaymentLoopbackListener {
     private final SyntheticPaymentAuthorizationOrchestrator authorization;
     private final JdbcOriginalPaymentRoutingRepository routes;
     private final TrustedTerminalResolver terminals;
-    private JdbcPaymentReversalAttemptRepository reversalAttempts;
-    private java.util.function.Function<String, SyntheticInstitutionIds> reversalInstitutions;
+    private final JdbcPaymentReversalAttemptRepository reversalAttempts;
+    private final java.util.function.Function<String, SyntheticInstitutionIds> reversalInstitutions;
     private final int readTimeoutMillis;
 
     public SyntheticAtmPaymentLoopbackListener(
@@ -49,19 +49,13 @@ public final class SyntheticAtmPaymentLoopbackListener {
             JdbcOriginalPaymentRoutingRepository routes,
             TrustedTerminalResolver terminals,
             Duration readTimeout) {
-        this.authorization = Objects.requireNonNull(authorization);
-        this.routes = Objects.requireNonNull(routes);
-        this.terminals = Objects.requireNonNull(terminals);
-        if (readTimeout == null || readTimeout.isNegative() || readTimeout.isZero()
-                || readTimeout.toMillis() < 1 || readTimeout.toMillis() > 30_000)
-            throw new IllegalArgumentException("Invalid bounded socket read timeout");
-        this.readTimeoutMillis = (int) readTimeout.toMillis();
+        this(authorization, routes, terminals, readTimeout, null, null);
     }
 
     /**
-     * Reversal-enabled local fixture constructor. Identifiers are obtained from
-     * independent server-side terminal configuration, NEVER from the ISO frame.
-     * The legacy constructor remains inspection-only and cannot register advice.
+     * Reversal-enabled local fixture constructor. Identifiers come from
+     * independently trusted server-side terminal configuration, not ISO fields.
+     * Supplying neither dependency preserves inspection-only legacy behavior.
      */
     public SyntheticAtmPaymentLoopbackListener(
             SyntheticPaymentAuthorizationOrchestrator authorization,
@@ -70,9 +64,17 @@ public final class SyntheticAtmPaymentLoopbackListener {
             Duration readTimeout,
             JdbcPaymentReversalAttemptRepository reversalAttempts,
             java.util.function.Function<String, SyntheticInstitutionIds> reversalInstitutions) {
-        this(authorization, routes, terminals, readTimeout);
-        this.reversalAttempts = Objects.requireNonNull(reversalAttempts);
-        this.reversalInstitutions = Objects.requireNonNull(reversalInstitutions);
+        this.authorization = Objects.requireNonNull(authorization);
+        this.routes = Objects.requireNonNull(routes);
+        this.terminals = Objects.requireNonNull(terminals);
+        if ((reversalAttempts == null) != (reversalInstitutions == null))
+            throw new IllegalArgumentException("Incomplete synthetic reversal configuration");
+        this.reversalAttempts = reversalAttempts;
+        this.reversalInstitutions = reversalInstitutions;
+        if (readTimeout == null || readTimeout.isNegative() || readTimeout.isZero()
+                || readTimeout.toMillis() < 1 || readTimeout.toMillis() > 30_000)
+            throw new IllegalArgumentException("Invalid bounded socket read timeout");
+        this.readTimeoutMillis = (int) readTimeout.toMillis();
     }
 
     /**
