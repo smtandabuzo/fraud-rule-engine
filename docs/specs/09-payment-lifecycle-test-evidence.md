@@ -512,3 +512,13 @@ The operator provided the completed local Maven reactor summary after the live `
 - **Evidence type: OPERATOR-OBSERVED LOCAL PASS**, not independently verified GitHub Actions. The pasted Maven summary does not include the precise tested checkout SHA, CI run/job identifiers or individual test report contents.
 - The new regression tests fixture HMAC verification, payment/attempt correlation, one-transaction synthetic outcome/evidence persistence, identical signed replay and conflicting outcome rejection. A signed synthetic fixture is **not an issuer-authenticated reversal or proof of financial effect**. TCP advice is still acknowledged as unresolved **`0430/91`**.
 - **TC-09-013 OPEN/PARTIAL**: real process termination/restart test, independently established synthetic compensation effect/authoritative inquiry beyond self-signed fixture, live end-to-end reversal acceptance, migration, security and final CI evidence remain outstanding.
+
+
+## TC-09-013 real child JVM termination/restart — source committed, NOT YET VERIFIED
+
+- Added `PaymentReversalJvmCrashProbeMain` (test-only child-JVM runner) and `PaymentReversalJvmRestartIntegrationTest.tc09013ReversalIntentSurvivesForcedProcessDeathAndReconcilesOnce`, following the established Spec 09 authorization crash-probe harness.
+- First child JVM creates a synthetic approved authorization and FAILED dispense, begins reversal, registers a **committed PENDING reversal attempt**, writes a marker, then blocks. Parent confirms the row exists in disposable PostgreSQL, forcibly destroys the first process and verifies process termination.
+- A **second new JVM** reopens the same PostgreSQL and checks original authorization/payment fields and reversal attempt fingerprint, DE90 and token; verifies exact-registration retry cannot create another attempt; marks UNKNOWN; applies independently configured (test-only) HMAC-verified synthetic fixture reconciliation and repeats the same verified evidence idempotently.
+- Parent verifies stable reversal-attempt UUID and fingerprint across process death, CONFIRMED synthetic fixture status, and **exactly one** append-once evidence receipt in PostgreSQL. There is **no real issuer, switch, cash dispenser, ledger or compensation effect**, and this is not a crash occurring while an external effect is in-flight.
+- New sources: `50b2ad8` (child probe), `8d3fbc1` (JVM restart integration test). **NOT YET TESTED.** Expected payment module count **115** if all prior 114 tests and the new test execute. Do not claim PASS until completed Maven output confirms.
+- Local existing payment database migration and full Spec 10 security/readiness checks remain open. TCP continues `0430/91` absent separately sourced authoritative outcome.
