@@ -408,3 +408,14 @@ The operator supplied the completed Maven reactor output after the incorrect pur
 - Test commit `8aa36e0` adds `tc09013ReversalAdviceReturnsUnresolved0430WithoutChangingDurableIntent`: real TCP framing with PostgreSQL/Testcontainers; after approved original and durable dispense FAILED / reversal PENDING, sends the same 0420 twice, expects 0430/91 and no change to the committed pending intent or repeat fraud/issuer calls.
 - **NOT VERIFIED:** CI and local Maven have not yet executed this new test. Expected payment-module count is **113** if all prior 112 execute and the new test runs; exact-head source and test result must be observed.
 - **Not TC-09-013 closure:** the response is deliberately UNKNOWN/91, not a successful 0430 compensation acknowledgement. A durable reversal-attempt ledger, authenticated institution provenance, once-only simulated compensation, failure reconciliation, crash/restart and operational proof remain outstanding. Do not present an unresolved 0430/91 as reversal success.
+
+
+## TC-09-013 local 113-test verification — 17 November 2026 14:13:45 SAST
+
+Operator pasted the local Maven reactor result after the fail-closed reversal ingress and TCP/PostgreSQL regression commits (`044d06f`, `8aa36e0`):
+
+- `payment-integration-service`: **113 tests, 0 failures, 0 errors, 0 skipped**.
+- `fraud-common`, `transaction-service`, `payment-integration-service`: **SUCCESS**; Maven reactor **BUILD SUCCESS**.
+- Elapsed: **02:17 min**; finished `2026-11-17T14:13:45+02:00`.
+- **Classification: OPERATOR OBSERVED LOCAL PASS.** Operator excerpt omitted exact HEAD SHA and a matching GitHub Actions workflow/job ID; the report confirms the Maven summary, not a production deployment or independent CI certification.
+- **Coverage boundary:** the added regression exercises repeated framed `0420` / correlated `0430/91`, confirms committed `reversal=PENDING` is not mutated, and guards against extra synthetic fraud/issuer calls in an isolated integration fixture. The code deliberately does not acknowledge successful reversal. Durable reversal attempt ownership, compensation state/once-only semantics, authoritative reconciliation, genuine process termination/restart, and Spec 10 security remain incomplete. TC-09-013 **PARTIAL**.
