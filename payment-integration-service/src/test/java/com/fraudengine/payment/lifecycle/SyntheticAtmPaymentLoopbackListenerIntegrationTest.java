@@ -271,6 +271,25 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
                     () -> attempts.register(command,alteredDe90,trustedInstitutions));
             assertEquals(stored,attempts.find(command.paymentId()).orElseThrow());
+            // An uncertain downstream outcome must change both durable states
+            // atomically; duplicate recovery is read-only and token-fenced.
+            var wrongToken = java.util.UUID.randomUUID();
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.markUnknown(command.paymentId(),wrongToken));
+            assertEquals(pending,service.find(command.paymentId()).orElseThrow());
+            var unresolved = attempts.markUnknown(command.paymentId(),stored.token());
+            assertEquals("UNKNOWN",unresolved.status());
+            var uncertainPayment = service.find(command.paymentId()).orElseThrow();
+            assertEquals(SyntheticPaymentLifecycle.Reversal.UNKNOWN,uncertainPayment.reversal());
+            assertEquals(pending.version()+1,uncertainPayment.version());
+            assertEquals(unresolved,attempts.markUnknown(command.paymentId(),stored.token()),
+                    "Idempotent same-token recovery must not change state");
+            assertEquals(uncertainPayment,service.find(command.paymentId()).orElseThrow());
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.markUnknown(command.paymentId(),wrongToken));
+            assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    () -> attempts.register(command,advice.fields().get(90),trustedInstitutions),
+                    "Unknown outcome must not reopen a second reversal attempt");
             assertEquals(1,fraudCalls.get());
             assertEquals(1,issuerCalls.get());
         }
