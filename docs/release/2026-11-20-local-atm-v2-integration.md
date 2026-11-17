@@ -18,6 +18,23 @@
 3. Provision a dedicated `SYSTEM` API key through the existing fraud-service API-key administration workflow. Do **not** reuse the merchant UI BFF's risk-management key, commit the key, or use example/local admin passwords outside development.
 4. The current `fraud-service` container has no published host port, while the payment diagnostic process binds to localhost. For a first cross-process test use a **local IDE/host-launched fraud-service** bound to `127.0.0.1` on its configured port, or a temporary operator-controlled loopback-only port mapping. Do not expose it publicly. There is **no turnkey Compose live integration service yet**.
 
+## SYSTEM credential provisioning — existing Compose stack
+
+The root `docker-compose.yml` now passes `API_KEY_PAYMENT_GATEWAY` to the existing `fraud-service`, where `ApiKeyDataSeeder` creates the `payment-gateway` client with role `SYSTEM` **only if that client name does not already exist**.
+
+With the owner's existing local Compose environment (no volume deletion or Keycloak changes), set a fresh, disposable, non-production `API_KEY_PAYMENT_GATEWAY` using a secure local `.env`/secret mechanism, then recreate **only fraud-service** after checking its dependencies are healthy:
+
+```bash
+docker compose -f docker-compose.yml up -d --no-deps --build fraud-service
+docker compose -f docker-compose.yml ps fraud-service api-gateway
+```
+
+**Existing credential caveat:** If `payment-gateway` was already seeded with a different key, the seeder deliberately skips it; changing the environment variable will *not* rotate or overwrite the hash. Use the existing authorized key or follow the application's audited API-key rotation process. Do **not** delete the database, erase API-key rows manually or print the key in logs. A 401 for the new key may indicate a stale persisted key.
+
+From the host, `http://127.0.0.1:8080/api/v2/atm/assessments` is ordinarily reached via the existing gateway (the fraud-service itself is *not* host-published); its own role/security enforcement still applies. Check `docker compose ps api-gateway` and `curl -fsS http://127.0.0.1:8080/actuator/health` first. **Do not start a second Compose engine, remove Keycloak volumes or change the existing merchant frontend.**
+
+A local `SYSTEM` key should reach the V2 controller; an absent key must return 401, and a valid RISK_MANAGER key must return 403. Use sanitized status-only checks and never paste credentials into chat or a committed test file. The CI integration test verifies these cases with isolated disposable credentials.
+
 ## Start the local diagnostic payment server (host JVM)
 
 From a separate terminal, with the proper non-default password matching your initialized payment database:
