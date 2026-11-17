@@ -163,3 +163,22 @@ CREATE TABLE IF NOT EXISTS payment_signed_evidence_v2 (
 );
 -- No UPDATE/DELETE in the application path. Production must deny UPDATE/DELETE
 -- and table ownership to all runtime accounts and audit privileged operations.
+
+
+-- LIFE-09-07: one durable, payment-owned synthetic reversal attempt.
+-- TEST/REVIEW DDL ONLY. No financial effect and no automatic retry following a
+-- process crash. A row records intent, NOT successful issuer compensation.
+-- Unique payment_id prevents concurrent competing reversal initiations.
+CREATE TABLE IF NOT EXISTS payment_reversal_attempt (
+    payment_id UUID PRIMARY KEY REFERENCES payment_lifecycle(payment_id),
+    attempt_token UUID NOT NULL UNIQUE,
+    request_fingerprint CHAR(64) NOT NULL CHECK (request_fingerprint ~ '^[0-9a-f]{64}$'),
+    original_de90 CHAR(42) NOT NULL CHECK (original_de90 ~ '^[0-9]{42}$'),
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING'
+        CHECK (status IN ('PENDING','UNKNOWN','CONFIRMED','FAILED')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+-- There is deliberately no application path that writes CONFIRMED in this
+-- initial slice: only authenticated, authoritative compensation evidence
+-- may authorize a later guarded confirmation transition.
