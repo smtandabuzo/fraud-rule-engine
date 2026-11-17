@@ -41,7 +41,7 @@ This avoids treating real-world financial settlement or physical hardware as obj
 
 **Complete Spec 09 signoff: NO GO** while TC-09-013 and TC-09-014 remain open.
 
-**PR #6 merge/ready-for-review transition: NOT AUTHORIZED** by this automated review. Leave as DRAFT and UNMERGED until the owner expressly requests transition and reviewers agree.
+**PR #6 ready-for-review transition:** expressly requested by the owner on 17 November 2026; transition authorized after a scoped targeted review, with CI/approval tracked independently. **PR merge remains NOT AUTHORIZED**.
 
 ### Remaining explicit signoff steps
 
@@ -50,8 +50,32 @@ This avoids treating real-world financial settlement or physical hardware as obj
 - [ ] Check latest exact branch HEAD, relevant green jobs, diff/branch protection, unreviewed comments and review approvals at the time of decision.
 - [ ] Run owner-controlled final smoke with a fresh synthetic RRN only if required; never delete DB volumes or publish secrets.
 - [ ] Record signoff/decision and immutable source revision.
-- [ ] Do not merge or mark PR ready automatically.
+- [x] Owner explicitly requested moving PR #6 to READY FOR REVIEW, subject to code/check review. This is not merge authorization.
+- [ ] Do not merge automatically.
 
 ## Reference index
 
 [Spec 09 test catalogue](../specs/09-payment-lifecycle-test-cases.md) · [Spec 09 evidence ledger](../specs/09-payment-lifecycle-test-evidence.md) · [Release blockers](2026-11-20-release-blockers.md) · [Portfolio evidence index](2026-11-20-portfolio-evidence-index.md)
+
+
+## 17 November 2026 — focused merge-preparation inspection and accepted limited scope
+
+**Owner direction:** review and accept explicitly documented limitations for the **20 November local synthetic demonstration only**, then move PR #6 from draft to ready for review and seek required approvals. This does **not** mark full Spec 09 closed and is **not** permission to merge.
+
+**Focused source inspection** performed on payment HTTP fraud adapter, terminal fixture provisioning, loopback socket server, payment orchestration, reversal repository and listener, ATM assessment controller, root Compose, API gateway configuration, Java CI and payment fixture workflow. Findings:
+- **No demonstrated release-blocking source defect identified** in these inspected ATM-specific paths. This is a targeted review, not a line-by-line audit of every changed file or a vulnerability scan.
+- `AuthenticatedAtmFraudHttpClient` enforces HTTPS outside loopback, strict ATM-only endpoint, no redirects, bounded connect/request timeouts and opaque correlation logging. Transport uncertainty fails closed via the orchestration path.
+- Loopback server binds explicitly `127.0.0.1`, limits workers/backlog/read timeout, and does not claim TLS/client authentication appropriate for a remote production listener.
+- `SyntheticAtmPaymentLoopbackListener` never acknowledges reversal success on unresolved advice; persists a once-only registered attempt and returns `0430/91`. Reconciliation via signed **synthetic fixture** is not equivalent to independent external compensation.
+- `docker-compose.yml` exposes several dev ports and has default local development passwords (fraud PostgreSQL, Redis, Kafka, Keycloak). **Important environment risk**, not a hardened staging profile. The PR patch for this file changes only the dedicated ATM `API_KEY_PAYMENT_GATEWAY` env entry; the existing dev bindings/default passwords are *inherited from main*, not introduced by PR #6. **Accepted only for isolated developer-run local lab; NOT ACCEPTABLE for shared/untrusted host or AWS staging.** Bind/override or network-isolate the root stack before exposing to other machines; create separate deployment hardening follow-up rather than changing unrelated merchant/general Compose behavior in this PR.
+- Existing `.github/workflows/ci.yml` uses selective branch-push checks; the PR `ready_for_review` event is explicitly configured to run the entire PR diff. It should exercise Java, frontend and Terraform if relevant. Unrelated skipped branch-push jobs do not satisfy the full PR check. The payment Compose smoke is a distinct workflow that passed at an earlier source SHA.
+- No individual reviewer is identified or requested in current PR metadata, and branch-protection read returned **403 (integration lacks admin permission)**; required review count/status checks **cannot be independently certified from this connector**. Verify GitHub PR Checks and branch rules in UI with owner access.
+
+**Explicitly accepted for 20 Nov demo, not Spec 09 closure:**
+- [x] TC-09-013 **partial** synthetic reversal/recovery showcase accepted with unresolved external-authority and full end-to-end outcome requirements tracked in [issue #9](https://github.com/smtandabuzo/fraud-rule-engine/issues/9).
+- [x] TC-09-014 **deferred/open** payment-owned event/metrics/performance acceptance tracked in [issue #10](https://github.com/smtandabuzo/fraud-rule-engine/issues/10).
+- [x] Isolated local Compose credential/port limitations acknowledged for developer-only demo; no staging promotion without network/secret hardening.
+- [ ] PR-level `ready_for_review` CI must finish green on the reviewed head; individual approvals obtained per branch rules.
+- [ ] Separate **explicit owner authorization** still required before any merge.
+
+**Decision:** proceed to request human review; do not claim reviewer approval, CI completion or PR merge.
