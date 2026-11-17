@@ -99,3 +99,11 @@ Do not merge PR #6, mutate existing local database/Redis or rotate secrets autom
 - GitHub [Build, Test & Coverage #754](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44137562696) run ID `44137562696`, application commit `61447ad8cba29cf76b6717cd46828dac027ee345`: **Build, Test & Coverage SUCCESS**, **Detect changed areas SUCCESS**; Terraform and frontend selectively **SKIPPED**, not counted as passed.
 - Confirms CI regression of ATM-only `AtmRuleAssessmentServiceTest.atmRuleExecutionFailureReturnsUnavailableWithoutLeakingDependencyDetails`. Operator separately reported local **6/6 PASS** at `2026-11-17T19:30:39+02:00`. The scope is narrow: an ATM policy exception returns `ATM-V1/UNAVAILABLE` and omits a synthetic exception marker from the response.
 - **FDR ATM policy exception gate: PASS (local + Java CI).** No general `FraudRuleEngine` or `FraudEvaluationService` refactor was made. Outstanding distinct items: controller-level auth/validation/logging tests and optional live high-value ATM ISO demonstration.
+
+
+## 17 November — dedicated ATM V2 controller security regression added (CI PENDING)
+
+- Commit `352469ca`: new `fraud-service/src/test/java/com/fraudengine/authorization/AtmRuleAssessmentControllerTest.java` with **six WebMvc/MockMvc tests** using mocked ATM policy and synthetic API keys. No changes to runtime classes, `FraudRuleEngine`, `FraudEvaluationService` or merchant service.
+- Test scenarios: no/invalid key -> 401 and no policy call; valid `RISK_MANAGER` key -> 403; SYSTEM key -> only ATM-V1 decision; malformed JSON/zero amount/invalid country -> 400 and no policy call; malformed correlation marker never logged alongside synthetic account/customer IDs; valid UUID remains in audit log for cross-service correlation.
+- This validates the **controller/security filter boundary** via `@WebMvcTest`, not live API keys, database persistence or an independently running container. Existing live SYSTEM HTTP 200 and matching cross-service UUID remains separate operator evidence.
+- **New test file not yet executed** when committed; do not claim six controller tests PASSED until matching Maven/CI evidence. Run targeted `AtmRuleAssessmentControllerTest` plus `AtmRuleAssessmentServiceTest` before broader verification. Potential MockMvc context or Mockito compatibility should be addressed only if failures appear.
