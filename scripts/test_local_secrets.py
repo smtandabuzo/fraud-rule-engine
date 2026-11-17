@@ -70,6 +70,33 @@ class LocalSecretTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 mod.verify()
 
+    def test_blocked_preflight_requires_actual_policy_verdict(self):
+        import io
+        import json
+        self.target.parent.mkdir(mode=0o700)
+        mod.write_store({"API_KEY_PAYMENT_GATEWAY":"working","SYNTHETIC_PAYMENT_DB_PASSWORD":"db"})
+
+        class Response:
+            status = 200
+            def __init__(self, verdict):
+                self.payload = json.dumps({"policyVersion":"ATM-V1","verdict":verdict}).encode()
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, _limit): return self.payload
+
+        seen = []
+        def urlopen(request, timeout=0):
+            seen.append((json.loads(request.data), request.get_header("X-api-key")))
+            return Response("BLOCKED")
+
+        with patch.object(mod.urllib.request, "urlopen", side_effect=urlopen):
+            mod.verify_blocked()
+        self.assertEqual("NG", seen[0][0]["terminalCountryCode"])
+        self.assertEqual("working", seen[0][1])
+        with patch.object(mod.urllib.request, "urlopen", return_value=Response("APPROVED")):
+            with self.assertRaises(SystemExit):
+                mod.verify_blocked()
+
     def test_rejects_overpermissive_file(self):
         self.target.parent.mkdir(mode=0o700)
         mod.write_store({"API_KEY_PAYMENT_GATEWAY":"safe","SYNTHETIC_PAYMENT_DB_PASSWORD":"db"})
