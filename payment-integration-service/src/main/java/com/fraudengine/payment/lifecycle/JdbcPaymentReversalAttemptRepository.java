@@ -1,6 +1,7 @@
 package com.fraudengine.payment.lifecycle;
 
 import javax.sql.DataSource;
+import com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory.SyntheticInstitutionIds;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.UUID;
@@ -29,13 +30,17 @@ public final class JdbcPaymentReversalAttemptRepository {
      * A replay may read the same attempt; it can never create a second one.
      * All comparisons are against the committed original payment snapshot.
      */
-    public Registration register(SyntheticPaymentCommand command, String de90)
+    public Registration register(SyntheticPaymentCommand command, String de90,
+                                 SyntheticInstitutionIds trustedInstitutions)
             throws SQLException {
         Objects.requireNonNull(command);
+        Objects.requireNonNull(trustedInstitutions);
         if (de90 == null || !de90.matches("[0-9]{42}")
                 || !de90.startsWith("0200")
                 || !de90.substring(4, 10).equals("%06d".formatted(command.stan()))
-                || !de90.substring(10, 20).equals(command.de7()))
+                || !de90.substring(10, 20).equals(command.de7())
+                || !de90.substring(20, 31).equals(trustedInstitutions.acquiringId())
+                || !de90.substring(31, 42).equals(trustedInstitutions.forwardingId()))
             throw new ReversalMismatchException();
         try (var connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
