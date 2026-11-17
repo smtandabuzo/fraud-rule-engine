@@ -492,3 +492,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - The latest application code from commit `1a62658` was also covered by the previously confirmed `Build, Test & Coverage` job SUCCESS in [CI run #752](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44094738364); all following branch commits reviewed through `0229c87` changed only release documentation. No claim of literal CI against subsequent documentation-only head.
 - **Synthetic acceptance summary:** 117/117 local payment tests operator PASS; GitHub Java CI PASS; containerized Compose smoke PASS; persistent DB schema/constraints operator PASS; live local fraud-service ATM V2 authorization, cross-service UUID and shutdown operator PASS. Real issuer compensation/physical dispense, external outcome authenticity and whole-system security certification remain OUT OF SCOPE.
 - **Promotion decision:** TECHNICAL DEMO GATES PASSED within agreed synthetic scope; final PR review, human GO/NO-GO approval, exact release commit identification, rollback notes and any policy checks still pending. PR #6 remains draft unless explicitly transitioned.
+
+
+## Fraud Detection Readiness Audit resumed — 17 November 2026 evening
+
+- Source audit committed in `docs/release/2026-11-17-fraud-detection-readiness-audit.md` (`1f8cf96`): nine implemented general fraud rules with named unit tests, weighted general decisions versus narrow ATM-V1 any-trigger blocks, proposal/maker-checker controls, Redis-neutral degradation and targeted Spec 10 fraud-service logging risks.
+- Focused ATM policy boundary test added in `AtmRuleAssessmentServiceTest` (`df9d2d9`), exercising **real** amount/time/country rule instances with a mocked config provider and checking 100.00 ZAR approval / 100.01 ZAR block. This is **PENDING Maven/CI verification**, not live end-to-end high-value evidence; no new payment or reversal code changed.
+- Highest priority after confirmation: targeted fraud-service logging security negatives, current rule-configuration and role evidence; consolidate release docs; avoid expanding payment scope.
