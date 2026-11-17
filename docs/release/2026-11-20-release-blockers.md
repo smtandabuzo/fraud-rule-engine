@@ -299,3 +299,14 @@ mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedI
 - Commit `8aa36e0`: new TCP/PostgreSQL integration regression, two repeated reversal-advice requests while durable `reversal=PENDING`, checks `0430/91` and no fraudulent or issuer side effects.
 - **CI PENDING** for new code. Previous owner-local regression **112/112** predates this increment. Expected payment test count **113**, conditional on execution.
 - P0-04 remains **BLOCKED**: this deliberately cannot return successful reversal confirmation. Next safe increment is DB-owned atomic reversal-attempt/compensation state with authenticated original route and once-only semantics under concurrency and restart. Then test success/failure/UNKNOWN, not before.
+
+
+## TC-09-013 local 113-test verification — 17 November 2026 14:13:45 SAST
+
+Operator pasted the local Maven reactor result after the fail-closed reversal ingress and TCP/PostgreSQL regression commits (`044d06f`, `8aa36e0`):
+
+- `payment-integration-service`: **113 tests, 0 failures, 0 errors, 0 skipped**.
+- `fraud-common`, `transaction-service`, `payment-integration-service`: **SUCCESS**; Maven reactor **BUILD SUCCESS**.
+- Elapsed: **02:17 min**; finished `2026-11-17T14:13:45+02:00`.
+- **Classification: OPERATOR OBSERVED LOCAL PASS.** Operator excerpt omitted exact HEAD SHA and a matching GitHub Actions workflow/job ID; the report confirms the Maven summary, not a production deployment or independent CI certification.
+- **Coverage boundary:** the added regression exercises repeated framed `0420` / correlated `0430/91`, confirms committed `reversal=PENDING` is not mutated, and guards against extra synthetic fraud/issuer calls in an isolated integration fixture. The code deliberately does not acknowledge successful reversal. Durable reversal attempt ownership, compensation state/once-only semantics, authoritative reconciliation, genuine process termination/restart, and Spec 10 security remain incomplete. TC-09-013 **PARTIAL**.
