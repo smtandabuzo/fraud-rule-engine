@@ -352,3 +352,28 @@ Finished at: 2026-11-17T12:31:41+02:00
 
 - [Local credential bootstrap checks #44068078268](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44068078268) completed **SUCCESS** on commit `9a9e8699b58e1129c838ab35c70302830571456e`. This verifies the lightweight Bash/script check as configured, not a successful Java compiler run or live synthetic dispense/reversal execution.
 - **Still required:** compile and test the new `SyntheticAtmDispenseRecoverySmokeMain` against the Java reactor, run the local `run-dispense-recovery` integration flow, capture all three distinct summaries and post-run loopback cleanup. Even if those pass, full TC-09-013 remains partial until actual synthetic reversal advice, response, durable effects and recovery are implemented and verified.
+
+
+## TC-09-013 first slice — operator 2026-11-17 13:25 SAST
+
+**OPERATOR OBSERVED PASS FOR FIRST DURABLE DISPENSE/REVERSAL-INTENT SLICE, NOT FULL TC-09-013 ACCEPTANCE.** Operator pasted local terminal output from `git pull --ff-only`, Java 25/Maven build, and `bash scripts/local-atm.sh run-dispense-recovery SYN000000908`.
+
+- Checkout advanced `7c5b850..0a3d759`. Local Maven reactor `mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress` **BUILD SUCCESS** at 2026-11-17 13:25:19 SAST; payment module **21 source files compiled and 24 test source files compiled**, but **unit tests were SKIPPED** (`-DskipTests`). The JDK `sun.misc.Unsafe` warnings are nonfatal deprecations.
+- Runner reported authenticated SYSTEM HTTP `200`, owned ATM listener ready, private log `.local/atm-runtime.yLHtAewh.log`, and original RRN `SYN000000908`:
+  ```text
+  mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00 sourceFraudVerification=REQUIRES_SERVICE_TRACE
+  BUILD SUCCESS (2026-11-17T13:25:54+02:00)
+  ```
+- Stage verifier observed durable failed simulated dispense and reversal intent, validating format-only `0420/DE90`:
+  ```text
+  mode=DISPENSE_REVERSAL_STAGE authorization=APPROVED dispense=FAILED reversal=PENDING de90Correlation=VALID reversalAdvice=FORMAT_ONLY financialEffect=NONE
+  BUILD SUCCESS (2026-11-17T13:25:55+02:00)
+  ```
+- Separate Java verifier JVM reopened PostgreSQL and reported persisted unresolved reversal intent, unchanged source state and duplicate reversal-intent rejection:
+  ```text
+  mode=DISPENSE_REVERSAL_RESTART_READ authorization=APPROVED dispense=FAILED reversal=PENDING originalStateUnchanged=true duplicateReversalRejected=true de90Correlation=VALID reversalAdvice=NOT_SENT compensation=NOT_EXECUTED
+  BUILD SUCCESS (2026-11-17T13:25:56+02:00)
+  ```
+- The operator showed port `19090` **empty before** the run; the pasted output did not include a separate **post-run** `ss -ltnp` check or fraud-service UUID comparison. The `Completed` runner line indicates the script reached its end, but no independent post-run listener diagnostic was supplied. No separate Java unit test/CI outcome for this source was verified. User's untracked `.venv/`, `node_modules/`, `package.json` and `package-lock.json` were visible in `git status`; they were **not committed by this work**.
+- **Scoped conclusion:** real-fraud-service-original ISO `0210/00`, durable `APPROVED`, simulated dispense `FAILED`, durable reversal `PENDING`, correct **format-only** DE90, separate-JVM read-back and duplicate domain-transition rejection observed PASS. **No reversal advice was transmitted; no `0430` was processed; no financial compensation or physical cash dispense occurred.** A separate JVM verifier is not proof of crash-restart recovery of the payment listener.
+- Full TC-09-013 remains **OPEN/PARTIAL**: implement authenticated `0420/0430` live business path, trusted persisted routing/DE90 correlation, durable once-only compensation/duplicate fencing, controlled failures/reconciliation and genuine process crash/restart acceptance.
