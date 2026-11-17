@@ -66,3 +66,12 @@
 Do not merge PR #6, mutate existing local database/Redis or rotate secrets automatically. Execute new live scenarios only with operator-controlled synthetic fixtures and fresh RRNs. Keep status OPEN until matching tests/commands, SHA, logs and evidence are captured.
 
 **Next implementation recommendation:** write a focused ATM high-value threshold test (real `AmountThresholdRule` with Spring config; no mocks), plus a negative fraud-engine sentinel logging test; then run the affected Maven module and CI. If the source review uncovers test equivalents, reuse them rather than duplicating.
+
+
+## 17 November — focused real ATM amount-threshold test added (verification PENDING)
+
+- Commit `df9d2d9` updates `AtmRuleAssessmentServiceTest` with `atmRealAmountRuleBlocksAboveConfiguredThresholdButNotAtThreshold`.
+- The test constructs **actual** `AmountThresholdRule`, `TimeOfDayRule` and `CountryBlocklistRule` objects, uses a mocked **configuration service only**, and runs the real `AtmRuleAssessmentService` selection/policy path. Configured amount threshold is `100.00 ZAR`, different from the constructor default. No mock rule outcomes.
+- Expected synthetic scenarios: `10_000` minor units (= R100.00) **APPROVED**, `10_001` minor units (= R100.01) **BLOCKED**, `5_000_001` minor units (= R50,000.01) **BLOCKED**. Synthetic ZA country and SAST daytime ensure other ATM rules clear.
+- **Not a live HTTP/ISO/PostgreSQL test.** The original smoke harness fixes the amount at 10_000 minor units; a true fresh-RRN high-value live run still needs controlled scenario configuration or a narrowly scoped harness extension. Do not claim FDR-P0-02 live PASS based solely on this unit test.
+- **NOT YET TESTED** on GitHub Actions or operator Maven. Run the focused fraud module test then capture exact commit and CI evidence; review any Mockito strictness or Java compilation failures before marking PASS.
