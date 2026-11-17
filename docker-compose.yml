@@ -234,6 +234,8 @@ services:
       DB_USER: ${DB_USER:-frauduser}
       DB_PASSWORD: ${DB_PASSWORD:-fraudpass}
       API_KEY_RISK_MANAGEMENT: ${API_KEY_RISK_MANAGEMENT:-}
+      # Dedicated SYSTEM key for opt-in ATM V2 fraud assessment; no merchant BFF reuse.
+      API_KEY_PAYMENT_GATEWAY: ${API_KEY_PAYMENT_GATEWAY:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9094
       KAFKA_SASL_USERNAME: fraud-service
       KAFKA_SASL_PASSWORD: ${KAFKA_FRAUD_SERVICE_PASSWORD:-fraud-service-secret}
