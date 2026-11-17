@@ -133,3 +133,17 @@ These logs demonstrate that the **updated** payment-side HTTP correlation code e
 - Next `bash scripts/local-atm.sh verify` failed immediately: `: invalid option name line 4: set: pipefail`. This is consistent with a carriage-return character on the Bash `set -euo pipefail` line in the owner's working tree; repository GitHub text appeared LF, so checkout/editor line-ending transformation is the leading cause, **not yet independently inspected on the host**.
 - Added `.gitattributes` enforcing LF line endings for `*.sh` and `*.py` (commit `6538ae2`) and a CI LF guard in the dedicated credential workflow (commit `b824331`). Recommended targeted local normalization: `sed -i 's/\\r$//' scripts/local-atm.sh`, then `bash -n scripts/local-atm.sh` and `bash scripts/local-atm.sh verify`. Do not regenerate secrets or run bootstrap again.
 - **TC-09-015 still OPEN** for verified check + running automated smoke. No code or CI success is implied solely by these changes.
+
+
+## TC-09-015 local stored-key verification passed — 17 November 2026
+
+After resolving the Bash line-ending issue locally, the owner executed:
+
+```text
+bash scripts/local-atm.sh verify
+SYSTEM credential accepted by live ATM V2 endpoint: HTTP 200.
+```
+
+**OPERATOR OBSERVED PASS for local stored-credential verification:** `.local/atm-secrets.env` was previously provisioned with a 0600 file; the script successfully loaded the stored SYSTEM key and the real ATM V2 endpoint accepted it over the local gateway. No credential values were displayed or committed.
+
+**Still OPEN for TC-09-015 full acceptance:** `bash scripts/local-atm.sh run SYN000000904 00` has not yet been operator executed and reported, so successful owned JVM startup, separate-process ISO 0200/0210, PostgreSQL decision and process cleanup via the wrapper remain unverified. TC-09-009 source-to-destination fraud trace matching remains OPEN independently. Existing port 19090 listener must be stopped before the one-shot run.
