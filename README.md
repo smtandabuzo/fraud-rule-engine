@@ -126,7 +126,7 @@ The final `REQUIRES_SERVICE_TRACE` field is a deliberate reminder: **the smoke v
 
 For deliberate same-identity replay or listener restart experiments, run `bash scripts/local-atm.sh start` in one terminal and `bash scripts/local-atm.sh smoke <RRN> <EXPECTED_CODE>` in another. Do not use a previously processed RRN to test a *different* decision: the persisted result can be replayed.
 
-### Real fraud-blocked test — TC-09-010 (pending operator acceptance)
+### Real fraud-blocked test — TC-09-010 (operator-verified PASS)
 
 After updating the branch, with the live fraud-service/gateway and demo PostgreSQL running and the previous ATM listener stopped:
 
@@ -138,7 +138,7 @@ bash scripts/local-atm.sh verify-blocked
 bash scripts/local-atm.sh run-blocked SYN000000905
 ```
 
-This uses the configured **ATM-V1 COUNTRY_BLOCKLIST** rule, not a mock verdict or a database-rule modification. The preflight requires the real controller to return `BLOCKED` before launching a fresh ISO `0200` transaction. Expected: ISO `0210/05`, durable `DECLINED`, issuer result `NONE` and matching `BLOCKED` UUID in payment and fraud-service logs. **Not yet operator-verified**; a null issuer result is not independently sufficient to prove the issuer method was never invoked. See the [detailed TC-09-010 runbook](docs/release/2026-11-17-start-test-and-log-guide.md#7-tc-09-010--authenticated-real-policy-blocked-test).
+This uses the configured **ATM-V1 COUNTRY_BLOCKLIST** rule, not a mock verdict or a database-rule modification. The preflight requires the real controller to return `BLOCKED` before launching a fresh ISO `0200` transaction. Expected: ISO `0210/05`, durable `DECLINED`, issuer result `NONE` and matching `BLOCKED` UUID in payment and fraud-service logs. **Operator-verified PASS on 17 November 2026:** RRN `SYN000000905` returned `0210/05`, durable `DECLINED` and issuer result `NONE`; identical `BLOCKED` UUID appeared in payment runtime and real fraud-service, and port 19090 was free after cleanup. An independent live issuer-call count has not been measured. See the [detailed TC-09-010 runbook](docs/release/2026-11-17-start-test-and-log-guide.md#7-tc-09-010--authenticated-real-policy-blocked-test).
 
 ### Controlled fraud-service unavailability — TC-09-011 (pending acceptance)
 
@@ -185,8 +185,8 @@ Important JSON fields: `@timestamp` is UTC (`Z`; South Africa is UTC+02:00); `co
 | TC-09-007/008 — replay / reported JVM-restart replay | **Operator-observed/reported**, with downstream invocation counts and some restart evidence still limited. |
 | TC-09-009 — payment ↔ actual fraud-service correlation UUID | **CI verified for header transport; operator-observed passing** for matched real-service UUID. |
 | TC-09-015 — shared local credentials, automated smoke and owned JVM cleanup | **Operator-observed passing**. Dedicated credential-script CI result is not asserted here. |
-| TC-09-010 — actual fraud BLOCKED → `0210/05`, durable decline, no issuer call | **Open** for actual running service. |
-| TC-09-011 — controlled fraud unavailability → `0210/91`, durable unknown | **Open** for controlled outage; earlier HTTP 401 diagnostics do not establish this gate. |
+| TC-09-010 — actual fraud BLOCKED → `0210/05`, durable decline | **Operator-observed PASS** (real fraud-service correlation, DB, cleanup); independent live issuer-call counter outstanding. |
+| TC-09-011 — controlled fraud unavailability → `0210/91`, durable unknown | **Operator-observed PASS** (controlled outage, restored service HTTP 200, JVM cleanup); raw runtime excerpt and live issuer-call counter not independently captured. |
 | TC-09-012–014 — conflicting identities, durable reversal/dispense recovery, outbox/latency | **Open or partial**; no production-readiness claim. |
 
 Test identifiers, exact evidence and limitations are tracked in [Spec 09 Test Cases](docs/specs/09-payment-lifecycle-test-cases.md) and [Spec 09 Test Evidence](docs/specs/09-payment-lifecycle-test-evidence.md). An ISO `00` response alone does **not** prove the actual fraud-service was called.
@@ -222,6 +222,6 @@ See [Java selective CI](.github/workflows/ci.yml) and [isolated credential-scrip
 
 ## Roadmap and constraints
 
-The next scenario is **TC-09-010**: configure an *actual ATM-eligible blocking rule*, use a fresh synthetic RRN, and verify real fraud-service `BLOCKED` → ISO `0210/05` → durable `DECLINED` without issuer invocation. Following gates include controlled dependency unavailability, conflict/idempotency, durable reversal/dispense recovery, reconciliation and observability/load validation.
+**TC-09-010** real-rule fraud blocking and **TC-09-011** controlled dependency unavailability have operator-verified local outcomes. The next open scenario is **TC-09-012** conflicting payment identity/idempotency, followed by durable reversal/dispense recovery and reconciliation/observability/load validation. Independent live issuer-invocation counting and other listed evidence limits remain.
 
 Production hardening would additionally require independently verified issuer/ledger integration, secure identity provisioning and rotation, private-network TLS/mTLS, trace continuity, operational controls, service deployment and realistic availability/recovery evidence. **Do not equate the current local demonstration with real ATM cash withdrawal or banking certification.**
