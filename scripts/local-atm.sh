@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 usage() {
-  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|verify-blocked|compose-up|start|smoke|run|run-blocked|run-unavailable} [RRN] [EXPECTED_CODE]" >&2
+  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|verify-blocked|compose-up|start|smoke|run|run-blocked|run-unavailable|run-conflict} [RRN] [EXPECTED_CODE]" >&2
   exit 2
 }
 command="${1:-}"
@@ -66,6 +66,16 @@ case "$command" in
     }
     exec bash scripts/local-atm-unavailable.sh "$rrn"
     ;;
+  run-conflict)
+    # Original 0200 approval, then a conflicting same-identity/different-amount
+    # ISO request, verified against unchanged durable PostgreSQL state.
+    rrn="${2:-}"
+    [[ "$rrn" =~ ^[A-Z0-9]{12}$ ]] || {
+      echo "Usage: bash scripts/local-atm.sh run-conflict <UNUSED_12_CHAR_RRN>" >&2
+      exit 2
+    }
+    exec bash scripts/local-atm.sh run "$rrn" CONFLICT
+    ;;
   run-blocked)
     # A real policy BLOCKED scenario: use a server-owned synthetic country
     # fixture known to the normal seed blocklist. Never change database rules.
@@ -85,7 +95,7 @@ case "$command" in
     rrn="${2:-}"
     expected="${3:-00}"
     [[ "$rrn" =~ ^[A-Z0-9]{12}$ ]] || { echo "Usage: bash scripts/local-atm.sh run <UNUSED_12_CHAR_RRN> [00|05|51|91]" >&2; exit 2; }
-    [[ "$expected" =~ ^(00|05|51|91)$ ]] || { echo "Invalid expected ISO code" >&2; exit 2; }
+    [[ "$expected" =~ ^(00|05|51|91|CONFLICT)$ ]] || { echo "Invalid expected ISO code/scenario" >&2; exit 2; }
     python3 scripts/local-secrets.py verify
     if ss -ltn "( sport = :$SYNTHETIC_ATM_LOCAL_PORT )" | grep -q LISTEN; then
       echo "Port $SYNTHETIC_ATM_LOCAL_PORT already occupied: refusing to interfere with existing listener." >&2
@@ -125,8 +135,19 @@ case "$command" in
       echo "ATM listener did not bind within bounded startup checks; inspect private log." >&2
       exit 1
     fi
-    echo "Synthetic ATM listener ready; submitting new RRN=$rrn expected=$expected"
-    bash scripts/local-atm.sh smoke "$rrn" "$expected"
+    if [[ "$expected" == CONFLICT ]]; then
+      echo "Synthetic ATM listener ready; submitting original approval RRN=$rrn"
+      bash scripts/local-atm.sh smoke "$rrn" 00
+      echo "Submitting conflicting same-identity ATM request and verifying original durable record"
+      export SYNTHETIC_ATM_LIVE_RRN="$rrn"
+      mvn -pl payment-integration-service \
+        org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
+        -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmConflictSmokeMain \
+        -Dexec.classpathScope=runtime -B --no-transfer-progress
+    else
+      echo "Synthetic ATM listener ready; submitting new RRN=$rrn expected=$expected"
+      bash scripts/local-atm.sh smoke "$rrn" "$expected"
+    fi
     echo "Completed. Inspect private runtime log for request/decision correlation; fraud-service logs must show the matching UUID."
     ;;
   smoke)
