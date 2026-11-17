@@ -437,3 +437,11 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Operator queried `information_schema.columns`: `payment_reversal_attempt` has **7 expected columns** and `payment_reversal_outcome_evidence` has **7 expected columns**, all reported `is_nullable=NO`. No schema mutation was performed by the aborted migration; exact time/method of prior table creation is unknown.
 - **Evidence classification: OPERATOR-OBSERVED DB TABLE/COLUMN CHECK PASS.** This supersedes the earlier `t|f|f|t` discovery but does **not** verify primary/foreign/unique/check constraints, privilege configuration, table data correctness, live payment JVM startup or TCP behavior.
 - **Next:** read-only `pg_constraint` inventory for both reversal tables; then local owned JVM startup and fresh-RRN ATM smoke, with clean shutdown and matching DB outcome. Do **not** rerun the two-table migration against the now-present schema.
+
+
+## 17 November — follow-up acceptance checklist prepared, external observations pending
+
+- Latest operator evidence: `payment_demo` four-table presence `t|t|t|t`; seven expected NOT NULL columns in each reversal table. No verified `pg_constraint` definition report or new live smoke output yet.
+- Added read-only `pg_constraint` inventory and explicit observed runtime smoke/port cleanup procedure to `docs/release/2026-11-20-local-smoke-runbook.md`. This is a runbook-only update, not payment logic.
+- At commit `eb8b31c`, GitHub's commit-associated PR workflow query surfaced a successful `Local credential bootstrap checks` workflow; this does **NOT** establish exact-head Java/payment integration CI passing. The draft PR #6 was still OPEN when inspected.
+- Remaining gates: compare actual primary/foreign/unique/check constraint definitions; run live one-shot 0200/0210 with a fresh synthetic RRN, verify PostgreSQL outcome and that port 19090 is released; capture a matching exact-head Java CI run; retain the synthetic-only scope and unresolved `0430/91` limitation.
