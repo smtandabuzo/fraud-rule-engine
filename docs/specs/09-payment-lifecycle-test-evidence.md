@@ -263,3 +263,35 @@ This exactly matches the **same request and BLOCKED UUID** already observed in t
 - [GitHub Actions local credential bootstrap checks run #44062422356](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44062422356), commit `07e1b81e16973e37a3fd9fa53201b73e3cd90c35`, **completed SUCCESS**; job `Credential scripts lint and unit tests` / ID `133967424328` **SUCCESS**.
 - Independently inspected job steps: checkout PASS, `Syntax-check local shell and Python` PASS (includes `bash -n scripts/local-atm-unavailable.sh` and LF guard), and `Verify credential bootstrap failure and permissions logic` PASS. This is a dedicated lightweight script check, not a Java reactor verification.
 - **Boundary:** passing CI validates syntax and the existing isolated credential-script tests only. It **does not simulate Docker container failure**, demonstrate that stopped fraud-service returns actual ISO `91`, prove durable `UNKNOWN`, or confirm cleanup/recovery on the operator's machine. **TC-09-011 remains OPEN for live local operator verification.**
+
+
+## TC-09-011 operator controlled outage and recovery — 17 November 2026
+
+**OPERATOR OBSERVED PASS; retains independent-evidence limitations.** After running the documented `run-unavailable` flow (using a fresh synthetic RRN as instructed), the operator pasted the final output from the runner:
+
+```text
+ISO 91 and durable UNKNOWN confirmed by independent payment smoke verifier; issuer code must be NONE.
+Fraud-service restoration and authenticated recovery check will run in cleanup.
+Restoring existing fraud-service container (no rebuild, no volume changes)...
+[+] Running 6/6
+Container fraud-rule-engine-kafka-1            Healthy
+Container fraud-rule-engine-kafka-init-1       Exited
+Container fraud-rule-engine-postgres-1         Healthy
+Container fraud-rule-engine-redis-1            Healthy
+Container fraud-rule-engine-schema-registry-1  Healthy
+Container fraud-rule-engine-fraud-service-1    Started
+Recovery verified: authenticated fraud-service ATM V2 endpoint HTTP 200.
+```
+
+The operator independently ran:
+
+```text
+bash scripts/local-atm.sh verify
+ss -ltnp 'sport = :19090'
+SYSTEM credential accepted by live ATM V2 endpoint: HTTP 200.
+State  Recv-Q  Send-Q  Local Address:Port  Peer Address:Port  Process
+```
+
+**Supported conclusions:** the dedicated fault-injection runner advanced through its fail-closed ISO `91` / durable `UNKNOWN` payment smoke verification and cleanup; it restarted only fraud-service via Compose; core dependencies were reported healthy; both the runner and subsequent separate verify command reported a real authenticated HTTP `200`; no post-run ATM listener remained on port `19090`. This verifies the operator-local controlled service-outage/recovery workflow and its desired fail-closed outcome; unlike earlier credential `401` incidents, the runner intentionally stops fraud-service before sending ISO.
+
+**Evidence limits:** the pasted excerpt begins after the initial `mode=SEPARATE_ATM_RUNTIME response=91 persistedAuthorization=UNKNOWN persistedIssuerCode=NONE` summary; that exact line, the private JVM `atmFraudAssessment=UNAVAILABLE` request log and a direct original-container stop-state diagnostic were not supplied independently. Those assertions are supported through the runner's control flow and its success messages, **not independently captured logs**. The operator did not provide the actual RRN from the command invocation in this message, so do not assert which RRN was executed based only on earlier suggested `SYN000000906`. Independent live issuer-invocation counting remains unavailable. CI #44062422356 validated script syntax and isolated tests but not a Docker outage. No funds, issuer integration or cash dispense involved.
