@@ -513,3 +513,11 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Independently confirmed GitHub [CI #754](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44137562696), run ID `44137562696`, for code SHA `61447ad8cba29cf76b6717cd46828dac027ee345`. `Build, Test & Coverage` and `Detect changed areas` both **SUCCESS**; unrelated Terraform/frontend jobs **SKIPPED**.
 - ATM V2 rule-error suppression regression now has operator local 6/6 PASS and GitHub Java CI PASS. JaCoCo stale execution-data warning in the prior targeted local Maven test is not evidence that the GitHub coverage job failed; it requires a separate clean local coverage report if presenting that local report.
 - Further audit remains limited to actual ATM endpoint/controller security; no broader general fraud/merchant scope expansion.
+
+
+## 17 November evening — ATM V2 controller CI #755 SUCCESS
+
+- [CI #755](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44140445583), code commit `352469ca7da0b97901837e0b6e31615296fc5cc6`: Java `Build, Test & Coverage` SUCCESS. Java job `134241615788` had Maven build/test/coverage, Surefire/JaCoCo artifact upload and Pact verification SUCCESS.
+- This verifies automated ATM V2 API-key/role, malformed-input and correlation-logging regression at commit `352469c`. New test file has six methods; no independent standalone count from CI logs is claimed.
+- Frontend and Terraform selective jobs SKIPPED. The live payment↔fraud positive and blocked scenarios remain separately operator-verified, not established by MockMvc tests alone.
+- Next administrative priority: reconcile outdated implementation-status snapshots with released synthetic ATM/Spec 09 behavior; final documentation review, immutable release revision, PR #6 owner approval.
