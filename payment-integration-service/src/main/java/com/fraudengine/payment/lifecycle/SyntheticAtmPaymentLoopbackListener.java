@@ -69,14 +69,51 @@ public final class SyntheticAtmPaymentLoopbackListener {
             peer.setSoTimeout(readTimeoutMillis);
             var request = AtmProfileFraming.read(peer.getInputStream());
             if (request == null) return;
-            if (!"0200".equals(request.mti())) return;
-            String responseCode = authorizeSafely(request);
+            if (!"0200".equals(request.mti()) && !"0420".equals(request.mti())) return;
+            // Until an atomic reversal-attempt ledger exists, all 0420 advice is
+            // acknowledged only as unresolved. Never invent a compensation success.
+            String responseCode = "0420".equals(request.mti())
+                    ? inspectReversalSafely(request) : authorizeSafely(request);
             Map<Integer, String> responseFields = new HashMap<>(request.fields());
             responseFields.remove(12);
             responseFields.remove(13);
             responseFields.put(39, responseCode);
             AtmProfileFraming.write(peer.getOutputStream(),
-                    new AtmProfileCodec.Message("0210", responseFields));
+                    new AtmProfileCodec.Message("0420".equals(request.mti()) ? "0430" : "0210", responseFields));
+        }
+    }
+
+    /**
+     * TC-09-013 protocol ingress foundation, inspection-only.
+     * A 0430/91 is a fail-closed unresolved response, never confirmation of a
+     * completed compensation. The original routing snapshot must already exist.
+     * DE90 original MTI/identity is verified against persisted command data;
+     * independently authenticated institution ID verification and an atomic
+     * reversal-attempt ledger are required before any successful acknowledgement.
+     */
+    private String inspectReversalSafely(AtmProfileCodec.Message request) {
+        try {
+            var fields = request.fields();
+            if (fields.containsKey(39)) return "91";
+            var trusted = terminals.resolve(fields.get(41));
+            if (trusted == null) return "91";
+            var de90 = fields.get(90);
+            if (de90 == null || !de90.startsWith("0200")
+                    || !de90.substring(4, 10).equals(fields.get(11))
+                    || !de90.substring(10, 20).equals(fields.get(7)))
+                return "91";
+            var command = new SyntheticPaymentCommand(fields.get(41), fields.get(37),
+                    Integer.parseInt(fields.get(11)), fields.get(7),
+                    Long.parseLong(fields.get(4)), fields.get(49), fields.get(3));
+            var storedRoute = routes.find(command.paymentId());
+            if (storedRoute.isEmpty() || !storedRoute.orElseThrow().equals(trusted.originalRoute()))
+                return "91";
+            // No new payment is ever created by reversal advice. Even when the
+            // original exists, do not imply it is reversed without a durable effect.
+            // Correlation alone cannot authenticate the acquiring/forwarding IDs.
+            return "91";
+        } catch (SQLException | RuntimeException invalidOrUnavailable) {
+            return "91";
         }
     }
 
