@@ -153,6 +153,17 @@ SYNTHETIC_ATM_ALLOW_FRAUD_STOP=YES \
 
 Expected payment result: `response=91 persistedAuthorization=UNKNOWN persistedIssuerCode=NONE`, followed by an authenticated HTTP `200` recovery check. The runner refuses the operation without the explicit environment opt-in and does **not** delete volumes, restart unrelated infrastructure or change the payment database schema. Automatic recovery is best-effort on handled errors/signals; **SIGKILL or host failure cannot be trapped**. See the [controlled outage runbook](docs/release/2026-11-17-start-test-and-log-guide.md#8-tc-09-011--controlled-real-fraud-service-outage-and-automatic-recovery) before execution. **Not yet locally executed or CI-verified.**
 
+### Conflicting payment identity — TC-09-012 (awaiting local verification)
+
+The automation now checks that a reused `(terminalId, RRN, STAN, DE7)` with a **different amount** cannot silently replay an original approval. It executes an original `0200`/amount 10000, verifies `0210/00` and PostgreSQL approval, then submits the same identity with amount 11000, expects generic fail-closed `0210/91`, and confirms the original database row remains exactly unchanged. No persistent data is deleted or altered.
+
+```bash
+# Only use SYN000000907 if it has NEVER been used in your payment demo DB:
+bash scripts/local-atm.sh run-conflict SYN000000907
+```
+
+The script runs both requests against the same owned payment JVM and automatically cleans up. A `91` result by itself is **not** a special ISO identity-conflict code; the verifier additionally checks fingerprint difference and durable-record immutability. See [TC-09-012 operator procedure](docs/release/2026-11-17-start-test-and-log-guide.md#9-tc-09-012--same-identity-changed-amount-conflict-automated). **Implementation committed; local acceptance and exact-head Java CI pending.**
+
 ## Read the fraud and payment decision logs
 
 ```bash
