@@ -76,3 +76,17 @@ java.lang.IllegalStateException: Live ATM response differs from expected code: e
 - **Not yet known:** exact persisted authorization for this payment, whether fraud HTTP was invoked on its *first* submission, whether the payment JVM actually loaded the updated UUID logger, and whether the live SYSTEM credential still authenticates after fraud-service container recreation. Replays can return the same stored `91` without re-assessment.
 - **Next diagnostic gate:** query persisted authorization using `SYNTHETIC_ATM_EXPECTED_CODE=91` only as a **diagnostic assertion** if appropriate; inspect payment runtime's `atmFraudAssessment=` logs; validate live fraud endpoint with the same SYSTEM key via status-only curl; verify fresh-run process loaded correlation code. Then use a new unused synthetic RRN for live end-to-end trace.
 - **Status:** TC-09-009 remains OPEN; original payment approval TC-09-006 and replay TC-09-007/008 evidence unchanged.
+
+
+## TC-09-009 payment HTTP 401 root-cause evidence — 17 November 2026
+
+The operator supplied additional sanitized payment JVM logs from 08:58:36 local time, confirming that the new payment HTTP client was actually running and had attempted a fraud assessment for a new ISO request:
+
+```text
+atmFraudAssessment=REQUEST correlationId=1817d8dc-1c96-43b8-92a8-233488e3be99
+atmFraudAssessment=UNAVAILABLE correlationId=1817d8dc-1c96-43b8-92a8-233488e3be99 httpStatus=401
+```
+
+This directly diagnoses the previously observed RRN `SYN000000902` `0210/91`, durable `UNKNOWN`, issuer `NONE` as consistent with failure of authenticated HTTP assessment: the fraud endpoint or gateway returned **HTTP 401**. No successful fraud policy decision was returned; no approval should have been granted. The payment client had the new UUID correlation code loaded. **Exact source of the 401** (gateway vs fraud-service) and precise credential mismatch have not yet been independently demonstrated; a stale/mismatched SYSTEM key after fraud-service recreation is the main hypothesis. The seeded `payment-gateway` API key is not rotated automatically merely by changing the environment variable or recreating the container.
+
+**Required next evidence:** make a status-only authenticated POST with the *same key exported in the payment JVM*; determine whether this is accepted. Provision the existing registered key or rotate it using the project's supported secure mechanism; do not expose a key in GitHub or logs. Restart payment JVM with correct exported key and use a new unused RRN (e.g. `SYN000000903`) to record a successful UUID-match between the payment and fraud-service logs. Retain RRN `SYN000000902` as an intentional negative-path observation; replay cannot heal its persisted `UNKNOWN` outcome. TC-09-009 remains **OPEN** until positive correlation.
