@@ -333,3 +333,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - **UNVERIFIED new source:** complete `mvn -pl payment-integration-service -am test -B --no-transfer-progress` on current branch after these commits; expected 113 payment tests if all execute. Prior 113 PASS applies to previous source only.
 - Local payment DB needs reviewed table creation/migration `payment_reversal_attempt`; do not assume running existing Compose PostgreSQL has automatically acquired new review DDL. Check privileges/backup and migration plan before applying outside disposable local demo.
 - **P0-04 remains OPEN**: no authoritative CONFIRMED compensation action, no registered→UNKNOWN recovery protocol, no durable source-of-truth status reconciliation, no authenticated financial peer and no crash/restart proof. Exact-head CI, runtime DB migration, final rollout and Spec 10 checks remain outstanding.
+
+
+## 17 Nov 2026 14:40:58 SAST — live 0420 attempt registration local suite PASS
+
+- Operator reported full Maven reactor **BUILD SUCCESS** after wiring `0420` into `JdbcPaymentReversalAttemptRepository`: payment module **113 tests / 0 failures / 0 errors / 0 skips**, 03:18 min elapsed. **OPERATOR-OBSERVED LOCAL PASS**; not exact-head independently confirmed GitHub CI, since the pasted summary has no git SHA, run ID or job ID.
+- This verifies the test-suite baseline of TCP-to-PostgreSQL durable attempt creation/replay, without treating `0430/91` as completed reversal. The local preexisting PostgreSQL schema update, genuine service crash/restart, authoritative outcome and atomic once-only compensation are not yet evidenced.
+- **REL-P0-04 remains BLOCKED / TC-09-013 PARTIAL.** Next is source-of-truth synthetic compensation outcome and recovery design, with no automatic resend or false approval on UNKNOWN.
