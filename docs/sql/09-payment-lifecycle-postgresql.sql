@@ -182,3 +182,21 @@ CREATE TABLE IF NOT EXISTS payment_reversal_attempt (
 -- There is deliberately no application path that writes CONFIRMED in this
 -- initial slice: only authenticated, authoritative compensation evidence
 -- may authorize a later guarded confirmation transition.
+
+
+-- LIFE-09-07 synthetic-only authoritative observation receipt, one per attempt.
+-- A MAC check establishes local fixture provenance, NOT a real issuer effect.
+-- Same transaction as the attempt and payment status finalization.
+-- No raw ISO/card data or signing secret is stored here.
+CREATE TABLE IF NOT EXISTS payment_reversal_outcome_evidence (
+    payment_id UUID PRIMARY KEY REFERENCES payment_reversal_attempt(payment_id),
+    attempt_token UUID NOT NULL,
+    source_reference VARCHAR(64) NOT NULL UNIQUE
+        CHECK (source_reference ~ '^[A-Z0-9_-]{8,64}$'),
+    outcome VARCHAR(16) NOT NULL CHECK (outcome IN ('CONFIRMED','FAILED')),
+    evidence_mac CHAR(64) NOT NULL CHECK (evidence_mac ~ '^[0-9a-f]{64}$'),
+    observed_at TIMESTAMPTZ NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    FOREIGN KEY (attempt_token) REFERENCES payment_reversal_attempt(attempt_token)
+);
+-- Require migration/grants and append-only privileges before any non-demo use.
