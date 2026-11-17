@@ -399,3 +399,10 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Added security boundary inventory to `docs/specs/10-sensitive-data-protection-and-obfuscation.md` covering synthetic ISO field allowlist, HTTP credential transport, PostgreSQL minimization and ATM telemetry; clearly distinguishes wider Kafka/outbox/service/CI security verification as unreviewed.
 - Commits `5c1989f`, `6d94ad9`. **NOT YET TESTED**. Existing operator 115/115 payment tests predate this new test; target **116** if Maven executes all tests.
 - After test pass, next synthetic release gates: local secrets exposure scan without printing values, operator DB schema version verification/migration, clean runtime smoke, final exact-head CI and release evidence. Do not infer enterprise-wide compliance from the narrow log test.
+
+
+## 17 November 2026 15:26:58 SAST — focused Spec 10 HTTP error logging gate PASS
+
+- Operator-reported local Maven reactor `payment-integration-service` **116/116 tests passing, zero failures/errors/skips**, all selected modules SUCCESS, **BUILD SUCCESS**, elapsed 03:25.
+- New Spec 10 synthetic HTTP error-path log sentinel regression now locally PASS; evidence status **OPERATOR-OBSERVED LOCAL PASS**, not independently certified exact-head CI. No whole-system data protection or compliance claim.
+- Shift synthetic-demo release effort to secrets handling / environment validation, the existing PostgreSQL payment schema compatibility gate, reproducible runtime startup/restart/cleanup and final exact-head CI. Spec 09 full real-financial compensation remains outside the synthetic demo scope.
