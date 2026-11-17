@@ -346,3 +346,9 @@ Finished at: 2026-11-17T12:31:41+02:00
 - **Operator and exact-head Java CI pending**; neither a passing legacy CI nor original approval smoke is evidence of this new code. Expected operator command `bash scripts/local-atm.sh run-dispense-recovery SYN000000908` **only if unused**. Report all three result lines, the private log's original fraud-service UUID if useful, and post-run no listener at 19090.
 - Remaining full TC-09-013 acceptance: authenticated `0420/0430` business path, atomic original-message/DE90 correlation with retained trusted route, persistent reversal attempt/deduplication, concurrent duplicate fencing, failure/timeout/reconciliation and actual restart/crash recovery. **Full TC-09-013 remains OPEN/PARTIAL even after this narrow slice passes.**
 - Detailed guide: [TC-09-013 operator workflow](../release/2026-11-17-start-test-and-log-guide.md#10-tc-09-013--durable-simulated-dispense-failure-and-reversal-intent-recovery-partial).
+
+
+## TC-09-013 lightweight script CI — run 44068078268
+
+- [Local credential bootstrap checks #44068078268](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44068078268) completed **SUCCESS** on commit `9a9e8699b58e1129c838ab35c70302830571456e`. This verifies the lightweight Bash/script check as configured, not a successful Java compiler run or live synthetic dispense/reversal execution.
+- **Still required:** compile and test the new `SyntheticAtmDispenseRecoverySmokeMain` against the Java reactor, run the local `run-dispense-recovery` integration flow, capture all three distinct summaries and post-run loopback cleanup. Even if those pass, full TC-09-013 remains partial until actual synthetic reversal advice, response, durable effects and recovery are implemented and verified.
