@@ -118,3 +118,10 @@ docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db \\
 ```
 
 The migration creates exactly two missing tables, inside `BEGIN/COMMIT`, checks preconditions and reports a read-only four-table result. Expected final line is `t|t|t|t` (psql output may also include DDL/transaction messages). It intentionally refuses a second run or a partially present schema rather than silently glossing over drift. Existing transaction rows must remain untouched. **This runbook is not evidence it has been executed; require operator-observed exit status and post-check result.** For a production environment, require backups, grants, schema migration/versioning and separate change approval.
+
+
+## Fail-closed startup gate (new; unverified source)
+
+The long-running `SyntheticAtmLocalServerMain` now performs a read-only `SyntheticPaymentSchemaReadiness.verify` check on the configured PostgreSQL connection before binding its loopback ATM listener. If required lifecycle, recovery, original-routing, reversal-attempt or reversal-evidence tables/columns are missing, it aborts with a sanitized schema-incomplete message. This does not run migrations or change database records.
+
+A Testcontainers regression tests success on the complete review schema and fail-closed behavior when the two reversal tables are absent. Expected payment module count is **117**; **new code has not yet passed Maven or live runtime verification**. The local non-destructive migration from the prior section must be operator-confirmed independently before this runtime can start with reversal support.
