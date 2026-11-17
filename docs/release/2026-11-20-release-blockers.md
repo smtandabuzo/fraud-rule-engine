@@ -310,3 +310,11 @@ Operator pasted the local Maven reactor result after the fail-closed reversal in
 - Elapsed: **02:17 min**; finished `2026-11-17T14:13:45+02:00`.
 - **Classification: OPERATOR OBSERVED LOCAL PASS.** Operator excerpt omitted exact HEAD SHA and a matching GitHub Actions workflow/job ID; the report confirms the Maven summary, not a production deployment or independent CI certification.
 - **Coverage boundary:** the added regression exercises repeated framed `0420` / correlated `0430/91`, confirms committed `reversal=PENDING` is not mutated, and guards against extra synthetic fraud/issuer calls in an isolated integration fixture. The code deliberately does not acknowledge successful reversal. Durable reversal attempt ownership, compensation state/once-only semantics, authoritative reconciliation, genuine process termination/restart, and Spec 10 security remain incomplete. TC-09-013 **PARTIAL**.
+
+
+## LIFE-09-07 reversal-attempt registration — source committed, build pending
+
+- Added review-only `payment_reversal_attempt` table and atomic JDBC registration for one synthetic reversal attempt per original approved/failed-dispense payment. Matching replays reuse the attempt token. Conflicting original identity, fingerprint, DE90 or independently trusted institution IDs fail closed.
+- Enhanced existing PostgreSQL/TCP test with concurrent and repeated registration assertions, but repository registration is currently separate from the `0420` listener flow. The wire response remains `0430/91` and no simulated compensation is performed or confirmed.
+- **TESTS NOT YET RUN against these commits.** Previous operator local pass 113/113 predates new repository/schema changes. Require exact-source CI/local Maven and explicitly verify PostgreSQL DDL and concurrency cases.
+- P0-04 not closed: listener integration, atomic attempt+business transition boundary, authoritative CONFIRMED/UNKNOWN reconciliation, restart, trusted channel admission and production migration remain to implement.
