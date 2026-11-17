@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 usage() {
-  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|verify-blocked|compose-up|start|smoke|run|run-blocked|run-unavailable|run-conflict} [RRN] [EXPECTED_CODE]" >&2
+  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|verify-blocked|compose-up|start|smoke|run|run-blocked|run-unavailable|run-conflict|run-dispense-recovery} [RRN] [EXPECTED_CODE]" >&2
   exit 2
 }
 command="${1:-}"
@@ -66,6 +66,16 @@ case "$command" in
     }
     exec bash scripts/local-atm-unavailable.sh "$rrn"
     ;;
+  run-dispense-recovery)
+    # Verified original ATM approval, persistent simulated dispense failure and
+    # pending reversal intent. FORMAT-only 0420; NO actual reversal is issued.
+    rrn="${2:-}"
+    [[ "$rrn" =~ ^[A-Z0-9]{12}$ ]] || {
+      echo "Usage: bash scripts/local-atm.sh run-dispense-recovery <UNUSED_12_CHAR_RRN>" >&2
+      exit 2
+    }
+    exec bash scripts/local-atm.sh run "$rrn" DISPENSE_RECOVERY
+    ;;
   run-conflict)
     # Original 0200 approval, then a conflicting same-identity/different-amount
     # ISO request, verified against unchanged durable PostgreSQL state.
@@ -95,7 +105,7 @@ case "$command" in
     rrn="${2:-}"
     expected="${3:-00}"
     [[ "$rrn" =~ ^[A-Z0-9]{12}$ ]] || { echo "Usage: bash scripts/local-atm.sh run <UNUSED_12_CHAR_RRN> [00|05|51|91]" >&2; exit 2; }
-    [[ "$expected" =~ ^(00|05|51|91|CONFLICT)$ ]] || { echo "Invalid expected ISO code/scenario" >&2; exit 2; }
+    [[ "$expected" =~ ^(00|05|51|91|CONFLICT|DISPENSE_RECOVERY)$ ]] || { echo "Invalid expected ISO code/scenario" >&2; exit 2; }
     python3 scripts/local-secrets.py verify
     if ss -ltn "( sport = :$SYNTHETIC_ATM_LOCAL_PORT )" | grep -q LISTEN; then
       echo "Port $SYNTHETIC_ATM_LOCAL_PORT already occupied: refusing to interfere with existing listener." >&2
@@ -135,7 +145,21 @@ case "$command" in
       echo "ATM listener did not bind within bounded startup checks; inspect private log." >&2
       exit 1
     fi
-    if [[ "$expected" == CONFLICT ]]; then
+    if [[ "$expected" == DISPENSE_RECOVERY ]]; then
+      echo "ATM listener ready; authorizing original synthetic request RRN=$rrn"
+      bash scripts/local-atm.sh smoke "$rrn" 00
+      export SYNTHETIC_ATM_LIVE_RRN="$rrn"
+      echo "Recording synthetic failed dispense and pending reversal intent (NO reversal issued)"
+      mvn -pl payment-integration-service \
+        org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
+        -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmDispenseRecoverySmokeMain \
+        -Dexec.args=stage -Dexec.classpathScope=runtime -B --no-transfer-progress
+      echo "Reopening durable state from a separate Java verifier JVM"
+      mvn -pl payment-integration-service \
+        org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
+        -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmDispenseRecoverySmokeMain \
+        -Dexec.args=verify -Dexec.classpathScope=runtime -B --no-transfer-progress
+    elif [[ "$expected" == CONFLICT ]]; then
       echo "Synthetic ATM listener ready; submitting original approval RRN=$rrn"
       bash scripts/local-atm.sh smoke "$rrn" 00
       echo "Submitting conflicting same-identity ATM request and verifying original durable record"
