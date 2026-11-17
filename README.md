@@ -140,6 +140,19 @@ bash scripts/local-atm.sh run-blocked SYN000000905
 
 This uses the configured **ATM-V1 COUNTRY_BLOCKLIST** rule, not a mock verdict or a database-rule modification. The preflight requires the real controller to return `BLOCKED` before launching a fresh ISO `0200` transaction. Expected: ISO `0210/05`, durable `DECLINED`, issuer result `NONE` and matching `BLOCKED` UUID in payment and fraud-service logs. **Not yet operator-verified**; a null issuer result is not independently sufficient to prove the issuer method was never invoked. See the [detailed TC-09-010 runbook](docs/release/2026-11-17-start-test-and-log-guide.md#7-tc-09-010--authenticated-real-policy-blocked-test).
 
+### Controlled fraud-service unavailability — TC-09-011 (pending acceptance)
+
+The normal `run` script verifies the real fraud-service **before** starting the payment JVM; stopping fraud before `run` would not test actual runtime failure handling. The dedicated **fault-injection** runner starts a healthy ATM listener first, temporarily stops only the root Compose `fraud-service` container, submits a new synthetic ISO request expecting `0210/91`, then attempts to restore the fraud-service and recheck authentication. **Only use this on an isolated development stack**—other local fraud-service users will experience an outage.
+
+```bash
+# ONLY after verifying the service and payment-demo DB are running, no ATM
+# listener already holds port 19090, and RRN SYN000000906 is unused:
+SYNTHETIC_ATM_ALLOW_FRAUD_STOP=YES \
+  bash scripts/local-atm.sh run-unavailable SYN000000906
+```
+
+Expected payment result: `response=91 persistedAuthorization=UNKNOWN persistedIssuerCode=NONE`, followed by an authenticated HTTP `200` recovery check. The runner refuses the operation without the explicit environment opt-in and does **not** delete volumes, restart unrelated infrastructure or change the payment database schema. Automatic recovery is best-effort on handled errors/signals; **SIGKILL or host failure cannot be trapped**. See the [controlled outage runbook](docs/release/2026-11-17-start-test-and-log-guide.md#8-tc-09-011--controlled-real-fraud-service-outage-and-automatic-recovery) before execution. **Not yet locally executed or CI-verified.**
+
 ## Read the fraud and payment decision logs
 
 ```bash
