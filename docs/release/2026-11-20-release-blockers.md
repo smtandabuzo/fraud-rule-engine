@@ -251,3 +251,16 @@ mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedI
 **Verified by the operator's smoke verifier:** synthetic framed ATM ISO 0200 received response `00`; matching PostgreSQL recorded `APPROVED` and issuer `00`; the payment runtime was separately running on local loopback. In conjunction with the independent authenticated fraud API probe, this is strong **local integration readiness evidence**, but the smoke verifier itself **does not capture fraud-service trace provenance** for the exact ISO transaction.
 
 **Still open:** capture sanitized fraud-service V2 request tracing for this transaction, repeat exact-identity replay, terminate/restart the persistent payment JVM and repeat with unchanged DB (should return same `00`), verify no repeated external fraud/issuer action via observable counters or trace evidence; assess new RRN fraud BLOCKED and UNAVAILABLE cases; staging/CI deployment and merchant Keycloak remain separate scope. No live card data or money movement.
+
+
+## Owner-local same-process replay evidence — 17 Nov 2026
+
+After the initial operator-executed successful separate-process approval of synthetic ATM RRN `SYN000000901`, the owner reran `SyntheticAtmLiveSmokeMain` against the **still-running** persistent payment listener with unchanged synthetic identity and reported:
+
+```text
+mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00 sourceFraudVerification=REQUIRES_SERVICE_TRACE
+```
+
+**Operator-observed PASS for same-process replay response and durable record:** repeated ISO response code `00`, matching `APPROVED` authorization and issuer code `00` persisted in PostgreSQL. The standalone verifier does not expose a fraud HTTP call count or issuer invocation count, so it is **not** independent proof of zero repeated downstream actions.
+
+**Next gate:** stop only the host JVM payment listener, restart with same database and environment, replay the same RRN/terminal/STAN/amount, verify response/record unchanged. Do not stop the database or the fraud-service during this step. Collect per-transaction source fraud-service trace and downstream invocation-count evidence separately. This is operator-reported evidence, not a CI assertion.
