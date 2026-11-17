@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 usage() {
-  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|compose-up|start|smoke} [RRN] [EXPECTED_CODE]" >&2
+  echo "Usage: bash scripts/local-atm.sh {bootstrap|adopt-system-key|verify|compose-up|start|smoke|run} [RRN] [EXPECTED_CODE]" >&2
   exit 2
 }
 command="${1:-}"
@@ -52,6 +52,56 @@ case "$command" in
       org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
       -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmLocalServerMain \
       -Dexec.classpathScope=runtime -B --no-transfer-progress
+    ;;
+  run)
+    # One-shot local E2E smoke: starts *only* the JVM it owns, then cleans it up.
+    # Compose fraud-service and payment-demo DB must already be running.
+    rrn="${2:-}"
+    expected="${3:-00}"
+    [[ "$rrn" =~ ^[A-Z0-9]{12}$ ]] || { echo "Usage: bash scripts/local-atm.sh run <UNUSED_12_CHAR_RRN> [00|05|51|91]" >&2; exit 2; }
+    [[ "$expected" =~ ^(00|05|51|91)$ ]] || { echo "Invalid expected ISO code" >&2; exit 2; }
+    python3 scripts/local-secrets.py verify
+    if ss -ltn "( sport = :$SYNTHETIC_ATM_LOCAL_PORT )" | grep -q LISTEN; then
+      echo "Port $SYNTHETIC_ATM_LOCAL_PORT already occupied: refusing to interfere with existing listener." >&2
+      exit 1
+    fi
+    logdir="$ROOT/.local"
+    mkdir -p "$logdir"
+    chmod 700 "$logdir"
+    logfile="$(mktemp "$logdir/atm-runtime.XXXXXXXX.log")"
+    chmod 600 "$logfile"
+    server_pid=""
+    cleanup() {
+      if [[ -n "$server_pid" ]] && kill -0 "$server_pid" 2>/dev/null; then
+        kill -TERM "$server_pid" 2>/dev/null || true
+        wait "$server_pid" 2>/dev/null || true
+      fi
+    }
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    echo "Starting synthetic ATM listener; private runtime log: .local/$(basename "$logfile")"
+    bash scripts/local-atm.sh start >"$logfile" 2>&1 &
+    server_pid=$!
+    ready=false
+    for ((attempt=0; attempt<60; attempt++)); do
+      if ! kill -0 "$server_pid" 2>/dev/null; then
+        echo "ATM listener process stopped before readiness. Review private runtime log." >&2
+        exit 1
+      fi
+      if ss -ltn "( sport = :$SYNTHETIC_ATM_LOCAL_PORT )" | grep -q LISTEN; then
+        ready=true
+        break
+      fi
+      sleep 1
+    done
+    if [[ "$ready" != true ]]; then
+      echo "ATM listener did not bind within bounded startup checks; inspect private log." >&2
+      exit 1
+    fi
+    echo "Synthetic ATM listener ready; submitting new RRN=$rrn expected=$expected"
+    bash scripts/local-atm.sh smoke "$rrn" "$expected"
+    echo "Completed. Inspect private runtime log for request/decision correlation; fraud-service logs must show the matching UUID."
     ;;
   smoke)
     rrn="${2:-${SYNTHETIC_ATM_LIVE_RRN:-}}"
