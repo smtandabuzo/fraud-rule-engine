@@ -1,0 +1,29 @@
+# Spec 09 — Payment Lifecycle, ATM V2 and Recovery Test Catalogue
+
+**Scope:** Synthetic-only payment service. No real ATM, switch, issuer, ledger posting or cash dispensing. Requirements map to [Spec 09](09-payment-lifecycle-reversals-recovery.md). This catalogue distinguishes automated CI evidence from manually reported local executions.
+
+| Test ID | Requirements | Scenario / executable | Expected acceptance | Latest status |
+| --- | --- | --- | --- | --- |
+| TC-09-001 | LIFE-09-02, 04, 10 | `AuthenticatedAtmFraudPaymentIntegrationTest.authenticatedHttpFraudOutcomeControlsDurableIsoResponsesAndReplay` | Framed ISO `0200/0210` + authenticated V2 HTTP **stub** + PostgreSQL; approved `00`, blocked `05`, unavailable `91`, persisted outcomes, replay without repeated stub/issuer calls | **CI VERIFIED** #691/#694; endpoint is a local test stub, not live fraud-service |
+| TC-09-002 | LIFE-09-02, 10 | `AuthenticatedAtmFraudHttpClientTest` (3 cases) | Dedicated ATM V2 endpoint, trusted context and SYSTEM header; refuse merchant API, insecure nonlocal HTTP; unavailable transport is UNKNOWN | **CI VERIFIED** #691/#694 |
+| TC-09-003 | LIFE-09-02 | `AtmRuleAssessmentServiceTest` (4 cases) | ATM-specific rule selection and fail-closed validation; no merchant-only fields | **CI VERIFIED** #691/#694 |
+| TC-09-004 | LIFE-09-02, 10 | `FraudServiceIntegrationTest.atmV2RealSpringControllerEnforcesSystemKeyAndNoMerchantFields` | Real Spring filters, V2 controller, role enforcement: no/invalid key `401`, RISK_MANAGER `403`, SYSTEM `200` with `ATM-V1`, bad country `400` | **CI VERIFIED** #694 |
+| TC-09-005 | LIFE-09-02, 04 | Operator local: real fraud-service `POST /api/v2/atm/assessments` | Valid SYSTEM principal returns HTTP `200` and `ATM-V1` assessment; inspect verdict rather than assuming approval | **OPERATOR OBSERVED PASS** 2026-11-17, `APPROVED` |
+| TC-09-006 | LIFE-09-01, 02, 04 | Operator local: persistent `SyntheticAtmLocalServerMain` + `SyntheticAtmLiveSmokeMain`; RRN `SYN000000901` | Separate process loopback `0200/0210`; `00`, durable `APPROVED` and issuer `00` in payment PostgreSQL | **OPERATOR OBSERVED PASS** 2026-11-17; fraud trace linkage NOT YET PROVEN |
+| TC-09-007 | LIFE-09-05 | Operator local: rerun `SyntheticAtmLiveSmokeMain` with same RRN/STAN/terminal/amount while listener still running | Exact response `00` and stored result unchanged | **OPERATOR OBSERVED PASS** 2026-11-17; downstream call counts NOT independently proven |
+| TC-09-008 | LIFE-09-04, 05, 09 | Operator local: stop and restart payment listener JVM, retain PostgreSQL; replay same `SYN000000901` | Previously committed response and issuer code recovered unchanged, no duplicate financial effect | **OPEN — NOT YET OBSERVED** |
+| TC-09-009 | LIFE-09-02, 10 | Live SYSTEM ATM V2 decision correlation | Sanitized fraud-service evidence links exact ATM test request to fraud policy execution, without logging credentials or sensitive IDs | **OPEN**; standalone verifier explicitly says `sourceFraudVerification=REQUIRES_SERVICE_TRACE` |
+| TC-09-010 | LIFE-09-02, 04 | New RRN, fraud rule **BLOCKED** | `0210/05`, durable `DECLINED`, no issuer invocation | **OPEN for operator local integration**; covered with HTTP stub under TC-09-001 |
+| TC-09-011 | LIFE-09-02, 04 | New RRN, real fraud unavailable or timeout | `0210/91`, durable `UNKNOWN`, no issuer invocation | **OPEN for operator local integration**; covered with HTTP stub under TC-09-001 |
+| TC-09-012 | LIFE-09-05 | Conflicting payload for the same original external identity | Reject conflict; do not replay success for different amount/identity | **OPEN for operator local integration** |
+| TC-09-013 | LIFE-09-06, 07, 09 | Durable dispense/reversal failure, `0420/0430`, restart/recovery | Correct original correlation/DE90; no duplicate compensation | **OPEN / PARTIAL**; protocol-only Spec 08 cases are not durable financial proof |
+| TC-09-014 | LIFE-09-08, 11 | Payment outbox/operability/latency under load | Committed event integrity, bounded unresolved states and reproducible p95/p99 evidence | **OPEN** |
+
+## Execution and evidence policy
+
+- CI pass must include exact GitHub run ID, Java job, commit and non-skipped test count. A later documentation-only commit is not the tested application SHA.
+- **OPERATOR OBSERVED PASS** means the user pasted an execution result from their local machine; it is not an independently captured GitHub Actions artifact.
+- Neither `0210/00` nor `APPROVED` proves real cash dispense, ledger posting or issuer settlement.
+- For all new local scenarios, use a **new synthetic RRN**, except intentional exact-identity replay.
+- Log sanitized status only; never commit `API_KEY_PAYMENT_GATEWAY`, `SYNTHETIC_ATM_FRAUD_SYSTEM_KEY`, database passwords, card/customer identifiers or live transaction data.
+- Record results in [Spec 09 Evidence](09-payment-lifecycle-test-evidence.md), and preserve outstanding blockers in [Release Audit](../release/2026-11-20-release-blockers.md).
