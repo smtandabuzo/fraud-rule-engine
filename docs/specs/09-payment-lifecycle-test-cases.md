@@ -19,6 +19,8 @@
 | TC-09-013 | LIFE-09-06, 07, 09 | Durable dispense/reversal failure, `0420/0430`, restart/recovery | Correct original correlation/DE90; no duplicate compensation | **OPEN / PARTIAL**; protocol-only Spec 08 cases are not durable financial proof |
 | TC-09-014 | LIFE-09-08, 11 | Payment outbox/operability/latency under load | Committed event integrity, bounded unresolved states and reproducible p95/p99 evidence | **OPEN** |
 
+| TC-09-015 | LIFE-09-02, 10 | `scripts/local-secrets.py` bootstrap/verify/adopt and `scripts/local-atm.sh` start/smoke/run | Existing registered SYSTEM key reused and verified; no silent rotation; files mode 0600; run starts owned listener, verifies readiness, submits ISO request and cleans up | **IMPLEMENTED / CI AND OPERATOR CHECKS PENDING**; Python unit tests + isolated workflow added |
+
 ## Execution and evidence policy
 
 - CI pass must include exact GitHub run ID, Java job, commit and non-skipped test count. A later documentation-only commit is not the tested application SHA.
