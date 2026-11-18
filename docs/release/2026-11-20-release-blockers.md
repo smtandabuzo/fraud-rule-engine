@@ -1,5 +1,43 @@
 # Release-blocker audit — Friday 20 November 2026
 
+## 18 November 2026 — current release-stabilization reconciliation (supersedes historical P0 statuses below)
+
+**Scope/freeze:** The 20 November deliverable is the *local, loopback-only synthetic ATM portfolio demonstration* as defined in [milestone acceptance](2026-11-20-milestone-acceptance.md), **not** a production release, AWS/shared staging, complete Spec 09, or a new ATM administration UI. The chronological 16 November audit below is preserved for historical traceability; its OPEN/UNVERIFIED labels no longer describe the final state of features completed on 17–18 November. This checkpoint is the current interpretation.
+
+**Exact verified source:** merged PR #6 `036309cca068d6e06c68e2f465f9683f731890a2`, followed by merged ATM governance PR #15 `35dd9bf`, #16 `371d15f`, #18 `39c7a57a414fbd1a87d712ec6317f248cb903a4c`. The current `main` tip inspected on 18 Nov is `0ace24f3fab53d85ec6cf159301033c8679d6e93`; its sole change after `39c7a57` is **docs/ATM-OPERATIONS-FEATURE-REGISTER.md**, verified by commit comparison. [Main CI #785](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44267448739) executed on application SHA `39c7a57`: **Java Build/Test/Coverage SUCCESS**, Maven `payment-integration-service` **117 tests, zero failures/errors/skips**, including `PaymentReversalJvmRestartIntegrationTest` **1 executed**, `PaymentOwnedAuthorizationJvmRestartIntegrationTest` **1 executed**, and `SyntheticAtmPaymentLoopbackListenerIntegrationTest` **8 executed**. Docker/Testcontainers payment PostgreSQL integration tests ran. Frontend and Terraform **SKIPPED**, not passed in #785.
+
+**Separate merged milestone evidence:** PR #6 [CI run 44161470279](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44161470279) Java and Terraform jobs **SUCCESS**, frontend audit **FAILED** (#11). [Payment Compose smoke 44161470302](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44161470302) **SUCCESS** with injected synthetic fraud fixtures. [Credential checks 44161470309](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44161470309) **SUCCESS**. Actual authenticated local fraud + TCP + PostgreSQL demonstrations are **operator-observed** on 17 Nov as recorded in the [Spec 09 evidence ledger](../specs/09-payment-lifecycle-test-evidence.md); do not represent them as a fresh 18 Nov post-merge demonstration.
+
+### Current P0 disposition for the *limited local synthetic demo*
+
+| Historical P0 | Current evidence-backed status | Remaining action / release boundary |
+| --- | --- | --- |
+| REL-P0-01 clean Java build | **PASS — current application code CI #785**, 117/117 payment tests and PostgreSQL integration suites executed | Full **repository** CI is not green: inherited frontend `picomatch` security audit #11 remains failed. No promotion of affected frontend. |
+| REL-P0-02 repository topology | **ACCEPTED for demo** — named ATM/payment monorepo and separately managed merchant repository; no new repository split required | Production service ownership/deployment isolation is a separate design/acceptance gate. |
+| REL-P0-03 headless ATM/payment integration | **PASS for operator-observed local synthetic scope** — 0200/0210 with authenticated actual ATM-V2 fraud service, synthetic issuer and separate PostgreSQL; approved, country blocked and unavailable paths observed | No production switch/issuer/ATM funds or post-merge live rerun claimed. |
+| REL-P0-04 reversal idempotency/recovery | **PARTIAL — honest limited-demo acceptance** — durable attempt registration, duplicate fencing, UNKNOWN and signed synthetic fixture reconciliation; JVM termination/restart regression CI verified; live reversal remains `0430/91` | **TC-09-013 OPEN/PARTIAL; [issue #9](https://github.com/smtandabuzo/fraud-rule-engine/issues/9)**. Never claim compensation or successful wire reversal. Required for *full Spec 09*, not the already-agreed narrower demo. |
+| REL-P0-05 minimum Spec 10 | **PARTIAL for bounded demo; NOT independently closed** — synthetic data, protected local SYSTEM credentials, HTTP role/fail-closed and correlation/privacy tests verified | Broader sentinel leak review and Spec 10 coverage **OPEN**. Use isolated trusted operator host; do **not** claim a secure production deployment. |
+| REL-P0-06 reproducible startup/runtime | **PASS — operator-observed one-shot local flow and runbook**, backed by independent CI Compose fixture and credential script checks | Requires owner confirmation of demo host readiness and record of the exact revision used on 20 Nov; no AWS/shared staging. |
+| REL-P0-07 failure/security behavior | **PASS for tested ATM-V2 bounded scenario** — no/invalid SYSTEM key and role isolation in Spring CI, fraud outage `0210/91`, conflicting identity `0210/91`, no false persisted approval | Full live negative-path matrix, Spec 10 and inherited frontend audit **not closed**. No frontend promotion. |
+
+### Genuinely unresolved P0 work versus deferred scope
+
+- **No newly discovered failing payment Java regression requires a code correction** at this checkpoint. Do not create speculative implementation commits or repeatedly rerun previously verified unchanged scenarios.
+- **Mandatory final owner decision still pending**: review the exact runbook/evidence and approve **LOCAL SYNTHETIC DEMO ONLY**. Neither documentation nor CI substitutes for owner approval.
+- **TC-09-013** ([#9](https://github.com/smtandabuzo/fraud-rule-engine/issues/9)) and **TC-09-014** ([#10](https://github.com/smtandabuzo/fraud-rule-engine/issues/10)) remain OPEN for full Spec 09. No authoritative reversal posting, complete payment-owned outbox, p95/p99/soak or production operations claim.
+- **Security**: `picomatch` [#11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11) leaves full frontend audit RED; draft [PR #19](https://github.com/smtandabuzo/fraud-rule-engine/pull/19) has 34/34 frontend tests and build passing in CI #790, but its audit fails and it is **unmerged**. Keep it out of local milestone scope; do not bypass or reinterpret the audit.
+- **ATM admin**: UI/BFF integration and rule-change operator acceptance ([#14](https://github.com/smtandabuzo/fraud-rule-engine/issues/14)) are separate. PR #18's backend concurrency test passed in CI #784 before merge, not proof of UI acceptance.
+- **Freeze**: no `minimatch` tooling spike, new frontend scope, synthetic reversal authority redesign, broad Spec 10 retrofit, or general merchant refactor before the local demo. Reopen only a reproduced defect impacting the accepted demo path.
+
+### 19–20 November closeout sequence (not yet executed)
+
+1. **19 Nov:** verify `main` application diff from CI #785, protected local secret file exists, fraud/gateway/DB health and loopback port availability *without deleting volumes*; use recorded operator evidence unless code/environment drift requires a focused rerun. If a change is required, use one small PR and rerun its affected tests.
+2. **19 Nov:** independently verify presentation artifacts and correspondence of operator RRNs/UUIDs to the evidence ledger; identify every PARTIAL/OPEN case explicitly. Do not mislabel historical observations as fresh tests.
+3. **20 Nov:** review this record and [milestone acceptance](2026-11-20-milestone-acceptance.md); enter **owner-signed** GO (limited demo only), CONDITIONAL GO with disclosed caveats, or NO-GO. As of 18 Nov owner signoff is **PENDING**. Complete Spec 09, frontend release and production remain **NO GO**.
+
+---
+
+
 **Audit recorded:** 16 November 2026. **Target:** defensible, reproducible synthetic fraud/ATM demonstration with production-grade engineering controls. This is NOT certification or a claim that a production-ready payment switch exists.
 
 **Immutable rule:** Do not call code, CI, deployment, security or financial operations *verified* without matching evidence (commit SHA, workflow/job, executed counts, runtime logs). PR #6 remains draft/unmerged until explicitly approved. No real PAN/PIN, cardholder data, funds transfers, or issuer authority.
