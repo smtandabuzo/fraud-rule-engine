@@ -79,9 +79,11 @@ public final class SyntheticAtmFraudGate {
         if (assessment == null || assessment.command() == null || assessment.context() == null)
             return new Evaluated(Outcome.UNKNOWN, null);
         try {
-            Verdict verdict = client.assess(assessment, deadline);
-            if (verdict == null) return Outcome.UNKNOWN;
-            return switch (verdict) {
+            Evidence evidence = requireEvidence ? client.assessWithEvidence(assessment, deadline) : null;
+            Verdict verdict = requireEvidence ? (evidence == null ? Verdict.UNAVAILABLE : evidence.verdict())
+                                              : client.assess(assessment, deadline);
+            if (verdict == null) return new Evaluated(Outcome.UNKNOWN, null);
+            Outcome outcome = switch (verdict) {
                 case APPROVED -> Outcome.CONTINUE_TO_SIMULATED_ISSUER;
                 case FLAGGED, BLOCKED -> Outcome.DECLINED_BY_FRAUD;
                 case UNAVAILABLE -> Outcome.UNKNOWN;
@@ -89,10 +91,10 @@ public final class SyntheticAtmFraudGate {
             return new Evaluated(outcome, evidence);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            return Outcome.UNKNOWN;
+            return new Evaluated(Outcome.UNKNOWN, null);
         } catch (Exception ex) {
             // Never log exception text or synthetic identifiers.
-            return Outcome.UNKNOWN;
+            return new Evaluated(Outcome.UNKNOWN, null);
         }
     }
 }
