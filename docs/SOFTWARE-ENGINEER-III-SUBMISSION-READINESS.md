@@ -36,9 +36,13 @@ curl -fsS http://127.0.0.1:8080/actuator/health
 
 # JUnit + Spring + PostgreSQL/Testcontainers tests (Docker daemon required):
 mvn verify -B --no-transfer-progress
+
+# After first-time risk-management key provisioning and service startup,
+# supply the already-registered secret via API_KEY_RISK_MANAGEMENT:
+python3 scripts/submission-fraud-smoke.py
 ```
 
-**Verification status:** These commands are the intended assessor route, **not a claim of a fresh clean-host execution**. To fully accept this submission, independently confirm a valid test API identity, submit one synthetic MCC-coded transaction to `POST /api/v1/evaluations/assess`, retrieve the same evaluation by ID and filtered list, verify persisted rule-result breakdown, repeat the transaction, and exercise an invalid/unauthorized request. Capture sanitized outputs and exact SHA. Do not place keys in source or issue comments. The root stack is multi-service: do not advertise the fraud-service Docker image as a standalone zero-dependency application.
+**Verification status:** These commands are the intended assessor route, **not a claim of a fresh clean-host execution**. To fully accept this submission, execute `scripts/submission-fraud-smoke.py` with an already provisioned RISK_MANAGER key. It creates a uniquely identified synthetic MCC-coded transaction, checks `POST /api/v1/evaluations/assess`, retrieves by ID and customer-filtered list, checks rule-result equality and asserts duplicate `409`, unauthenticated `401` and invalid MCC `400`. The smoke prints sanitized pass/fail outcomes and exits nonzero on failure; **it has not yet been observed running against a clean Docker environment**. Capture sanitized outputs and exact SHA. Do not place keys in source or issue comments. The root stack is multi-service: do not advertise the fraud-service Docker image as a standalone zero-dependency application.
 
 ### Already verified engineering evidence
 
