@@ -56,6 +56,7 @@ CREATE TABLE system_change_proposals (
  proposer_id varchar(200) NOT NULL, proposer_roles jsonb NOT NULL,
  weight integer NOT NULL, enabled boolean NOT NULL,
  parameters jsonb NOT NULL, status varchar(16) NOT NULL,
+ atm_config_baseline varchar(64), -- nullable legacy ATM proposals require resubmission
  approver_id varchar(200), rejection_reason varchar(500),
  created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL
 );
