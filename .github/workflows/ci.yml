@@ -131,10 +131,8 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Audit frontend dependencies
-        working-directory: frontend
-        run: npm audit --audit-level=moderate
-
+      # Run functionality first so pre-existing npm advisories do not conceal
+      # test/build regressions. The mandatory audit remains a failing gate.
       - name: Run frontend tests
         working-directory: frontend
         run: npm test -- --run
@@ -142,6 +140,10 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+      - name: Audit frontend dependencies
+        working-directory: frontend
+        run: npm audit --audit-level=moderate
 
   terraform-validate:
     name: Terraform Format & Validate
