@@ -11,6 +11,10 @@
 
 **Evidence precision:** The listed tests passed on exact PR head commits. The squash merge commits identify the accepted code changes; separate post-merge CI is not claimed here. Frontend and Terraform CI jobs on these Java-only runs were SKIPPED, not passed. The separate inherited frontend full-audit issue remains [#11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11).
 
+## Test case traceability
+
+The dedicated [ATM operations test-case and evidence catalogue](ATM-OPERATIONS-TEST-CASES.md) maps PR #15 to **TC-ATM-OPS-001–002**, PR #16 to **TC-ATM-OPS-003–007**, and the pending integration/governance work to **TC-ATM-OPS-008–014**. It distinguishes exact-head Java CI success from real UI/BFF and operator acceptance. Future rule-governance PRs must link their test-case IDs, record applicable CI/operator outcomes, and update the catalogue alongside this register.
+
 ## Remaining ATM operations acceptance — not implemented by these merges
 
 1. **Stale/competing proposal protection:** a previously proposed change must not overwrite a newer approved config; test both decisions, version or snapshot comparison, concurrency and audit.
@@ -23,4 +27,4 @@ See [issue #14](https://github.com/smtandabuzo/fraud-rule-engine/issues/14) for 
 
 ## Update rule after each future merged feature PR
 
-Add one row stating: **PR and squash-merge SHA**, **user-visible or engineering behavior**, **the exact verified CI/operator evidence and source revision**, and **remaining limitations**. Do not record a test as passed merely because a PR merged. Keep this register separate from the [20 November local synthetic demo acceptance](release/2026-11-20-milestone-acceptance.md); the latter is not automatically changed by later ATM operations features.
+Add one row stating: **PR and squash-merge SHA**, **user-visible or engineering behavior**, **the exact verified CI/operator evidence and source revision**, and **remaining limitations**. Add or reconcile corresponding **TC-ATM-OPS test-case IDs** and pass/partial/open statuses in the [test-case catalogue](ATM-OPERATIONS-TEST-CASES.md) on every merge. Do not record a test as passed merely because a PR merged. Keep this register separate from the [20 November local synthetic demo acceptance](release/2026-11-20-milestone-acceptance.md); the latter is not automatically changed by later ATM operations features.
