@@ -48,7 +48,14 @@ class SyntheticAtmPaymentHistoryApiTest {
                      stan INTEGER,amount_minor BIGINT,authorization_status VARCHAR(16),
                      issuer_response_code CHAR(2),dispense_status VARCHAR(16),
                      reversal_status VARCHAR(16),request_fingerprint VARCHAR(64),
-                     updated_at TIMESTAMPTZ DEFAULT now())
+                     created_at TIMESTAMPTZ DEFAULT now(),updated_at TIMESTAMPTZ DEFAULT now())
+                    """);
+                s.execute("""
+                    CREATE TABLE payment_atm_fraud_evidence (
+                     payment_id UUID PRIMARY KEY REFERENCES payment_lifecycle(payment_id),
+                     correlation_id UUID NOT NULL, evaluated_at TIMESTAMPTZ NOT NULL,
+                     policy_version VARCHAR(16) NOT NULL, final_verdict VARCHAR(16) NOT NULL,
+                     rule_outcomes JSONB NOT NULL)
                     """);
                 s.execute("""
                     INSERT INTO payment_lifecycle(payment_id,terminal_id,rrn,stan,amount_minor,
@@ -75,6 +82,28 @@ class SyntheticAtmPaymentHistoryApiTest {
                 assertEquals("SYN000000909", records.get(0).path("rrn").asText());
                 assertEquals("APPROVED", records.get(0).path("authorizationStatus").asText());
                 assertEquals("00", records.get(0).path("issuerResponseCode").asText());
+                assertEquals("UNAVAILABLE", records.get(0).path("fraudEvaluation").path("availability").asText());
+                assertTrue(records.get(0).path("createdAt").isTextual());
+                try (Connection c = db.getConnection(); var insert = c.prepareStatement("""
+                    INSERT INTO payment_atm_fraud_evidence
+                    (payment_id,correlation_id,evaluated_at,policy_version,final_verdict,rule_outcomes)
+                    VALUES (?,'11111111-1111-4111-8111-111111111111',now(),'ATM-V1','APPROVED',
+                        '[{"ruleName":"AMOUNT_THRESHOLD","triggered":false},
+                          {"ruleName":"TIME_OF_DAY","triggered":false},
+                          {"ruleName":"COUNTRY_BLOCKLIST","triggered":false}]'::jsonb)
+                    """)) {
+                    insert.setObject(1, id);
+                    assertEquals(1, insert.executeUpdate());
+                }
+                var withEvidence = client.send(HttpRequest.newBuilder(url)
+                        .header("Authorization", "Bearer " + SECRET).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, withEvidence.statusCode());
+                var fraud = JSON.readTree(withEvidence.body()).path("payments").get(0).path("fraudEvaluation");
+                assertEquals("PERSISTED", fraud.path("availability").asText());
+                assertEquals("11111111-1111-4111-8111-111111111111", fraud.path("correlationId").asText());
+                assertEquals(3, fraud.path("ruleResults").size());
+                assertEquals("APPROVED", fraud.path("finalDecision").asText());
                 assertFalse(response.body().contains("SECRET-FINGERPRINT"));
                 assertFalse(response.body().contains("request_fingerprint"));
                 var invalid = client.send(HttpRequest.newBuilder(
