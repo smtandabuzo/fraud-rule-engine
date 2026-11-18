@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
  * Real Hibernate/JPA, PostgreSQL, rule row lock, proposal rows, and audit.
  * Only CurrentActorContext is mocked; identity/SSO routing is a separate test.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers(disabledWithoutDocker = true)
 class AtmStaleProposalConcurrencyIntegrationTest {
     @Container
