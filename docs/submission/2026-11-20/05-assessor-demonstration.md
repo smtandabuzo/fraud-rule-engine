@@ -21,6 +21,12 @@ python3 scripts/submission-fraud-smoke.py
 
 Expected **script assertions**, not invented console evidence: gateway `200`, categorized assessment `201`, persisted item and filtered list `200`, missing API key `401`, duplicate transaction `409`, invalid MCC `400`. [Two actual previous fresh CI successes](02-test-execution-summary.md). **Do not use this bootstrap against an already persisted developer database**: changing the `.env` key does not rotate an already seeded hash. Do not run `docker compose down -v` against existing operator volumes.
 
+## A2. Prove that a generated core fraud evaluation appears in the UI
+
+After the smoke script in section A completes, record its **synthetic** `ASSESSOR_EVALUATION_ID` and `ASSESSOR_TRANSACTION_ID` lines (no API keys printed). Start `frontend` on the **same Compose project/database**, authenticate via the local Keycloak realm, open **Evaluations**, and click **Refresh results**. The latest persisted records should appear. Paste `ASSESSOR_EVALUATION_ID` in **Find a synthetic evaluation by ID** and click **Find evaluation**. Compare the rendered transaction ID, decision, risk score and per-rule breakdown against `GET /api/v1/evaluations/{id}` from the core smoke (already checked for persistence parity). Record screenshot with the matching synthetic identifiers.
+
+**Important:** This is **core categorized fraud**, not a simulated ATM ISO payment. ATM `local-atm.sh` transactions live in a separate `payment_lifecycle` database and **do not** populate the UI's `fraud_evaluations` audit. The ATM UI currently manages mandatory fraud rules and approvals; it has no payment-ledger query yet. This separation must be disclosed to the assessor.
+
 ## B. ATM policy and maker/checker UI (read-only)
 
 On the same isolated fresh host after setting up the frontend’s required server-side auth values, start:

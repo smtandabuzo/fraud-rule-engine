@@ -63,6 +63,20 @@ python3 scripts/submission-fraud-smoke.py
 
 For full automation, run `mvn verify -B --no-transfer-progress` with Docker/Testcontainers available. Distinguish this live REST acceptance from the separate ATM demonstration and fixture-only Compose checks. Production readiness still requires hardened credentials/configuration and independent security review; see the submission guide.
 
+### See the transaction you just generated in the UI
+
+The core smoke script now prints **synthetic** `ASSESSOR_EVALUATION_ID` and `ASSESSOR_TRANSACTION_ID` on successful completion. These identify the exact persisted `fraud_evaluations` row. With `frontend` and Keycloak started, open `http://localhost:5173`, sign in using the local demo administrator, and open **Evaluations → Refresh results**. The refreshed list displays the latest persisted core fraud evaluations. Alternatively paste `ASSESSOR_EVALUATION_ID` into **Find a synthetic evaluation by ID** and select **Find evaluation** to retrieve the exact transaction and its per-rule decisions. This uses the already-existing authenticated `/bff/evaluations/:id` → `/api/v1/evaluations/{id}` path, not a new or fabricated result.
+
+```bash
+# Existing local services and registered .env values are reused.
+docker compose -f docker-compose.yml up -d --build --wait frontend
+# Supply API_KEY_RISK_MANAGEMENT from the already-registered local .env without printing it.
+set -a; . ./.env; set +a
+python3 scripts/submission-fraud-smoke.py
+```
+
+**Separate ATM visibility limitation:** `bash scripts/local-atm.sh run` and `docker compose -f docker-compose.payment-demo.yml ...` produce **synthetic ATM payment** records in a *separate payment lifecycle PostgreSQL database*, **not** `fraud_evaluations`. They will **not** appear in this core Evaluations list. The current ATM UI shows **fraud policy and rule governance**, not an ATM authorization ledger. An ATM transaction history requires a separate **read-only payment-history API/BFF route** backed by the actual payment lifecycle store, preserving ISO RRN/STAN and fraud-vs-issuer distinction. Do not claim this feature is currently implemented.
+
 ### ATM Fraud Detection Extension — applying fraud rules to banking transactions
 
 The ATM functionality **extends this Fraud Rule Engine Service**, applying fraud screening to synthetic ISO 8583 ATM transaction flows to demonstrate relevance to the Capitec Cash Devices role. The trusted payment integration calls the authenticated fraud-service ATM V2 policy and evaluates **AMOUNT_THRESHOLD**, **TIME_OF_DAY** and **COUNTRY_BLOCKLIST** before the simulated issuer outcome is persisted and represented as an ISO `0210` response. These ATM-specific rules currently use **any-trigger-blocks** semantics, distinct from the general categorized-transaction weighted-scoring `FraudRuleEngine`; this difference is an intentional policy boundary, not evidence that the ATM path invokes the general MCC/weighted scoring engine. Rule governance and effective-policy UI acceptance remain separately tracked. The ATM extension also demonstrates Java integration, idempotency, duplicate/conflict protection and recovery safeguards.

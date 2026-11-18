@@ -71,6 +71,10 @@ export default function App() {
   const [evaluationLoading, setEvaluationLoading] = useState(false);
   const [selectedEvaluation, setSelectedEvaluation] = useState<EvaluationDetail | null>(null);
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+  const [lookupEvaluationId, setLookupEvaluationId] = useState("");
+  const [lookupResult, setLookupResult] = useState<EvaluationDetail | null>(null);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [refreshingResults, setRefreshingResults] = useState(false);
   const [activeSection, setActiveSection] = useState(() => window.location.hash.slice(1) || "overview");
   const evaluationRequestId = useRef(0);
   const detailRequestId = useRef(0);
@@ -201,6 +205,47 @@ export default function App() {
       }
     } finally {
       if (requestId === evaluationRequestId.current) setEvaluationLoading(false);
+    }
+  }
+
+  // Explicitly reload from the persisted evaluations API after an assessor
+  // submits a synthetic transaction outside the browser.
+  async function refreshEvaluationResults() {
+    const requestId = ++evaluationRequestId.current;
+    detailRequestId.current += 1;
+    setRefreshingResults(true);
+    setError(null);
+    try {
+      const [metrics, page] = await Promise.all([getDashboard(), getEvaluations(0)]);
+      if (requestId !== evaluationRequestId.current) return;
+      setDashboard(metrics);
+      setEvaluationFilter("all");
+      setEvaluationPage(page);
+      setSelectedEvaluation(null);
+      setDetailLoadingId(null);
+    } catch (cause) {
+      if (requestId === evaluationRequestId.current) {
+        setError(cause instanceof Error ? cause.message : "Could not refresh persisted evaluation results.");
+      }
+    } finally {
+      if (requestId === evaluationRequestId.current) setRefreshingResults(false);
+    }
+  }
+
+  async function findEvaluationById(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const evaluationId = lookupEvaluationId.trim();
+    if (!evaluationId) return;
+    setLookupResult(null);
+    setLookupLoading(true);
+    setError(null);
+    try {
+      const result = await getEvaluation(evaluationId);
+      setLookupResult(result);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Evaluation could not be found.");
+    } finally {
+      setLookupLoading(false);
     }
   }
 
@@ -432,6 +477,9 @@ export default function App() {
                       BLOCKED: "Blocked transactions",
                     }[evaluationFilter]}</p>
                   </div>
+                  <button className="text-action" type="button" onClick={() => void refreshEvaluationResults()} disabled={refreshingResults}>
+                    {refreshingResults ? "Refreshing…" : "Refresh results"}
+                  </button>
                   {evaluationFilter === "recent"
                     ? <button className="text-action" type="button" onClick={() => void loadEvaluations("all", 0)}>View all transactions</button>
                     : <button className="text-action" type="button" onClick={() => {
@@ -445,6 +493,27 @@ export default function App() {
                     }}>Show recent</button>}
                   <span className="audit-readonly">READ ONLY</span>
                 </div>
+                <form className="evaluation-lookup" onSubmit={(event) => void findEvaluationById(event)}>
+                  <label htmlFor="evaluation-lookup-id">Find a synthetic evaluation by ID</label>
+                  <input id="evaluation-lookup-id" value={lookupEvaluationId}
+                    onChange={(event) => setLookupEvaluationId(event.target.value)}
+                    placeholder="Paste ASSESSOR_EVALUATION_ID from the smoke script" />
+                  <button className="button button-primary" type="submit"
+                    disabled={lookupLoading || !lookupEvaluationId.trim()}>{lookupLoading ? "Finding…" : "Find evaluation"}</button>
+                </form>
+                {lookupResult && (
+                  <div className="evaluation-lookup-result" role="region" aria-label="Found evaluation">
+                    <strong>Persisted evaluation found</strong>
+                    <p>Transaction: <span>{lookupResult.transactionId}</span></p>
+                    <p>Evaluation ID: <span>{lookupResult.evaluationId}</span></p>
+                    <p>Customer: <span>{lookupResult.customerId}</span></p>
+                    <p>Decision: <span>{lookupResult.decision}</span> · Risk score: {lookupResult.riskScore}</p>
+                    <strong>Rule breakdown</strong>
+                    <ul>{lookupResult.ruleResults.map((rule) =>
+                      <li key={rule.ruleName}>{rule.ruleName}: {rule.triggered ? "Triggered" : "Not triggered"} ({rule.score} points){rule.reason ? ` — ${rule.reason}` : ""}</li>
+                    )}</ul>
+                  </div>
+                )}
                 <div className="table-wrap">
                   <table>
                     <thead><tr><th>Time</th><th>Transaction</th><th>Customer</th><th>Decision</th><th>Risk score</th><th>Details</th></tr></thead>
