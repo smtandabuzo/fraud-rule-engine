@@ -10,7 +10,7 @@ export function signActorAssertion({secret, clientName, actor, method, path, epo
         throw new Error("ACTOR_ASSERTION_SECRET must be at least 32 bytes for BFF actor forwarding");
     }
     if (!actor || !/^[A-Za-z0-9._:@-]{1,128}$/.test(actor.id)
-        || !Array.isArray(actor.roles) || actor.roles.length < 1
+        || !Array.isArray(actor.roles)
         || !actor.roles.every((r) => ["SSO_Admin", "SSO_RiskManager", "SSO_Auditor", "SSO_Editor", "User"].includes(r))) {
         throw new Error("Cannot sign an unverified or malformed actor");
     }

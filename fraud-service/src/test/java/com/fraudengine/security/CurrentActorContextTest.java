@@ -85,6 +85,36 @@ class CurrentActorContextTest {
     }
 
     @Test
+    void signedEditorCannotUseRiskClientToProposeOrApprove() {
+        authenticate("risk-client", "RISK_MANAGER");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/rules/AMOUNT_THRESHOLD/proposals");
+        String ts = Long.toString(java.time.Instant.now().getEpochSecond());
+        request.addHeader("X-Actor-ID", "editor-sub");
+        request.addHeader("X-Actor-Roles", "SSO_Editor");
+        request.addHeader("X-Actor-Timestamp", ts);
+        request.addHeader("X-Actor-Signature", sign(
+                ts, "risk-client", "POST", request.getRequestURI(), "editor-sub", "SSO_Editor"));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        assertThatThrownBy(() -> context.requireAnyRole("RISK_MANAGER", "ADMIN"))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void signedRiskManagerCanUseAuthorizedBackendRole() {
+        authenticate("risk-client", "RISK_MANAGER");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/rules/AMOUNT_THRESHOLD/proposals");
+        String ts = Long.toString(java.time.Instant.now().getEpochSecond());
+        request.addHeader("X-Actor-ID", "risk-sub");
+        request.addHeader("X-Actor-Roles", "SSO_RiskManager");
+        request.addHeader("X-Actor-Timestamp", ts);
+        request.addHeader("X-Actor-Signature", sign(
+                ts, "risk-client", "POST", request.getRequestURI(), "risk-sub", "SSO_RiskManager"));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        context.requireAnyRole("RISK_MANAGER", "ADMIN");
+        assertThat(context.currentActor().id()).isEqualTo("risk-sub");
+    }
+
+    @Test
     void rejectsActorHeadersWhenSigningSecretNotConfigured() {
         authenticate("risk-client", "RISK_MANAGER");
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/proposals/p1/approve");

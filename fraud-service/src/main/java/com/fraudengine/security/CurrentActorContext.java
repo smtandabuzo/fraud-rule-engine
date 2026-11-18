@@ -60,6 +60,16 @@ public class CurrentActorContext {
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role)))) {
             throw new AccessDeniedException("Insufficient role for this system change");
         }
+        // A shared API key can authorize a server-to-server client, but must
+        // not elevate an SSO Editor just because the trusted BFF holds that key.
+        // Any forwarded subject has already been signature-verified here.
+        HttpServletRequest request = currentRequest();
+        if (request != null && request.getHeader("X-Actor-ID") != null) {
+            Actor actor = currentActor();
+            if (!actor.roles().contains("SSO_Admin") && !actor.roles().contains("SSO_RiskManager")) {
+                throw new AccessDeniedException("SSO actor lacks rule-management permission");
+            }
+        }
     }
 
     private HttpServletRequest currentRequest() {

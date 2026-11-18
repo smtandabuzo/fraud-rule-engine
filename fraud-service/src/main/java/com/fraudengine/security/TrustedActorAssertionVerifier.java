@@ -43,7 +43,7 @@ public final class TrustedActorAssertionVerifier {
         if (secret.length < 32 || actorId == null || actorRoles == null
                 || timestamp == null || signature == null
                 || !actorId.matches("[A-Za-z0-9._:@-]{1,128}")
-                || !actorRoles.matches("(?:SSO_Admin|SSO_RiskManager|SSO_Auditor|SSO_Editor|User)(?:,(?:SSO_Admin|SSO_RiskManager|SSO_Auditor|SSO_Editor|User))*")
+                || !actorRoles.matches("(?:(?:SSO_Admin|SSO_RiskManager|SSO_Auditor|SSO_Editor|User)(?:,(?:SSO_Admin|SSO_RiskManager|SSO_Auditor|SSO_Editor|User))*)?")
                 || !timestamp.matches("[0-9]{10,11}")
                 || !signature.matches("[0-9a-f]{64}")) {
             deny();
