@@ -20,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 
 /**
  * Isolated, synthetic-only, read-only payment-lifecycle query boundary.
@@ -96,7 +95,7 @@ public final class SyntheticAtmPaymentHistoryApi {
 
     public HttpServer start(InetSocketAddress bind) throws IOException {
         HttpServer server = HttpServer.create(bind, 0);
-        server.setExecutor(Executors.newFixedThreadPool(4));
+        server.setExecutor(command -> Thread.startVirtualThread(command));
         server.createContext("/healthz", exchange -> {
             if (!"GET".equals(exchange.getRequestMethod())) { respond(exchange, 405, Map.of("error", "METHOD_NOT_ALLOWED")); return; }
             respond(exchange, 200, Map.of("status", "UP"));
