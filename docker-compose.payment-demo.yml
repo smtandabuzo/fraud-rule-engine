@@ -53,6 +53,40 @@ services:
       payment-demo-db:
         condition: service_healthy
 
+  # Optional read-only payment history adapter for the assessor ATM UI.
+  # Joins only the payment-demo network; no host port, no DB writes.
+  payment-history-api:
+    build:
+      context: .
+      dockerfile: payment-integration-service/Dockerfile.smoke
+    working_dir: /workspace
+    entrypoint: ["/bin/sh", "-eu", "-c"]
+    command:
+      - |
+        mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+        mvn -pl payment-integration-service org.codehaus.mojo:exec-maven-plugin:3.5.0:java \\
+          -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmPaymentHistoryApi \\
+          -Dexec.classpathScope=runtime -B --no-transfer-progress
+    environment:
+      SYNTHETIC_PAYMENT_JDBC_URL: jdbc:postgresql://payment-demo-db:5432/payment_demo
+      SYNTHETIC_PAYMENT_DB_USER: payment_demo
+      SYNTHETIC_PAYMENT_DB_PASSWORD: ${SYNTHETIC_PAYMENT_DB_PASSWORD:?Set existing payment-demo DB password}
+      PAYMENT_HISTORY_API_TOKEN: ${PAYMENT_HISTORY_API_TOKEN:-}
+      PAYMENT_HISTORY_PORT: "19091"
+      MAVEN_OPTS: -Xmx768m
+    volumes:
+      - ./:/workspace
+    expose: ["19091"]
+    depends_on:
+      payment-demo-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/19091'"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 90s
+
 volumes:
   payment-demo-data:
     # Stable existing name on developer machines; CI can create it on fresh runners.

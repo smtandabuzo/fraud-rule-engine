@@ -281,6 +281,20 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         expect(fraudApiFetch).not.toHaveBeenCalled();
     });
 
+
+    it("denies ATM payment history to users without payment:read before upstream", async () => {
+        const res = await request("/bff/atm/payments", {role: "SSO_Editor"});
+        expect(res.status).toBe(403);
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("returns unavailable when optional ATM history service is not configured", async () => {
+        const res = await request("/bff/atm/payments", {role: "SSO_Admin"});
+        expect(res.status).toBe(503);
+        expect(await res.json()).toMatchObject({error: "ATM_HISTORY_NOT_CONFIGURED"});
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
     it("keeps the backend API key on the upstream request only", async () => {
         fraudApiFetch.mockResolvedValue(new Response(
             JSON.stringify({evaluationId: "evaluation-1"}),

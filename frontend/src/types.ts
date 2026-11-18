@@ -110,3 +110,21 @@ export interface RuleConfigChange {
   enabled: boolean;
   parameters: Record<string, string>;
 }
+
+/** Payment-owned synthetic lifecycle state, separate from core fraud evaluations. */
+export interface AtmPayment {
+  paymentId: string;
+  terminalId: string;
+  rrn: string;
+  stan: number;
+  amountMinor: number;
+  authorizationStatus: string;
+  issuerResponseCode: string | null;
+  dispenseStatus: string;
+  reversalStatus: string;
+  updatedAt: string;
+}
+export interface AtmPaymentHistory {
+  source: "payment_lifecycle";
+  payments: AtmPayment[];
+}
