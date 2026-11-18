@@ -55,8 +55,22 @@ public final class SyntheticAtmLocalServerMain {
         final var verifiedTerminal = trusted;
         var payments = new SyntheticPaymentCommandService(
                 new JdbcPaymentLifecycleRepository(ds));
+        // Live V2 assessments must be linked to payment_id before issuer authorization.
+        // Missing forward-only evidence migration prevents server startup.
+        if (configured) {
+            try (var connection = ds.getConnection();
+                 var check = connection.prepareStatement(
+                     "SELECT to_regclass('public.payment_atm_fraud_evidence') IS NOT NULL")) {
+                try (var result = check.executeQuery()) {
+                    result.next();
+                    if (!result.getBoolean(1))
+                        throw new IllegalStateException("Apply reviewed ATM fraud evidence migration before starting");
+                }
+            }
+        }
         var fraud = new SyntheticPaymentFraudAssessmentService(
-                payments, client, Duration.ofSeconds(2));
+                payments, client, Duration.ofSeconds(2),
+                configured ? new JdbcAtmFraudEvidenceRepository(ds) : null);
         var authorization = new SyntheticPaymentAuthorizationOrchestrator(
                 fraud, payments,
                 terminal -> configured && "ATM00001".equals(terminal)
