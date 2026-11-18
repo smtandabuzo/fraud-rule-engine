@@ -1,5 +1,7 @@
 # Documentation Index — Fraud Rule Engine
 
+> **20 November assessor pack:** [Consolidated submission index](submission/2026-11-20/README.md) — requirements, CI/operator evidence, ATM UI screenshots, security boundaries and short demo. Proposed integration [PR #29](https://github.com/smtandabuzo/fraud-rule-engine/pull/29); final submission SHA pending review.
+
 **Audience:** Technical assessor, reviewer, maintainer and engineer. **Submission entry point:** Software Engineer III **Fraud Rule Engine Service** (categorized transaction events, rule evaluation, persistence, retrieval API). ATM fraud detection is an **extension of the selected Fraud Rule Engine Service**, applying its mandatory fraud rules to synthetic ISO 8583 ATM transactions. **Source of truth:** committed code and CI logs; descriptions of planned infrastructure are not evidence of a deployed production system.
 
 ## Assessment reading path
