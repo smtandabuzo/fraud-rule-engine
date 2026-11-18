@@ -30,11 +30,13 @@ import java.util.concurrent.CountDownLatch;
 public final class SyntheticAtmPaymentHistoryApi {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String QUERY = """
-            SELECT payment_id,terminal_id,rrn,stan,amount_minor,authorization_status,
-                   issuer_response_code,dispense_status,reversal_status,updated_at
-              FROM payment_lifecycle
-             WHERE (? IS NULL OR rrn = ?)
-             ORDER BY updated_at DESC,payment_id DESC
+            SELECT p.payment_id,p.terminal_id,p.rrn,p.stan,p.amount_minor,p.authorization_status,
+                   p.issuer_response_code,p.dispense_status,p.reversal_status,p.created_at,p.updated_at,
+                   e.correlation_id,e.evaluated_at,e.policy_version,e.final_verdict,e.rule_outcomes
+              FROM payment_lifecycle p
+              LEFT JOIN payment_atm_fraud_evidence e ON e.payment_id = p.payment_id
+             WHERE (? IS NULL OR p.rrn = ?)
+             ORDER BY p.updated_at DESC,p.payment_id DESC
              LIMIT ?
             """;
     private final DataSource database;
@@ -84,7 +86,23 @@ public final class SyntheticAtmPaymentHistoryApi {
                         row.put("issuerResponseCode", rs.getString("issuer_response_code"));
                         row.put("dispenseStatus", rs.getString("dispense_status"));
                         row.put("reversalStatus", rs.getString("reversal_status"));
+                        row.put("createdAt", rs.getObject("created_at", OffsetDateTime.class).toString());
                         row.put("updatedAt", rs.getObject("updated_at", OffsetDateTime.class).toString());
+                        var correlation = rs.getObject("correlation_id");
+                        var evidence = new LinkedHashMap<String, Object>();
+                        if (correlation == null) {
+                            evidence.put("availability", "UNAVAILABLE");
+                            evidence.put("source", "NO_PERSISTED_ATM_EVIDENCE");
+                        } else {
+                            evidence.put("availability", "PERSISTED");
+                            evidence.put("source", "payment_atm_fraud_evidence");
+                            evidence.put("correlationId", correlation.toString());
+                            evidence.put("evaluatedAt", rs.getObject("evaluated_at", OffsetDateTime.class).toString());
+                            evidence.put("policyVersion", rs.getString("policy_version"));
+                            evidence.put("finalDecision", rs.getString("final_verdict"));
+                            evidence.put("ruleResults", JSON.readTree(rs.getString("rule_outcomes")));
+                        }
+                        row.put("fraudEvaluation", evidence);
                         rows.add(row);
                     }
                 }
