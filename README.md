@@ -1,13 +1,29 @@
-# ATM Payment Authorization & Fraud Screening — Engineering Lab
+# Fraud Rule Engine Service — Java Backend Engineering Assessment
 
 ![Java CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml/badge.svg)
 ![Local credential checks](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/local-credential-check.yml/badge.svg)
 
-**A synthetic ISO 8583 ATM integration demonstrating authenticated fraud screening, payment authorization, durable outcomes and recovery-oriented engineering in Java.**
+**Selected assessment: Software Engineer III (Backend), Project 2 — Fraud Rule Engine Service.** Target position: **Capitec Software Engineer: Back-End III (Cash Devices)**. The required product processes *categorized transaction events*, applies fraud rules, **persists results**, and exposes **authenticated retrieval APIs**. The synthetic ATM/ISO 8583 lab in this repository is a **role-relevant extension**, not a substitute for these capabilities.
 
-This repository's current focus is the **ATM payment journey**: accept a synthetic financial request, call the real fraud-service through an API gateway using a dedicated SYSTEM identity, apply ATM-specific rules, perform a **simulated** issuer decision, persist the authorization in PostgreSQL and return an ISO 8583 response. The merchant-oriented fraud-engine components and earlier engineering decisions remain available for reference.
+### Start here — satisfy the selected backend brief
 
-> **Scope and evidence (17 November 2026).** The local approval path is **operator-observed passing**, with an actual running fraud-service, not just a mocked fraud verdict: ISO `0210/00`, durable `APPROVED`, issuer code `00`, matching cross-service correlation UUID and clean shutdown of the temporary ATM listener. This is an **engineering portfolio and synthetic local demonstration**. It is not a certified switch, real issuer integration, posted funds movement, cash dispensing, or a production deployment. Negative-path and reversal acceptance work remains open.
+| Requirement | Implemented module / API |
+| --- | --- |
+| Categorized inputs | MCC-validated REST `POST /api/v1/evaluations/assess`, Avro Kafka `TransactionReceived` consumer |
+| Rule evaluation | `FraudRuleEngine` and configurable `engine/rules/`; individual rule results and APPROVED / FLAGGED / BLOCKED scoring |
+| Durable result | PostgreSQL `fraud_evaluations` and transactionally persisted outbox event |
+| Retrieval | `GET /api/v1/evaluations/{evaluationId}`, paginated/filterable `GET /api/v1/evaluations`, and restricted `GET /api/v1/evaluations/stats` |
+| Runnable image | [fraud-service/Dockerfile](fraud-service/Dockerfile) — multi-stage Java 25, non-root runtime; dependent stack in [docker-compose.yml](docker-compose.yml) |
+| Build / test | `docker compose build fraud-service`, `docker compose up -d fraud-service api-gateway`, `mvn verify -B --no-transfer-progress` (requires Docker/Testcontainers) |
+
+**Assessor guide and production hardening:** [Software Engineer III submission readiness](docs/SOFTWARE-ENGINEER-III-SUBMISSION-READINESS.md) maps each brief requirement to code, records **what is genuinely verified**, provides a review path, and details the security, deployment, data-integrity, observability and operational work needed for production. **Important:** a fresh clean-checkout Docker build plus authenticated fraud POST→GET demo is still pending verification; a Dockerfile alone is not proof that the full deployment is ready.
+
+### Optional Cash Devices extension — synthetic ATM / ISO 8583
+
+The remainder of this README documents an additional, **restricted synthetic** ATM integration built to demonstrate Java integration, payments, ISO 8583, idempotency and recovery. It is **not Postilion SDK integration, NCR NDC/Diebold 912 driver implementation, real cash dispensing or issuer settlement**. The unresolved reversal wire outcome remains `0430/91`. The existing local ATM demonstration is conditionally accepted *only for its documented scope*; see [20 November acceptance](docs/release/2026-11-20-milestone-acceptance.md).
+
+---
+## Additional engineering lab — synthetic ATM extension
 
 **Deployment and operations:** [Authoritative ATM lab deployment guide](docs/DEPLOYMENT.md) covers full local startup, environment isolation, credential protection, live versus fixture smoke, health, failure handling and non-destructive rollback. The older date-specific runbooks are retained as detailed historical/test evidence.
 
