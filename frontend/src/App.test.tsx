@@ -42,6 +42,14 @@ const dashboard = {
   }],
 };
 
+const atmPaymentHistory = {
+  source: "payment_lifecycle",
+  payments: [{paymentId:"p1",terminalId:"ATM00001",rrn:"SYN000000909",
+    stan:909,amountMinor:75000,authorizationStatus:"APPROVED",
+    issuerResponseCode:"00",dispenseStatus:"NOT_STARTED",
+    reversalStatus:"NOT_REQUIRED",updatedAt:"2026-11-18T17:00:00Z"}],
+};
+
 describe("Fraud Operations dashboard", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -191,6 +199,36 @@ describe("Fraud Operations dashboard", () => {
       .not.toContain("/bff/rule-configs");
     expect(fetchMock.mock.calls.map(([url]) => String(url)))
       .not.toContain("/bff/proposals?page=0&size=100");
+  });
+
+  it("shows real synthetic ATM payments retrieved from the authenticated BFF", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json(session))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json({ content: [] }))
+      .mockResolvedValueOnce(Response.json({ content: [] }))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json(atmPaymentHistory));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    fireEvent.click(screen.getByRole("link", {name: "ATM transactions (live)"}));
+    expect(await screen.findByText("SYN000000909")).toBeInTheDocument();
+    expect(screen.getByText("750.00")).toBeInTheDocument();
+    expect(screen.getByText("STAN 909")).toBeInTheDocument();
+    expect(screen.getByText("Live feed connected")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain("/bff/atm/payments");
+    fireEvent.click(screen.getByRole("button", {name: "View details"}));
+    expect(screen.getByText(/Payment ID: p1/)).toBeInTheDocument();
+  });
+
+  it("does not expose the live ATM feed navigation to editors", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json({...session, roles:["SSO_Editor"]}))
+      .mockResolvedValueOnce(Response.json(dashboard)));
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    expect(screen.queryByRole("link", {name:"ATM transactions (live)"})).not.toBeInTheDocument();
   });
 
   it("loads filtered transactions and full rule details from dashboard metrics", async () => {

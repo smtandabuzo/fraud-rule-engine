@@ -21,6 +21,46 @@ python3 scripts/submission-fraud-smoke.py
 
 Expected **script assertions**, not invented console evidence: gateway `200`, categorized assessment `201`, persisted item and filtered list `200`, missing API key `401`, duplicate transaction `409`, invalid MCC `400`. [Two actual previous fresh CI successes](02-test-execution-summary.md). **Do not use this bootstrap against an already persisted developer database**: changing the `.env` key does not rotate an already seeded hash. Do not run `docker compose down -v` against existing operator volumes.
 
+## A3. Live ATM transaction visibility — operator acceptance pending
+
+**Optional local demonstration only.** This adds a separate read-only Java payment-history API over the **payment_demo** lifecycle PostgreSQL database, privately reached through the authenticated BFF. No transaction is copied to `fraud_evaluations` and the browser has no database credentials.
+
+```bash
+# From repository root with an existing registered ATM/payment-demo DB password.
+python3 scripts/setup-atm-live-history.py
+
+# Existing SYNTHETIC_PAYMENT_DB_PASSWORD must match your retained payment DB.
+# Follow docs/DEPLOYMENT.md to source .local/atm-secrets.env securely.
+docker compose -f docker-compose.payment-demo.yml up -d --build --wait payment-history-api
+
+# Add payment-demo network only to the frontend/BFF; all other root services unchanged.
+docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml \\
+  up -d --build --wait frontend
+docker compose -f docker-compose.payment-demo.yml ps payment-demo-db payment-history-api
+docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml ps frontend
+```
+
+Visit `http://localhost:5173`, sign in as `local-admin`, `local-approver` or an auditor, select **ATM transactions (live)** and leave the browser tab visible. The list polls actual persisted lifecycle rows every three seconds while the section is open.
+
+```bash
+bash scripts/local-atm.sh verify
+# Supply an unused 12-character synthetic RRN; the following is only an example.
+bash scripts/local-atm.sh run SYN000009901 00
+```
+
+Compare the *same* synthetic RRN, STAN, amount and stored lifecycle status between terminal output, read-only PostgreSQL and the UI. In `payment_demo`:
+
+```sql
+SELECT rrn,stan,amount_minor,authorization_status,issuer_response_code,
+       dispense_status,reversal_status,updated_at
+FROM payment_lifecycle
+WHERE rrn = 'SYN000009901';
+```
+
+**TC-ATM-UI-LIVE-001 remains OPEN** until the operator demonstrates the matching terminal → committed DB → authenticated UI result and records a sanitized screenshot. Do not infer an ISO 05 or 91 from a nullable issuer code; it is present only for an actual committed synthetic issuer decision. The payment lifecycle table does not persist the individual ATM fraud-rule verdict.
+
+Optional diagnostic: `python3 scripts/export-atm-ui-snapshot.py` exports a sanitized local JSON snapshot under gitignored `demo-output/atm-ui/`. **It is not read or served by the live BFF**, so a stale exported file cannot masquerade as a live feed.
+
 ## B. ATM policy and maker/checker UI (read-only)
 
 On the same isolated fresh host after setting up the frontend’s required server-side auth values, start:

@@ -30,3 +30,6 @@ docker/kafka/certs/*.srl
 
 # Python local script bytecode
 __pycache__/
+
+# Offline ATM payment snapshot exports (not the live feed source)
+demo-output/atm-ui/*.json
