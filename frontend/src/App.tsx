@@ -542,7 +542,7 @@ export default function App() {
                         <tr key={rule.name}>
                           <td><span className="rule-name">{rule.name.replaceAll("_", " ")}</span></td>
                           <td><span className="category-chip">{rule.category}</span></td>
-                          <td className="rule-description">{rule.description}</td>
+                          <td className="rule-description">{rule.name === "AMOUNT_THRESHOLD" ? "Flags transactions exceeding the currently configured amount threshold" : rule.description}</td>
                           <td><strong>{rule.maxScore}</strong></td>
                           <td><span className="active-badge"><span /> Active</span></td>
                         </tr>
