@@ -18,6 +18,25 @@
 
 **Assessor guide and production hardening:** [Software Engineer III submission readiness](docs/SOFTWARE-ENGINEER-III-SUBMISSION-READINESS.md) maps each brief requirement to code, records **what is genuinely verified**, provides a review path, and details the security, deployment, data-integrity, observability and operational work needed for production. **Important:** a fresh clean-checkout Docker build plus authenticated fraud POST→GET demo is still pending verification; a Dockerfile alone is not proof that the full deployment is ready.
 
+### Core fraud API — repeatable synthetic acceptance smoke
+
+The core service requires its **actual running** PostgreSQL, Redis, Kafka and schema registry dependencies. From a clean, isolated local environment, build and start using the command above (or run from the repository root):
+
+```bash
+docker compose -f docker-compose.yml build fraud-service
+docker compose -f docker-compose.yml up -d fraud-service api-gateway
+curl -fsS http://127.0.0.1:8080/actuator/health
+
+# Use a RISK_MANAGER key that has already been provisioned for this local database.
+# Do not commit or paste its value. Setting a NEW key does not rotate an existing hash.
+# Supply API_KEY_RISK_MANAGEMENT securely through the environment.
+python3 scripts/submission-fraud-smoke.py
+```
+
+**What this actually checks:** A new *synthetic* transaction with MCC `5411` is submitted to the authenticated fraud API, receives a decision and per-rule results, is retrieved by ID and customer-filtered listing, rejects a duplicate transaction (`409`), rejects unauthenticated retrieval (`401`) and rejects malformed MCC (`400`). The script prints only check outcomes, never the API key or customer/account identifiers; it exits nonzero on failure. **These runtime results must be executed and recorded on the intended submission revision; adding the script is not a PASS claim.** To run the smoke, ensure `API_KEY_RISK_MANAGEMENT` matches the provisioned risk-management client. Never reset an existing DB merely to adopt a new key.
+
+For full automation, run `mvn verify -B --no-transfer-progress` with Docker/Testcontainers available. Distinguish this live REST acceptance from the separate ATM demonstration and fixture-only Compose checks. Production readiness still requires hardened credentials/configuration and independent security review; see the submission guide.
+
 ### Optional Cash Devices extension — synthetic ATM / ISO 8583
 
 The remainder of this README documents an additional, **restricted synthetic** ATM integration built to demonstrate Java integration, payments, ISO 8583, idempotency and recovery. It is **not Postilion SDK integration, NCR NDC/Diebold 912 driver implementation, real cash dispensing or issuer settlement**. The unresolved reversal wire outcome remains `0430/91`. The existing local ATM demonstration is conditionally accepted *only for its documented scope*; see [20 November acceptance](docs/release/2026-11-20-milestone-acceptance.md).
