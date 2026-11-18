@@ -30,7 +30,7 @@ jobs:
       - name: Test credential generator safety
         run: |
           python3 -m unittest discover -s scripts -p 'test_assessor_bootstrap.py' -v
-          python3 -m py_compile scripts/assessor-bootstrap.py scripts/submission-fraud-smoke.py
+          python3 -m py_compile scripts/assessor-bootstrap.py scripts/submission-fraud-smoke.py scripts/assessor-redact-logs.py
 
       - name: Provision brand-new private credentials, no pre-existing database
         run: |
@@ -52,6 +52,14 @@ jobs:
           . ./.env
           set +a
           python3 scripts/submission-fraud-smoke.py
+
+      - name: Diagnose unexpected first-run HTTP failure without exposing credentials
+        if: failure()
+        run: |
+          echo "Fresh assessor smoke failed; sanitizing bounded container logs."
+          docker compose -f docker-compose.yml logs --no-color --tail=90 fraud-service api-gateway 2>&1 | python3 scripts/assessor-redact-logs.py
+          echo "Checking only service names/health; API keys are not printed."
+          docker compose -f docker-compose.yml ps fraud-service api-gateway
 
       - name: Clean up only this disposable CI Compose project
         if: always()
