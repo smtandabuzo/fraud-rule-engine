@@ -3,6 +3,8 @@
 ![Java CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml/badge.svg)
 ![Local credential checks](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/local-credential-check.yml/badge.svg)
 
+> **20 November 2026 assessor submission:** [Start with the consolidated evidence pack](docs/submission/2026-11-20/README.md) for requirement traceability, actual CI/desktop test results, ATM maker-checker browser evidence, security limitations and a non-destructive demonstration. The integration is under [PR #29](https://github.com/smtandabuzo/fraud-rule-engine/pull/29); **the merged submission SHA/tag has not yet been accepted or assigned**. The existing full frontend dependency audit remains **RED** ([issue #11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11)).
+
 **Selected assessment: Software Engineer III (Backend), Project 2 — Fraud Rule Engine Service.** Target position: **Capitec Software Engineer: Back-End III (Cash Devices)**. The required product processes *categorized transaction events*, applies fraud rules, **persists results**, and exposes **authenticated retrieval APIs**. The synthetic ATM/ISO 8583 lab in this repository is a **role-relevant extension**, not a substitute for these capabilities.
 
 ### Start here — satisfy the selected backend brief
