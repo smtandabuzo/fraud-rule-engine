@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.util.UUID;
+import java.time.Instant;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -38,7 +39,7 @@ public class AtmRuleAssessmentController {
         String correlationId = suppliedCorrelationId != null && CORRELATION.matcher(suppliedCorrelationId).matches()
                 ? suppliedCorrelationId : UUID.randomUUID().toString();
         try {
-            var response = policy.assess(request);
+            var response = policy.assess(request).withTrace(correlationId, Instant.now());
             LOG.info("atmFraudAssessment={} correlationId={} policyVersion={}",
                     response.verdict(), correlationId, response.policyVersion());
             return response;
