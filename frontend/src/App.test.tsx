@@ -73,6 +73,9 @@ describe("Fraud Operations dashboard", () => {
       ] }))
       .mockResolvedValueOnce(Response.json({
         AMOUNT_THRESHOLD: { ruleName: "AMOUNT_THRESHOLD", weight: 50, enabled: true, parameters: { threshold: "50000" }, updatedAt: "2026-11-10T12:00:00Z" },
+        TIME_OF_DAY: { ruleName: "TIME_OF_DAY", weight: 40, enabled: true, parameters: { "start-hour": "0", "end-hour": "5" }, updatedAt: "2026-11-10T12:00:00Z" },
+        COUNTRY_BLOCKLIST: { ruleName: "COUNTRY_BLOCKLIST", weight: 60, enabled: true, parameters: { "blocked-countries": "NG,KP,IR" }, updatedAt: "2026-11-10T12:00:00Z" },
+        VELOCITY_CHECK: { ruleName: "VELOCITY_CHECK", weight: 25, enabled: true, parameters: {}, updatedAt: "2026-11-10T12:00:00Z" },
       })));
 
     render(<App />);
@@ -82,7 +85,13 @@ describe("Fraud Operations dashboard", () => {
     expect(screen.getByText("Evaluation audit log")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Evaluations" })).toHaveAttribute("href", "#evaluations");
     expect(screen.getByText("Configuration changes require independent approval")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Rule change proposals" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ATM rule changes & maker–checker" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ATM fraud controls — effective policy" })).toBeInTheDocument();
+    expect(screen.getByText("ZAR 50000 (blocks above)")).toBeInTheDocument();
+    expect(screen.getByText("0:00–5:00 Africa/Johannesburg")).toBeInTheDocument();
+    expect(screen.getByText("NG,KP,IR")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ATM controls" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("General scoring weight (unused by ATM-V1)")).toHaveValue(50);
     expect(screen.getByRole("heading", { name: "System audit log" })).toBeInTheDocument();
     expect(screen.getByText("RULE_PROPOSED")).toBeInTheDocument();
     const approvalButtons = screen.getAllByRole("button", { name: "Approve" });
@@ -94,8 +103,8 @@ describe("Fraud Operations dashboard", () => {
     expect(screen.getByText("80")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("AMOUNT THRESHOLD")).toBeInTheDocument());
     const navigationColors = [
-      ["Fraud rules", "active-rules"],
-      ["Change proposals", "active-proposals"],
+      ["ATM fraud controls", "active-rules"],
+      ["Rule approvals", "active-proposals"],
       ["System audit", "active-system-audit"],
       ["Evaluations", "active-evaluations"],
     ];
@@ -118,6 +127,52 @@ describe("Fraud Operations dashboard", () => {
     expect(screen.queryByRole("link", { name: /manage rules/i })).not.toBeInTheDocument();
   });
 
+  it("limits ATM maker-checker proposals to mandatory controls and separates general rules", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json(session))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json({ content: [] }))
+      .mockResolvedValueOnce(Response.json({ content: [
+        { proposalId: "atm", ruleName: "AMOUNT_THRESHOLD", proposerId: "other", weight: 20, enabled: true, status: "PENDING" },
+        { proposalId: "general", ruleName: "VELOCITY_CHECK", proposerId: "other", weight: 30, enabled: true, status: "PENDING" },
+      ] }))
+      .mockResolvedValueOnce(Response.json({
+        AMOUNT_THRESHOLD: {ruleName: "AMOUNT_THRESHOLD", weight: 20, enabled: true, parameters: {threshold: "50000"}, updatedAt: "2026-11-10T12:00:00Z"},
+        TIME_OF_DAY: {ruleName: "TIME_OF_DAY", weight: 30, enabled: true, parameters: {"start-hour": "0", "end-hour": "5"}, updatedAt: "2026-11-10T12:00:00Z"},
+        COUNTRY_BLOCKLIST: {ruleName: "COUNTRY_BLOCKLIST", weight: 40, enabled: true, parameters: {"blocked-countries": "NG,KP,IR"}, updatedAt: "2026-11-10T12:00:00Z"},
+        VELOCITY_CHECK: {ruleName: "VELOCITY_CHECK", weight: 25, enabled: true, parameters: {}, updatedAt: "2026-11-10T12:00:00Z"},
+      })));
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    expect(screen.getByText("ZAR 50000 (blocks above)")).toBeInTheDocument();
+    expect(screen.getByText("atm")).toBeInTheDocument();
+    expect(screen.queryByText("general")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "General fraud rules" }));
+    expect(screen.getByRole("button", { name: "General fraud rules" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("general")).toBeInTheDocument();
+    expect(screen.queryByText("atm")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Weight")).toHaveValue(25);
+    expect(screen.getByRole("combobox", { name: "Rule" })).toHaveValue("VELOCITY_CHECK");
+  });
+
+  it("warns for disabled mandatory ATM configuration and before submitting a disable proposal", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json(session))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json({ content: [] }))
+      .mockResolvedValueOnce(Response.json({ content: [] }))
+      .mockResolvedValueOnce(Response.json({
+        AMOUNT_THRESHOLD: {ruleName: "AMOUNT_THRESHOLD", weight: 20, enabled: true, parameters: {threshold: "50000"}, updatedAt: "2026-11-10T12:00:00Z"},
+        TIME_OF_DAY: {ruleName: "TIME_OF_DAY", weight: 30, enabled: false, parameters: {"start-hour": "0", "end-hour": "5"}, updatedAt: "2026-11-10T12:00:00Z"},
+        COUNTRY_BLOCKLIST: {ruleName: "COUNTRY_BLOCKLIST", weight: 40, enabled: true, parameters: {"blocked-countries": "NG,KP,IR"}, updatedAt: "2026-11-10T12:00:00Z"},
+      })));
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    expect(screen.getByText(/ATM screening UNAVAILABLE/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Enabled"));
+    expect(screen.getByText(/Disabling a required ATM rule will make ATM screening UNAVAILABLE/)).toBeInTheDocument();
+  });
+
   it("does not offer maker-checker actions or request privileged configs for SSO editors", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({ ...session, roles: ["SSO_Editor"] }))
@@ -127,7 +182,7 @@ describe("Fraud Operations dashboard", () => {
     render(<App />);
 
     await screen.findByText("Good day, Local");
-    expect(screen.getByRole("heading", { name: "Rule change proposals" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ATM rule changes & maker–checker" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Submit proposal" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => String(url)))
@@ -226,7 +281,7 @@ describe("Fraud Operations dashboard", () => {
 
     render(<App />);
 
-    const rulesLink = await screen.findByRole("link", { name: "Fraud rules" });
+    const rulesLink = await screen.findByRole("link", { name: "ATM fraud controls" });
     fireEvent.click(rulesLink);
     await waitFor(() => expect(rulesLink).toHaveAttribute("aria-current", "location"));
     expect(screen.getByRole("link", { name: "Evaluations" })).not.toHaveAttribute("aria-current", "location");
