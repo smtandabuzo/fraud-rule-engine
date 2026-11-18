@@ -37,6 +37,7 @@ public class SystemChangeProposalService {
         RuleConfigResponse current = ruleConfigService.findByRuleName(ruleName)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "No config found for rule: " + ruleName));
+        AtmRuleParameterValidator.validate(ruleName, request.parameters());
         CurrentActorContext.Actor actor = actorContext.currentActor();
         SystemChangeProposalEntity proposal = proposalRepository.save(
                 new SystemChangeProposalEntity(ruleName, actor, request.weight(),
@@ -69,6 +70,9 @@ public class SystemChangeProposalService {
         RuleConfigResponse current = ruleConfigService.findByRuleName(proposal.getRuleName())
                 .orElseThrow(() -> new EvaluationNotFoundException(
                         "Rule config not found: " + proposal.getRuleName()));
+        // Revalidate persisted proposals at approval time. Malformed legacy
+        // proposals must never become an effective ATM policy.
+        AtmRuleParameterValidator.validate(proposal.getRuleName(), proposal.getParameters());
         Map<String, Object> beforeState = transitionState(proposal, "PENDING", current);
         proposal.approve(actor.id());
         RuleConfigResponse updated = ruleConfigService.update(
