@@ -275,6 +275,56 @@ class FraudServiceIntegrationTest {
     }
 
     @Test
+    void categorizedAssessmentCanBeRetrievedByAuthorizedRoleFromPostgres() {
+        // The selected Software Engineer III brief requires a complete
+        // categorized transaction -> evaluated rules -> persisted GET flow.
+        String transactionId = "submission-post-get-" + UUID.randomUUID();
+        HttpHeaders writer = new HttpHeaders();
+        writer.set("X-API-Key", "atm-v2-risk-role-rejected-test-key");
+        writer.setContentType(MediaType.APPLICATION_JSON);
+
+        ResponseEntity<Map> created = restTemplate.exchange(
+                "/api/v1/evaluations/assess", HttpMethod.POST,
+                new HttpEntity<>(assessmentBody(transactionId), writer), Map.class);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(created.getBody()).containsEntry("transactionId", transactionId)
+                .containsKey("decision")
+                .containsKey("ruleResults")
+                .containsKey("evaluationId");
+        String evaluationId = (String) created.getBody().get("evaluationId");
+        assertThat(evaluationId).isNotBlank();
+        assertThat(evaluationRepository.findById(UUID.fromString(evaluationId))).isPresent();
+
+        HttpEntity<Void> reader = new HttpEntity<>(writer);
+        ResponseEntity<Map> retrieved = restTemplate.exchange(
+                "/api/v1/evaluations/" + evaluationId, HttpMethod.GET, reader, Map.class);
+        assertThat(retrieved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(retrieved.getBody()).containsEntry("transactionId", transactionId)
+                .containsEntry("evaluationId", evaluationId)
+                .containsEntry("decision", created.getBody().get("decision"))
+                .containsEntry("riskScore", created.getBody().get("riskScore"))
+                .containsEntry("ruleResults", created.getBody().get("ruleResults"));
+
+        ResponseEntity<Map> listed = restTemplate.exchange(
+                "/api/v1/evaluations?customerId=9901015001234&size=100",
+                HttpMethod.GET, reader, Map.class);
+        assertThat(listed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat((List<?>) listed.getBody().get("content"))
+                .anySatisfy(item -> assertThat((Map<?, ?>) item)
+                        .containsEntry("evaluationId", evaluationId));
+
+        ResponseEntity<String> unauthenticated = restTemplate.getForEntity(
+                "/api/v1/evaluations/" + evaluationId, String.class);
+        assertThat(unauthenticated.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        // SYSTEM identity can submit trusted events but cannot read risk case files.
+        ResponseEntity<String> forbidden = restTemplate.exchange(
+                "/api/v1/evaluations/" + evaluationId, HttpMethod.GET,
+                new HttpEntity<Void>(requestWithKey("{}").getHeaders()), String.class);
+        assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void assess_committedEvaluationCreatesMatchingPendingOutboxRow() {
         String transactionId = "itg-outbox-001";
         ResponseEntity<Map> response = restTemplate.exchange(
