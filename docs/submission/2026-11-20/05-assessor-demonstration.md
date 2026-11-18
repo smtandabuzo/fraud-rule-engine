@@ -61,6 +61,39 @@ WHERE rrn = 'SYN000009901';
 
 Optional diagnostic: `python3 scripts/export-atm-ui-snapshot.py` exports a sanitized local JSON snapshot under gitignored `demo-output/atm-ui/`. **It is not read or served by the live BFF**, so a stale exported file cannot masquerade as a live feed.
 
+## A4. Actual ATM fraud-evaluation evidence alongside payment results — acceptance pending
+
+**Feature branch / PR #33 only; not an operator PASS.** Before starting a new local ATM V2 listener against an existing preserved `payment_demo` volume, apply the forward-only migration from repository root:
+
+```bash
+set -a
+source .local/atm-secrets.env
+set +a
+docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db \
+  psql -v ON_ERROR_STOP=1 -U payment_demo -d payment_demo \
+  < docs/sql/migrations/2026-11-18-atm-fraud-evidence.sql
+unset API_KEY_PAYMENT_GATEWAY SYNTHETIC_PAYMENT_DB_PASSWORD
+```
+
+Use the **A3** private payment-history API/BFF startup and sign in at `http://localhost:5173/#atm-transactions`. Run a **new unused 12-character RRN** through `bash scripts/local-atm.sh run <RRN> 00`; keep the UI tab open. Expand the resulting row's **View details** and take a sanitized screenshot showing:
+
+- **Payment lifecycle:** exact payment UUID, terminal, RRN, STAN, creation/updated times, authorization, nullable issuer response, dispense and reversal.
+- **Fraud evaluation:** availability `PERSISTED`, source `payment_atm_fraud_evidence`, evaluation UUID, evaluation time, `ATM-V1` policy, actual individual rule outcomes and final `APPROVED` verdict.
+
+Cross-check the same `payment_id` using this read-only database query:
+
+```sql
+SELECT p.payment_id,p.rrn,p.stan,p.authorization_status,p.issuer_response_code,
+       e.correlation_id,e.evaluated_at,e.policy_version,e.final_verdict,e.rule_outcomes
+  FROM payment_lifecycle p
+  LEFT JOIN payment_atm_fraud_evidence e ON e.payment_id = p.payment_id
+ WHERE p.rrn = '<RRN>';
+```
+
+Confirm the fraud-service logs contain the same correlation UUID; do not confuse credential-verification probes with the transaction's assessment. For a fresh blocked RRN, use the documented `verify-blocked` / `run-blocked` commands and independently confirm `COUNTRY_BLOCKLIST=TRIGGERED`, fraud `BLOCKED`, authorization `DECLINED`, and **no fabricated persisted issuer response**. Existing historical payments with no evidence must show `Evaluation unavailable` even if authorization says `APPROVED` and issuer code `00`.
+
+**Gate:** TC-ATM-UI-EVAL-001..006 are pending exact-head CI and local browser/DB/fraud-log verification. Do not claim they have passed from the PR alone. No existing payment rows, secrets or database volumes may be reset for this demonstration. Document any unavailable evaluation and API failure separately. Approval by ATM-V1 is not issuer approval and does not imply actual cash dispensing or settlement.
+
 ## B. ATM policy and maker/checker UI (read-only)
 
 On the same isolated fresh host after setting up the frontend’s required server-side auth values, start:
