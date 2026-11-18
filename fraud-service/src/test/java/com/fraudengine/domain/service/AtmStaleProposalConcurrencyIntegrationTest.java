@@ -91,7 +91,7 @@ class AtmStaleProposalConcurrencyIntegrationTest {
 
         try (var pool = Executors.newFixedThreadPool(2)) {
             var firstApproval = pool.submit(() -> transactions.execute(status -> {
-                var outcome = proposals.approve(first.id());
+                var outcome = proposals.approve(first.proposalId());
                 firstHasApprovedButNotCommitted.countDown();
                 try {
                     if (!releaseFirstCommit.await(20, TimeUnit.SECONDS)) {
@@ -113,7 +113,7 @@ class AtmStaleProposalConcurrencyIntegrationTest {
                             // can prove it is actually waiting for a DB lock.
                             jdbc.execute("SET LOCAL application_name = 'atm-stale-approval-contender'");
                             secondStarted.countDown();
-                            return proposals.approve(second.id());
+                            return proposals.approve(second.proposalId());
                         });
                     } catch (ResponseStatusException conflict) {
                         return conflict;
@@ -139,16 +139,16 @@ class AtmStaleProposalConcurrencyIntegrationTest {
             }
         }
 
-        assertThat(proposalRepository.findById(first.id()).orElseThrow().getStatus())
+        assertThat(proposalRepository.findById(first.proposalId()).orElseThrow().getStatus())
                 .isEqualTo(ProposalStatus.APPROVED);
-        assertThat(proposalRepository.findById(second.id()).orElseThrow().getStatus())
+        assertThat(proposalRepository.findById(second.proposalId()).orElseThrow().getStatus())
                 .isEqualTo(ProposalStatus.PENDING);
         assertThat(jdbc.queryForObject(
                 "select param_value from rule_config_parameters where rule_name = ? and param_key = ?",
                 String.class, "AMOUNT_THRESHOLD", "threshold")).isEqualTo("70000");
         assertThat(jdbc.queryForObject(
                 "select count(*) from system_audit_events where action_type = 'RULE_APPROVED' and target_resource_id in (?, ?)",
-                Long.class, first.id().toString(), second.id().toString())).isEqualTo(1L);
+                Long.class, first.proposalId().toString(), second.proposalId().toString())).isEqualTo(1L);
     }
 
     private static void awaitPostgresRowLockWait() throws Exception {
