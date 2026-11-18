@@ -1,0 +1,26 @@
+# ATM Fraud Operations — Implemented Feature & Verification Register
+
+**Updated:** 18 November 2026. **Source:** merged GitHub PRs in `smtandabuzo/fraud-rule-engine`. This register distinguishes **implemented and Java-CI-verified** changes from end-to-end ATM operations acceptance, which is still **OPEN** in [issue #14](https://github.com/smtandabuzo/fraud-rule-engine/issues/14).
+
+## Post-merge feature entries
+
+| Feature | Merged PR / immutable main commit | Implemented behavior | Verified evidence | Limits / follow-up |
+| --- | --- | --- | --- | --- |
+| ATM mandatory rule-config fail-closed | [#15](https://github.com/smtandabuzo/fraud-rule-engine/pull/15) — `35dd9bfc7e1088f939717a4f55a3aa50ac403a66` | ATM V2 requires existing **enabled** configurations for `AMOUNT_THRESHOLD`, `TIME_OF_DAY` and `COUNTRY_BLOCKLIST` prior to rule evaluation. Missing/disabled/unreadable config → `UNAVAILABLE`; never fallback to implicit general-rule `isEnabled=true` for missing config. | [CI #762](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44242163199): Java Build/Test/Coverage **SUCCESS** on PR source `9e6414eb3760c3d52b63ee005e721a79a89553c8`. Includes missing-config negative tests. | No ATM UI governance, permission alignment or effective post-approval decision proof included. |
+| Strict ATM rule-change parameter validation | [#16](https://github.com/smtandabuzo/fraud-rule-engine/pull/16) — `371d15fb72d1dd8e16fa952b0e93d791b53f81e1` | On **proposal creation and approval**, enforce exact parameter sets: positive `AMOUNT_THRESHOLD.threshold` (decimal ZAR, <=2 dp, bounded by ISO minor amount), `TIME_OF_DAY` start/end hours (SAST, non-wrapping start < end), `COUNTRY_BLOCKLIST` non-empty comma-separated uppercase two-letter distinct tokens. Malformed or legacy pending proposals rejected without applying a change. General/merchant rules unaffected. | [CI #768](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44250332453) and [#769](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44250385151): Java Build/Test/Coverage **SUCCESS** on PR source `53f31a49e446ab6868139cfee276e7491e84486a`. | Does **not** implement stale-proposal version checks, SSO role/BFF alignment, UI warnings or a live rule-change → ATM transaction test. |
+
+**Evidence precision:** The listed tests passed on exact PR head commits. The squash merge commits identify the accepted code changes; separate post-merge CI is not claimed here. Frontend and Terraform CI jobs on these Java-only runs were SKIPPED, not passed. The separate inherited frontend full-audit issue remains [#11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11).
+
+## Remaining ATM operations acceptance — not implemented by these merges
+
+1. **Stale/competing proposal protection:** a previously proposed change must not overwrite a newer approved config; test both decisions, version or snapshot comparison, concurrency and audit.
+2. **Frontend/BFF/backend permission alignment:** enforce actual allowed proposer/approver roles at each boundary, including CSRF and independent approver; do not expose SYSTEM ATM assessment credentials through the browser.
+3. **ATM-focused UI:** expose effective ATM configurations and status, domain-specific parameter labels/validation and a clear warning that disabling a required rule makes ATM assessment `UNAVAILABLE`. Do not imply that weighted scoring determines ATM outcomes.
+4. **Integrated acceptance:** controlled rule proposal → distinct-user approval → audit → cache-visible effective configuration → new synthetic ATM ISO decision. Verify invalid, stale and rejected requests do not alter effective rules.
+5. **Frontend dependency security:** track the existing full `npm audit` red result under [#11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11); do not silently dismiss it.
+
+See [issue #14](https://github.com/smtandabuzo/fraud-rule-engine/issues/14) for acceptance criteria, and [current implementation status](../CURRENT-IMPLEMENTATION-STATUS.md) for the wider synthetic ATM application.
+
+## Update rule after each future merged feature PR
+
+Add one row stating: **PR and squash-merge SHA**, **user-visible or engineering behavior**, **the exact verified CI/operator evidence and source revision**, and **remaining limitations**. Do not record a test as passed merely because a PR merged. Keep this register separate from the [20 November local synthetic demo acceptance](release/2026-11-20-milestone-acceptance.md); the latter is not automatically changed by later ATM operations features.
