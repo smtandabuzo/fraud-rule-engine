@@ -42,6 +42,19 @@ public class RuleConfigService {
         return Optional.ofNullable(ruleConfigCache.loadAll().get(ruleName));
     }
 
+    /**
+     * Authoritative DB read with row lock. Never use cached rule state when
+     * capturing or comparing a proposal's ATM configuration baseline.
+     * Caller must remain inside the same transaction until any update commits.
+     */
+    @Transactional
+    public Optional<RuleConfigResponse> findByRuleNameForUpdate(String ruleName) {
+        return ruleConfigRepository.findByRuleNameForUpdate(ruleName)
+                .map(config -> new RuleConfigResponse(
+                        config.getRuleName(), config.getWeight(), config.isEnabled(),
+                        Map.copyOf(config.getParameters()), config.getUpdatedAt()));
+    }
+
     @Transactional
     @CacheEvict(value = "rule-configs", allEntries = true)
     public RuleConfigResponse update(String ruleName, int weight, boolean enabled, Map<String, String> parameters) {

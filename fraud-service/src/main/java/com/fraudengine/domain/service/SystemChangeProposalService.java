@@ -34,14 +34,21 @@ public class SystemChangeProposalService {
     @Transactional
     public SystemChangeProposalResponse propose(String ruleName, RuleConfigUpdateRequest request) {
         actorContext.requireAnyRole("RISK_MANAGER", "ADMIN");
-        RuleConfigResponse current = ruleConfigService.findByRuleName(ruleName)
+        // Lock the authoritative configuration row while capturing the ATM
+        // baseline; a cached snapshot is not safe for approval concurrency.
+        RuleConfigResponse current = (AtmRuleConfigBaseline.applies(ruleName)
+                ? ruleConfigService.findByRuleNameForUpdate(ruleName)
+                : ruleConfigService.findByRuleName(ruleName))
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "No config found for rule: " + ruleName));
         AtmRuleParameterValidator.validate(ruleName, request.parameters());
         CurrentActorContext.Actor actor = actorContext.currentActor();
-        SystemChangeProposalEntity proposal = proposalRepository.save(
-                new SystemChangeProposalEntity(ruleName, actor, request.weight(),
-                        request.enabled(), request.parameters()));
+        SystemChangeProposalEntity proposal = new SystemChangeProposalEntity(
+                ruleName, actor, request.weight(), request.enabled(), request.parameters());
+        if (AtmRuleConfigBaseline.applies(ruleName)) {
+            proposal.recordAtmConfigBaseline(AtmRuleConfigBaseline.capture(current));
+        }
+        proposal = proposalRepository.save(proposal);
 
         auditEventService.record("RULE_PROPOSED", proposal.getId().toString(),
                 ruleState(current), proposalState(proposal, "PENDING"));
@@ -67,12 +74,24 @@ public class SystemChangeProposalService {
             throw new AccessDeniedException("A proposer cannot approve their own rule change");
         }
 
-        RuleConfigResponse current = ruleConfigService.findByRuleName(proposal.getRuleName())
+        RuleConfigResponse current = (AtmRuleConfigBaseline.applies(proposal.getRuleName())
+                ? ruleConfigService.findByRuleNameForUpdate(proposal.getRuleName())
+                : ruleConfigService.findByRuleName(proposal.getRuleName()))
                 .orElseThrow(() -> new EvaluationNotFoundException(
                         "Rule config not found: " + proposal.getRuleName()));
         // Revalidate persisted proposals at approval time. Malformed legacy
         // proposals must never become an effective ATM policy.
         AtmRuleParameterValidator.validate(proposal.getRuleName(), proposal.getParameters());
+        if (AtmRuleConfigBaseline.applies(proposal.getRuleName())) {
+            String baseline = proposal.getAtmConfigBaseline();
+            if (baseline == null || !baseline.equals(AtmRuleConfigBaseline.capture(current))) {
+                // A concurrent/earlier approval changed the rule since this
+                // proposal was created. Legacy ATM proposals have no baseline.
+                // Leave PENDING; caller must reject and resubmit after refresh.
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "ATM rule configuration changed; reject and resubmit proposal");
+            }
+        }
         Map<String, Object> beforeState = transitionState(proposal, "PENDING", current);
         proposal.approve(actor.id());
         RuleConfigResponse updated = ruleConfigService.update(

@@ -44,6 +44,16 @@ public class SystemChangeProposalEntity {
     @Column(nullable = false, columnDefinition = "jsonb", updatable = false)
     private Map<String, String> parameters;
 
+    // Nullable for pre-existing proposals. Legacy ATM proposals without a
+    // captured baseline cannot be approved and must be resubmitted.
+    @Column(name = "atm_config_baseline", length = 64, updatable = false)
+    private String atmConfigBaseline;
+
+    public void recordAtmConfigBaseline(String baseline) {
+        if (atmConfigBaseline != null) throw new IllegalStateException("ATM baseline already captured");
+        this.atmConfigBaseline = java.util.Objects.requireNonNull(baseline);
+    }
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private ProposalStatus status = ProposalStatus.PENDING;
