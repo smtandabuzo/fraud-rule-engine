@@ -13,6 +13,8 @@ This is a consolidation of **existing evidence**, not a claim of fresh live oper
 
 **Accepted demo:** headless synthetic ATM → ISO `0200`/loopback `127.0.0.1:19090` → authenticated `POST /api/v2/atm/assessments` through local gateway → **three ATM-specific fraud rules** (amount threshold, time of day, country blocklist) → simulated issuer and separate PostgreSQL payment lifecycle → ISO `0210`. Replay, conflict and fail-closed behavior are demonstrated in their documented scopes. Existing signed evidence/restart tests demonstrate *synthetic fixture* reversal-recovery slices only; pending/unresolved wire reversal is **`0430/91`**, not externally confirmed compensation.
 
+**18 November re-verification (latest unchanged payment application):** Following PR #6, ATM backend governance PRs #15, #16 and #18 merged. [CI #785](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44267448739) succeeded against merged application commit `39c7a57a414fbd1a87d712ec6317f248cb903a4c`, with Java Build/Test/Coverage **SUCCESS** and `payment-integration-service` **117 tests, 0 failures, 0 errors, 0 skipped** including PostgreSQL-backed reversal, restart and TCP integration tests. Later `main` changes through release-blocker reconciliation are **documentation-only**; do not imply a fresh live operator run. The CI #785 frontend and Terraform jobs were SKIPPED. Historical full frontend audit remains RED at issue #11. [Current P0 reconciliation](2026-11-20-release-blockers.md) supersedes the older 16 November status snapshot.
+
 ## 2. Independently checked GitHub Actions — merged source
 
 | Check on commit `036309c` | Evidence | Outcome / qualification |
@@ -61,4 +63,4 @@ Use [DEPLOYMENT.md](../DEPLOYMENT.md) for safe startup/health/credentials, [20 N
 | **Full repository security/checks green** | **NO** | Frontend audit failure remains open under issue #11. |
 | **Continuously deployed staging / AWS / production** | **NO GO / not verified** | No independently validated hardened deployment or complete operational acceptance. |
 
-**Owner release decision:** `PENDING`. This record **does not impersonate owner signoff**. If the scope and remaining caveats are acceptable, record explicit **GO for local synthetic demo only** with date and reviewed source revision; otherwise state the precise blocker. The PR merge itself is already complete and is not the pending decision.
+**Owner release decision:** `PENDING` (as of 18 November 2026; NOT a final 20 November signoff). This record **does not impersonate owner signoff**. If the scope and remaining caveats are acceptable, record explicit **GO for local synthetic demo only** with date and reviewed source revision; otherwise state the precise blocker. The PR merge itself is already complete and is not the pending decision.
