@@ -10,6 +10,7 @@ import {createClient} from "redis";
 import * as oidc from "openid-client";
 import dotenv from "dotenv";
 import {hasPermission} from "./authorization.js";
+import {signActorAssertion} from "./actor-assertion.js";
 
 function required(name) {
     const value = process.env[name];
@@ -121,10 +122,11 @@ export function createApp({
             headers: {
                 Accept: "application/json",
                 "X-API-Key": settings.apiKey,
-                ...(actor ? {
-                    "X-Actor-ID": actor.id,
-                    "X-Actor-Roles": actor.roles.join(","),
-                } : {}),
+                ...(actor ? signActorAssertion({
+                    secret: settings.actorAssertionSecret,
+                    clientName: "risk-management",
+                    actor, method, path: target.pathname,
+                }) : {}),
                 ...(body === undefined ? {} : {"Content-Type": "application/json"}),
             },
             ...(body === undefined ? {} : {body: JSON.stringify(body)}),
@@ -412,6 +414,7 @@ async function start() {
     const settings = {
         apiBaseUrl: new URL(required("API_BASE_URL")),
         apiKey: required("API_KEY_RISK_MANAGEMENT"),
+        actorAssertionSecret: required("ACTOR_ASSERTION_SECRET"),
         clientId: required("OIDC_CLIENT_ID"),
         clientSecret: required("OIDC_CLIENT_SECRET"),
         issuer: new URL(required("OIDC_ISSUER")),

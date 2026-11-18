@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { hasPermission } from "./authorization.js";
 
 describe("SSO role to fraud-domain permissions", () => {
-  it("grants editors assessment and rule proposal permissions", () => {
+  it("keeps editors able to submit assessments but not change rule configurations", () => {
     const user = { roles: ["SSO_Editor"] };
     expect(hasPermission(user, "evaluation:submit")).toBe(true);
-    expect(hasPermission(user, "rule:propose")).toBe(true);
+    expect(hasPermission(user, "rule:propose")).toBe(false);
     expect(hasPermission(user, "rule:approve")).toBe(false);
   });
 
@@ -19,6 +19,8 @@ describe("SSO role to fraud-domain permissions", () => {
 
   it("allows risk managers and admins to approve while keeping access management admin-only", () => {
     expect(hasPermission({ roles: ["SSO_Admin"] }, "rule:approve")).toBe(true);
+    expect(hasPermission({ roles: ["SSO_Admin"] }, "rule:propose")).toBe(true);
+    expect(hasPermission({ roles: ["SSO_RiskManager"] }, "rule:propose")).toBe(true);
     expect(hasPermission({ roles: ["SSO_RiskManager"] }, "rule:approve")).toBe(true);
     expect(hasPermission({ roles: ["SSO_Admin"] }, "access:manage")).toBe(true);
     expect(hasPermission({ roles: ["SSO_Editor"] }, "access:manage")).toBe(false);
