@@ -15,6 +15,12 @@ import java.util.UUID;
 
 @Component
 public class CurrentActorContext {
+    private final TrustedActorAssertionVerifier actorAssertionVerifier;
+
+    public CurrentActorContext(TrustedActorAssertionVerifier actorAssertionVerifier) {
+        this.actorAssertionVerifier = actorAssertionVerifier;
+    }
+
 
     public Actor currentActor() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -25,7 +31,8 @@ public class CurrentActorContext {
 
         HttpServletRequest request = currentRequest();
         String actorId = header(request, "X-Actor-ID");
-        String actorRoles = header(request, "X-Actor-Roles");
+        String actorRoles = request == null ? null : request.getHeader("X-Actor-Roles");
+        actorAssertionVerifier.verify(request, apiKey, actorId, actorRoles);
         List<String> roles = actorRoles == null
                 ? List.of(apiKey.role())
                 : Arrays.stream(actorRoles.split(","))

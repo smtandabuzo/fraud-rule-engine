@@ -57,6 +57,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
             settings: {
                 apiBaseUrl: new URL("http://fraud-api.test/"),
                 apiKey,
+                actorAssertionSecret: "unit-test-actor-assertion-secret-32bytes",
                 clientId: "fraudops-test",
                 issuer: new URL("http://localhost:8180/realms/fraud-local"),
                 logoutRedirectUri: "http://localhost/logout",

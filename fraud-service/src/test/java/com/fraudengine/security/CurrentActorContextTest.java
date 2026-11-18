@@ -17,7 +17,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CurrentActorContextTest {
 
-    private final CurrentActorContext context = new CurrentActorContext();
+    private static final String SHARED_SECRET = "test-only-actor-assertion-key-at-least-32-bytes";
+    private final CurrentActorContext context =
+            new CurrentActorContext(new TrustedActorAssertionVerifier(SHARED_SECRET));
 
     @AfterEach
     void clearContext() {
@@ -31,6 +33,13 @@ class CurrentActorContextTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("X-Actor-ID", "sso-user-1");
         request.addHeader("X-Actor-Roles", "SSO_Editor,SSO_RiskManager");
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/rules/AMOUNT_THRESHOLD/proposals");
+        String ts = Long.toString(java.time.Instant.now().getEpochSecond());
+        request.addHeader("X-Actor-Timestamp", ts);
+        request.addHeader("X-Actor-Signature", sign(
+                ts, "bff-risk-key", "POST", request.getRequestURI(),
+                "sso-user-1", "SSO_Editor,SSO_RiskManager"));
         request.addHeader("X-Correlation-ID", "corr-1");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
 
@@ -39,6 +48,65 @@ class CurrentActorContextTest {
         assertThat(actor.id()).isEqualTo("sso-user-1");
         assertThat(actor.roles()).containsExactly("SSO_Editor", "SSO_RiskManager");
         assertThat(actor.correlationId()).isEqualTo("corr-1");
+    }
+
+    @Test
+    void rejectsUnsignedSpoofedActorIdentity() {
+        authenticate("risk-client", "RISK_MANAGER");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/proposals/p1/approve");
+        request.addHeader("X-Actor-ID", "some-other-approver");
+        request.addHeader("X-Actor-Roles", "SSO_RiskManager");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        assertThatThrownBy(context::currentActor).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void rejectsStaleAndCrossRouteSignedAssertions() {
+        authenticate("risk-client", "RISK_MANAGER");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/proposals/p1/approve");
+        String stale = Long.toString(java.time.Instant.now().minusSeconds(100).getEpochSecond());
+        request.addHeader("X-Actor-ID", "user-two");
+        request.addHeader("X-Actor-Roles", "SSO_RiskManager");
+        request.addHeader("X-Actor-Timestamp", stale);
+        request.addHeader("X-Actor-Signature", sign(
+                stale, "risk-client", "POST", request.getRequestURI(), "user-two", "SSO_RiskManager"));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        assertThatThrownBy(context::currentActor).isInstanceOf(AccessDeniedException.class);
+
+        String fresh = Long.toString(java.time.Instant.now().getEpochSecond());
+        MockHttpServletRequest crossRoute = new MockHttpServletRequest("POST", "/api/v1/proposals/p2/approve");
+        crossRoute.addHeader("X-Actor-ID", "user-two");
+        crossRoute.addHeader("X-Actor-Roles", "SSO_RiskManager");
+        crossRoute.addHeader("X-Actor-Timestamp", fresh);
+        crossRoute.addHeader("X-Actor-Signature", sign(
+                fresh, "risk-client", "POST", "/api/v1/proposals/p1/approve", "user-two", "SSO_RiskManager"));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(crossRoute));
+        assertThatThrownBy(context::currentActor).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void rejectsActorHeadersWhenSigningSecretNotConfigured() {
+        authenticate("risk-client", "RISK_MANAGER");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/proposals/p1/approve");
+        request.addHeader("X-Actor-ID", "user-two");
+        request.addHeader("X-Actor-Roles", "SSO_RiskManager");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        CurrentActorContext noSecret = new CurrentActorContext(new TrustedActorAssertionVerifier(""));
+        assertThatThrownBy(noSecret::currentActor).isInstanceOf(AccessDeniedException.class);
+    }
+
+    private static String sign(String timestamp, String client, String method, String path,
+                               String subject, String roles) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(
+                    SHARED_SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+            String canonical = String.join("\n", "v1", timestamp, client, method, path, subject, roles);
+            return java.util.HexFormat.of().formatHex(mac.doFinal(
+                    canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.GeneralSecurityException ex) {
+            throw new AssertionError(ex);
+        }
     }
 
     @Test
