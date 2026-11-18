@@ -1,5 +1,7 @@
 # ATM Fraud Operations — Test Case Catalogue and Evidence
 
+**Assessor evidence map:** [ATM Fraud Detection Extension — rules, effective configuration, governance and evidence](ATM-FRAUD-DETECTION-ASSESSOR-GUIDE.md) reconciles TC-ATM-OPS-001–014 against actual rule code, seed values, proposal/approval service, cache behavior and historical synthetic ISO observations. No new test execution is claimed by this documentation change. **CI VERIFIED**, **PARTIAL** and **OPEN** statuses below remain authoritative; in particular TC-ATM-OPS-010–013 are not closed by backend-only tests.
+
 **Updated:** 18 November 2026. **Scope:** ATM V2 *configuration administration* in the existing fraud-service, BFF and React frontend. This complements, **not duplicates**, [TC-09-001–015](specs/09-payment-lifecycle-test-cases.md) for the payment lifecycle and [Task 02](specs/02-dual-control-audit.md) for the established general fraud maker-checker/audit system.
 
 **Status vocabulary:**
