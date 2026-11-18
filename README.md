@@ -313,6 +313,35 @@ See [Java selective CI](.github/workflows/ci.yml) and [isolated credential-scrip
 
 Production hardening would additionally require independently verified issuer/ledger integration, secure identity provisioning and rotation, private-network TLS/mTLS, trace continuity, operational controls, service deployment and realistic availability/recovery evidence. **Do not equate the current local demonstration with real ATM cash withdrawal or banking certification.**
 
+### ATM fraud evaluation evidence — local assessor setup (feature branch)
+
+A fresh ATM transaction can now carry a **separate, immutable, payment-keyed fraud assessment**. To enable it on an **existing retained** `payment_demo` database, apply the forward-only migration **once**, while preserving all payment/credential volumes:
+
+```bash
+# Retain the registered credential and existing payment-demo volume.
+set -a
+source .local/atm-secrets.env
+set +a
+docker compose -f docker-compose.payment-demo.yml up -d --wait payment-demo-db
+docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db \
+  psql -v ON_ERROR_STOP=1 -U payment_demo -d payment_demo \
+  < docs/sql/migrations/2026-11-18-atm-fraud-evidence.sql
+
+# Verify the new table exists without changing payment rows.
+docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db \
+  psql -U payment_demo -d payment_demo \
+  -c "SELECT to_regclass('public.payment_atm_fraud_evidence');"
+unset API_KEY_PAYMENT_GATEWAY SYNTHETIC_PAYMENT_DB_PASSWORD
+```
+
+For a **new, empty** payment-demo database, the Compose init scripts create the evidence table automatically. PostgreSQL init scripts do **not** re-run against existing database volumes. The live ATM listener refuses startup without the table when ATM-V2 fraud is enabled; do not reset the database to work around migration issues.
+
+Start the live-history API/BFF and sign in at `http://localhost:5173/#atm-transactions` using the [assessor walkthrough](docs/submission/2026-11-20/05-assessor-demonstration.md#a3-live-atm-transaction-visibility--operator-acceptance-pending). Run `bash scripts/local-atm.sh verify` and then `bash scripts/local-atm.sh run <UNUSED_12_CHAR_RRN> 00`. Expand **View details** on the new RRN. The UI now has **Payment lifecycle** and **Fraud evaluation** sections. The latter reads a validated assessment whose source is `payment_atm_fraud_evidence`, linked by the payment's UUID, and shows correlation ID, timestamp, policy, actual evaluated controls, each triggered/not-triggered result, and final fraud verdict. Cross-check that correlation ID with the fraud-service log using the [trace guide](docs/release/2026-11-17-start-test-and-log-guide.md). A **BLOCKED** verdict can be tested with the existing blocked-country scenario and a fresh RRN.
+
+**Critical limits:** old payments are **not backfilled** and show **Evaluation unavailable**; a failed read produces a disconnected feed, not a fabricated approval. Missing rules do not count as untriggered. A fraud **APPROVED** is distinct from the later synthetic issuer/authorization status, which can independently differ. The UI shows no raw ISO/card data, cash dispense or settlement evidence. New evidence is append-only through the payment application path; this local demo still uses a shared DB account and does not claim production-grade database-enforced immutability.
+
+**Verification:** [ATM UI/evidence acceptance](docs/ATM-OPERATIONS-TEST-CASES.md) and [20 November assessor guide](docs/submission/2026-11-20/05-assessor-demonstration.md). CI and new browser/database operational evidence must be recorded before claiming completion.
+
 ### Optional near-real-time ATM transaction history
 
 Synthetic ATM ISO payments persist in the separate payment-owned `payment_demo.payment_lifecycle` table, not `fraud_evaluations`. The optional **read-only payment-history API → authenticated BFF → React ATM Transactions** panel polls up to 50 recent persisted rows every three seconds while visible. It runs via an opt-in Compose overlay and a private server-to-server token; normal fraud-service startup remains unchanged. The separate static snapshot exporter is **offline diagnostic evidence only**, not a live feed source. [Start and test the feed](docs/submission/2026-11-20/05-assessor-demonstration.md#a3-live-atm-transaction-visibility--operator-acceptance-pending). Actual operator end-to-end acceptance is required before marking it passed.
