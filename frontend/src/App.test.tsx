@@ -133,8 +133,8 @@ describe("Fraud Operations dashboard", () => {
       .mockResolvedValueOnce(Response.json(dashboard))
       .mockResolvedValueOnce(Response.json({ content: [] }))
       .mockResolvedValueOnce(Response.json({ content: [
-        { proposalId: "atm", ruleName: "AMOUNT_THRESHOLD", proposerId: "other", weight: 20, enabled: true, status: "PENDING" },
-        { proposalId: "general", ruleName: "VELOCITY_CHECK", proposerId: "other", weight: 30, enabled: true, status: "PENDING" },
+        { proposalId: "atm", ruleName: "AMOUNT_THRESHOLD", proposerId: "maker-atm", weight: 20, enabled: true, status: "PENDING" },
+        { proposalId: "general", ruleName: "VELOCITY_CHECK", proposerId: "maker-general", weight: 30, enabled: true, status: "PENDING" },
       ] }))
       .mockResolvedValueOnce(Response.json({
         AMOUNT_THRESHOLD: {ruleName: "AMOUNT_THRESHOLD", weight: 20, enabled: true, parameters: {threshold: "50000"}, updatedAt: "2026-11-10T12:00:00Z"},
@@ -145,12 +145,12 @@ describe("Fraud Operations dashboard", () => {
     render(<App />);
     await screen.findByText("Good day, Local");
     expect(screen.getByText("ZAR 50000 (blocks above)")).toBeInTheDocument();
-    expect(screen.getByText("atm")).toBeInTheDocument();
-    expect(screen.queryByText("general")).not.toBeInTheDocument();
+    expect(screen.getByText("maker-atm")).toBeInTheDocument();
+    expect(screen.queryByText("maker-general")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "General fraud rules" }));
     expect(screen.getByRole("button", { name: "General fraud rules" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("general")).toBeInTheDocument();
-    expect(screen.queryByText("atm")).not.toBeInTheDocument();
+    expect(screen.getByText("maker-general")).toBeInTheDocument();
+    expect(screen.queryByText("maker-atm")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Weight")).toHaveValue(25);
     expect(screen.getByRole("combobox", { name: "Rule" })).toHaveValue("VELOCITY_CHECK");
   });
