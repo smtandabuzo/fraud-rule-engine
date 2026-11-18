@@ -64,9 +64,7 @@ services:
     command:
       - |
         mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
-        mvn -pl payment-integration-service org.codehaus.mojo:exec-maven-plugin:3.5.0:java \\
-          -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmPaymentHistoryApi \\
-          -Dexec.classpathScope=runtime -B --no-transfer-progress
+        mvn -pl payment-integration-service org.codehaus.mojo:exec-maven-plugin:3.5.0:java -Dexec.mainClass=com.fraudengine.payment.lifecycle.SyntheticAtmPaymentHistoryApi -Dexec.classpathScope=runtime -B --no-transfer-progress
     environment:
       SYNTHETIC_PAYMENT_JDBC_URL: jdbc:postgresql://payment-demo-db:5432/payment_demo
       SYNTHETIC_PAYMENT_DB_USER: payment_demo
