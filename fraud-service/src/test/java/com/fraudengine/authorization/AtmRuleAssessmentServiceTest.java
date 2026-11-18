@@ -60,6 +60,8 @@ class AtmRuleAssessmentServiceTest {
         when(cfg.loadAll()).thenReturn(mandatoryConfigs(true));
         var response=new AtmRuleAssessmentService(policies,cfg).assess(request());
         assertEquals(AtmRuleAssessmentService.Verdict.APPROVED,response.verdict());
+        assertEquals(3, response.ruleResults().size(), "Approval requires actual evaluation of all 3 ATM controls");
+        assertTrue(response.ruleResults().stream().noneMatch(AtmRuleAssessmentService.RuleOutcome::triggered));
         verify(policies.get(3),never()).evaluate(any());
         verify(policies.get(0)).evaluate(argThat(tx ->
                 tx.merchantId()==null && tx.merchantCategory()==null
