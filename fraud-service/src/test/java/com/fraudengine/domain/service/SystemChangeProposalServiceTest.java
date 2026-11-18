@@ -68,6 +68,44 @@ class SystemChangeProposalServiceTest {
     }
 
     @Test
+    void invalidAtmParameterCannotBecomePendingProposal() {
+        when(ruleConfigService.findByRuleName("AMOUNT_THRESHOLD"))
+                .thenReturn(Optional.of(currentConfig));
+
+        assertThatThrownBy(() -> service.propose("AMOUNT_THRESHOLD",
+                new RuleConfigUpdateRequest(60, true, Map.of("threshold", "not-a-number"))))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("Invalid ATM fraud rule parameters");
+
+        verify(proposalRepository, never()).save(any());
+        verify(ruleConfigService, never()).update(any(), anyInt(), anyBoolean(), any());
+        verifyNoInteractions(auditEventService);
+    }
+
+    @Test
+    void legacyInvalidAtmProposalCannotBeApproved() {
+        UUID id = UUID.randomUUID();
+        var invalid = new SystemChangeProposalEntity(
+                "AMOUNT_THRESHOLD",
+                new CurrentActorContext.Actor("proposer", List.of("SSO_Editor"), "corr-1"),
+                60, true, Map.of("threshold", "bad"));
+        ReflectionTestUtils.setField(invalid, "id", id);
+        when(actorContext.currentActor()).thenReturn(
+                new CurrentActorContext.Actor("approver", List.of("SSO_RiskManager"), "corr-2"));
+        when(proposalRepository.findByIdForUpdate(id)).thenReturn(Optional.of(invalid));
+        when(ruleConfigService.findByRuleName("AMOUNT_THRESHOLD"))
+                .thenReturn(Optional.of(currentConfig));
+
+        assertThatThrownBy(() -> service.approve(id))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("Invalid ATM fraud rule parameters");
+
+        assertThat(invalid.getStatus()).isEqualTo(ProposalStatus.PENDING);
+        verify(ruleConfigService, never()).update(any(), anyInt(), anyBoolean(), any());
+        verifyNoInteractions(auditEventService);
+    }
+
+    @Test
     void approveAppliesPendingChangeAndRecordsTransition() {
         UUID id = UUID.randomUUID();
         SystemChangeProposalEntity proposal = proposal(id);
