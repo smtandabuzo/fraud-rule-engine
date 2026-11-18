@@ -52,9 +52,17 @@ public final class AtmRuleAssessmentService {
         // or if the rule configuration cannot be read.
         try {
             var selected = rules.stream().filter(rule -> ATM_RULES.contains(rule.name())).toList();
+            // Inspect one configuration snapshot for all mandatory ATM rules.
+            // Missing configs must never inherit RuleConfigService's general
+            // default-enabled behavior or silently permit ATM authorization.
+            var configured = configs.loadAll();
             if (selected.size() != ATM_RULES.size()
-                    || selected.stream().anyMatch(rule -> !configs.isEnabled(rule.name()))
-                    || selected.stream().map(FraudRule::name).distinct().count() != ATM_RULES.size())
+                    || selected.stream().map(FraudRule::name).distinct().count() != ATM_RULES.size()
+                    || configured == null
+                    || selected.stream().anyMatch(rule -> {
+                        var config = configured.get(rule.name());
+                        return config == null || !config.enabled();
+                    }))
                 return new Response("ATM-V1", Verdict.UNAVAILABLE);
 
             // No merchant identifier/category/IP is invented for the ATM channel.
