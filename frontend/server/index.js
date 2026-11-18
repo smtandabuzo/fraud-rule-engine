@@ -358,7 +358,27 @@ export function createApp({
                 issuerResponseCode: payment.issuerResponseCode,
                 dispenseStatus: payment.dispenseStatus,
                 reversalStatus: payment.reversalStatus,
+                createdAt: payment.createdAt,
                 updatedAt: payment.updatedAt,
+                fraudEvaluation: payment.fraudEvaluation?.availability === "PERSISTED"
+                    && payment.fraudEvaluation?.source === "payment_atm_fraud_evidence"
+                    && /^[0-9a-f-]{36}$/.test(payment.fraudEvaluation.correlationId ?? "")
+                    && Array.isArray(payment.fraudEvaluation.ruleResults)
+                    && payment.fraudEvaluation.ruleResults.length <= 3
+                    && payment.fraudEvaluation.ruleResults.every((rule) =>
+                        ["AMOUNT_THRESHOLD", "TIME_OF_DAY", "COUNTRY_BLOCKLIST"].includes(rule.ruleName)
+                        && typeof rule.triggered === "boolean")
+                    ? {
+                        availability: "PERSISTED",
+                        source: "payment_atm_fraud_evidence",
+                        correlationId: payment.fraudEvaluation.correlationId,
+                        evaluatedAt: payment.fraudEvaluation.evaluatedAt,
+                        policyVersion: payment.fraudEvaluation.policyVersion,
+                        finalDecision: payment.fraudEvaluation.finalDecision,
+                        ruleResults: payment.fraudEvaluation.ruleResults.map(({ruleName, triggered}) =>
+                            ({ruleName, triggered})),
+                    }
+                    : {availability: "UNAVAILABLE", source: "NO_PERSISTED_ATM_EVIDENCE"},
             }));
             res.set("Cache-Control", "no-store");
             res.json({source: "payment_lifecycle", payments});
