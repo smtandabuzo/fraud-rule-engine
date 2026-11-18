@@ -29,6 +29,19 @@
 | **TC-ATM-OPS-013** | Rejected/invalid/stale proposals never change ATM effective policy | Unit negative path in `SystemChangeProposalServiceTest.staleAtmProposalCannotOverwriteNewlyApprovedConfig`; integrate rejection/invalid/stale through actual BFF/DB/policy | No unauthorized activation, no false approval, failure logged without secrets | Stale-path unit coverage included in Java CI #784 SUCCESS at `cd79d6a`; real UI/BFF/ATM policy negative-path proof not provided | **PARTIAL — backend CI VERIFIED; integrated acceptance OPEN** |
 | **TC-ATM-OPS-014** | Frontend dependency/security gate | Check exact frontend npm audit, unit tests and build for current source with no audit suppression | Full audit result disclosed; accepted security posture explicit | [Issue #11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11): inherited full audit failure; prior local frontend tests/build passed | **OPEN / security finding** |
 
+## Payment-keyed ATM fraud evaluation traceability (20 November local synthetic scope)
+
+| Test ID | Acceptance | Automated/operator proof | Current evidence state |
+| --- | --- | --- | --- |
+| **TC-ATM-UI-EVAL-001** | Fresh approved ATM payment has independently persisted evaluation correlation, policy version, evaluation timestamp and three actually evaluated non-triggered controls | `AtmRuleAssessmentServiceTest`, `AuthenticatedAtmFraudHttpClientTest`, `JdbcAtmFraudEvidenceRepositoryTest`, `SyntheticAtmPaymentHistoryApiTest`, `App.test.tsx`; operator must run NEW RRN and reconcile frontend, DB, and fraud-service logs | **IMPLEMENTED ON FEATURE BRANCH; CI and live acceptance PENDING** |
+| **TC-ATM-UI-EVAL-002** | Blocked-country fraud decision displays actual triggered rule and separate declined payment state; null issuer response not fabricated | HTTP client rule-outcome test; operator must run `local-atm.sh run-blocked <UNUSED_RRN>` and compare UI, DB and fraud log UUID | **PARTIAL — unit path added; operator proof PENDING** |
+| **TC-ATM-UI-EVAL-003** | Historical payment without evidence is explicitly UNAVAILABLE, never a zero-trigger evaluation inferred from issuer `00` | `SyntheticAtmPaymentHistoryApiTest` and `App.test.tsx` | **IMPLEMENTED ON FEATURE BRANCH; CI PENDING** |
+| **TC-ATM-UI-EVAL-004** | Immutable payment-id association; wrong payment/duplicate correlation cannot be silently substituted | `JdbcAtmFraudEvidenceRepositoryTest`, PostgreSQL FK and unique constraints | **IMPLEMENTED ON FEATURE BRANCH; CI PENDING** |
+| **TC-ATM-UI-EVAL-005** | Payment-history dependency/read failure does not become an approved or zero-trigger fraud evaluation | API returns 503 on SQL failure; BFF returns disconnected; verified local negative HTTP and CI still required | **PARTIAL; negative-path operator proof PENDING** |
+| **TC-ATM-UI-EVAL-006** | Existing authorization, rule governance, maker-checker, and retained volumes remain unaffected | Targeted regression + exact-head CI and separate operator review; migration applies forward only | **OPEN** |
+
+Evaluation evidence is stored in `payment_atm_fraud_evidence`, not `fraud_evaluations`. The ATM policy is independent of merchant/MCC weighted scoring. Approval by the fraud engine is **not** an issuer approval. A missing assessment is **not** an assessment with no triggered rules. The new table must be migrated on retained volumes before starting the live listener; no DROP/TRUNCATE or credential reset is acceptable.
+
 ## ATM payment-history UI — additional acceptance (not rule-change approval)
 
 | Test case | Requirement | Procedure | Required proof | Status |
