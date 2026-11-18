@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -35,7 +36,20 @@ public final class AtmRuleAssessmentService {
                 throw new IllegalArgumentException("Invalid trusted ATM rule context");
         }
     }
-    public record Response(String policyVersion, Verdict verdict) {}
+    /** The actual rules evaluated, not a synthesized list of configured controls. */
+    public record RuleOutcome(String ruleName, boolean triggered) {}
+    public record Response(String policyVersion, Verdict verdict, String correlationId,
+                           Instant evaluatedAt, List<RuleOutcome> ruleResults) {
+        public Response(String policyVersion, Verdict verdict) {
+            this(policyVersion, verdict, null, null, List.of());
+        }
+        public Response {
+            ruleResults = List.copyOf(ruleResults);
+        }
+        public Response withTrace(String correlationId, Instant evaluatedAt) {
+            return new Response(policyVersion, verdict, correlationId, evaluatedAt, ruleResults);
+        }
+    }
     private static final Set<String> ATM_RULES =
             Set.of("AMOUNT_THRESHOLD", "TIME_OF_DAY", "COUNTRY_BLOCKLIST");
     private final List<FraudRule> rules;
@@ -50,6 +64,7 @@ public final class AtmRuleAssessmentService {
         Objects.requireNonNull(request);
         // Fail closed if any of the minimum policy controls is absent/disabled,
         // or if the rule configuration cannot be read.
+        var evaluated = new ArrayList<RuleOutcome>();
         try {
             var selected = rules.stream().filter(rule -> ATM_RULES.contains(rule.name())).toList();
             // Inspect one configuration snapshot for all mandatory ATM rules.
@@ -63,7 +78,7 @@ public final class AtmRuleAssessmentService {
                         var config = configured.get(rule.name());
                         return config == null || !config.enabled();
                     }))
-                return new Response("ATM-V1", Verdict.UNAVAILABLE);
+                return new Response("ATM-V1", Verdict.UNAVAILABLE, null, null, evaluated);
 
             // No merchant identifier/category/IP is invented for the ATM channel.
             var transaction = new Transaction(
@@ -75,9 +90,10 @@ public final class AtmRuleAssessmentService {
                 var result = rule.evaluate(transaction);
                 if (result == null || !rule.name().equals(result.ruleName()))
                     return new Response("ATM-V1", Verdict.UNAVAILABLE);
-                if (result.triggered()) return new Response("ATM-V1", Verdict.BLOCKED);
+                evaluated.add(new RuleOutcome(result.ruleName(), result.triggered()));
+                if (result.triggered()) return new Response("ATM-V1", Verdict.BLOCKED, null, null, evaluated);
             }
-            return new Response("ATM-V1", Verdict.APPROVED);
+            return new Response("ATM-V1", Verdict.APPROVED, null, null, evaluated);
         } catch (RuntimeException invalidPolicyOrDependency) {
             // Never expose raw customer/transaction context or dependency errors.
             return new Response("ATM-V1", Verdict.UNAVAILABLE);
