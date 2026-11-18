@@ -118,6 +118,24 @@ describe("Fraud Operations dashboard", () => {
     expect(screen.queryByRole("link", { name: /manage rules/i })).not.toBeInTheDocument();
   });
 
+  it("does not offer maker-checker actions or request privileged configs for SSO editors", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...session, roles: ["SSO_Editor"] }))
+      .mockResolvedValueOnce(Response.json(dashboard));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+
+    await screen.findByText("Good day, Local");
+    expect(screen.getByRole("heading", { name: "Rule change proposals" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit proposal" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => String(url)))
+      .not.toContain("/bff/rule-configs");
+    expect(fetchMock.mock.calls.map(([url]) => String(url)))
+      .not.toContain("/bff/proposals?page=0&size=100");
+  });
+
   it("loads filtered transactions and full rule details from dashboard metrics", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({ ...session, roles: ["User"] }))

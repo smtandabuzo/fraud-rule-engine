@@ -60,7 +60,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const canPropose = user?.roles.some((role) => ["SSO_Admin", "SSO_RiskManager", "SSO_Editor"].includes(role)) ?? false;
+  const canPropose = user?.roles.some((role) => ["SSO_Admin", "SSO_RiskManager"].includes(role)) ?? false;
   const canApprove = user?.roles.some((role) => ["SSO_Admin", "SSO_RiskManager"].includes(role)) ?? false;
   const canReadAudit = user?.roles.some((role) => ["SSO_Admin", "SSO_RiskManager", "SSO_Auditor"].includes(role)) ?? false;
   const evaluationRows = evaluationPage?.content
@@ -93,7 +93,7 @@ export default function App() {
           ? getSystemAuditEvents()
           : Promise.resolve({ content: [] as SystemAuditEvent[] });
         const proposalAccess = session.roles.some((role) => [
-          "SSO_Admin", "SSO_RiskManager", "SSO_Editor",
+          "SSO_Admin", "SSO_RiskManager",
         ].includes(role));
         const [proposalPage, configs, auditPage] = await Promise.all([
           proposalAccess ? getProposals() : Promise.resolve({ content: [] as RuleChangeProposal[] }),
