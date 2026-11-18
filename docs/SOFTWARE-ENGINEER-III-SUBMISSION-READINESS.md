@@ -69,6 +69,14 @@ python3 scripts/submission-fraud-smoke.py
 - [Local synthetic ATM assessment](release/2026-11-20-milestone-acceptance.md) remains CONDITIONAL GO for that narrow local lab only; full Spec 09 is not closed.
 - Full frontend audit **FAILS** under [issue #11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11). Draft [PR #19](https://github.com/smtandabuzo/fraud-rule-engine/pull/19) remains unmerged. **Do not suppress audit or claim repository-wide green checks**. The backend-only assessment can be demonstrated without deploying the affected frontend, subject to owner/security review.
 
+## Assessor reproducibility — independent first-run bootstrap
+
+**Goal:** Prove the selected Fraud Rule Engine brief from an **empty database on a new Docker project**, with newly generated credentials, not a copy of the owner's existing ATM demo volume. The [top-level README](../README.md#fresh-assessor-setup--no-existing-database-or-credentials-required) provides clone, bootstrap, Compose and smoke commands.
+
+**Implementation:** `scripts/assessor-bootstrap.py` generates fresh local-only `.env` values with mode `0600`, refuses overwrites, and never prints keys. `ApiKeyDataSeeder` registers the RISK_MANAGER client with a hashed credential on first startup; `RuleConfigSeeder` seeds default fraud rules. `scripts/submission-fraud-smoke.py` validates MCC-coded POST, persisted GET by ID and filtered listing, duplicate 409, missing-key 401 and invalid MCC 400. The [fresh-bootstrap CI workflow](../.github/workflows/assessor-fresh-bootstrap.yml) uses a unique Compose project on an **ephemeral GitHub runner**, confirms no existing labelled volumes, builds from source, waits for gateway and fraud-service health, runs the same smoke and then removes only those new CI volumes.
+
+**Critical limitations:** A script/unit-test PASS does **not** prove Docker works from scratch. The fresh-runner workflow must actually complete successfully on an exact SHA before recording new-host reproducibility as PASS. The initial repo root Compose stack is for **isolated local development only**, not hardened deployment: it has static addresses, published ports, development Kafka certificates and defaults, and local `DDL_AUTO=update`; it must **not** run concurrently with the owner's existing Compose project on overlapping networks/ports. No automated volume reset or API-key rotation is performed on the owner's host. A developer with an already initialized project must reuse its registered secrets or use a separate isolated Docker context.
+
 ## Production-grade design versus production readiness
 
 | Priority | Hardening requirement | Definition of done / what evidence is needed |
