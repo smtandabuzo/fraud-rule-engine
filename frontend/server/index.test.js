@@ -36,9 +36,11 @@ describe("OIDC discovery networking", () => {
     });
 });
 
-function request(pathname, {role, csrf, method = "GET", body, logoutState, oidcFlow} = {}) {
+function request(pathname, {role, subject, csrf, method = "GET", body, logoutState, oidcFlow, forwardedActor} = {}) {
     const headers = {};
     if (role) headers["X-Test-Role"] = role;
+    if (subject) headers["X-Test-Subject"] = subject;
+    if (forwardedActor) headers["X-Actor-ID"] = forwardedActor;
     if (csrf) headers["X-CSRF-Token"] = csrf;
     if (logoutState) headers["X-Test-Logout-State"] = logoutState;
     if (oidcFlow) headers["X-Test-OIDC-Flow"] = "true";
@@ -74,7 +76,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
                 req.session = {};
                 if (role) {
                     req.session = {
-                        user: {sub: "test-user", roles: [role], idToken: "test-id-token"},
+                        user: {sub: req.get("X-Test-Subject") ?? "test-user", roles: [role], idToken: "test-id-token"},
                         csrfToken,
                         logoutState: req.get("X-Test-Logout-State"),
                         ...(req.get("X-Test-OIDC-Flow") ? {
@@ -321,6 +323,30 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         expect(options.headers["X-Actor-ID"]).toBe("test-user");
         expect(options.headers["X-Actor-Roles"]).toBe("SSO_Editor");
         expect(JSON.parse(options.body)).toEqual({weight: 40, enabled: true, parameters: {threshold: "50000"}});
+    });
+
+    it("signs distinct maker/checker session subjects and ignores supplied actor headers", async () => {
+        fraudApiFetch
+            .mockResolvedValueOnce(new Response(JSON.stringify({proposalId: "proposal-1", status: "PENDING"}), {status: 201}))
+            .mockResolvedValueOnce(new Response(JSON.stringify({proposalId: "proposal-1", status: "APPROVED"}), {status: 200}));
+        const proposed = await request("/bff/rules/AMOUNT_THRESHOLD/proposals", {
+            role: "SSO_Admin", subject: "maker-oidc-sub", csrf: csrfToken, method: "POST",
+            forwardedActor: "checker-oidc-sub",
+            body: {weight: 50, enabled: true, parameters: {threshold: "50000"}},
+        });
+        const approved = await request("/bff/proposals/proposal-1/approve", {
+            role: "SSO_Admin", subject: "checker-oidc-sub", csrf: csrfToken, method: "POST",
+            forwardedActor: "maker-oidc-sub",
+        });
+        expect([proposed.status, approved.status]).toEqual([201, 200]);
+        const [maker, checker] = fraudApiFetch.mock.calls.map(([, options]) => options.headers);
+        expect(maker["X-Actor-ID"]).toBe("maker-oidc-sub");
+        expect(checker["X-Actor-ID"]).toBe("checker-oidc-sub");
+        expect(maker["X-Actor-Signature"]).toMatch(/^[0-9a-f]{64}$/);
+        expect(checker["X-Actor-Signature"]).toMatch(/^[0-9a-f]{64}$/);
+        expect(maker["X-Actor-Signature"]).not.toBe(checker["X-Actor-Signature"]);
+        expect(maker["X-API-Key"]).toBe(apiKey);
+        expect(checker["X-API-Key"]).toBe(apiKey);
     });
 
     it("protects audit events by role and forwards authorized reads", async () => {

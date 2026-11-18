@@ -131,7 +131,12 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # Record a failed audit but keep running tests/build, so a known
+      # dependency advisory does not conceal independent code regressions.
+      # The final gate below still FAILS this job on any audit finding.
       - name: Audit frontend dependencies
+        id: dependency-audit
+        continue-on-error: true
         working-directory: frontend
         run: npm audit --audit-level=moderate
 
@@ -142,6 +147,12 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+      - name: Enforce dependency security gate
+        if: ${{ always() && steps.dependency-audit.outcome == 'failure' }}
+        run: |
+          echo "::error::Frontend npm audit found vulnerabilities. Tests/build are separate evidence; the security gate remains RED. See issue #11."
+          exit 1
 
   terraform-validate:
     name: Terraform Format & Validate
