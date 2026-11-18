@@ -20,6 +20,13 @@ public interface FraudEvaluationRepository extends
 
     Optional<FraudEvaluationEntity> findByTransactionId(String transactionId);
 
+    // GET-by-ID maps the lazy rule result collection after the query-service
+    // read-only transaction returns (Open Session in View is disabled).
+    // Fetch the complete evaluation aggregate for this retrieval operation.
+    @Override
+    @EntityGraph(attributePaths = {"ruleResults"})
+    Optional<FraudEvaluationEntity> findById(UUID id);
+
     @Override
     @EntityGraph(attributePaths = {"ruleResults"})
     Page<FraudEvaluationEntity> findAll(@Nullable Specification<FraudEvaluationEntity> spec, Pageable pageable);
