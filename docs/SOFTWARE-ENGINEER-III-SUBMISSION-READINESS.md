@@ -13,8 +13,8 @@
 | Categorized transaction input | `TransactionAssessmentRequest` validates four-digit `merchantCategory` (MCC); `TransactionEventConsumer` ingests Avro `TransactionReceived` from Kafka; `Transaction.from(event)` | Category must be provided by trusted upstream. Verify invalid MCC and Kafka mapping in tests; do not invent category enrichment. |
 | Apply multiple fraud rules | `FraudRuleEngine`, `engine/rules/`, `RuleConfigService` | Enabled rules are evaluated, results and bounded risk score lead to APPROVED/FLAGGED/BLOCKED; distinct from three-rule ATM-V1 direct policy. |
 | Persist results | `FraudEvaluationService.evaluate` writes `FraudEvaluationEntity` and an outbox event **in the same database transaction** | PostgreSQL uniqueness/rollback and selected Kafka/outbox recovery tests exist. This is at-least-once delivery, **not** exactly-once cross-system effects. |
-| Retrieve fraud decisions | `FraudEvaluationController`: `POST /api/v1/evaluations/assess`, `GET /api/v1/evaluations/{evaluationId}`, `GET /api/v1/evaluations`, `GET /api/v1/evaluations/stats` | Role-authorized, customer-scoped retrieval on applicable endpoints, filtering and pagination. An authenticated end-to-end POST→GET on current `main` has **not yet been freshly run for this submission check**. |
-| Runnable Dockerfile | [fraud-service/Dockerfile](../fraud-service/Dockerfile) multi-stage Maven build, non-root Java 25 runtime and healthcheck; [root Compose](../docker-compose.yml) provides dependencies | Dockerfile exists; a fresh independent clean checkout image build and core POST→GET smoke are **still outstanding**. Default Compose secrets/ports are dev-only. |
+| Retrieve fraud decisions | `FraudEvaluationController`: `POST /api/v1/evaluations/assess`, `GET /api/v1/evaluations/{evaluationId}`, `GET /api/v1/evaluations`, `GET /api/v1/evaluations/stats` | Role-authorized, customer-scoped retrieval on applicable endpoints, filtering and pagination. **PASS — operator-observed** live API POST→persist→GET and filtered query on local Compose, 18 November 2026; separate PostgreSQL/Testcontainers Java integration CI #800. |
+| Runnable Dockerfile | [fraud-service/Dockerfile](../fraud-service/Dockerfile) multi-stage Maven build, non-root Java 25 runtime and healthcheck; [root Compose](../docker-compose.yml) provides dependencies | **PASS — operator-observed** local Compose fraud-service image build, healthy fraud-service, healthy gateway and HTTP 200 health on 18 November 2026. Existing local environment/volumes used, so **clean-machine bootstrap remains unverified**; Compose secrets/ports are dev-only. |
 | Build/run/test guidance | [top-level README](../README.md), [deployment instructions](DEPLOYMENT.md), Maven `verify` and CI | README has historically focused on the ATM extension; review the **brief-first introduction** and use commands below. |
 
 ### Role alignment — accurately bounded
@@ -42,7 +42,23 @@ mvn verify -B --no-transfer-progress
 python3 scripts/submission-fraud-smoke.py
 ```
 
-**Verification status:** These commands are the intended assessor route, **not a claim of a fresh clean-host execution**. To fully accept this submission, execute `scripts/submission-fraud-smoke.py` with an already provisioned RISK_MANAGER key. It creates a uniquely identified synthetic MCC-coded transaction, checks `POST /api/v1/evaluations/assess`, retrieves by ID and customer-filtered list, checks rule-result equality and asserts duplicate `409`, unauthenticated `401` and invalid MCC `400`. The smoke prints sanitized pass/fail outcomes and exits nonzero on failure; **it has not yet been observed running against a clean Docker environment**. Capture sanitized outputs and exact SHA. Do not place keys in source or issue comments. The root stack is multi-service: do not advertise the fraud-service Docker image as a standalone zero-dependency application.
+**Verification status (18 November 2026):** The owner **executed** the local Compose fraud-service build/start and authenticated core API smoke successfully on an existing local environment. This is **not** a claim of fresh clean-host/empty-volume installation. To fully accept this submission, execute `scripts/submission-fraud-smoke.py` with an already provisioned RISK_MANAGER key. It creates a uniquely identified synthetic MCC-coded transaction, checks `POST /api/v1/evaluations/assess`, retrieves by ID and customer-filtered list, checks rule-result equality and asserts duplicate `409`, unauthenticated `401` and invalid MCC `400`. The smoke prints sanitized pass/fail outcomes and exits nonzero on failure; **it passed operator-observed on existing Docker infrastructure, not a clean-host installation**. Capture sanitized outputs and exact SHA. Do not place keys in source or issue comments. The root stack is multi-service: do not advertise the fraud-service Docker image as a standalone zero-dependency application.
+
+### 18 November 2026 — operator-verified local Docker and live fraud assessment
+
+**Evidence classification:** Owner-provided terminal output in the assessment conversation; **operator-observed, not CI execution**. Git `main` was pulled through `c9bacdc` in the same verification sequence; a subsequent documentation-only commit `82faf45` was also recorded. No full `git rev-parse HEAD` was pasted alongside the final smoke, so do not treat an exact local runtime SHA as independently captured.
+
+| Gate | Recorded outcome |
+| --- | --- |
+| `docker compose -f docker-compose.yml build fraud-service` | **PASS** — `fraud-rule-engine-fraud-service Built` |
+| Fraud-service and infrastructure | **PASS** — fraud-service, PostgreSQL, Redis, Kafka and schema registry healthy; Kafka initializer completed |
+| API gateway | **PASS** — gateway healthy, `GET /actuator/health` HTTP 200 with `{"status":"UP","groups":["liveness","readiness"]}` |
+| `python3 scripts/submission-fraud-smoke.py` | **PASS**, all seven expected checks; script reported `SUCCESS: core Fraud Rule Engine submission smoke passed; all data synthetic; no secret printed` |
+| Assessed categorized transaction | **PASS** — MCC synthetic assessment HTTP **201** |
+| Persistence and authorized retrieval | **PASS** — GET by evaluation ID HTTP **200**, filtered list HTTP **200**; script compares stored decision and rule results |
+| Auth, idempotency and validation | **PASS** — missing-key GET **401**; duplicate transaction **409**; invalid MCC **400** |
+
+**Boundaries:** Existing developer host and retained credentials/data volumes, not independently recreated from an empty machine. This smoke asserts the REST evaluation path, not a live Kafka delivery/recovery run, raw SQL inspection, production security signoff or ATM reversal completion. **Do not replay public terminal output containing API keys.** The initial gateway curl returned a connection reset during startup but recovered; subsequent healthy HTTP 200 and full smoke were observed. This resolves that startup-timing symptom without requiring a code fix.
 
 ### Already verified engineering evidence
 
@@ -57,7 +73,7 @@ python3 scripts/submission-fraud-smoke.py
 
 | Priority | Hardening requirement | Definition of done / what evidence is needed |
 | --- | --- | --- |
-| **P0 — submission** | Core fraud engine Docker reproducibility | Clean checkout Compose build, health, authenticated **categorized POST→persist→GET**, invalid input and duplicate replay, with exact SHA and sanitized evidence. |
+| **P0 — submission** | Core fraud engine Docker reproducibility | **Local existing environment PASS 18 Nov:** image build, healthy service/gateway, authenticated categorized POST→persist→GET, invalid input and duplicate rejection. **Open:** independently demonstrated empty-host bootstrap and runtime SHA capture. |
 | **P0 — submission** | Core API documentation and usable fixture | README explains how to provision noncommitted test credentials, request/response shape, roles and failure expectations; include copy/paste-safe synthetic request using a placeholder secret. |
 | **P0 — submission** | Test/quality transparency | Record actual executed unit/SQL/Kafka tests and any skips, links to CI, negative paths, and explicit current security gate disposition. |
 | **P0 — security** | Safe demo boundary | Isolated operator host, synthetic inputs, restricted host ports; never use Compose default passwords or Hibernate `update` for shared/staging/production. |
@@ -66,4 +82,4 @@ python3 scripts/submission-fraud-smoke.py
 | **P1 — production** | Operating readiness | Versioned immutable image, SBOM/dependency scanning, vulnerability response, SLOs, p95/p99 load/soak, metrics/traces, alerts, health, resource quotas, incident and rollback exercises. |
 | **P2 — extension** | ATM/postilion/device-specific work | Separate follow-up scope; unresolved wire reversal remains `0430/91`, not confirmed compensation. No proprietary SDK or real device protocol claims. |
 
-**Release disposition:** The current code exhibits important production-quality *engineering patterns*. It is **not a certified production deployment**. The decisive remaining work before assessment submission is verifying the selected fraud engine's clean Docker startup and authenticated categorized transaction→fraud result→retrieval flow, not implementing another ATM feature.
+**Release disposition:** The current code exhibits important production-quality *engineering patterns*. It is **not a certified production deployment**. The selected fraud engine's **existing-local-environment** Docker startup and authenticated categorized transaction→fraud result→retrieval flow have now passed operator acceptance. Remaining preparation concerns include new-host onboarding reproducibility, accurate assessor-facing evidence, open security findings and ATM extension limitations; do not imply production certification.
