@@ -37,12 +37,14 @@ python3 scripts/submission-fraud-smoke.py
 
 For full automation, run `mvn verify -B --no-transfer-progress` with Docker/Testcontainers available. Distinguish this live REST acceptance from the separate ATM demonstration and fixture-only Compose checks. Production readiness still requires hardened credentials/configuration and independent security review; see the submission guide.
 
-### Optional Cash Devices extension — synthetic ATM / ISO 8583
+### ATM Fraud Detection Extension — applying fraud rules to banking transactions
 
-The remainder of this README documents an additional, **restricted synthetic** ATM integration built to demonstrate Java integration, payments, ISO 8583, idempotency and recovery. It is **not Postilion SDK integration, NCR NDC/Diebold 912 driver implementation, real cash dispensing or issuer settlement**. The unresolved reversal wire outcome remains `0430/91`. The existing local ATM demonstration is conditionally accepted *only for its documented scope*; see [20 November acceptance](docs/release/2026-11-20-milestone-acceptance.md).
+The ATM functionality **extends this Fraud Rule Engine Service**, applying fraud screening to synthetic ISO 8583 ATM transaction flows to demonstrate relevance to the Capitec Cash Devices role. The trusted payment integration calls the authenticated fraud-service ATM V2 policy and evaluates **AMOUNT_THRESHOLD**, **TIME_OF_DAY** and **COUNTRY_BLOCKLIST** before the simulated issuer outcome is persisted and represented as an ISO `0210` response. These ATM-specific rules currently use **any-trigger-blocks** semantics, distinct from the general categorized-transaction weighted-scoring `FraudRuleEngine`; this difference is an intentional policy boundary, not evidence that the ATM path invokes the general MCC/weighted scoring engine. Rule governance and effective-policy UI acceptance remain separately tracked. The ATM extension also demonstrates Java integration, idempotency, duplicate/conflict protection and recovery safeguards.
+
+This is a **restricted synthetic integration**, **not Postilion SDK integration, NCR NDC/Diebold 912 driver implementation, real cash dispensing or issuer settlement**. Unresolved reversal advice remains `0430/91`, not successful compensation. See the [20 November acceptance](docs/release/2026-11-20-milestone-acceptance.md) for precisely verified and open scenarios.
 
 ---
-## Additional engineering lab — synthetic ATM extension
+## ATM fraud detection extension — synthetic ISO 8583 engineering lab
 
 **Deployment and operations:** [Authoritative ATM lab deployment guide](docs/DEPLOYMENT.md) covers full local startup, environment isolation, credential protection, live versus fixture smoke, health, failure handling and non-destructive rollback. The older date-specific runbooks are retained as detailed historical/test evidence.
 
