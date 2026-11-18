@@ -1,5 +1,7 @@
 # ATM Fraud Operations — Implemented Feature & Verification Register
 
+**Assessor presentation:** [ATM Fraud Detection Extension — rules, effective configuration, governance and evidence](ATM-FRAUD-DETECTION-ASSESSOR-GUIDE.md). ATM fraud detection is an extension of the core Fraud Rule Engine, not a separate project. Rule weights in the general engine are not the ATM-V1 any-trigger-blocks decision threshold. The guide documents the non-atomic per-assessment policy snapshot limit and the unverified trusted SSO actor boundary; these are not resolved by PRs #15/#16/#18.
+
 **Updated:** 18 November 2026. **Source:** merged GitHub PRs in `smtandabuzo/fraud-rule-engine`. This register distinguishes **implemented and Java-CI-verified** changes from end-to-end ATM operations acceptance, which is still **OPEN** in [issue #14](https://github.com/smtandabuzo/fraud-rule-engine/issues/14).
 
 ## Post-merge feature entries
