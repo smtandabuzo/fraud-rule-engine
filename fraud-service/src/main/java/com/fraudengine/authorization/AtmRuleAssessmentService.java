@@ -89,14 +89,14 @@ public final class AtmRuleAssessmentService {
             for (var rule : selected) {
                 var result = rule.evaluate(transaction);
                 if (result == null || !rule.name().equals(result.ruleName()))
-                    return new Response("ATM-V1", Verdict.UNAVAILABLE);
+                    return new Response("ATM-V1", Verdict.UNAVAILABLE, null, null, evaluated);
                 evaluated.add(new RuleOutcome(result.ruleName(), result.triggered()));
                 if (result.triggered()) return new Response("ATM-V1", Verdict.BLOCKED, null, null, evaluated);
             }
             return new Response("ATM-V1", Verdict.APPROVED, null, null, evaluated);
         } catch (RuntimeException invalidPolicyOrDependency) {
             // Never expose raw customer/transaction context or dependency errors.
-            return new Response("ATM-V1", Verdict.UNAVAILABLE);
+            return new Response("ATM-V1", Verdict.UNAVAILABLE, null, null, evaluated);
         }
     }
 }
