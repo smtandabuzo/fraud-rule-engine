@@ -14,7 +14,7 @@
 | Integrated ATM frontend with BFF mocks | [CI #818](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44327577172) | **38/38 frontend tests PASS** and build PASS | Full audit RED; stub sessions |
 | ATM UI and stale amount description | [CI #824](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44337751670) | **40/40 frontend tests PASS**; TypeScript/Vite build PASS | Full audit RED; upstream source SHA `3325841` |
 | Real ATM UI display, warning and editor visibility | Developer-provided Chrome screenshots 18 Nov, documented in [ATM browser record](03-atm-ui-maker-checker-evidence.md) | **OPERATOR BROWSER PASS** as limited per-screen | No direct HTTP forbidden API call, signature inspection, DB mutation or new ISO verdict |
-| Integrated PR #29 current exact-source regression | [PR #29 checks](https://github.com/smtandabuzo/fraud-rule-engine/pull/29/checks) | **PENDING FINAL RECORDING** — update only after checking run conclusion and logs | Previous branch tests cannot prove final SHA |
+| Integrated PR #29 current exact-source regression | [PR #29 checks](https://github.com/smtandabuzo/fraud-rule-engine/pull/29/checks) | **VERIFIED at integrated code SHA `15f2f239`**: Java Build/Test/Coverage **SUCCESS**, Maven **BUILD SUCCESS** (fraud and payment including payment **117/117**); frontend Vitest **40/40 PASS** and build **PASS**; mandatory frontend dependency audit **FAIL** (five HIGH); Terraform **SKIPPED**. Workflow conclusion **FAILURE**, not green | Previous branch tests cannot prove final SHA |
 
 ## CI interpretation
 
