@@ -1,8 +1,8 @@
-# Current implementation status — 17 November 2026
+# Current implementation status — 18 November 2026
 
 **Scope:** source and verification checkpoint for the synthetic Fraud Rule Engine / ATM payment engineering portfolio. **Not a production-readiness certification or proof of AWS deployment.** This updates the superseded 15 November snapshot, which incorrectly described Specs 08 and 09 as not implemented.
 
-**Active delivery:** `spec/09-payment-lifecycle-recovery`, [draft PR #6](https://github.com/smtandabuzo/fraud-rule-engine/pull/6). Specs 05 and 06 were merged earlier. Historical Spec 07 work and evidence remain relevant, but its then-draft state and adapter notes are **not** a description of current ATM V2 integration. Preserve architectural details in [DESIGN.md](DESIGN.md), the existing README, individual specs and evidence ledgers.
+**Merged milestone baseline:** [PR #6](https://github.com/smtandabuzo/fraud-rule-engine/pull/6) was **squash-merged to `main`** at `036309cca068d6e06c68e2f465f9683f731890a2`. Specs 05 and 06 were merged earlier. Historical Spec 07 work and evidence remain relevant, but its then-draft state and adapter notes are **not** a description of current ATM V2 integration. Preserve architectural details in [DESIGN.md](DESIGN.md), the existing README, individual specs and evidence ledgers.
 
 ## Feature and verification inventory
 
@@ -61,9 +61,9 @@ Documentation-only commits after these test SHAs do not retroactively count as a
 
 **GO for the demonstrated local synthetic ATM slice, subject to final owner review and release-signoff.** This statement is limited to documented tests and executed local behavior, not a claim of successful deployment or closure of all specifications. The separate [staging promotion gates](release/2026-11-20-staging-gates.md) remain unfulfilled unless independent staging evidence is produced.
 
-- Keep PR #6 **draft** pending review/approval; do not merge automatically.
+- PR #6 was **merged with explicit owner authorization**. The merge does not close TC-09-013 (PARTIAL) or TC-09-014 (OPEN). The frontend full audit remains RED under issue #11.
 - [docs/DEPLOYMENT.md](DEPLOYMENT.md) is the single operator entry point and links to detailed credentials, smoke, evidence and rollback guides.
-- Outstanding targeted actions: final reconciliation of test-case acceptance (especially TC-09-013 and TC-09-014), full clean coverage report if quoting aggregate coverage, review of warnings, immutable source SHA for release and optional live high-value amount scenario. No new general scoring or merchant refactor solely for this ATM milestone.
+- Final owner signoff for **20 November local synthetic demonstration** remains a distinct release decision, not PR merge approval. The latest merged-source checks are Java/Terraform SUCCESS, payment Compose SUCCESS, credential scripts SUCCESS, and frontend full audit FAILURE; see [consolidated milestone acceptance](release/2026-11-20-milestone-acceptance.md). No new general scoring or merchant refactor solely for this ATM milestone.
 - Do not delete local volumes or replace valid credentials. All fixtures and transactions are synthetic; never use real card/identity information.
 
 See [Spec 09 evidence](specs/09-payment-lifecycle-test-evidence.md), [release blocker audit](release/2026-11-20-release-blockers.md), [fraud audit](release/2026-11-17-fraud-detection-readiness-audit.md) and [closure gate](specs/SPEC-CLOSURE-GATE.md).

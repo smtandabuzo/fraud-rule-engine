@@ -1,12 +1,12 @@
 # 20 November 2026 — synthetic ATM release versus staging promotion gates
 
-**Reconciled 17 November 2026.** This document **separates** the achievable local synthetic portfolio demonstration from a later continuously deployed staging service. Original 16 November proposals are superseded by verified evidence below. No AWS staging deployment has been demonstrated, and the current branch is draft PR #6.
+**Reconciled 18 November 2026.** This document **separates** the achievable local synthetic portfolio demonstration from a later continuously deployed staging service. Original 16 November proposals are superseded by verified evidence below. No AWS staging deployment has been demonstrated. [PR #6](https://github.com/smtandabuzo/fraud-rule-engine/pull/6) was squash-merged to `main` as `036309cca068d6e06c68e2f465f9683f731890a2`; see the [milestone acceptance record](2026-11-20-milestone-acceptance.md).
 
 ## Release scope decisions
 
 | Milestone | Readiness on 17 Nov | What is actually supported |
 | --- | --- | --- |
-| **A. Synthetic ATM portfolio demonstration (20 Nov)** | **CONDITIONAL GO — final owner review/PR approval pending** | Real operator-local ATM `0200/0210` → authenticated ATM-specific three-rule fraud endpoint → synthetic issuer → isolated PostgreSQL, with identity replay/conflict/blocked/unavailable and partial dispense/reversal recovery evidence |
+| **A. Synthetic ATM portfolio demonstration (20 Nov)** | **CONDITIONAL GO — final demonstration owner signoff pending; PR #6 merged** | Real operator-local ATM `0200/0210` → authenticated ATM-specific three-rule fraud endpoint → synthetic issuer → isolated PostgreSQL, with identity replay/conflict/blocked/unavailable and partial dispense/reversal recovery evidence |
 | **B. Deterministic payment fixture CI** | **PASS** | [Payment Demo Smoke (Compose) #45](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44094738324): independent containerized fixture approved/block/unavailable/replay paths. Injected verdict is **not** evidence of live fraud |
 | **C. Continuously running deployable payment service** | **NOT VERIFIED** | Current host-JVM local listener with bounded startup and cleanup is valid for a synthetic operator demo, but not a long-lived independently promoted container/service |
 | **D. AWS staging** | **NOT DEPLOYED / NO GO** | No deployment digest, cloud health, registry, target permissions or hosted end-to-end proof |
@@ -22,8 +22,9 @@
 - [x] Local actual ATM↔fraud approval with matching correlation UUID; operator approved RRN `SYN000000909` and country-blocked `SYN000000905` on 17 Nov. Protected credentials and isolated PostgreSQL preserved.
 - [x] Local failure/replay/conflict first slices recorded: TC-09-011 (unavailable), TC-09-012 (conflict) and TC-09-013 (synthetic dispense/recovery initial slice); inspect [test cases](../specs/09-payment-lifecycle-test-cases.md) and [evidence](../specs/09-payment-lifecycle-test-evidence.md) for nuanced limitations.
 - [x] Single local deployment entry point with startup, credential protection, health, rollback and log correlation: [DEPLOYMENT.md](../DEPLOYMENT.md).
-- [ ] **Final release owner signoff / PR #6 review.** Capture reviewed current branch SHA and exact evidence; no automatic merge.
-- [ ] **Final case reconciliation:** TC-09-013 remains partial for full reversal effects; TC-09-014 outbox/latency operational/performance acceptance remains OPEN. Record limitations rather than claiming full Spec 09 closure.
+- [x] **PR #6 owner-authorized merge completed** as `036309c`; post-merge Java, Terraform, payment Compose and credential CI checks passed. Full frontend audit still fails under issue #11.
+- [ ] **Final local demonstration owner signoff** remains separate from the already-completed merge; use the merged code and consolidated evidence.
+- [x] **Final case reconciliation documented:** TC-09-013 **PARTIAL** ([#9](https://github.com/smtandabuzo/fraud-rule-engine/issues/9)); TC-09-014 **OPEN/deferred** ([#10](https://github.com/smtandabuzo/fraud-rule-engine/issues/10)); frontend security [#11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11) remains OPEN. Not full Spec 09 closure.
 - [ ] **Optional evidence enhancement:** true live, above-threshold ATM transaction using fresh RRN; focused real-rule test already passed, but existing live smoke uses fixed amount and does not prove this HTTP→ISO scenario.
 - [ ] **If quoting aggregate current coverage:** obtain a clean full Maven `verify` report. A prior targeted local test emitted mismatched JaCoCo execution-data warnings; CI #755 itself passed coverage enforcement.
 
@@ -47,6 +48,7 @@
 
 ## Portfolio acceptance record — source of truth
 
+- [Consolidated milestone acceptance](2026-11-20-milestone-acceptance.md)
 - [Current implementation status](../CURRENT-IMPLEMENTATION-STATUS.md)
 - [Local deployment/operations](../DEPLOYMENT.md)
 - [Fraud readiness audit](2026-11-17-fraud-detection-readiness-audit.md)
