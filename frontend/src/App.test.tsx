@@ -30,7 +30,7 @@ const dashboard = {
     },
   },
   activeRules: [
-    { name: "AMOUNT_THRESHOLD", description: "Flags high-value transactions", category: "Transaction & Amount Risk", maxScore: 50 },
+    { name: "AMOUNT_THRESHOLD", description: "Flags transactions exceeding R50000", category: "Transaction & Amount Risk", maxScore: 50 },
   ],
   recentEvaluations: [{
     evaluationId: "e-1",
@@ -87,6 +87,8 @@ describe("Fraud Operations dashboard", () => {
     expect(screen.getByText("Configuration changes require independent approval")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "ATM rule changes & maker–checker" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "ATM fraud controls — effective policy" })).toBeInTheDocument();
+    expect(screen.getByText("Flags transactions exceeding the currently configured amount threshold")).toBeInTheDocument();
+    expect(screen.queryByText("Flags transactions exceeding R50000")).not.toBeInTheDocument();
     expect(screen.getByText("ZAR 50000 (blocks above)")).toBeInTheDocument();
     expect(screen.getByText("0:00–5:00 Africa/Johannesburg")).toBeInTheDocument();
     expect(screen.getByText("NG,KP,IR")).toBeInTheDocument();
