@@ -1,12 +1,14 @@
 # Documentation Index — Fraud Rule Engine
 
-**Audience:** Technical assessor, reviewer, maintainer and engineer. **Submission entry point:** Software Engineer III **Fraud Rule Engine Service** (categorized transaction events, rule evaluation, persistence, retrieval API). Synthetic ATM payment authorization is a role-relevant **extension**, not the selected brief. **Source of truth:** committed code and CI logs; descriptions of planned infrastructure are not evidence of a deployed production system.
+**Audience:** Technical assessor, reviewer, maintainer and engineer. **Submission entry point:** Software Engineer III **Fraud Rule Engine Service** (categorized transaction events, rule evaluation, persistence, retrieval API). ATM fraud detection is an **extension of the selected Fraud Rule Engine Service**, applying its mandatory fraud rules to synthetic ISO 8583 ATM transactions. **Source of truth:** committed code and CI logs; descriptions of planned infrastructure are not evidence of a deployed production system.
 
 ## Assessment reading path
 
 | Document | Purpose | Evidence boundary |
 | --- | --- | --- |
-| [Project README — assessment-first](../README.md) | Core fraud-engine brief, Docker build/run/test entry point, then ATM extension | Production-readiness and full audit are **not** certified |\n| [Software Engineer III submission and production hardening](SOFTWARE-ENGINEER-III-SUBMISSION-READINESS.md) | Immutable selected brief; Capitec Cash Devices role alignment; core code map, verification criteria and productionization plan | Explicit pending clean-host Docker + authenticated fraud POST→GET acceptance |
+| [Project README — assessment-first](../README.md) | Core fraud-engine brief, Docker build/run/test entry point, integrated ATM fraud extension | Local/core acceptance and fresh GitHub-runner bootstrap passed; production readiness not certified |
+| [Software Engineer III submission and production hardening](SOFTWARE-ENGINEER-III-SUBMISSION-READINESS.md) | Fixed brief; Cash Devices role alignment; verified Docker/CI/core assessment and productionization plan | Two independent clean CI bootstrap runs passed, with earlier first-request HTTP 503 disclosed |
+| [ATM Fraud Detection Extension — assessor walkthrough](ATM-FRAUD-DETECTION-ASSESSOR-GUIDE.md) | ATM-V1 rules and policy semantics, live configuration, approval governance, secure identity limits and exact evidence map | Backend rules/CI and earlier synthetic ISO paths verified; UI/SSO/effective change-to-new-ISO acceptance open |
 | [ATM startup, test and log guide](release/2026-11-17-start-test-and-log-guide.md) | Exact local Compose/host-JVM startup, credential adoption, ISO verification, trace matching, JSON log fields and troubleshooting | Real fraud-service approval locally operator-verified; BLOCKED/unavailable and reversal cases still open |
 | [Spec 09 test catalogue](specs/09-payment-lifecycle-test-cases.md) | TC-09-001–015 accepted/pending scenarios, evidence boundaries | CI vs operator evidence explicitly distinguished |
 | [Spec 09 evidence register](specs/09-payment-lifecycle-test-evidence.md) | CI tested SHAs, live RRN SYN000000904, matched fraud UUID and cleanup | Dedicated script CI result not yet inspected |
