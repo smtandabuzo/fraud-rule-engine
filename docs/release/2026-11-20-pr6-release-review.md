@@ -1,5 +1,7 @@
 # PR #6 — Spec 09 release review and acceptance decision (17 November 2026)
 
+> **HISTORICAL REVIEW SNAPSHOT — SUPERSEDED AS TO PR STATUS.** This document records pre-merge assessments made on 17 November. PR #6 was subsequently **squash-merged to `main`** with explicit owner authorization at `036309cca068d6e06c68e2f465f9683f731890a2`. Statements below calling PR #6 draft, open, unmerged, or awaiting permission to merge describe historical checkpoints—not current GitHub status. Post-merge CI: Java/Terraform/payment Compose/credential jobs SUCCESS; frontend full audit FAILURE (issue #11). Current release decision and limitations: [20 November milestone acceptance](2026-11-20-milestone-acceptance.md). The merge does not imply full Spec 09 or production acceptance.
+
 **Review type:** source/CI/evidence and PR metadata review. **NOT an approved merge, independent external code audit or deployed environment verification.**
 
 **PR:** [#6](https://github.com/smtandabuzo/fraud-rule-engine/pull/6), `spec/09-payment-lifecycle-recovery` → `main`; **OPEN, DRAFT, UNMERGED**. At the reviewed head, GitHub's PR file listing included **97 changed files**, across the payment module (52), fraud-service (6), documentation (22), CI/scripts/config and other modules. Reviewer submissions and unresolved inline review threads were **none** at time of inspection (not equivalent to approval). PR mergeability was inconsistent across GitHub snapshots during this review; re-check immediately before any eventual merge.
