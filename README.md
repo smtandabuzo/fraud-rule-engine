@@ -18,6 +18,30 @@
 
 **Assessor guide and production hardening:** [Software Engineer III submission readiness](docs/SOFTWARE-ENGINEER-III-SUBMISSION-READINESS.md) maps each brief requirement to code, records **what is genuinely verified**, provides a review path, and details the security, deployment, data-integrity, observability and operational work needed for production. **Verification (18 November 2026):** local operator-reported Docker image build, healthy fraud-service/gateway and authenticated categorized POST→persist→GET smoke **PASS** on an **existing development environment**; new-host/empty-database bootstrap and production deployment are **not** verified. See the [operator evidence and limitations](docs/SOFTWARE-ENGINEER-III-SUBMISSION-READINESS.md#18-november-2026--operator-verified-local-docker-and-live-fraud-assessment).
 
+### Fresh assessor setup — no existing database or credentials required
+
+On a **new isolated developer machine, dedicated Docker context or clean checkout with no existing Compose project/volumes**, you can bootstrap an entirely new local fraud engine. Prerequisites: Git, Python 3, Docker Engine + Docker Compose v2 and access to the container/Maven registries. **No host Java or Maven is required to run the containerized application**; Java 25 and Maven are needed only for host-side `mvn verify`.
+
+```bash
+git clone https://github.com/smtandabuzo/fraud-rule-engine.git
+cd fraud-rule-engine
+# This MUST be a fresh environment; never use this against the existing ATM lab.
+test ! -e .env
+python3 scripts/assessor-bootstrap.py
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml up -d --build --wait fraud-service api-gateway
+curl -fsS http://127.0.0.1:8080/actuator/health
+# Generated .env is local, mode 0600, gitignored; no API key is printed.
+set -a
+. ./.env
+set +a
+python3 scripts/submission-fraud-smoke.py
+```
+
+The bootstrap generates a fresh `API_KEY_RISK_MANAGEMENT` and PostgreSQL/Kafka/Schema Registry passwords; the real service's `ApiKeyDataSeeder` hashes and registers the RISK_MANAGER key and `RuleConfigSeeder` seeds baseline rules in the **new** database. It refuses to overwrite an existing `.env`; **rerunning it does not rotate existing database identities**. This is a local demonstration, not production secret management: the root Compose stack contains additional development-only configuration, published ports, static networking and `DDL_AUTO=update`. **Never run `docker compose down -v` against your existing project**, reset a shared database, commit `.env` or print its contents.
+
+For independent evidence, [Assessor fresh bootstrap CI](.github/workflows/assessor-fresh-bootstrap.yml) starts this same Docker/Compose path on a **disposable GitHub runner** with an empty project, runs the full synthetic REST acceptance and removes only its ephemeral volumes. **Passing syntax checks or documenting these steps alone does not establish a clean-host PASS; consult the workflow's actual run before claiming it.** [Full reproducibility and limitations](docs/SOFTWARE-ENGINEER-III-SUBMISSION-READINESS.md).
+
 ### Core fraud API — repeatable synthetic acceptance smoke
 
 The core service requires its **actual running** PostgreSQL, Redis, Kafka and schema registry dependencies. From a clean, isolated local environment, build and start using the command above (or run from the repository root):
