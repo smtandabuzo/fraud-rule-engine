@@ -47,7 +47,7 @@ class SystemChangeProposalServiceTest {
     void proposeCreatesPendingProposalAndAuditWithoutChangingRuleConfig() {
         when(actorContext.currentActor()).thenReturn(
                 new CurrentActorContext.Actor("proposer", List.of("SSO_Editor"), "corr-1"));
-        when(ruleConfigService.findByRuleName("AMOUNT_THRESHOLD")).thenReturn(Optional.of(currentConfig));
+        when(ruleConfigService.findByRuleNameForUpdate("AMOUNT_THRESHOLD")).thenReturn(Optional.of(currentConfig));
         when(proposalRepository.save(any())).thenAnswer(invocation -> {
             SystemChangeProposalEntity proposal = invocation.getArgument(0);
             ReflectionTestUtils.setField(proposal, "id", UUID.randomUUID());
@@ -69,7 +69,7 @@ class SystemChangeProposalServiceTest {
 
     @Test
     void invalidAtmParameterCannotBecomePendingProposal() {
-        when(ruleConfigService.findByRuleName("AMOUNT_THRESHOLD"))
+        when(ruleConfigService.findByRuleNameForUpdate("AMOUNT_THRESHOLD"))
                 .thenReturn(Optional.of(currentConfig));
 
         assertThatThrownBy(() -> service.propose("AMOUNT_THRESHOLD",
@@ -93,7 +93,7 @@ class SystemChangeProposalServiceTest {
         when(actorContext.currentActor()).thenReturn(
                 new CurrentActorContext.Actor("approver", List.of("SSO_RiskManager"), "corr-2"));
         when(proposalRepository.findByIdForUpdate(id)).thenReturn(Optional.of(invalid));
-        when(ruleConfigService.findByRuleName("AMOUNT_THRESHOLD"))
+        when(ruleConfigService.findByRuleNameForUpdate("AMOUNT_THRESHOLD"))
                 .thenReturn(Optional.of(currentConfig));
 
         assertThatThrownBy(() -> service.approve(id))
@@ -112,7 +112,7 @@ class SystemChangeProposalServiceTest {
         when(actorContext.currentActor()).thenReturn(
                 new CurrentActorContext.Actor("approver", List.of("SSO_RiskManager"), "corr-2"));
         when(proposalRepository.findByIdForUpdate(id)).thenReturn(Optional.of(proposal));
-        when(ruleConfigService.findByRuleName("AMOUNT_THRESHOLD")).thenReturn(Optional.of(currentConfig));
+        when(ruleConfigService.findByRuleNameForUpdate("AMOUNT_THRESHOLD")).thenReturn(Optional.of(currentConfig));
         RuleConfigResponse updated = new RuleConfigResponse(
                 "AMOUNT_THRESHOLD", 60, false, Map.of("threshold", "70000"), Instant.now());
         when(ruleConfigService.update("AMOUNT_THRESHOLD", 60, false, Map.of("threshold", "70000")))
@@ -147,6 +147,72 @@ class SystemChangeProposalServiceTest {
         verify(ruleConfigService, never()).update(any(), org.mockito.ArgumentMatchers.anyInt(),
                 org.mockito.ArgumentMatchers.anyBoolean(), any());
         verify(auditEventService, never()).record(any(), any(), anyMap(), anyMap());
+    }
+
+    @Test
+    void staleAtmProposalCannotOverwriteNewlyApprovedConfig() {
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        var first = proposal(firstId);
+        var second = proposal(secondId);
+        var changed = new RuleConfigResponse("AMOUNT_THRESHOLD", 60, true,
+                Map.of("threshold", "70000"), Instant.parse("2026-11-10T12:02:00Z"));
+        when(actorContext.currentActor()).thenReturn(
+                new CurrentActorContext.Actor("approver", List.of("SSO_RiskManager"), "corr-3"));
+        when(proposalRepository.findByIdForUpdate(secondId)).thenReturn(Optional.of(second));
+        when(proposalRepository.findByIdForUpdate(firstId)).thenReturn(Optional.of(first));
+        when(ruleConfigService.findByRuleNameForUpdate("AMOUNT_THRESHOLD"))
+                .thenReturn(Optional.of(currentConfig), Optional.of(changed));
+        when(ruleConfigService.update("AMOUNT_THRESHOLD", 60, false, Map.of("threshold", "70000")))
+                .thenReturn(new RuleConfigResponse("AMOUNT_THRESHOLD", 60, false,
+                        Map.of("threshold", "70000"), Instant.parse("2026-11-10T12:02:00Z")));
+
+        assertThat(service.approve(secondId).status()).isEqualTo(ProposalStatus.APPROVED);
+
+        assertThatThrownBy(() -> service.approve(firstId))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("configuration changed");
+
+        assertThat(first.getStatus()).isEqualTo(ProposalStatus.PENDING);
+        verify(ruleConfigService, times(1)).update(anyString(), anyInt(), anyBoolean(), any());
+        verify(auditEventService, times(1)).record(
+                eq("RULE_APPROVED"), anyString(), anyMap(), anyMap());
+    }
+
+    @Test
+    void legacyAtmProposalWithoutCapturedBaselineIsRejectedEvenIfValuesMatch() {
+        UUID id = UUID.randomUUID();
+        var legacy = new SystemChangeProposalEntity("AMOUNT_THRESHOLD",
+                new CurrentActorContext.Actor("proposer", List.of("SSO_Editor"), "corr-1"),
+                60, true, Map.of("threshold", "70000"));
+        ReflectionTestUtils.setField(legacy, "id", id);
+        when(actorContext.currentActor()).thenReturn(
+                new CurrentActorContext.Actor("approver", List.of("SSO_RiskManager"), "corr-2"));
+        when(proposalRepository.findByIdForUpdate(id)).thenReturn(Optional.of(legacy));
+        when(ruleConfigService.findByRuleNameForUpdate("AMOUNT_THRESHOLD"))
+                .thenReturn(Optional.of(currentConfig));
+
+        assertThatThrownBy(() -> service.approve(id))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("configuration changed");
+        assertThat(legacy.getStatus()).isEqualTo(ProposalStatus.PENDING);
+        verify(ruleConfigService, never()).update(any(), anyInt(), anyBoolean(), any());
+        verifyNoInteractions(auditEventService);
+    }
+
+    @Test
+    void capturedBaselineIsStableForParameterOrderAndChangesForRevisions() {
+        var reordered = new RuleConfigResponse("TIME_OF_DAY", 20, true,
+                Map.of("start-hour", "0", "end-hour", "5"), currentConfig.updatedAt());
+        var ordered = new RuleConfigResponse("TIME_OF_DAY", 20, true,
+                Map.of("end-hour", "5", "start-hour", "0"), currentConfig.updatedAt());
+        assertThat(AtmRuleConfigBaseline.capture(reordered))
+                .isEqualTo(AtmRuleConfigBaseline.capture(ordered));
+        assertThat(AtmRuleConfigBaseline.capture(reordered))
+                .isNotEqualTo(AtmRuleConfigBaseline.capture(
+                        new RuleConfigResponse("TIME_OF_DAY", 20, true,
+                                Map.of("start-hour", "0", "end-hour", "5"),
+                                currentConfig.updatedAt().plusSeconds(1))));
     }
 
     @Test
@@ -190,6 +256,7 @@ class SystemChangeProposalServiceTest {
         SystemChangeProposalEntity proposal = new SystemChangeProposalEntity(
                 "AMOUNT_THRESHOLD", new CurrentActorContext.Actor("proposer", List.of("SSO_Editor"), "corr-1"),
                 60, false, Map.of("threshold", "70000"));
+        proposal.recordAtmConfigBaseline(AtmRuleConfigBaseline.capture(currentConfig));
         ReflectionTestUtils.setField(proposal, "id", id);
         ReflectionTestUtils.setField(proposal, "createdAt", Instant.now());
         ReflectionTestUtils.setField(proposal, "updatedAt", Instant.now());
