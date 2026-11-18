@@ -310,8 +310,8 @@ class FraudServiceIntegrationTest {
                 HttpMethod.GET, reader, Map.class);
         assertThat(listed.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat((List<?>) listed.getBody().get("content"))
-                .anySatisfy(item -> assertThat((Map<?, ?>) item)
-                        .containsEntry("evaluationId", evaluationId));
+                .anySatisfy(item -> assertThat(((Map<?, ?>) item).get("evaluationId"))
+                        .isEqualTo(evaluationId));
 
         ResponseEntity<String> unauthenticated = restTemplate.getForEntity(
                 "/api/v1/evaluations/" + evaluationId, String.class);
