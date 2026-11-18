@@ -36,9 +36,11 @@ describe("OIDC discovery networking", () => {
     });
 });
 
-function request(pathname, {role, csrf, method = "GET", body, logoutState, oidcFlow} = {}) {
+function request(pathname, {role, subject, csrf, method = "GET", body, logoutState, oidcFlow, forwardedActor} = {}) {
     const headers = {};
     if (role) headers["X-Test-Role"] = role;
+    if (subject) headers["X-Test-Subject"] = subject;
+    if (forwardedActor) headers["X-Actor-ID"] = forwardedActor;
     if (csrf) headers["X-CSRF-Token"] = csrf;
     if (logoutState) headers["X-Test-Logout-State"] = logoutState;
     if (oidcFlow) headers["X-Test-OIDC-Flow"] = "true";
@@ -57,6 +59,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
             settings: {
                 apiBaseUrl: new URL("http://fraud-api.test/"),
                 apiKey,
+                actorAssertionSecret: "unit-test-actor-assertion-secret-32bytes",
                 clientId: "fraudops-test",
                 issuer: new URL("http://localhost:8180/realms/fraud-local"),
                 logoutRedirectUri: "http://localhost/logout",
@@ -73,7 +76,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
                 req.session = {};
                 if (role) {
                     req.session = {
-                        user: {sub: "test-user", roles: [role], idToken: "test-id-token"},
+                        user: {sub: req.get("X-Test-Subject") ?? "test-user", roles: [role], idToken: "test-id-token"},
                         csrfToken,
                         logoutState: req.get("X-Test-Logout-State"),
                         ...(req.get("X-Test-OIDC-Flow") ? {
@@ -306,7 +309,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         ));
 
         const response = await request("/bff/rules/AMOUNT_THRESHOLD/proposals", {
-            role: "SSO_Editor",
+            role: "SSO_RiskManager",
             csrf: csrfToken,
             method: "POST",
             body: {weight: 40, enabled: true, parameters: {threshold: "50000"}},
@@ -318,8 +321,32 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         expect(new URL(url).pathname).toBe("/api/v1/rules/AMOUNT_THRESHOLD/proposals");
         expect(options.headers["X-API-Key"]).toBe(apiKey);
         expect(options.headers["X-Actor-ID"]).toBe("test-user");
-        expect(options.headers["X-Actor-Roles"]).toBe("SSO_Editor");
+        expect(options.headers["X-Actor-Roles"]).toBe("SSO_RiskManager");
         expect(JSON.parse(options.body)).toEqual({weight: 40, enabled: true, parameters: {threshold: "50000"}});
+    });
+
+    it("signs distinct maker/checker session subjects and ignores supplied actor headers", async () => {
+        fraudApiFetch
+            .mockResolvedValueOnce(new Response(JSON.stringify({proposalId: "proposal-1", status: "PENDING"}), {status: 201}))
+            .mockResolvedValueOnce(new Response(JSON.stringify({proposalId: "proposal-1", status: "APPROVED"}), {status: 200}));
+        const proposed = await request("/bff/rules/AMOUNT_THRESHOLD/proposals", {
+            role: "SSO_Admin", subject: "maker-oidc-sub", csrf: csrfToken, method: "POST",
+            forwardedActor: "checker-oidc-sub",
+            body: {weight: 50, enabled: true, parameters: {threshold: "50000"}},
+        });
+        const approved = await request("/bff/proposals/proposal-1/approve", {
+            role: "SSO_Admin", subject: "checker-oidc-sub", csrf: csrfToken, method: "POST",
+            forwardedActor: "maker-oidc-sub",
+        });
+        expect([proposed.status, approved.status]).toEqual([201, 200]);
+        const [maker, checker] = fraudApiFetch.mock.calls.map(([, options]) => options.headers);
+        expect(maker["X-Actor-ID"]).toBe("maker-oidc-sub");
+        expect(checker["X-Actor-ID"]).toBe("checker-oidc-sub");
+        expect(maker["X-Actor-Signature"]).toMatch(/^[0-9a-f]{64}$/);
+        expect(checker["X-Actor-Signature"]).toMatch(/^[0-9a-f]{64}$/);
+        expect(maker["X-Actor-Signature"]).not.toBe(checker["X-Actor-Signature"]);
+        expect(maker["X-API-Key"]).toBe(apiKey);
+        expect(checker["X-API-Key"]).toBe(apiKey);
     });
 
     it("protects audit events by role and forwards authorized reads", async () => {
@@ -349,7 +376,11 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         expect(denied.status).toBe(403);
         expect(fraudApiFetch).not.toHaveBeenCalled();
 
-        const allowed = await request("/bff/rule-configs", {role: "SSO_Editor"});
+        const editor = await request("/bff/rule-configs", {role: "SSO_Editor"});
+        expect(editor.status).toBe(403);
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+
+        const allowed = await request("/bff/rule-configs", {role: "SSO_RiskManager"});
         expect(allowed.status).toBe(200);
         expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname).toBe("/api/v1/rules/configs");
         expect(fraudApiFetch.mock.calls[0][1].headers["X-API-Key"]).toBe(apiKey);
@@ -369,6 +400,64 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         });
         expect(editor.status).toBe(403);
         expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects editor proposal creation and listing before any upstream call", async () => {
+        const create = await request("/bff/rules/AMOUNT_THRESHOLD/proposals", {
+            role: "SSO_Editor", csrf: csrfToken, method: "POST",
+            body: {weight: 40, enabled: true, parameters: {threshold: "50000"}},
+        });
+        expect(create.status).toBe(403);
+        expect(await create.json()).toMatchObject({error: "FORBIDDEN"});
+        const list = await request("/bff/proposals", {role: "SSO_Editor"});
+        expect(list.status).toBe(403);
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects unauthenticated and CSRF-invalid rule changes without forwarding", async () => {
+        const unauthenticated = await request("/bff/rules/AMOUNT_THRESHOLD/proposals", {
+            csrf: csrfToken, method: "POST", body: {weight: 40, enabled: true, parameters: {threshold: "50000"}},
+        });
+        expect(unauthenticated.status).toBe(401);
+        for (const path of [
+            "/bff/rules/AMOUNT_THRESHOLD/proposals",
+            "/bff/proposals/proposal-1/approve",
+            "/bff/proposals/proposal-1/reject",
+        ]) {
+            const response = await request(path, {role: "SSO_RiskManager", method: "POST", body: {}});
+            expect(response.status).toBe(403);
+            expect(await response.json()).toMatchObject({error: "CSRF_REJECTED"});
+        }
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("restricts approval and rejection to risk managers/admins", async () => {
+        for (const role of ["User", "SSO_Editor", "SSO_Auditor"]) {
+            for (const action of ["approve", "reject"]) {
+                const response = await request(`/bff/proposals/proposal-1/${action}`, {
+                    role, csrf: csrfToken, method: "POST", body: {},
+                });
+                expect(response.status).toBe(403);
+            }
+        }
+        expect(fraudApiFetch).not.toHaveBeenCalled();
+    });
+
+    it("forwards authorized rejection with the SSO reviewer identity and server-only API key", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(JSON.stringify({status: "REJECTED"}), {
+            status: 200, headers: {"Content-Type": "application/json"},
+        }));
+        const response = await request("/bff/proposals/proposal-1/reject", {
+            role: "SSO_Admin", csrf: csrfToken, method: "POST", body: {reason: "Invalid ATM threshold"},
+        });
+        expect(response.status).toBe(200);
+        const [url, options] = fraudApiFetch.mock.calls[0];
+        expect(new URL(url).pathname).toBe("/api/v1/proposals/proposal-1/reject");
+        expect(options.headers["X-Actor-ID"]).toBe("test-user");
+        expect(options.headers["X-Actor-Roles"]).toBe("SSO_Admin");
+        expect(options.headers["X-API-Key"]).toBe(apiKey);
+        expect(JSON.parse(options.body)).toEqual({reason: "Invalid ATM threshold"});
+        expect(await response.text()).not.toContain(apiKey);
     });
 
     it("forwards authorized approvals with the reviewer identity", async () => {

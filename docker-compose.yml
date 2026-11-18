@@ -234,6 +234,7 @@ services:
       DB_USER: ${DB_USER:-frauduser}
       DB_PASSWORD: ${DB_PASSWORD:-fraudpass}
       API_KEY_RISK_MANAGEMENT: ${API_KEY_RISK_MANAGEMENT:-}
+      ACTOR_ASSERTION_SECRET: ${ACTOR_ASSERTION_SECRET:-}
       # Dedicated SYSTEM key for opt-in ATM V2 fraud assessment; no merchant BFF reuse.
       API_KEY_PAYMENT_GATEWAY: ${API_KEY_PAYMENT_GATEWAY:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9094
@@ -349,6 +350,7 @@ services:
     environment:
       API_BASE_URL: http://api-gateway:8080
       API_KEY_RISK_MANAGEMENT: ${API_KEY_RISK_MANAGEMENT:?Set API_KEY_RISK_MANAGEMENT in the root .env file}
+      ACTOR_ASSERTION_SECRET: ${ACTOR_ASSERTION_SECRET:-}
       OIDC_CLIENT_ID: fraud-frontend-bff
       OIDC_CLIENT_SECRET: local-bff-client-secret
       OIDC_ISSUER: http://localhost:8180/realms/fraud-local

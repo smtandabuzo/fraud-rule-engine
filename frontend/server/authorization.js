@@ -23,7 +23,6 @@ const ROLE_PERMISSIONS = Object.freeze({
     "evaluation:read",
     "evaluation:submit",
     "rule:read",
-    "rule:propose",
   ]),
   User: new Set(["evaluation:read", "rule:read"]),
 });

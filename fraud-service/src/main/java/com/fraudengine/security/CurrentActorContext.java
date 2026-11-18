@@ -15,6 +15,12 @@ import java.util.UUID;
 
 @Component
 public class CurrentActorContext {
+    private final TrustedActorAssertionVerifier actorAssertionVerifier;
+
+    public CurrentActorContext(TrustedActorAssertionVerifier actorAssertionVerifier) {
+        this.actorAssertionVerifier = actorAssertionVerifier;
+    }
+
 
     public Actor currentActor() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -25,7 +31,8 @@ public class CurrentActorContext {
 
         HttpServletRequest request = currentRequest();
         String actorId = header(request, "X-Actor-ID");
-        String actorRoles = header(request, "X-Actor-Roles");
+        String actorRoles = request == null ? null : request.getHeader("X-Actor-Roles");
+        actorAssertionVerifier.verify(request, apiKey, actorId, actorRoles);
         List<String> roles = actorRoles == null
                 ? List.of(apiKey.role())
                 : Arrays.stream(actorRoles.split(","))
@@ -52,6 +59,16 @@ public class CurrentActorContext {
                 || Arrays.stream(roles).noneMatch(role -> authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role)))) {
             throw new AccessDeniedException("Insufficient role for this system change");
+        }
+        // A shared API key can authorize a server-to-server client, but must
+        // not elevate an SSO Editor just because the trusted BFF holds that key.
+        // Any forwarded subject has already been signature-verified here.
+        HttpServletRequest request = currentRequest();
+        if (request != null && request.getHeader("X-Actor-ID") != null) {
+            Actor actor = currentActor();
+            if (!actor.roles().contains("SSO_Admin") && !actor.roles().contains("SSO_RiskManager")) {
+                throw new AccessDeniedException("SSO actor lacks rule-management permission");
+            }
         }
     }
 

@@ -38,6 +38,28 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-ZA").format(value);
 }
 
+// ATM-V1 uses these three required rule configurations. Unlike the general
+// fraud-engine scoring path, ATM screening blocks if ANY rule triggers.
+const ATM_RULES = ["AMOUNT_THRESHOLD", "TIME_OF_DAY", "COUNTRY_BLOCKLIST"] as const;
+type RuleScope = "atm" | "general";
+const isAtmRule = (name: string): boolean => ATM_RULES.some((rule) => rule === name);
+
+function atmRuleLabel(name: string): string {
+  const labels: Record<string, string> = {
+    AMOUNT_THRESHOLD: "Withdrawal amount threshold",
+    TIME_OF_DAY: "Restricted hours (SAST)",
+    COUNTRY_BLOCKLIST: "Blocked terminal countries",
+  };
+  return labels[name] ?? name;
+}
+
+function atmParameterSummary(name: string, params: Record<string, string>): string {
+  if (name === "AMOUNT_THRESHOLD") return `ZAR ${params.threshold ?? "not configured"} (blocks above)`;
+  if (name === "TIME_OF_DAY") return `${params["start-hour"] ?? "?"}:00–${params["end-hour"] ?? "?"}:00 Africa/Johannesburg`;
+  if (name === "COUNTRY_BLOCKLIST") return params["blocked-countries"] || "No country codes configured";
+  return JSON.stringify(params);
+}
+
 export default function App() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
@@ -52,6 +74,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState(() => window.location.hash.slice(1) || "overview");
   const evaluationRequestId = useRef(0);
   const detailRequestId = useRef(0);
+  const [ruleScope, setRuleScope] = useState<RuleScope>("atm");
   const [selectedRule, setSelectedRule] = useState("");
   const [weight, setWeight] = useState(0);
   const [enabled, setEnabled] = useState(true);
@@ -60,9 +83,14 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const canPropose = user?.roles.some((role) => ["SSO_Admin", "SSO_RiskManager", "SSO_Editor"].includes(role)) ?? false;
+  const canPropose = user?.roles.some((role) => ["SSO_Admin", "SSO_RiskManager"].includes(role)) ?? false;
   const canApprove = user?.roles.some((role) => ["SSO_Admin", "SSO_RiskManager"].includes(role)) ?? false;
   const canReadAudit = user?.roles.some((role) => ["SSO_Admin", "SSO_RiskManager", "SSO_Auditor"].includes(role)) ?? false;
+  const eligibleConfigs = Object.values(ruleConfigs)
+    .filter((config) => (ruleScope === "atm") === isAtmRule(config.ruleName))
+    .sort((a, b) => a.ruleName.localeCompare(b.ruleName));
+  const visibleProposals = proposals.filter((proposal) => (ruleScope === "atm") === isAtmRule(proposal.ruleName));
+  const atmUnavailable = canPropose && ATM_RULES.some((name) => !ruleConfigs[name]?.enabled);
   const evaluationRows = evaluationPage?.content
     ?? (evaluationFilter === "recent" ? dashboard?.recentEvaluations ?? [] : []);
 
@@ -93,7 +121,7 @@ export default function App() {
           ? getSystemAuditEvents()
           : Promise.resolve({ content: [] as SystemAuditEvent[] });
         const proposalAccess = session.roles.some((role) => [
-          "SSO_Admin", "SSO_RiskManager", "SSO_Editor",
+          "SSO_Admin", "SSO_RiskManager",
         ].includes(role));
         const [proposalPage, configs, auditPage] = await Promise.all([
           proposalAccess ? getProposals() : Promise.resolve({ content: [] as RuleChangeProposal[] }),
@@ -112,7 +140,8 @@ export default function App() {
           enabled: boolean;
           parameters: Record<string, string>;
         }>;
-        const firstRuleConfig = [...ruleConfigEntries]
+        const firstRuleConfig = ruleConfigEntries
+          .filter((config) => isAtmRule(config.ruleName))
           .sort((a, b) => a.ruleName.localeCompare(b.ruleName))[0];
 
         if (firstRuleConfig) {
@@ -135,6 +164,14 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  function changeRuleScope(scope: RuleScope) {
+    setRuleScope(scope);
+    const first = Object.values(ruleConfigs)
+      .filter((config) => (scope === "atm") === isAtmRule(config.ruleName))
+      .sort((a, b) => a.ruleName.localeCompare(b.ruleName))[0];
+    handleRuleSelection(first?.ruleName ?? "");
+  }
 
   function handleRuleSelection(ruleName: string) {
     setSelectedRule(ruleName);
@@ -300,8 +337,9 @@ export default function App() {
         <p className="nav-label">WORKSPACE</p>
         <nav className="main-nav" aria-label="Main navigation">
           <a className={`nav-item ${activeSection === "overview" ? "active active-overview" : ""}`} href="#overview" aria-current={activeSection === "overview" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">◫</span> Overview</a>
-          <a className={`nav-item ${activeSection === "rules" ? "active active-rules" : ""}`} href="#rules" aria-current={activeSection === "rules" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">⌘</span> Fraud rules</a>
-          <a className={`nav-item ${activeSection === "proposals" ? "active active-proposals" : ""}`} href="#proposals" aria-current={activeSection === "proposals" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">⇄</span> Change proposals</a>
+          <a className={`nav-item ${activeSection === "rules" ? "active active-rules" : ""}`} href="#rules" aria-current={activeSection === "rules" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">⌘</span> ATM fraud controls</a>
+          <a className={`nav-item ${activeSection === "general-rules" ? "active active-rules" : ""}`} href="#general-rules" aria-current={activeSection === "general-rules" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">≡</span> General fraud rules</a>
+          <a className={`nav-item ${activeSection === "proposals" ? "active active-proposals" : ""}`} href="#proposals" aria-current={activeSection === "proposals" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">⇄</span> Rule approvals</a>
           {canReadAudit && <a className={`nav-item ${activeSection === "system-audit" ? "active active-system-audit" : ""}`} href="#system-audit" aria-current={activeSection === "system-audit" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">▣</span> System audit</a>}
           <a className={`nav-item ${activeSection === "evaluations" ? "active active-evaluations" : ""}`} href="#evaluations" aria-current={activeSection === "evaluations" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">▤</span> Evaluations</a>
         </nav>
@@ -463,8 +501,38 @@ export default function App() {
 
               <section className="panel rules-panel" id="rules">
                 <div className="panel-heading rules-heading">
-                  <div><h2>Active fraud rules</h2><p>Rules currently participating in transaction evaluation</p></div>
+                  <div><h2>ATM fraud controls — effective policy</h2><p>ATM-V1: any triggered control blocks a synthetic ATM withdrawal. General fraud scoring weights do not change ATM decisions.</p></div>
                   <span className="permission-note">Configuration changes require independent approval</span>
+                </div>
+                {canPropose ? (
+                  <>
+                    {atmUnavailable && <p className="atm-policy-warning" role="alert">ATM screening UNAVAILABLE: at least one mandatory rule is missing or disabled. The ATM service fails closed.</p>}
+                    <div className="table-wrap">
+                      <table>
+                        <thead><tr><th>Required ATM control</th><th>Enabled</th><th>Effective configuration</th><th>Updated (UTC)</th></tr></thead>
+                        <tbody>
+                          {ATM_RULES.map((name) => {
+                            const config = ruleConfigs[name];
+                            return (
+                              <tr key={name}>
+                                <td><strong>{atmRuleLabel(name)}</strong><small className="atm-rule-id">{name}</small></td>
+                                <td>{config?.enabled ? "Enabled" : "Missing / disabled"}</td>
+                                <td>{config ? atmParameterSummary(name, config.parameters) : "No configuration — fails closed"}</td>
+                                <td>{config?.updatedAt ? new Date(config.updatedAt).toLocaleString("en-ZA", { timeZone: "UTC" }) : "—"}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className="atm-policy-note">Values are read from the current backend configuration; not hard-coded defaults. Policy family ATM-V1 is not a version-pinned configuration snapshot.</p>
+                  </>
+                ) : <p className="atm-policy-note">Effective ATM configuration is available only to authorized risk managers and administrators.</p>}
+              </section>
+
+              <section className="panel rules-panel" id="general-rules">
+                <div className="panel-heading rules-heading">
+                  <div><h2>General fraud rules</h2><p>Core fraud-engine transaction rules and weighted scoring (distinct from ATM-V1 controls).</p></div>
                 </div>
                 <div className="table-wrap">
                   <table>
@@ -474,7 +542,7 @@ export default function App() {
                         <tr key={rule.name}>
                           <td><span className="rule-name">{rule.name.replaceAll("_", " ")}</span></td>
                           <td><span className="category-chip">{rule.category}</span></td>
-                          <td className="rule-description">{rule.description}</td>
+                          <td className="rule-description">{rule.name === "AMOUNT_THRESHOLD" ? "Flags transactions exceeding the currently configured amount threshold" : rule.description}</td>
                           <td><strong>{rule.maxScore}</strong></td>
                           <td><span className="active-badge"><span /> Active</span></td>
                         </tr>
@@ -488,30 +556,36 @@ export default function App() {
 
               <section className="panel proposals-panel" id="proposals">
                 <div className="panel-heading rules-heading">
-                  <div><h2>Rule change proposals</h2><p>Every configuration change is reviewed before it takes effect</p></div>
+                  <div><h2>ATM rule changes &amp; maker–checker</h2><p>Choose ATM controls or general rules. All changes require independent approval.</p></div>
                   <span className="audit-readonly">DUAL CONTROL</span>
                 </div>
+                {canPropose && (
+                  <div className="atm-scope-switch" role="group" aria-label="Rule administration scope">
+                    <button type="button" className={ruleScope === "atm" ? "active" : ""} aria-pressed={ruleScope === "atm"} onClick={() => changeRuleScope("atm")}>ATM controls</button>
+                    <button type="button" className={ruleScope === "general" ? "active" : ""} aria-pressed={ruleScope === "general"} onClick={() => changeRuleScope("general")}>General fraud rules</button>
+                  </div>
+                )}
+                {canPropose && ruleScope === "atm" && <p className="atm-policy-note">Mandatory ATM controls: amount threshold, restricted hours (SAST), blocked terminal countries. No merchant category or merchant rule is used for ATM-V1 screening.</p>}
                 {canPropose && (
                   <form className="proposal-form" onSubmit={(event) => void handleProposalSubmit(event)}>
                     <label>Rule
                       <select value={selectedRule} onChange={(event) => handleRuleSelection(event.target.value)} required>
                         <option value="" disabled>Select a rule</option>
-                        {Object.values(ruleConfigs)
-                          .sort((a, b) => a.ruleName.localeCompare(b.ruleName))
-                          .map((config) => <option key={config.ruleName} value={config.ruleName}>{config.ruleName}</option>)}
+                        {eligibleConfigs.map((config) => <option key={config.ruleName} value={config.ruleName}>{ruleScope === "atm" ? atmRuleLabel(config.ruleName) : config.ruleName}</option>)}
                       </select>
                     </label>
-                    <label>Weight
+                    <label>{ruleScope === "atm" ? "General scoring weight (unused by ATM-V1)" : "Weight"}
                       <input type="number" min="0" max="100" value={weight}
                         onChange={(event) => setWeight(Number(event.target.value))} required />
                     </label>
                     <label className="enabled-field">
                       <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Enabled
                     </label>
-                    <label className="parameters-field">Parameters (JSON)
+                    {ruleScope === "atm" && !enabled && <p className="atm-policy-warning" role="alert">Disabling a required ATM rule will make ATM screening UNAVAILABLE after approval, not bypass fraud checks.</p>}
+                    <label className="parameters-field">{ruleScope === "atm" ? "ATM rule parameters (JSON)" : "Parameters (JSON)"}
                       <textarea value={parametersText} onChange={(event) => setParametersText(event.target.value)} rows={3} />
                     </label>
-                    <button className="button button-primary" type="submit" disabled={submittingProposal || !selectedRule}>
+                    <button className="button button-primary" type="submit" disabled={submittingProposal || !selectedRule || !eligibleConfigs.length}>
                       {submittingProposal ? "Submitting…" : "Submit proposal"}
                     </button>
                   </form>
@@ -520,7 +594,7 @@ export default function App() {
                   <table>
                     <thead><tr><th>Rule</th><th>Proposed by</th><th>Weight</th><th>Enabled</th><th>Status</th><th>Actions</th></tr></thead>
                     <tbody>
-                      {proposals.map((proposal) => {
+                      {visibleProposals.map((proposal) => {
                         const ownProposal = proposal.proposerId === user.id;
                         return (
                           <tr key={proposal.proposalId}>
@@ -546,7 +620,7 @@ export default function App() {
                           </tr>
                         );
                       })}
-                      {proposals.length === 0 && <tr><td colSpan={6} className="empty-table">No rule change proposals have been submitted.</td></tr>}
+                      {visibleProposals.length === 0 && <tr><td colSpan={6} className="empty-table">No {ruleScope === "atm" ? "ATM" : "general"} rule change proposals found.</td></tr>}
                     </tbody>
                   </table>
                 </div>
