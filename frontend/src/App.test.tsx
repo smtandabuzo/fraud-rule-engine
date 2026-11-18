@@ -214,7 +214,7 @@ describe("Fraud Operations dashboard", () => {
     await screen.findByText("Good day, Local");
     fireEvent.click(screen.getByRole("link", {name: "ATM transactions (live)"}));
     expect(await screen.findByText("SYN000000909")).toBeInTheDocument();
-    expect(screen.getByText("750.00")).toBeInTheDocument();
+    expect(screen.getByText("750,00")).toBeInTheDocument();
     expect(screen.getByText("STAN 909")).toBeInTheDocument();
     expect(screen.getByText("Live feed connected")).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain("/bff/atm/payments");
