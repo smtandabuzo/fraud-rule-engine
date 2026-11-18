@@ -1,6 +1,6 @@
 # 20 November — ATM Fraud Rule Maker–Checker UI Acceptance (isolated synthetic environment)
 
-**Status: NOT YET OPERATOR VERIFIED.** This is an executable test plan, not evidence of a successful end-to-end demonstration. The selected assessment remains the **Fraud Rule Engine Service with its ATM Fraud Detection Extension**. Keep the already verified 20 November local payment demo distinct from this rule-administration acceptance.
+**Status: RECONCILED.** The original Fraud Rule Engine browser maker-checker acceptance was **OPERATOR-VERIFIED PASSED on 12 November 2026**; only the new signed-actor/BFF role-aligned revision and ATM-specific ISO change effect remain unverified. This guide is a targeted delta test plan, **not a request to repeat all previously passed browser tests**. The selected assessment remains the **Fraud Rule Engine Service with its ATM Fraud Detection Extension**. Keep the already verified 20 November local payment demo distinct from this rule-administration acceptance.
 
 ## Safety and prerequisites
 
@@ -10,7 +10,20 @@
 4. Start services from this dedicated host using `docker compose -f docker-compose.yml up -d --build --wait frontend` and confirm `docker compose -f docker-compose.yml ps frontend keycloak api-gateway fraud-service postgres redis` reports healthy. Application UI is on **http://localhost:5173**; local Keycloak provider uses **http://localhost:8180**. These HTTP developer endpoints must **never be exposed to public networks**.
 5. Record the exact tested `git rev-parse HEAD` and timestamp. Confirm all services run **that revision**, not an old Docker image or browser bundle. Do not use a saved payment RRN to test a new fraud decision.
 
-## Acceptance sequence — browser evidence (capture sanitized screenshots, not secrets)
+## Baseline already accepted — 12 November 2026 (do not repeat)
+
+The authoritative [Specification 04 verification evidence](specs/04-verification-evidence-2026-11-12.md) records **real Keycloak sign-in for separate proposer and `local-approver` users**, proposer self-approval denied **HTTP 403** leaving the proposal `PENDING`, separate browser approval to `APPROVED`, `RULE_APPROVED` audit, and PostgreSQL persistence of the approved `AMOUNT_THRESHOLD` value **599000**. Follow-up core fraud REST assessments at **599000** (rule clear; APPROVED) and **599001** (threshold triggered; FLAGGED) independently demonstrate effective rule change. [Specification 02 audit evidence](specs/02-dual-control-audit.md) also records subsequent audit verification, OIDC callback negative checks and Redis session/logout observations, with their stated limits.
+
+**Do not erase or reclassify these as OPEN.** They establish the **pre-PR #19/#26 core fraud flow** only; they do not prove the newly introduced HMAC-bound actor headers, tightened editor permissions, full PKCE lifecycle or ATM-specific synthetic ISO verdict after a change.
+
+## Focused post-change delta acceptance (still open)
+
+- **DELTA-01:** Check a real `local-editor` SSO session is now refused privileged proposal/config/approval BFF routes and does not see the UI proposal form. PR #19 has frontend CI evidence but no post-change real browser evidence.
+- **DELTA-02:** Confirm `local-admin` and `local-approver` still have distinct **verified OIDC subjects** in the updated BFF→backend **signed actor assertion** path from PR #26. Test a forged/unsigned header rejection and a valid signed request. Avoid touching live existing operator data; use a disposable synthetic database.
+- **DELTA-03:** If conducting new acceptance after integration, exercise one **new** synthetic proposal self-approval denial, distinct approval and audit attribution *only to prove the changed identity security boundary*. This is regression evidence, not a repeat of the 12 November baseline.
+- **SEPARATE TC-ATM-OPS-012:** A changed effective ATM rule produces the expected fraud verdict on a fresh synthetic ISO transaction; the core MCC REST evaluations already passed but do not satisfy this ATM-specific case.
+
+## Optional full acceptance checklist — only if delta testing exposes a regression
 
 | ID | Actor / UI action | Required evidence and outcome | Status |
 | --- | --- | --- | --- |
