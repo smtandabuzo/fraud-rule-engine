@@ -16,6 +16,12 @@
 | Real ATM UI display, warning and editor visibility | Developer-provided Chrome screenshots 18 Nov, documented in [ATM browser record](03-atm-ui-maker-checker-evidence.md) | **OPERATOR BROWSER PASS** as limited per-screen | No direct HTTP forbidden API call, signature inspection, DB mutation or new ISO verdict |
 | Integrated PR #29 current exact-source regression | [PR #29 checks](https://github.com/smtandabuzo/fraud-rule-engine/pull/29/checks) | **VERIFIED at integrated code SHA `15f2f239`**: Java Build/Test/Coverage **SUCCESS**, Maven **BUILD SUCCESS** (fraud and payment including payment **117/117**); frontend Vitest **40/40 PASS** and build **PASS**; mandatory frontend dependency audit **FAIL** (five HIGH); Terraform **SKIPPED**. Workflow conclusion **FAILURE**, not green | Previous branch tests cannot prove final SHA |
 
+## New ATM live-history scope — PR #31 (not yet accepted)
+
+The optional live-history API and BFF route from [PR #31](https://github.com/smtandabuzo/fraud-rule-engine/pull/31) read the existing isolated `payment_demo.payment_lifecycle` table. The React `ATM transactions (live)` view polls every three seconds while visible. [TC-ATM-UI-LIVE-001..003](../../ATM-OPERATIONS-TEST-CASES.md) remain **OPEN/PARTIAL** until current-branch Java, frontend and actual local terminal→DB→browser evidence is inspected and documented. A completed Java Testcontainers/Node contract check only proves its own scope, not that the operator's actual ATM JVM updated a UI.
+
+Do not retroactively change the already-accepted 12 Nov core maker-checker or the 18 Nov ATM policy screenshots based on the new live-history implementation.
+
 ## CI interpretation
 
 **The full frontend audit is intentionally blocking**, because the development/test dependency `picomatch` has five HIGH findings ([issue #11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11)). Workflow [PR #27](https://github.com/smtandabuzo/fraud-rule-engine/pull/27) is already merged: Vitest and build still execute, then a final required step fails if `npm audit` did. Do **not** call the overall CI green, bypass audit or equate successful builds with risk acceptance.
