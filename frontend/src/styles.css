@@ -122,6 +122,12 @@ h1, h2, p { margin-top: 0; }
 .proposal-form .button { justify-self: start; }
 .proposal-form .button:disabled, .text-action:disabled { cursor: not-allowed; opacity: .5; }
 .proposal-status { display: inline-block; padding: 5px 7px; border-radius: 4px; color: #66778d; background: #f0f4f9; font-size: 8px; font-weight: 700; }
+.atm-rule-id { display: block; margin-top: 5px; font-size: 8px; color: #8e9aa9; }
+.atm-policy-note { margin: 13px 17px; color: #60738c; font-size: 10px; line-height: 1.6; }
+.atm-policy-warning { margin: 13px 17px; padding: 12px; border: 1px solid #ecc78b; border-radius: 6px; color: #7c4d1b; background: #fff3df; font-size: 11px; line-height: 1.5; }
+.atm-scope-switch { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 17px; }
+.atm-scope-switch button { padding: 9px 13px; border: 1px solid #dbe4f0; border-radius: 6px; color: #57708b; background: white; font-size: 10px; font-weight: 700; cursor: pointer; }
+.atm-scope-switch button.active { border-color: #2874e8; color: #1d5db9; background: #eef5ff; }
 .proposal-status.pending { color: #a67321; background: #fff7e8; }
 .proposal-status.approved { color: #298b64; background: #edf9f3; }
 .proposal-status.rejected { color: #b24949; background: #fff0ef; }
