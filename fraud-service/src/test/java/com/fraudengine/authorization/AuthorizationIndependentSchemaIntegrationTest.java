@@ -40,6 +40,24 @@ class AuthorizationIndependentSchemaIntegrationTest {
                  var statement = connection.createStatement()) {
                 statement.execute(ddl);
             }
+            // Keep the independently applied schema aligned with the nullable ATM
+            // proposal baseline. Existing pre-change proposals have NULL here and
+            // must be rejected/resubmitted by the ATM approval guard.
+            try (var connection = DriverManager.getConnection(
+                    postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                 var check = connection.prepareStatement("""
+                         SELECT data_type, character_maximum_length, is_nullable
+                         FROM information_schema.columns
+                         WHERE table_schema = 'public'
+                           AND table_name = 'system_change_proposals'
+                           AND column_name = 'atm_config_baseline'
+                         """);
+                 var rows = check.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString("data_type")).isEqualTo("character varying");
+                assertThat(rows.getInt("character_maximum_length")).isEqualTo(64);
+                assertThat(rows.getString("is_nullable")).isEqualTo("YES");
+            }
             // Independently verify the replay table is transactional: an uncommitted
             // response snapshot must not survive rollback or affect a later retry.
             String rolledBackKey = "ATM00005:000000:ROLLBACK0001";
