@@ -1,0 +1,70 @@
+name: Assessor fresh bootstrap (isolated)
+
+# An entirely new GitHub-hosted runner, new Compose project and empty database.
+# This workflow is deliberately separate from ordinary selective Java CI.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/assessor-bootstrap.py'
+      - 'scripts/test_assessor_bootstrap.py'
+      - 'scripts/submission-fraud-smoke.py'
+      - '.github/workflows/assessor-fresh-bootstrap.yml'
+      - 'docker-compose.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fresh-core-fraud:
+    name: Fresh Docker / credentials / categorized POST-to-GET smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: assessor-${{ github.run_id }}
+    steps:
+      - name: Checkout selected revision
+        uses: actions/checkout@v4
+
+      - name: Test credential generator safety
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_assessor_bootstrap.py' -v
+          python3 -m py_compile scripts/assessor-bootstrap.py scripts/submission-fraud-smoke.py scripts/assessor-redact-logs.py
+
+      - name: Provision brand-new private credentials, no pre-existing database
+        run: |
+          test ! -e .env
+          python3 scripts/assessor-bootstrap.py
+          test "$(stat -c %a .env)" = 600
+          test -z "$(docker volume ls -q --filter label=com.docker.compose.project=${COMPOSE_PROJECT_NAME})"
+
+      - name: Build and boot the actual fraud service and gateway from empty Compose state
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.yml up -d --build --wait fraud-service api-gateway
+          docker compose -f docker-compose.yml ps fraud-service api-gateway
+          curl -fsS --max-time 15 http://127.0.0.1:8080/actuator/health
+
+      - name: Authenticated categorized fraud assessment, persistence and retrieval
+        run: |
+          set -a
+          . ./.env
+          set +a
+          python3 scripts/submission-fraud-smoke.py
+
+      - name: Diagnose unexpected first-run HTTP failure without exposing credentials
+        if: failure()
+        run: |
+          echo "Fresh assessor smoke failed; sanitizing bounded container logs."
+          docker compose -f docker-compose.yml logs --no-color --tail=90 fraud-service api-gateway 2>&1 | python3 scripts/assessor-redact-logs.py
+          echo "Checking only service names/health; API keys are not printed."
+          docker compose -f docker-compose.yml ps fraud-service api-gateway
+
+      - name: Clean up only this disposable CI Compose project
+        if: always()
+        run: |
+          # This project exists only on this ephemeral GitHub-hosted runner.
+          # Never run 'down -v' against an existing developer deployment.
+          docker compose -f docker-compose.yml down --volumes --remove-orphans || true
+          rm -f .env
