@@ -11,6 +11,10 @@
 
 **Evidence precision:** The listed tests passed on exact PR head commits. The squash merge commits identify the accepted code changes; separate post-merge CI is not claimed here. Frontend and Terraform CI jobs on these Java-only runs were SKIPPED, not passed. The separate inherited frontend full-audit issue remains [#11](https://github.com/smtandabuzo/fraud-rule-engine/issues/11).
 
+## In-review implementation (not yet merged)
+
+- **Stale ATM approval guard:** branch `fix/atm-stale-proposal-guard` captures an immutable fingerprint of the authoritative locked ATM rule configuration at proposal creation, compares again while locking the rule at approval, and returns HTTP 409 on stale or legacy ATM proposals without a fingerprint. The test case [TC-ATM-OPS-009](ATM-OPERATIONS-TEST-CASES.md) is **IN REVIEW / CI PENDING**; no passed CI, merged SHA, production concurrency or operator evidence is claimed. **After merge**, replace this note with a verified feature row including exact CI and merge commit. Schema adds nullable `atm_config_baseline` to `system_change_proposals`; existing ATM proposals require rejection/resubmission, while general fraud proposals remain untouched. Note: this initial guard relies on the persisted `updatedAt` timestamp plus config fields, not an independent monotonically increasing revision; assess same-timestamp ABA edge cases before claiming hardened multi-writer production guarantees.
+
 ## Test case traceability
 
 The dedicated [ATM operations test-case and evidence catalogue](ATM-OPERATIONS-TEST-CASES.md) maps PR #15 to **TC-ATM-OPS-001–002**, PR #16 to **TC-ATM-OPS-003–007**, and the pending integration/governance work to **TC-ATM-OPS-008–014**. It distinguishes exact-head Java CI success from real UI/BFF and operator acceptance. Future rule-governance PRs must link their test-case IDs, record applicable CI/operator outcomes, and update the catalogue alongside this register.
