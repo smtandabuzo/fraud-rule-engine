@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
@@ -218,7 +218,8 @@ describe("Fraud Operations dashboard", () => {
     expect(screen.getByText("STAN 909")).toBeInTheDocument();
     expect(screen.getByText("Live feed connected")).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain("/bff/atm/payments");
-    fireEvent.click(screen.getByRole("button", {name: "View details"}));
+    const atmSection = screen.getByRole("region", {name: "Live ATM transaction history"});
+    fireEvent.click(within(atmSection).getByRole("button", {name: "View details"}));
     expect(screen.getByText(/Payment ID: p1/)).toBeInTheDocument();
   });
 
