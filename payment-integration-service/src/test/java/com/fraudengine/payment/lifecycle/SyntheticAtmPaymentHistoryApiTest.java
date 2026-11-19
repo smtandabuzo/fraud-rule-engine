@@ -41,6 +41,7 @@ class SyntheticAtmPaymentHistoryApiTest {
             db.setUser(postgres.getUsername());
             db.setPassword(postgres.getPassword());
             var id = UUID.randomUUID();
+            var secondId = UUID.randomUUID();
             try (Connection c = db.getConnection(); var s = c.createStatement()) {
                 s.execute("""
                     CREATE TABLE payment_lifecycle(
@@ -63,6 +64,12 @@ class SyntheticAtmPaymentHistoryApiTest {
                     VALUES ('%s','ATM00001','SYN000000909',909,75000,'APPROVED','00',
                             'NOT_STARTED','NOT_REQUIRED','SECRET-FINGERPRINT-NEVER-EXPOSE')
                     """.formatted(id));
+                s.execute("""
+                    INSERT INTO payment_lifecycle(payment_id,terminal_id,rrn,stan,amount_minor,
+                      authorization_status,issuer_response_code,dispense_status,reversal_status,request_fingerprint)
+                    VALUES ('%s','ATM00001','SYN000000910',910,75000,'APPROVED','00',
+                            'NOT_STARTED','NOT_REQUIRED','SECOND-FINGERPRINT-NEVER-EXPOSE')
+                    """.formatted(secondId));
             }
             var api = new SyntheticAtmPaymentHistoryApi(db, SECRET);
             var server = api.start(new InetSocketAddress("127.0.0.1", 0));
@@ -104,6 +111,21 @@ class SyntheticAtmPaymentHistoryApiTest {
                 assertEquals("11111111-1111-4111-8111-111111111111", fraud.path("correlationId").asText());
                 assertEquals(3, fraud.path("ruleResults").size());
                 assertEquals("APPROVED", fraud.path("finalDecision").asText());
+                // Evidence for payment A must not be exposed as evidence for payment B.
+                var otherUrl = URI.create("http://127.0.0.1:" + server.getAddress().getPort()
+                        + "/internal/atm/payments?limit=20&rrn=SYN000000910");
+                var otherResponse = client.send(HttpRequest.newBuilder(otherUrl)
+                        .header("Authorization", "Bearer " + SECRET).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, otherResponse.statusCode());
+                JsonNode otherPayments = JSON.readTree(otherResponse.body()).path("payments");
+                assertEquals(1, otherPayments.size());
+                assertEquals(secondId.toString(), otherPayments.get(0).path("paymentId").asText());
+                assertEquals("UNAVAILABLE", otherPayments.get(0).path("fraudEvaluation")
+                        .path("availability").asText());
+                assertFalse(otherResponse.body().contains("11111111-1111-4111-8111-111111111111"),
+                        "Evidence associated with another payment must not be exposed");
+                assertFalse(otherResponse.body().contains("SECOND-FINGERPRINT"));
                 assertFalse(response.body().contains("SECRET-FINGERPRINT"));
                 assertFalse(response.body().contains("request_fingerprint"));
                 var invalid = client.send(HttpRequest.newBuilder(
