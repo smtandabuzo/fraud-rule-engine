@@ -4,6 +4,8 @@
 
 **Status as of 18 November 2026 (SAST):** Evidence pack prepared on integration [PR #29](https://github.com/smtandabuzo/fraud-rule-engine/pull/29), **NOT a final merged or approved release**. Confirm the final `main` commit and update this status **only after** exact-head CI, review and owner acceptance. Do not cite documentation-only commits as proof of tests on the final code revision.
 
+**19 November verified ATM trace:** [TC-ATM-UI-EVAL-001 — local fraud-service log + PostgreSQL + React acceptance](06-atm-fraud-evaluation-traceability-acceptance.md). One approved synthetic scenario **PASSED** with an exact matching assessment correlation UUID and rule outcomes. Other scenarios and the final merged submission remain separately gated.
+
 ## Recommended assessor reading path (10–15 minutes)
 
 1. [Requirements-to-code traceability](01-requirements-traceability.md): what Project 2 requires and how the ATM extension fits.
