@@ -362,12 +362,22 @@ export function createApp({
                 updatedAt: payment.updatedAt,
                 fraudEvaluation: payment.fraudEvaluation?.availability === "PERSISTED"
                     && payment.fraudEvaluation?.source === "payment_atm_fraud_evidence"
-                    && /^[0-9a-f-]{36}$/.test(payment.fraudEvaluation.correlationId ?? "")
+                    && /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(payment.fraudEvaluation.correlationId ?? "")
+                    && payment.fraudEvaluation.policyVersion === "ATM-V1"
+                    && typeof payment.fraudEvaluation.evaluatedAt === "string"
+                    && !Number.isNaN(Date.parse(payment.fraudEvaluation.evaluatedAt))
+                    && ["APPROVED", "BLOCKED", "UNAVAILABLE"].includes(payment.fraudEvaluation.finalDecision)
                     && Array.isArray(payment.fraudEvaluation.ruleResults)
                     && payment.fraudEvaluation.ruleResults.length <= 3
                     && payment.fraudEvaluation.ruleResults.every((rule) =>
                         ["AMOUNT_THRESHOLD", "TIME_OF_DAY", "COUNTRY_BLOCKLIST"].includes(rule.ruleName)
                         && typeof rule.triggered === "boolean")
+                    && new Set(payment.fraudEvaluation.ruleResults.map(({ruleName}) => ruleName)).size === payment.fraudEvaluation.ruleResults.length
+                    && (payment.fraudEvaluation.finalDecision !== "APPROVED" ||
+                        (payment.fraudEvaluation.ruleResults.length === 3 &&
+                         payment.fraudEvaluation.ruleResults.every(({triggered}) => !triggered)))
+                    && (payment.fraudEvaluation.finalDecision !== "BLOCKED" ||
+                        payment.fraudEvaluation.ruleResults.some(({triggered}) => triggered))
                     ? {
                         availability: "PERSISTED",
                         source: "payment_atm_fraud_evidence",
