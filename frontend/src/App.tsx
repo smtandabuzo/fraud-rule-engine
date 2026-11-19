@@ -619,7 +619,7 @@ export default function App() {
                       </> : <p role="status">Evaluation unavailable — no persisted ATM assessment evidence for this payment.</p>}
                     </section>
                   </div>}
-                  <div className="audit-disclaimer">The payment DB stores authorization and lifecycle outcomes. A null issuer code does not mean ISO 05 or 91; an individual fraud rule verdict is not persisted here. This feed is not a cash-dispense or settlement record.</div>
+                  <div className="audit-disclaimer">The payment DB stores authorization and lifecycle outcomes. A null issuer code does not mean ISO 05 or 91. Fraud evaluation evidence is stored separately and is shown only when actually persisted against this payment. This feed is not a cash-dispense or settlement record.</div>
                 </section>
               )}
 
