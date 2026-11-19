@@ -139,12 +139,12 @@ The log time 08:49:27Z equals 10:49:27 SAST and matches the persisted evaluation
 
 **Acceptance boundary:** These tests establish scoped repository insertion and read-path identity integrity. They do not establish that arbitrary privileged direct SQL UPDATE/DELETE is impossible; DB role-based UPDATE/DELETE restrictions, audit and authorization hardening remain future productionisation requirements. Nor can a foreign key alone validate whether a forged but valid payment ID is semantically the original payment: that must be protected at the trusted payment-processing boundary.
 
-**Status:** Automated test changes committed; **exact-head Java CI verification required** before marking TC-ATM-UI-EVAL-004 PASS. No operator DB mutation is required.
+**Status: CI VERIFIED PASSED.** [Java CI #865](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44494554471) completed `Build, Test & Coverage` with SUCCESS on the implementation/test commit `b1e65e083f6e98e7fd2e9177d18e30b895a7000e`. The actual Maven logs confirm `JdbcAtmFraudEvidenceRepositoryTest` **1 test, 0 failures, 0 errors** and `SyntheticAtmPaymentHistoryApiTest` **2 tests, 0 failures, 0 errors**. Subsequent changes are documentation only. No operator database mutation was required.
 
 ## 8. Acceptance assessment and remaining boundaries
 
 **TC-ATM-UI-EVAL-001, -002 and -003 = OPERATOR VERIFIED PASS.** Approved and blocked new synthetic transactions have UI + DB + matching fraud-service log correlation. The historical approved transaction has UI + DB evidence of absent assessment and appropriate `UNAVAILABLE` presentation. None proves general exactly-once guarantees, real issuer activity, cash dispense or settlement.
 
-**Remaining distinct acceptance gates:** TC-ATM-UI-EVAL-004 exact-head Testcontainers CI verification of added negative cases; TC-ATM-UI-EVAL-005 forced history read failure; TC-ATM-UI-EVAL-006 full maker-checker and payment persistence regression on final integration head. No production certification is claimed.
+**Remaining distinct acceptance gates:** TC-ATM-UI-EVAL-005 forced history read failure; TC-ATM-UI-EVAL-006 full maker-checker and payment persistence regression on final integration head. No production certification is claimed.
 
 **Change control:** PR #33 remains open and based on open PR #31; documentation PR #32 is a separate dependency. Do not mistake locally successful acceptance for approval to merge the final submission without reviewing remaining CI/security/merge gates.
