@@ -39,6 +39,13 @@ class JdbcAtmFraudEvidenceRepositoryTest {
                     new SyntheticAtmFraudGate.RuleOutcome("TIME_OF_DAY", false),
                     new SyntheticAtmFraudGate.RuleOutcome("COUNTRY_BLOCKLIST", false));
             String trace = UUID.randomUUID().toString();
+            // A transaction's evidence must not reference a payment that does not exist.
+            UUID nonexistentPayment = UUID.randomUUID();
+            assertThrows(java.sql.SQLException.class, () ->
+                    repo.record(nonexistentPayment, evidence(UUID.randomUUID().toString(),
+                            SyntheticAtmFraudGate.Verdict.APPROVED, rules)),
+                    "Database foreign key must reject orphan evaluation evidence");
+
             repo.record(p1, evidence(trace, SyntheticAtmFraudGate.Verdict.APPROVED, rules));
             assertThrows(java.sql.SQLException.class, () ->
                     repo.record(p1, evidence(UUID.randomUUID().toString(),
