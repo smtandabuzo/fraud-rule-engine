@@ -123,10 +123,28 @@ The log time 08:49:27Z equals 10:49:27 SAST and matches the persisted evaluation
 
 **Acceptance boundary:** The result verifies honest representation of absent historical evidence, not reconstruction of old fraud evaluations. No fraud-service assessment log is expected for a historical payment without an associated assessment.
 
-## 7. Acceptance assessment and remaining boundaries
+## 7. Cross-payment integrity acceptance — TC-ATM-UI-EVAL-004 (19 November 2026)
+
+**Scope:** Isolated PostgreSQL/JDBC and authenticated read-API regression. No write to the retained local assessor `payment_demo` database, no direct mutation of existing transaction evidence.
+
+**Existing controls reviewed:**
+- The migrated `payment_atm_fraud_evidence.payment_id` is a **PRIMARY KEY and FOREIGN KEY** to `payment_lifecycle(payment_id)`.
+- `correlation_id` has a **UNIQUE NOT NULL** constraint.
+- `JdbcAtmFraudEvidenceRepository.record` is insert-only and fails when a duplicate payment ID is inserted; rejects repeated UUID correlations and invalid rule-verdict combinations.
+- `SyntheticAtmPaymentHistoryApi` reads evidence via `LEFT JOIN ... ON e.payment_id = p.payment_id`, not by RRN/STAN alone.
+
+**19 November additions (PR #33):** 
+1. `JdbcAtmFraudEvidenceRepositoryTest` now explicitly attempts an evidence insert for a random payment UUID **not present** in `payment_lifecycle`; requires PostgreSQL FK rejection.
+2. `SyntheticAtmPaymentHistoryApiTest` creates payment A and payment B in a disposable PostgreSQL Testcontainer; persists evaluation evidence exclusively for A; queries B by RRN through the authenticated read API; requires B's own payment ID, `UNAVAILABLE` fraud evidence and **absence** of A's fraud correlation UUID.
+
+**Acceptance boundary:** These tests establish scoped repository insertion and read-path identity integrity. They do not establish that arbitrary privileged direct SQL UPDATE/DELETE is impossible; DB role-based UPDATE/DELETE restrictions, audit and authorization hardening remain future productionisation requirements. Nor can a foreign key alone validate whether a forged but valid payment ID is semantically the original payment: that must be protected at the trusted payment-processing boundary.
+
+**Status:** Automated test changes committed; **exact-head Java CI verification required** before marking TC-ATM-UI-EVAL-004 PASS. No operator DB mutation is required.
+
+## 8. Acceptance assessment and remaining boundaries
 
 **TC-ATM-UI-EVAL-001, -002 and -003 = OPERATOR VERIFIED PASS.** Approved and blocked new synthetic transactions have UI + DB + matching fraud-service log correlation. The historical approved transaction has UI + DB evidence of absent assessment and appropriate `UNAVAILABLE` presentation. None proves general exactly-once guarantees, real issuer activity, cash dispense or settlement.
 
-**Remaining distinct acceptance gates:** TC-ATM-UI-EVAL-004 negative cross-payment substitution test executed locally (Java automated test coverage exists); TC-ATM-UI-EVAL-005 forced history read failure; TC-ATM-UI-EVAL-006 full maker-checker and payment persistence regression on final integration head. No production certification is claimed.
+**Remaining distinct acceptance gates:** TC-ATM-UI-EVAL-004 exact-head Testcontainers CI verification of added negative cases; TC-ATM-UI-EVAL-005 forced history read failure; TC-ATM-UI-EVAL-006 full maker-checker and payment persistence regression on final integration head. No production certification is claimed.
 
 **Change control:** PR #33 remains open and based on open PR #31; documentation PR #32 is a separate dependency. Do not mistake locally successful acceptance for approval to merge the final submission without reviewing remaining CI/security/merge gates.
