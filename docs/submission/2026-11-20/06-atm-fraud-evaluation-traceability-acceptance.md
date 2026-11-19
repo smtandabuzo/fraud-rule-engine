@@ -60,10 +60,48 @@ Operator screenshots furnished in the acceptance conversation (19 November 2026,
 
 **CI:** [#860](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44470945305) frontend build/tests **SUCCESS** (other selective jobs skipped); [#861](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44471121403) Java build/test/coverage **SUCCESS** (other selective jobs skipped). CI #861 tested feature head `c246729263e1745e2def783355c1623e0b825426` as observed on the PR. CI is not an operator transaction replay and does not establish all test cases.
 
-## 5. Acceptance assessment and boundaries
+## 5. Blocked-country acceptance — TC-ATM-UI-EVAL-002 (19 November 2026)
 
-**TC-ATM-UI-EVAL-001 = OPERATOR VERIFIED PASS** for the approved synthetic transaction, backed by UI + DB + matching fraud-service log. The evidence verifies the chain for the specified payment, not database-level *exactly once* guarantees under arbitrary failures, nor cash dispense or ledger settlement.
+**Outcome: OPERATOR VERIFIED PASS** for the blocked synthetic ATM path. This is a second, separate transaction; it is not an inference from the approved transaction.
 
-**Not yet demonstrated by this case:** TC-ATM-UI-EVAL-002 blocked transaction in new evidence UI; TC-ATM-UI-EVAL-003 historical missing evidence rendered `UNAVAILABLE` on this operator's machine; TC-ATM-UI-EVAL-004 negative cross-payment substitution test executed locally (Java automated test coverage exists); TC-ATM-UI-EVAL-005 forced history read failure; TC-ATM-UI-EVAL-006 full maker-checker and payment persistence regression on final integration head. No production certification is claimed.
+| Field | Observed |
+| --- | --- |
+| RRN | `SYN000009913` |
+| STAN / terminal | `123456` / `ATM00001` |
+| Payment UUID | `8ace7947-1a11-3392-ad45-2a234cfbcfef` |
+| Payment authorization | `DECLINED` |
+| Persisted issuer response | SQL `NULL` (not an issuer decision) |
+| Synthetic ATM ISO response | `05` |
+| Dispense / reversal | `NOT_STARTED` / `NOT_REQUIRED` |
+| Evidence source | `payment_atm_fraud_evidence` |
+| Fraud correlation UUID | `1fd518a4-3c5d-4191-8eb5-ff009683e736` |
+| Fraud policy / decision | `ATM-V1` / `BLOCKED` |
+| Evaluated | `2026-11-19 10:49:27.338 +02:00` |
+| `AMOUNT_THRESHOLD` | NOT TRIGGERED |
+| `COUNTRY_BLOCKLIST` | TRIGGERED |
+
+**Execution evidence:** The operator's terminal showed seven Python regression tests PASS, `verify-blocked` confirming a country-triggered NG block, and `run-blocked SYN000009913` returning `response=05 persistedAuthorization=DECLINED persistedIssuerCode=NONE` with Maven BUILD SUCCESS. React screenshots captured approximately 10:50–10:51 SAST show the same RRN, payment UUID, separate payment/fraud panels, persisted fraud decision and triggered `COUNTRY_BLOCKLIST`. DBeaver screenshots at 11:00–11:01 SAST show one row from the read-only payment/evidence LEFT JOIN, the same payment and fraud UUID, SQL null issuer code, `ATM-V1` and `BLOCKED`. Only two rule outcomes appear because the policy short-circuits on a triggered rule.
+
+**Actual fraud-service log — operator supplied (UTC timestamp):**
+
+```json
+{"@timestamp":"2026-11-19T08:49:27.338842784Z","@version":"1","message":"atmFraudAssessment=BLOCKED correlationId=1fd518a4-3c5d-4191-8eb5-ff009683e736 policyVersion=ATM-V1","logger_name":"com.fraudengine.authorization.AtmRuleAssessmentController","thread_name":"tomcat-handler-282","level":"INFO","level_value":20000,"appName":"fraud-service","traceId":"540e586c8ec458ae50e911de7cf4ca86","spanId":"74317c3082f9c0f6","clientName":"payment-gateway","service":"fraud-service"}
+```
+
+The log time 08:49:27Z equals 10:49:27 SAST and matches the persisted evaluation time. The exact fraud UUID, policy and verdict match between the fraud-service, PostgreSQL and React. The log's `traceId` is distributed tracing metadata, not the payment UUID.
+
+**Screenshots furnished in the acceptance conversation:**
+- `Screenshot from 2026-11-19 10-50-58.png` — React live feed and declined payment.
+- `Screenshot from 2026-11-19 10-51-05.png` — React BLOCKED evaluation with country rule triggered.
+- `Screenshot from 2026-11-19 11-01-01.png` — DBeaver payment/evidence join and NULL issuer code.
+- `Screenshot from 2026-11-19 11-01-16.png` — DBeaver matching correlation, evaluation timestamp and final verdict.
+
+**Acceptance boundary:** This confirms one locally executed blocked-country transaction and accurate payment/fraud separation. It does not prove broad concurrency/recovery scenarios, actual issuer settlement or production readiness.
+
+## 6. Acceptance assessment and remaining boundaries
+
+**TC-ATM-UI-EVAL-001 and TC-ATM-UI-EVAL-002 = OPERATOR VERIFIED PASS** for the approved synthetic transaction, backed by UI + DB + matching fraud-service log. The evidence verifies the chain for the specified payment, not database-level *exactly once* guarantees under arbitrary failures, nor cash dispense or ledger settlement.
+
+**Remaining distinct acceptance gates:** TC-ATM-UI-EVAL-003 historical missing evidence rendered `UNAVAILABLE` on this operator's machine; TC-ATM-UI-EVAL-004 negative cross-payment substitution test executed locally (Java automated test coverage exists); TC-ATM-UI-EVAL-005 forced history read failure; TC-ATM-UI-EVAL-006 full maker-checker and payment persistence regression on final integration head. No production certification is claimed.
 
 **Change control:** PR #33 remains open and based on open PR #31; documentation PR #32 is a separate dependency. Do not mistake locally successful acceptance for approval to merge the final submission without reviewing remaining CI/security/merge gates.
