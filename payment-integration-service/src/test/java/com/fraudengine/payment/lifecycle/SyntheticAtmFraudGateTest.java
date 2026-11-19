@@ -81,4 +81,41 @@ class SyntheticAtmFraudGateTest {
             Thread.interrupted();
         }
     }
+    @Test void liveEvidenceIsMandatoryBeforeIssuerAndOnlyOneAssessmentCallIsMade() {
+        var count = new AtomicInteger();
+        SyntheticAtmFraudGate.Client legacy = (a, d) -> {
+            count.incrementAndGet();
+            return SyntheticAtmFraudGate.Verdict.APPROVED;
+        };
+        var missing = SyntheticAtmFraudGate.evaluateDetailed(
+                trusted(), legacy, Duration.ofSeconds(1), true);
+        assertEquals(SyntheticAtmFraudGate.Outcome.UNKNOWN, missing.outcome());
+        assertNull(missing.evidence(), "Legacy verdict alone cannot constitute persisted evaluation evidence");
+        assertEquals(1, count.get());
+
+        SyntheticAtmFraudGate.Client detailed = new SyntheticAtmFraudGate.Client() {
+            @Override public SyntheticAtmFraudGate.Verdict assess(
+                    SyntheticAtmFraudGate.Assessment assessment, Duration deadline) {
+                fail("Detailed live gate must not call the legacy verdict-only method");
+                return SyntheticAtmFraudGate.Verdict.UNAVAILABLE;
+            }
+            @Override public SyntheticAtmFraudGate.Evidence assessWithEvidence(
+                    SyntheticAtmFraudGate.Assessment assessment, Duration deadline) {
+                count.incrementAndGet();
+                return new SyntheticAtmFraudGate.Evidence(
+                        java.util.UUID.randomUUID().toString(), java.time.Instant.now(),
+                        "ATM-V1", SyntheticAtmFraudGate.Verdict.APPROVED, java.util.List.of(
+                        new SyntheticAtmFraudGate.RuleOutcome("AMOUNT_THRESHOLD", false),
+                        new SyntheticAtmFraudGate.RuleOutcome("TIME_OF_DAY", false),
+                        new SyntheticAtmFraudGate.RuleOutcome("COUNTRY_BLOCKLIST", false)));
+            }
+        };
+        var actual = SyntheticAtmFraudGate.evaluateDetailed(
+                trusted(), detailed, Duration.ofSeconds(1), true);
+        assertEquals(SyntheticAtmFraudGate.Outcome.CONTINUE_TO_SIMULATED_ISSUER, actual.outcome());
+        assertNotNull(actual.evidence());
+        assertEquals(3, actual.evidence().ruleResults().size());
+        assertEquals(2, count.get(), "Exactly one external assessment per payment attempt");
+    }
+
 }
