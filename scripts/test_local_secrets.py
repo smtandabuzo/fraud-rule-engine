@@ -78,8 +78,16 @@ class LocalSecretTests(unittest.TestCase):
 
         class Response:
             status = 200
-            def __init__(self, verdict):
-                self.payload = json.dumps({"policyVersion":"ATM-V1","verdict":verdict}).encode()
+            def __init__(self, verdict, trigger_country=True):
+                self.payload = json.dumps({
+                    "policyVersion": "ATM-V1",
+                    "verdict": verdict,
+                    "correlationId": "6ba7cc15-eeb9-4c11-9780-8c5cf9206a1e",
+                    "evaluatedAt": "2026-11-19T08:00:00Z",
+                    "ruleResults": [
+                        {"ruleName": "COUNTRY_BLOCKLIST", "triggered": trigger_country}
+                    ]
+                }).encode()
             def __enter__(self): return self
             def __exit__(self, *args): return False
             def read(self, _limit): return self.payload
@@ -94,6 +102,10 @@ class LocalSecretTests(unittest.TestCase):
         self.assertEqual("NG", seen[0][0]["terminalCountryCode"])
         self.assertEqual("working", seen[0][1])
         with patch.object(mod.urllib.request, "urlopen", return_value=Response("APPROVED")):
+            with self.assertRaises(SystemExit):
+                mod.verify_blocked()
+        with patch.object(mod.urllib.request, "urlopen",
+                          return_value=Response("BLOCKED", trigger_country=False)):
             with self.assertRaises(SystemExit):
                 mod.verify_blocked()
 
