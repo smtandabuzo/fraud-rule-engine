@@ -98,10 +98,35 @@ The log time 08:49:27Z equals 10:49:27 SAST and matches the persisted evaluation
 
 **Acceptance boundary:** This confirms one locally executed blocked-country transaction and accurate payment/fraud separation. It does not prove broad concurrency/recovery scenarios, actual issuer settlement or production readiness.
 
-## 6. Acceptance assessment and remaining boundaries
+## 6. Historical payment lacking fraud evidence — TC-ATM-UI-EVAL-003 (19 November 2026)
 
-**TC-ATM-UI-EVAL-001 and TC-ATM-UI-EVAL-002 = OPERATOR VERIFIED PASS** for the approved synthetic transaction, backed by UI + DB + matching fraud-service log. The evidence verifies the chain for the specified payment, not database-level *exactly once* guarantees under arbitrary failures, nor cash dispense or ledger settlement.
+**Outcome: OPERATOR VERIFIED PASS.** Read-only test against retained synthetic data; no modification to the payment, fraud policy, database volume or credentials.
 
-**Remaining distinct acceptance gates:** TC-ATM-UI-EVAL-003 historical missing evidence rendered `UNAVAILABLE` on this operator's machine; TC-ATM-UI-EVAL-004 negative cross-payment substitution test executed locally (Java automated test coverage exists); TC-ATM-UI-EVAL-005 forced history read failure; TC-ATM-UI-EVAL-006 full maker-checker and payment persistence regression on final integration head. No production certification is claimed.
+| Field | Observed |
+| --- | --- |
+| Historical RRN | `SYN000009901` |
+| Payment ID | `adf400b7-3f5c-3a08-9e71-8a8500bc3057` |
+| Payment created (SAST) | `2026-11-18 19:32:20.578 +02:00` |
+| Payment authorization / issuer response | `APPROVED` / `00` |
+| Fraud-evidence correlation ID | SQL `NULL` |
+| Fraud policy / verdict / rule outcomes | SQL `NULL` / `NULL` / `NULL` |
+| React fraud evaluation | `Evaluation unavailable — no persisted ATM assessment evidence for this payment.` |
+
+**Database proof:** DBeaver read-only `payment_lifecycle p LEFT JOIN payment_atm_fraud_evidence e ON p.payment_id = e.payment_id WHERE p.rrn = 'SYN000009901'` returns a payment row with no joined fraud evidence. The operator also inspected historical rows without evidence. **UI proof:** Authenticated React ATM Transactions view filtered to the same RRN; payment lifecycle remains approved with issuer code 00 but displays the explicit `Evaluation unavailable` message, not fraud `APPROVED`, a zero-trigger evaluation or invented rules.
+
+**Screenshots furnished in the acceptance conversation:**
+- `Screenshot from 2026-11-19 11-05-54.png` — payment LEFT JOIN: approved transaction with null correlation.
+- `Screenshot from 2026-11-19 11-06-02.png` — SQL null policy, decision and rule outcomes.
+- `Screenshot from 2026-11-19 11-07-59.png` — retained historical data inspection.
+- `Screenshot from 2026-11-19 11-09-01.png` — React filtered RRN.
+- `Screenshot from 2026-11-19 11-09-10.png` — expanded payment details and unavailable fraud evidence.
+
+**Acceptance boundary:** The result verifies honest representation of absent historical evidence, not reconstruction of old fraud evaluations. No fraud-service assessment log is expected for a historical payment without an associated assessment.
+
+## 7. Acceptance assessment and remaining boundaries
+
+**TC-ATM-UI-EVAL-001, -002 and -003 = OPERATOR VERIFIED PASS.** Approved and blocked new synthetic transactions have UI + DB + matching fraud-service log correlation. The historical approved transaction has UI + DB evidence of absent assessment and appropriate `UNAVAILABLE` presentation. None proves general exactly-once guarantees, real issuer activity, cash dispense or settlement.
+
+**Remaining distinct acceptance gates:** TC-ATM-UI-EVAL-004 negative cross-payment substitution test executed locally (Java automated test coverage exists); TC-ATM-UI-EVAL-005 forced history read failure; TC-ATM-UI-EVAL-006 full maker-checker and payment persistence regression on final integration head. No production certification is claimed.
 
 **Change control:** PR #33 remains open and based on open PR #31; documentation PR #32 is a separate dependency. Do not mistake locally successful acceptance for approval to merge the final submission without reviewing remaining CI/security/merge gates.
