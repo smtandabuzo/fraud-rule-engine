@@ -40,7 +40,7 @@ The assessor should judge the **quality of implementation, tested invariants, de
 
 ### Non-destructive operator checklist
 
-Use the [existing walkthrough](../../README.md#assessor-walkthrough--see-new-atm-transactions-in-the-live-ui) and [detailed commands](05-assessor-demonstration.md). Preserve registered credentials, DB volume and existing operator evidence. For an existing payment-demo database, apply the **forward-only** evidence migration before launching the current listener if not already applied; do not `down -v`. Never display secrets, raw account identifiers or card/ISO data. Record the checked-out SHA, unique RRN, test time, source code revision and sanitized output. A code or CI build is **not** proof the operator successfully saw a fresh transaction in the browser.
+Use the [existing walkthrough](../../../README.md#assessor-walkthrough--see-new-atm-transactions-in-the-live-ui) and [detailed commands](05-assessor-demonstration.md). Preserve registered credentials, DB volume and existing operator evidence. For an existing payment-demo database, apply the **forward-only** evidence migration before launching the current listener if not already applied; do not `down -v`. Never display secrets, raw account identifiers or card/ISO data. Record the checked-out SHA, unique RRN, test time, source code revision and sanitized output. A code or CI build is **not** proof the operator successfully saw a fresh transaction in the browser.
 
 ## Five architecture-defence questions
 
