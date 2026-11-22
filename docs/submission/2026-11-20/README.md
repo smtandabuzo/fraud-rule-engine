@@ -2,9 +2,7 @@
 
 **Assessment:** Project 2 — Fraud Rule Engine Service, Capitec Software Engineer: Back-End III (Cash Devices). **Candidate implementation:** [repository root README](../../../README.md). The **ATM Fraud Detection Extension is integrated with this selected product**, but the categorized assessment/persistence/retrieval requirements remain the primary acceptance criteria.
 
-**Status as of 18 November 2026 (SAST):** Evidence pack prepared on integration [PR #29](https://github.com/smtandabuzo/fraud-rule-engine/pull/29), **NOT a final merged or approved release**. Confirm the final `main` commit and update this status **only after** exact-head CI, review and owner acceptance. Do not cite documentation-only commits as proof of tests on the final code revision.
-
-**19 November verified ATM trace:** [TC-ATM-UI-EVAL-001 — local fraud-service log + PostgreSQL + React acceptance](06-atm-fraud-evaluation-traceability-acceptance.md). One approved synthetic scenario **PASSED** with an exact matching assessment correlation UUID and rule outcomes. Other scenarios and the final merged submission remain separately gated.
+**Current integration (22 November 2026 SAST):** PRs #31 (live payment history), #33 (persisted ATM evidence), #34 (rule-outcome explanations) and #35 (reconciled walkthrough) were merged into `main` at `769c89a3ccdc7a973cbfb3e7e3dfbb867df3c78d`. The original required Project 2 fraud engine remains the principal assessment deliverable. [Frontend CI #45012257077](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45012257077) passed **50/50** tests, build and audit at its tested code commit; [post-merge frontend CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45013078955) succeeded. [Payment Compose smoke](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45013048970) succeeded at PR #33 merge SHA for approved/replayed/blocked/unavailable scenarios. These selective checks do **not** constitute a full end-to-end run at the final HEAD.\n\n**Assessor-facing positioning:** [Role alignment, controlled demo and architecture defence](08-role-alignment-demo-and-architecture-defense.md). [Historical local operator evidence](06-atm-fraud-evaluation-traceability-acceptance.md) records approved, blocked, historical-unavailable and scoped cross-payment cases; fresh terminal → DB → authenticated React validation against final `main` remains outstanding. Do not claim production switch/device certification or hide remaining security/recovery limitations.
 
 ### Screenshot PDF evidence — binary upload pending
 
@@ -16,11 +14,11 @@ The full version-controlled [Markdown acceptance report](06-atm-fraud-evaluation
 
 ## Recommended assessor reading path (10–15 minutes)
 
-1. [Requirements-to-code traceability](01-requirements-traceability.md): what Project 2 requires and how the ATM extension fits.
-2. [Verification and test execution](02-test-execution-summary.md): CI and local/operator results, with revisions and explicit failures.
-3. [ATM UI / maker–checker evidence](03-atm-ui-maker-checker-evidence.md): real browser screenshots captured 18 November, current policy display, prior 12 November two-user approval evidence and **unverified** signed-identity delta.
-4. [Security and known limitations](04-security-and-known-limitations.md): development-only Compose, high-severity audit finding, actor-identity boundary, ISO limitations and follow-up work.
-5. [Assessor demonstration](05-assessor-demonstration.md): shortest safe setup, synthetic core fraud REST smoke, and controlled read-only ATM UI walkthrough.
+1. [Role fit, live demo and architecture defence](08-role-alignment-demo-and-architecture-defense.md): why this project matters for the Cash Devices role and how to present it.\n2. [Requirements-to-code traceability](01-requirements-traceability.md): what Project 2 requires and how the ATM extension fits.
+3. [Verification and test execution](02-test-execution-summary.md): CI and local/operator results, with revisions and explicit failures.
+4. [ATM UI / maker–checker evidence](03-atm-ui-maker-checker-evidence.md): real browser screenshots captured 18 November, current policy display, prior 12 November two-user approval evidence and **unverified** signed-identity delta.
+5. [Security and known limitations](04-security-and-known-limitations.md): development-only Compose, high-severity audit finding, actor-identity boundary, ISO limitations and follow-up work.
+6. [Assessor demonstration](05-assessor-demonstration.md): shortest safe setup, synthetic core fraud REST smoke, and controlled read-only ATM UI walkthrough.
 
 ## One product, two clearly bounded fraud paths
 
