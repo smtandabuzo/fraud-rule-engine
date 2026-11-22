@@ -1,6 +1,6 @@
 # Test execution summary — actual observations versus unverified gates
 
-**Evidence cutoff:** 18 November 2026, Africa/Johannesburg. All external GitHub CI references identify the **revision they actually tested**. PR #29's final acceptance is separate and must use its **last code SHA**.
+> **Newer verified runs (22 November 2026):** This document retains the original 18 November cutoff for evidence provenance. [Frontend CI #45012257077](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45012257077) passed 50 tests, Vite build and zero-vulnerability audit at `0f074290`; [post-merge CI #45013078955](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45013078955) passed the frontend job at `8c16d5b`; [PostgreSQL + ISO payment smoke #45013048970](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45013048970) passed at `97ef6a3`. PRs #31, #33, #34 and #35 are now merged. See [assessor summary](08-role-alignment-demo-and-architecture-defense.md) for consolidated context. Selective skipped jobs and earlier operator scenarios do **not** establish an exact-final-head full test suite or fresh final-`main` browser acceptance.\n\n**Evidence cutoff:** 18 November 2026, Africa/Johannesburg. All external GitHub CI references identify the **revision they actually tested**. PR #29's final acceptance is separate and must use its **last code SHA**.
 
 | Gate | Test/run source | Observed outcome | Boundary |
 | --- | --- | --- | --- |
