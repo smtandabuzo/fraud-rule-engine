@@ -56,6 +56,17 @@ function atmRuleLabel(name: string): string {
   return labels[name] ?? name;
 }
 
+/** Explanations describe the persisted rule result, not a reconstruction of historical parameters. */
+function atmOutcomeExplanation(name: string, triggered: boolean): string {
+  const descriptions: Record<string, [string, string]> = {
+    AMOUNT_THRESHOLD: ["Withdrawal amount exceeded the configured threshold at evaluation time.", "Withdrawal amount did not exceed the configured threshold."],
+    TIME_OF_DAY: ["Withdrawal occurred within the configured restricted-hours window (SAST).", "Withdrawal occurred outside the configured restricted-hours window."],
+    COUNTRY_BLOCKLIST: ["Trusted terminal country matched the configured country blocklist.", "Trusted terminal country did not match the configured country blocklist."],
+  };
+  const description = descriptions[name];
+  return description ? description[triggered ? 0 : 1] : "Rule explanation unavailable.";
+}
+
 function atmParameterSummary(name: string, params: Record<string, string>): string {
   if (name === "AMOUNT_THRESHOLD") return `ZAR ${params.threshold ?? "not configured"} (blocks above)`;
   if (name === "TIME_OF_DAY") return `${params["start-hour"] ?? "?"}:00–${params["end-hour"] ?? "?"}:00 Africa/Johannesburg`;
@@ -606,9 +617,9 @@ export default function App() {
                         <p>Evaluated: {atmSelectedPayment.fraudEvaluation.evaluatedAt
                           ? new Date(atmSelectedPayment.fraudEvaluation.evaluatedAt).toLocaleString("en-ZA") : "Unavailable"}</p>
                         <p>Policy: {atmSelectedPayment.fraudEvaluation.policyVersion} · Fraud decision: {atmSelectedPayment.fraudEvaluation.finalDecision}</p>
-                        <table aria-label="Actual ATM rule outcomes"><thead><tr><th>Evaluated rule</th><th>Outcome</th></tr></thead>
+                        <table aria-label="Actual ATM rule outcomes"><thead><tr><th>Evaluated rule</th><th>Outcome</th><th>What this result means</th></tr></thead>
                           <tbody>{atmSelectedPayment.fraudEvaluation.ruleResults?.map((rule) =>
-                            <tr key={rule.ruleName}><td>{rule.ruleName}</td><td>{rule.triggered ? "TRIGGERED" : "NOT TRIGGERED"}</td></tr>)}
+                            <tr key={rule.ruleName}><td>{rule.ruleName}</td><td>{rule.triggered ? "TRIGGERED" : "NOT TRIGGERED"}</td><td>{atmOutcomeExplanation(rule.ruleName, rule.triggered)}</td></tr>)}
                           </tbody></table>
                         {atmSelectedPayment.fraudEvaluation.ruleResults?.length === 0 &&
                           <p>No individual rule evaluations recorded; do not interpret this as no rules triggered.</p>}
