@@ -236,6 +236,37 @@ describe("Fraud Operations dashboard", () => {
     expect(screen.getByText("Evaluated — No rules triggered.")).toBeInTheDocument();
     expect(within(screen.getByRole("table", {name: "Actual ATM rule outcomes"}))
       .getAllByText("NOT TRIGGERED")).toHaveLength(3);
+    expect(screen.getByText("Withdrawal amount did not exceed the configured threshold.")).toBeInTheDocument();
+    expect(screen.getByText("Withdrawal occurred outside the configured restricted-hours window.")).toBeInTheDocument();
+    expect(screen.getByText("Trusted terminal country did not match the configured country blocklist.")).toBeInTheDocument();
+  });
+
+  it("explains a persisted blocked-country result without inventing other rule outcomes", async () => {
+    const blocked = {source: "payment_lifecycle", payments: [{
+      ...atmPaymentHistory.payments[0], authorizationStatus: "DECLINED", issuerResponseCode: null,
+      fraudEvaluation: {...atmPaymentHistory.payments[0].fraudEvaluation, finalDecision: "BLOCKED",
+        ruleResults: [
+          {ruleName: "AMOUNT_THRESHOLD", triggered: false},
+          {ruleName: "COUNTRY_BLOCKLIST", triggered: true},
+        ]},
+    }]};
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json(session))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json({content: []}))
+      .mockResolvedValueOnce(Response.json({content: []}))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json(blocked)));
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    fireEvent.click(screen.getByRole("link", {name: "ATM transactions (live)"}));
+    const section = screen.getByRole("region", {name: "Live ATM transaction history"});
+    fireEvent.click(await within(section).findByRole("button", {name: "View details"}));
+    const table = screen.getByRole("table", {name: "Actual ATM rule outcomes"});
+    expect(within(table).getByText("Trusted terminal country matched the configured country blocklist.")).toBeInTheDocument();
+    expect(within(table).getAllByRole("row")).toHaveLength(3); // header + only two executed rules
+    expect(within(table).queryByText("TIME_OF_DAY")).not.toBeInTheDocument();
+    expect(screen.queryByText("Evaluated — No rules triggered.")).not.toBeInTheDocument();
   });
 
   it("never misrepresents issuer approval as fraud evidence when no record exists", async () => {
