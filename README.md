@@ -342,6 +342,58 @@ Start the live-history API/BFF and sign in at `http://localhost:5173/#atm-transa
 
 **Verification:** [ATM UI/evidence acceptance](docs/ATM-OPERATIONS-TEST-CASES.md) and [20 November assessor guide](docs/submission/2026-11-20/05-assessor-demonstration.md). CI and new browser/database operational evidence must be recorded before claiming completion.
 
+### Assessor walkthrough — see new ATM transactions in the live UI
+
+This optional **synthetic local** demonstration adds the payment-history read API and the authenticated React/BFF interface to the ATM verification steps above. It does **not** require the offline JSON snapshot. The browser reads payment-owned persisted records through the BFF; it does not connect to PostgreSQL directly.
+
+**Prerequisites:** complete the root [fresh assessor bootstrap](#fresh-assessor-setup--no-existing-database-or-credentials-required) (for a new setup) or the [existing-environment ATM startup](#quick-start--actual-fraud-service-integration). The root `.env` must already exist, and existing `.local/atm-secrets.env` credentials and payment database volume must be retained. Sign in using an authorized local admin, risk-manager/approver or auditor account; editor-only access is intentionally denied. For first-time identity/SSO provisioning, follow the [assessor demonstration guide](docs/submission/2026-11-20/05-assessor-demonstration.md).
+
+**Terminal 1 — start the read path and frontend** (from repository root):
+
+```bash
+# Keep the existing database password and registered SYSTEM key; no volume reset.
+# Never display or commit the secret files.
+python3 scripts/setup-atm-live-history.py
+set -a
+source .local/atm-secrets.env
+set +a
+
+# Dedicated payment DB and opt-in read-only history API.
+docker compose -f docker-compose.payment-demo.yml up -d --wait payment-demo-db
+docker compose -f docker-compose.payment-demo.yml up -d --build --wait payment-history-api
+
+# Attach the existing authenticated BFF to the private payment-demo network.
+docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml \
+  up -d --build --wait frontend
+
+docker compose -f docker-compose.payment-demo.yml ps payment-demo-db payment-history-api
+docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml ps frontend
+unset API_KEY_PAYMENT_GATEWAY SYNTHETIC_PAYMENT_DB_PASSWORD
+```
+
+**Browser — view persisted results:** open `http://localhost:5173/#atm-transactions`, sign in, select **ATM transactions (live)** and keep the tab visible. The view polls the latest 50 payment records every three seconds while open; use **Filter by RRN** to locate one transaction and **View details** to inspect payment ID, terminal, RRN/STAN, authorization, issuer response, dispense and reversal status. A disconnected feed is an error, **not** an empty successful result.
+
+**Terminal 2 — generate a new transaction:**
+
+```bash
+bash scripts/local-atm.sh verify
+# Use a unique, UNUSED 12-character synthetic RRN in every new run.
+bash scripts/local-atm.sh run SYN000009902 00
+
+# Substitute your actual RRN below; inspect the committed authoritative DB row.
+docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db \
+  psql -U payment_demo -d payment_demo \
+  -c "SELECT payment_id,terminal_id,rrn,stan,amount_minor,authorization_status,issuer_response_code,dispense_status,reversal_status,created_at,updated_at FROM payment_lifecycle WHERE rrn='SYN000009902';"
+```
+
+The example RRN may already be used on another machine; **replace it consistently in both commands** with a never-before-used RRN. Compare the terminal's persisted authorization, the PostgreSQL row and the same RRN on the live React screen (minor units: `10000` = ZAR 100.00). Preserve a sanitized browser screenshot with the selected transaction expanded and record the command, RRN, local test time, source SHA and applicable test-case ID. This is operator evidence for **TC-ATM-UI-LIVE-001**; do not mark that test passed merely because the UI or API compiled.
+
+**Fraud traceability:** New authenticated synthetic ATM assessments persist a separate payment-keyed `payment_atm_fraud_evidence` record containing the fraud correlation UUID, `ATM-V1` verdict and **only the rules actually evaluated**. After applying the forward-only migration on retained volumes (see [ATM fraud evaluation evidence](#atm-fraud-evaluation-evidence--local-assessor-setup-feature-branch)), expand **Payment lifecycle** and **Fraud evaluation** for the same RRN in the UI. The rule-outcome explanations are generic interpretations of persisted results, not the exact historical configuration or a claim of criminal fraud. Issuer `00` or authorization `APPROVED` does not imply fraud approval. Historical rows without evidence display **Evaluation unavailable**; never invent outcomes or backfill them from current rules. See [operator-observed ATM traceability](docs/submission/2026-11-20/06-atm-fraud-evaluation-traceability-acceptance.md) and [explanation limitations](docs/submission/2026-11-20/07-atm-rule-explainability-follow-up.md).
+
+**Optional offline export (not required for the live view):** `python3 scripts/export-atm-ui-snapshot.py` writes sanitized records under gitignored `demo-output/atm-ui/`. The live BFF does **not** read these files; no "Refresh ATM history" snapshot action is required. For a real rule-based decline demonstration, follow the [blocked-country scenario](docs/DEPLOYMENT.md) using an unused RRN; do **not** invent issuer code `05` or `91` when the persisted issuer code is null.
+
+**Assessor test references:** [Live UI and fraud-evidence acceptance cases](docs/ATM-OPERATIONS-TEST-CASES.md), [operator-observed fraud traceability](docs/submission/2026-11-20/06-atm-fraud-evaluation-traceability-acceptance.md) and [assessor demonstration instructions](docs/submission/2026-11-20/05-assessor-demonstration.md). Integration includes PRs #31, #33 and #34; recorded operator scenarios do not by themselves verify the post-merge combined `main` build.
+
 ### Optional near-real-time ATM transaction history
 
 Synthetic ATM ISO payments persist in the separate payment-owned `payment_demo.payment_lifecycle` table, not `fraud_evaluations`. The optional **read-only payment-history API → authenticated BFF → React ATM Transactions** panel polls up to 50 recent persisted rows every three seconds while visible. It runs via an opt-in Compose overlay and a private server-to-server token; normal fraud-service startup remains unchanged. The separate static snapshot exporter is **offline diagnostic evidence only**, not a live feed source. [Start and test the feed](docs/submission/2026-11-20/05-assessor-demonstration.md#a3-live-atm-transaction-visibility--operator-acceptance-pending). Actual operator end-to-end acceptance is required before marking it passed.
