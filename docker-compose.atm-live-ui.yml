@@ -1,0 +1,17 @@
+# Opt-in overlay: attaches only the authenticated frontend/BFF to the
+# isolated payment-demo Compose network. Other root services are unchanged.
+# Start payment-history-api in docker-compose.payment-demo.yml first.
+services:
+  frontend:
+    environment:
+      PAYMENT_HISTORY_API_URL: http://payment-history-api:19091
+      PAYMENT_HISTORY_API_TOKEN: ${PAYMENT_HISTORY_API_TOKEN:-}
+    networks:
+      default:
+        ipv4_address: 10.89.0.26
+      payment-history:
+
+networks:
+  payment-history:
+    external: true
+    name: fraud-payment-demo_default

@@ -3,6 +3,7 @@ export const APP_ROLES = Object.freeze(["SSO_Admin", "SSO_RiskManager", "SSO_Aud
 const ROLE_PERMISSIONS = Object.freeze({
   SSO_Admin: new Set([
     "evaluation:read",
+    "payment:read",
     "evaluation:submit",
     "rule:read",
     "rule:propose",
@@ -11,6 +12,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     "access:manage",
   ]),
   SSO_RiskManager: new Set([
+    "payment:read",
     "evaluation:read",
     "evaluation:submit",
     "rule:read",
@@ -18,7 +20,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     "rule:approve",
     "audit:read",
   ]),
-  SSO_Auditor: new Set(["evaluation:read", "rule:read", "audit:read"]),
+  SSO_Auditor: new Set(["payment:read", "evaluation:read", "rule:read", "audit:read"]),
   SSO_Editor: new Set([
     "evaluation:read",
     "evaluation:submit",

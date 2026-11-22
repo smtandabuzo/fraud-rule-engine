@@ -1,4 +1,5 @@
 import type {
+  AtmPaymentHistory,
   DashboardData,
   EvaluationAuditEvent,
   EvaluationDetail,
@@ -101,4 +102,10 @@ export async function signOut(): Promise<void> {
   form.append(input);
   document.body.append(form);
   form.submit();
+}
+
+/** Live, read-only synthetic ATM lifecycle history; no browser-to-DB access. */
+export async function getAtmPaymentHistory(rrn?: string): Promise<AtmPaymentHistory> {
+  const query = rrn ? `?rrn=${encodeURIComponent(rrn)}` : "";
+  return request<AtmPaymentHistory>(`/bff/atm/payments${query}`);
 }

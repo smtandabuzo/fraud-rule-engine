@@ -33,3 +33,14 @@ describe("SSO role to fraud-domain permissions", () => {
     expect(hasPermission({ roles: ["SSO_Editor"] }, "audit:read")).toBe(false);
   });
 });
+
+describe("ATM payment read permission", () => {
+  it("allows audit/risk/admin and denies editor and ordinary user", () => {
+    for (const role of ["SSO_Admin", "SSO_RiskManager", "SSO_Auditor"]) {
+      expect(hasPermission({roles: [role]}, "payment:read")).toBe(true);
+    }
+    for (const role of ["SSO_Editor", "User"]) {
+      expect(hasPermission({roles: [role]}, "payment:read")).toBe(false);
+    }
+  });
+});

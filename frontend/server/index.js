@@ -316,6 +316,58 @@ export function createApp({
         });
     });
 
+
+    // Separate payment-lifecycle read-model boundary: BFF session and role
+    // required; never return payment DB credentials or internal service token.
+    app.get("/bff/atm/payments", requirePermission("payment:read"), async (req, res) => {
+        if (!settings.paymentHistoryUrl || !settings.paymentHistoryToken) {
+            res.status(503).json({error: "ATM_HISTORY_NOT_CONFIGURED",
+                message: "ATM payment history is not enabled in this local environment."});
+            return;
+        }
+        const rrn = req.query.rrn;
+        if (rrn !== undefined && (typeof rrn !== "string" || !/^[A-Z0-9]{12}$/.test(rrn))) {
+            res.status(400).json({error: "INVALID_RRN", message: "A 12-character synthetic RRN is required."});
+            return;
+        }
+        const target = new URL("/internal/atm/payments", settings.paymentHistoryUrl);
+        target.searchParams.set("limit", "50");
+        if (rrn) target.searchParams.set("rrn", rrn);
+        try {
+            const upstream = await fetchImpl(target, {
+                headers: {Accept: "application/json",
+                    Authorization: `Bearer ${settings.paymentHistoryToken}`},
+                signal: AbortSignal.timeout(5_000),
+            });
+            if (!upstream.ok) {
+                res.status(503).json({error: "ATM_HISTORY_UNAVAILABLE",
+                    message: "Live ATM payment history could not be loaded."});
+                return;
+            }
+            const data = await upstream.json();
+            // Do not forward unspecified data fields even from internal services.
+            if (data?.source !== "payment_lifecycle" || !Array.isArray(data?.payments)
+                || data.payments.length > 50) throw new Error("Invalid payment history response");
+            const payments = data.payments.map((payment) => ({
+                paymentId: payment.paymentId,
+                terminalId: payment.terminalId,
+                rrn: payment.rrn,
+                stan: payment.stan,
+                amountMinor: payment.amountMinor,
+                authorizationStatus: payment.authorizationStatus,
+                issuerResponseCode: payment.issuerResponseCode,
+                dispenseStatus: payment.dispenseStatus,
+                reversalStatus: payment.reversalStatus,
+                updatedAt: payment.updatedAt,
+            }));
+            res.set("Cache-Control", "no-store");
+            res.json({source: "payment_lifecycle", payments});
+        } catch {
+            res.status(503).json({error: "ATM_HISTORY_UNAVAILABLE",
+                message: "Live ATM payment history is temporarily unavailable."});
+        }
+    });
+
     app.get("/bff/evaluations", requirePermission("evaluation:read"), async (req, res) => {
         const query = new URLSearchParams();
         for (const key of ["page", "size", "sort", "decision", "customerId"]) {
@@ -415,6 +467,9 @@ async function start() {
         apiBaseUrl: new URL(required("API_BASE_URL")),
         apiKey: required("API_KEY_RISK_MANAGEMENT"),
         actorAssertionSecret: required("ACTOR_ASSERTION_SECRET"),
+        paymentHistoryUrl: process.env.PAYMENT_HISTORY_API_URL
+            ? new URL(process.env.PAYMENT_HISTORY_API_URL) : null,
+        paymentHistoryToken: process.env.PAYMENT_HISTORY_API_TOKEN || null,
         clientId: required("OIDC_CLIENT_ID"),
         clientSecret: required("OIDC_CLIENT_SECRET"),
         issuer: new URL(required("OIDC_ISSUER")),
