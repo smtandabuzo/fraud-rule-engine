@@ -4,6 +4,16 @@
 
 **Status as of 18 November 2026 (SAST):** Evidence pack prepared on integration [PR #29](https://github.com/smtandabuzo/fraud-rule-engine/pull/29), **NOT a final merged or approved release**. Confirm the final `main` commit and update this status **only after** exact-head CI, review and owner acceptance. Do not cite documentation-only commits as proof of tests on the final code revision.
 
+**19 November verified ATM trace:** [TC-ATM-UI-EVAL-001 — local fraud-service log + PostgreSQL + React acceptance](06-atm-fraud-evaluation-traceability-acceptance.md). One approved synthetic scenario **PASSED** with an exact matching assessment correlation UUID and rule outcomes. Other scenarios and the final merged submission remain separately gated.
+
+### Screenshot PDF evidence — binary upload pending
+
+The complete **9-page** screenshot-backed assessor report is prepared as
+`ATM_Fraud_Evaluation_Traceability_Acceptance_19Nov2026.pdf` (1,399,061 bytes; SHA-256 `bcf173c8402a803721b769d948da46685e2c055849845af1eb6c3ed7dbd873a9`).
+**Do not claim the PDF is committed to GitHub yet.** The GitHub-connected text update capability cannot transfer the local binary. The intended repository path is
+`docs/submission/2026-11-20/ATM_Fraud_Evaluation_Traceability_Acceptance_19Nov2026.pdf`.
+The full version-controlled [Markdown acceptance report](06-atm-fraud-evaluation-traceability-acceptance.md) and the operator-supplied fraud-service correlation log are already committed. Once the PDF is uploaded to PR #33, replace this paragraph with a working relative PDF link and confirm the SHA-256 after checkout.
+
 ## Recommended assessor reading path (10–15 minutes)
 
 1. [Requirements-to-code traceability](01-requirements-traceability.md): what Project 2 requires and how the ATM extension fits.

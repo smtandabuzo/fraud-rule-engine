@@ -67,6 +67,42 @@ class AuthenticatedAtmFraudHttpClientTest {
         }
     }
 
+    @Test void validatesActualRuleOutcomesAndRejectsUncorrelatedEvidence() throws Exception {
+        var mismatch = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 2);
+        server.createContext("/api/v2/atm/assessments", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                String correlation = exchange.getRequestHeaders().getFirst("X-Correlation-ID");
+                if (mismatch.get()) correlation = UUID.randomUUID().toString();
+                String body = """
+                    {"policyVersion":"ATM-V1","verdict":"BLOCKED",
+                     "correlationId":"%s","evaluatedAt":"2026-11-18T17:30:00Z",
+                     "ruleResults":[{"ruleName":"COUNTRY_BLOCKLIST","triggered":true}]}
+                    """.formatted(correlation);
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            var client = new AuthenticatedAtmFraudHttpClient(
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()
+                            + "/api/v2/atm/assessments"), "local-test-system-key");
+            var evidence = client.assessWithEvidence(assessment(), Duration.ofSeconds(2));
+            assertNotNull(evidence);
+            assertEquals(SyntheticAtmFraudGate.Verdict.BLOCKED, evidence.verdict());
+            assertEquals("COUNTRY_BLOCKLIST", evidence.ruleResults().getFirst().ruleName());
+            assertTrue(evidence.ruleResults().getFirst().triggered());
+            mismatch.set(true);
+            assertNull(client.assessWithEvidence(assessment(), Duration.ofSeconds(2)),
+                    "A different correlation must not be accepted as payment fraud evidence");
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @Test void rejectsMerchantEndpointAndInsecureNonlocalHttp() {
         assertThrows(IllegalArgumentException.class,()->new AuthenticatedAtmFraudHttpClient(
                 URI.create("http://127.0.0.1:8080/api/v1/evaluations/assess"),"k"));

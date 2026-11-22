@@ -16,16 +16,24 @@ public final class SyntheticPaymentFraudAssessmentService {
     private final SyntheticPaymentCommandService payments;
     private final SyntheticAtmFraudGate.Client client;
     private final Duration deadline;
+    private final JdbcAtmFraudEvidenceRepository evidenceRepository;
 
     public SyntheticPaymentFraudAssessmentService(
             SyntheticPaymentCommandService payments, SyntheticAtmFraudGate.Client client,
             Duration deadline) {
+        this(payments, client, deadline, null);
+    }
+
+    public SyntheticPaymentFraudAssessmentService(
+            SyntheticPaymentCommandService payments, SyntheticAtmFraudGate.Client client,
+            Duration deadline, JdbcAtmFraudEvidenceRepository evidenceRepository) {
         this.payments = Objects.requireNonNull(payments);
         this.client = Objects.requireNonNull(client);
         if (deadline == null || deadline.isZero() || deadline.isNegative()
                 || deadline.compareTo(Duration.ofSeconds(30)) > 0)
             throw new IllegalArgumentException("Invalid fraud assessment deadline");
         this.deadline = deadline;
+        this.evidenceRepository = evidenceRepository;
     }
 
     public record AssessmentResult(
@@ -89,7 +97,13 @@ public final class SyntheticPaymentFraudAssessmentService {
         var claim=owners.reserveOriginalProcessing(payment.paymentId(),processingLease)
                 .orElseThrow(JdbcPaymentLifecycleRepository.StaleProcessingClaimException::new);
         var assessment=context==null?null:new SyntheticAtmFraudGate.Assessment(command,context);
-        var outcome=SyntheticAtmFraudGate.evaluate(assessment,client,deadline);
+        var evaluated = SyntheticAtmFraudGate.evaluateDetailed(assessment, client, deadline,
+                evidenceRepository != null);
+        var outcome = evaluated.outcome();
+        // A live assessment may not continue to issuer processing without durable evidence.
+        // On persistence failure the processing claim remains unresolved for inspection.
+        if (evidenceRepository != null && evaluated.evidence() != null)
+            evidenceRepository.record(payment.paymentId(), evaluated.evidence());
         if(outcome==SyntheticAtmFraudGate.Outcome.DECLINED_BY_FRAUD) {
             payment=payments.saveFraudOutcomeWithProcessingClaim(payment.paymentId(),payment.version(),
                     SyntheticPaymentLifecycle.Authorization.DECLINED,claim);
@@ -114,7 +128,11 @@ public final class SyntheticPaymentFraudAssessmentService {
             return new AssessmentResult(submission.status(), payment, null);
         }
         var assessment = context == null ? null : new SyntheticAtmFraudGate.Assessment(command, context);
-        var outcome = SyntheticAtmFraudGate.evaluate(assessment, client, deadline);
+        var evaluated = SyntheticAtmFraudGate.evaluateDetailed(assessment, client, deadline,
+                evidenceRepository != null);
+        var outcome = evaluated.outcome();
+        if (evidenceRepository != null && evaluated.evidence() != null)
+            evidenceRepository.record(payment.paymentId(), evaluated.evidence());
         if (outcome == SyntheticAtmFraudGate.Outcome.DECLINED_BY_FRAUD) {
             payment = payments.resolveAuthorization(payment.paymentId(), payment.version(),
                     SyntheticPaymentLifecycle.Authorization.DECLINED);

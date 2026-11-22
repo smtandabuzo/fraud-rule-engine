@@ -107,10 +107,22 @@ def verify_blocked():
         fail("Blocked scenario preflight failed: HTTP " + str(exc.code))
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         fail("Blocked scenario preflight failed to produce a valid policy result.")
-    if result != {"policyVersion": "ATM-V1", "verdict": "BLOCKED"}:
-        fail("ATM-V1 did not return BLOCKED for synthetic country NG. "
-             "Check current rule configurations; no transaction was sent.")
-    print("Real ATM-V1 fraud preflight: BLOCKED (synthetic country NG).")
+    # ATM-V1 now returns trace/evaluation evidence alongside the policy decision.
+    # Validate the relevant fields, not equality with the obsolete two-field JSON.
+    # Verify this is actually a country-blocked scenario, not an unrelated rule.
+    rules = result.get("ruleResults") if isinstance(result, dict) else None
+    if (not isinstance(result, dict)
+            or result.get("policyVersion") != "ATM-V1"
+            or result.get("verdict") != "BLOCKED"
+            or not isinstance(result.get("correlationId"), str)
+            or not isinstance(result.get("evaluatedAt"), str)
+            or not isinstance(rules, list)
+            or not any(isinstance(rule, dict)
+                       and rule.get("ruleName") == "COUNTRY_BLOCKLIST"
+                       and rule.get("triggered") is True for rule in rules)):
+        fail("ATM-V1 preflight did not confirm a COUNTRY_BLOCKLIST-triggered "
+             "BLOCKED decision for synthetic NG; no transaction was sent.")
+    print("Real ATM-V1 fraud preflight: BLOCKED by COUNTRY_BLOCKLIST (synthetic NG).")
 
 def bootstrap(fresh):
     if FILE.exists():

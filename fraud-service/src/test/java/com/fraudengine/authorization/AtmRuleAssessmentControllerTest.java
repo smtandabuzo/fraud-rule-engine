@@ -77,7 +77,10 @@ class AtmRuleAssessmentControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.policyVersion").value("ATM-V1"))
-                .andExpect(jsonPath("$.verdict").value("APPROVED"));
+                .andExpect(jsonPath("$.verdict").value("APPROVED"))
+                .andExpect(jsonPath("$.correlationId").isString())
+                .andExpect(jsonPath("$.evaluatedAt").isString())
+                .andExpect(jsonPath("$.ruleResults").isArray());
         verify(policy).assess(any());
     }
 

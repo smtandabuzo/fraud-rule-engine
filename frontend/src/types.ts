@@ -111,6 +111,15 @@ export interface RuleConfigChange {
   parameters: Record<string, string>;
 }
 
+export interface AtmFraudEvaluation {
+  availability: "PERSISTED" | "UNAVAILABLE";
+  source: "payment_atm_fraud_evidence" | "NO_PERSISTED_ATM_EVIDENCE";
+  correlationId?: string;
+  evaluatedAt?: string;
+  policyVersion?: string;
+  finalDecision?: "APPROVED" | "BLOCKED" | "UNAVAILABLE";
+  ruleResults?: { ruleName: string; triggered: boolean }[];
+}
 /** Payment-owned synthetic lifecycle state, separate from core fraud evaluations. */
 export interface AtmPayment {
   paymentId: string;
@@ -122,7 +131,9 @@ export interface AtmPayment {
   issuerResponseCode: string | null;
   dispenseStatus: string;
   reversalStatus: string;
+  createdAt: string;
   updatedAt: string;
+  fraudEvaluation: AtmFraudEvaluation;
 }
 export interface AtmPaymentHistory {
   source: "payment_lifecycle";

@@ -590,13 +590,36 @@ export default function App() {
                     </table>
                   </div>
                   {atmSelectedPayment && <div className="evaluation-details atm-payment-detail">
-                    <strong>Persisted ATM payment details</strong>
-                    <p>Payment ID: {atmSelectedPayment.paymentId}</p>
-                    <p>Terminal: {atmSelectedPayment.terminalId} · RRN: {atmSelectedPayment.rrn} · STAN: {atmSelectedPayment.stan}</p>
-                    <p>Authorization: {atmSelectedPayment.authorizationStatus} · Issuer response: {atmSelectedPayment.issuerResponseCode ?? "Not persisted"}</p>
-                    <p>Dispense: {atmSelectedPayment.dispenseStatus} · Reversal: {atmSelectedPayment.reversalStatus}</p>
+                    <section aria-label="Payment lifecycle">
+                      <h3>Payment lifecycle</h3>
+                      <p>Payment ID: {atmSelectedPayment.paymentId}</p>
+                      <p>Terminal: {atmSelectedPayment.terminalId} · RRN: {atmSelectedPayment.rrn} · STAN: {atmSelectedPayment.stan}</p>
+                      <p>Authorization: {atmSelectedPayment.authorizationStatus} · Issuer response: {atmSelectedPayment.issuerResponseCode ?? "Not persisted"}</p>
+                      <p>Dispense: {atmSelectedPayment.dispenseStatus} · Reversal: {atmSelectedPayment.reversalStatus}</p>
+                      <p>Created: {new Date(atmSelectedPayment.createdAt).toLocaleString("en-ZA")} · Updated: {new Date(atmSelectedPayment.updatedAt).toLocaleString("en-ZA")}</p>
+                    </section>
+                    <section aria-label="Fraud evaluation">
+                      <h3>Fraud evaluation (independent of issuer authorization)</h3>
+                      {atmSelectedPayment.fraudEvaluation?.availability === "PERSISTED" ? <>
+                        <p>Evidence: PERSISTED · Source: {atmSelectedPayment.fraudEvaluation.source}</p>
+                        <p>Correlation ID: {atmSelectedPayment.fraudEvaluation.correlationId}</p>
+                        <p>Evaluated: {atmSelectedPayment.fraudEvaluation.evaluatedAt
+                          ? new Date(atmSelectedPayment.fraudEvaluation.evaluatedAt).toLocaleString("en-ZA") : "Unavailable"}</p>
+                        <p>Policy: {atmSelectedPayment.fraudEvaluation.policyVersion} · Fraud decision: {atmSelectedPayment.fraudEvaluation.finalDecision}</p>
+                        <table aria-label="Actual ATM rule outcomes"><thead><tr><th>Evaluated rule</th><th>Outcome</th></tr></thead>
+                          <tbody>{atmSelectedPayment.fraudEvaluation.ruleResults?.map((rule) =>
+                            <tr key={rule.ruleName}><td>{rule.ruleName}</td><td>{rule.triggered ? "TRIGGERED" : "NOT TRIGGERED"}</td></tr>)}
+                          </tbody></table>
+                        {atmSelectedPayment.fraudEvaluation.ruleResults?.length === 0 &&
+                          <p>No individual rule evaluations recorded; do not interpret this as no rules triggered.</p>}
+                        {atmSelectedPayment.fraudEvaluation.finalDecision === "APPROVED" &&
+                          atmSelectedPayment.fraudEvaluation.ruleResults?.length === 3 &&
+                          atmSelectedPayment.fraudEvaluation.ruleResults.every((rule) => !rule.triggered) &&
+                          <p>Evaluated — No rules triggered.</p>}
+                      </> : <p role="status">Evaluation unavailable — no persisted ATM assessment evidence for this payment.</p>}
+                    </section>
                   </div>}
-                  <div className="audit-disclaimer">The payment DB stores authorization and lifecycle outcomes. A null issuer code does not mean ISO 05 or 91; an individual fraud rule verdict is not persisted here. This feed is not a cash-dispense or settlement record.</div>
+                  <div className="audit-disclaimer">The payment DB stores authorization and lifecycle outcomes. A null issuer code does not mean ISO 05 or 91. Fraud evaluation evidence is stored separately and is shown only when actually persisted against this payment. This feed is not a cash-dispense or settlement record.</div>
                 </section>
               )}
 

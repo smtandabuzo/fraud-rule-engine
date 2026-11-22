@@ -47,7 +47,16 @@ const atmPaymentHistory = {
   payments: [{paymentId:"p1",terminalId:"ATM00001",rrn:"SYN000000909",
     stan:909,amountMinor:75000,authorizationStatus:"APPROVED",
     issuerResponseCode:"00",dispenseStatus:"NOT_STARTED",
-    reversalStatus:"NOT_REQUIRED",updatedAt:"2026-11-18T17:00:00Z"}],
+    reversalStatus:"NOT_REQUIRED",createdAt:"2026-11-18T16:59:00Z",
+    updatedAt:"2026-11-18T17:00:00Z",fraudEvaluation:{
+      availability:"PERSISTED",source:"payment_atm_fraud_evidence",
+      correlationId:"11111111-1111-4111-8111-111111111111",
+      evaluatedAt:"2026-11-18T16:59:30Z",policyVersion:"ATM-V1",finalDecision:"APPROVED",
+      ruleResults:[
+        {ruleName:"AMOUNT_THRESHOLD",triggered:false},
+        {ruleName:"TIME_OF_DAY",triggered:false},
+        {ruleName:"COUNTRY_BLOCKLIST",triggered:false},
+      ]}}],
 };
 
 describe("Fraud Operations dashboard", () => {
@@ -221,6 +230,34 @@ describe("Fraud Operations dashboard", () => {
     const atmSection = screen.getByRole("region", {name: "Live ATM transaction history"});
     fireEvent.click(within(atmSection).getByRole("button", {name: "View details"}));
     expect(screen.getByText(/Payment ID: p1/)).toBeInTheDocument();
+    expect(screen.getByRole("region", {name: "Payment lifecycle"})).toBeInTheDocument();
+    expect(screen.getByRole("region", {name: "Fraud evaluation"})).toBeInTheDocument();
+    expect(screen.getByText(/Correlation ID: 11111111-1111-4111-8111-111111111111/)).toBeInTheDocument();
+    expect(screen.getByText("Evaluated — No rules triggered.")).toBeInTheDocument();
+    expect(within(screen.getByRole("table", {name: "Actual ATM rule outcomes"}))
+      .getAllByText("NOT TRIGGERED")).toHaveLength(3);
+  });
+
+  it("never misrepresents issuer approval as fraud evidence when no record exists", async () => {
+    const withoutEvidence = {source:"payment_lifecycle", payments:[{
+      ...atmPaymentHistory.payments[0], fraudEvaluation:{
+        availability:"UNAVAILABLE",source:"NO_PERSISTED_ATM_EVIDENCE"},
+    }]};
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json(session))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json({content:[]}))
+      .mockResolvedValueOnce(Response.json({content:[]}))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json(withoutEvidence));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    fireEvent.click(screen.getByRole("link", {name:"ATM transactions (live)"}));
+    const section = screen.getByRole("region", {name:"Live ATM transaction history"});
+    fireEvent.click(await within(section).findByRole("button", {name:"View details"}));
+    expect(screen.getByText(/Evaluation unavailable — no persisted ATM assessment evidence/)).toBeInTheDocument();
+    expect(screen.queryByText("Evaluated — No rules triggered.")).not.toBeInTheDocument();
   });
 
   it("does not expose the live ATM feed navigation to editors", async () => {

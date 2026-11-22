@@ -2,6 +2,8 @@ package com.fraudengine.payment.lifecycle;
 
 import java.time.Duration;
 import java.util.Objects;
+import java.util.List;
+import java.time.Instant;
 
 /**
  * Spec 09's ATM-specific assessment boundary, pending the Spec 06 channel-aware API.
@@ -38,36 +40,61 @@ public final class SyntheticAtmFraudGate {
         }
     }
 
+    public record RuleOutcome(String ruleName, boolean triggered) {}
+    public record Evidence(String correlationId, Instant evaluatedAt, String policyVersion,
+                           Verdict verdict, List<RuleOutcome> ruleResults) {
+        public Evidence {
+            Objects.requireNonNull(correlationId);
+            Objects.requireNonNull(evaluatedAt);
+            Objects.requireNonNull(policyVersion);
+            Objects.requireNonNull(verdict);
+            ruleResults = List.copyOf(ruleResults);
+        }
+    }
+    public record Evaluated(Outcome outcome, Evidence evidence) {}
     public interface Client {
         /**
          * Implementations MUST enforce a bounded end-to-end deadline and authenticated
          * channel-aware rule policy. Do not delegate to the legacy merchant-only API.
          */
         Verdict assess(Assessment assessment, Duration deadline) throws Exception;
+        /** Existing test clients remain valid but cannot invent persisted evidence. */
+        default Evidence assessWithEvidence(Assessment assessment, Duration deadline) throws Exception {
+            assess(assessment, deadline);
+            return null;
+        }
     }
 
     public static Outcome evaluate(Assessment assessment, Client client, Duration deadline) {
+        return evaluateDetailed(assessment, client, deadline, false).outcome();
+    }
+
+    public static Evaluated evaluateDetailed(Assessment assessment, Client client, Duration deadline,
+                                              boolean requireEvidence) {
         Objects.requireNonNull(client, "client");
         if (deadline == null || deadline.isZero() || deadline.isNegative()
                 || deadline.compareTo(Duration.ofSeconds(30)) > 0) {
             throw new IllegalArgumentException("Fraud assessment deadline must be within (0,30s]");
         }
         if (assessment == null || assessment.command() == null || assessment.context() == null)
-            return Outcome.UNKNOWN;
+            return new Evaluated(Outcome.UNKNOWN, null);
         try {
-            Verdict verdict = client.assess(assessment, deadline);
-            if (verdict == null) return Outcome.UNKNOWN;
-            return switch (verdict) {
+            Evidence evidence = requireEvidence ? client.assessWithEvidence(assessment, deadline) : null;
+            Verdict verdict = requireEvidence ? (evidence == null ? Verdict.UNAVAILABLE : evidence.verdict())
+                                              : client.assess(assessment, deadline);
+            if (verdict == null) return new Evaluated(Outcome.UNKNOWN, null);
+            Outcome outcome = switch (verdict) {
                 case APPROVED -> Outcome.CONTINUE_TO_SIMULATED_ISSUER;
                 case FLAGGED, BLOCKED -> Outcome.DECLINED_BY_FRAUD;
                 case UNAVAILABLE -> Outcome.UNKNOWN;
             };
+            return new Evaluated(outcome, evidence);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            return Outcome.UNKNOWN;
+            return new Evaluated(Outcome.UNKNOWN, null);
         } catch (Exception ex) {
             // Never log exception text or synthetic identifiers.
-            return Outcome.UNKNOWN;
+            return new Evaluated(Outcome.UNKNOWN, null);
         }
     }
 }
