@@ -1,6 +1,6 @@
 # Security boundary and known limitations — no production certification
 
-**Assessment environment is synthetic and isolated; this record is not a risk waiver or production approval.**
+> **Evidence update (22 November 2026):** The earlier five-HIGH frontend audit result below is an *historical finding*, not the latest audit outcome. [Frontend CI #45012257077](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45012257077) reports `npm audit --audit-level=moderate` with **0 vulnerabilities** at its tested code SHA `0f074290`; do not silently erase the prior issue history or claim every dependency set is remediated without rechecking the final checkout. Payment-keyed ATM fraud evidence was merged in PR #33, so the historical statement that the live payment table has no detailed ATM verdict now needs the qualification: `payment_lifecycle` itself has no verdict, but `payment_atm_fraud_evidence` is joined by payment UUID for live history. Production authority, DB permissions, reconciliation and hardware/vendor certification limitations remain.\n\n**Assessment environment is synthetic and isolated; this record is not a risk waiver or production approval.**
 
 | Issue / boundary | Actual evidence | Disposition at submission preparation |
 | --- | --- | --- |
