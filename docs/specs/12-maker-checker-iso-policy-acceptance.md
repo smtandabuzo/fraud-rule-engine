@@ -35,6 +35,20 @@
 - [`.github/workflows/maker-checker-atm.yml`](../../.github/workflows/maker-checker-atm.yml) — fresh runner; starts actual disposable services and accepts only matching real persisted SQL and ISO outcomes. Existing Spec 11 browser tests remain an independent required gate.
 - Follow-up after Workstream 7 remains two bounded demos of already implemented reversal/recovery and Spec 05 fraud-service transactional outbox; neither calls for a new payment-owned outbox or real issuer authority.
 
+## Spec 12 activity-audit extension — focused PR #44
+
+**Scope:** the browser's ATM *View details* action and BFF administrative permission denials are now explicitly auditable. This is **not** a claim that every navigation, filter or read-only page request is tracked. Business `RULE_PROPOSED`, `RULE_APPROVED` and `RULE_REJECTED` events remain authoritative in the Java transaction and must not be duplicated by the UI.
+
+| ID | Requirement | Evidence to accept |
+| --- | --- | --- |
+| MC-AUD-001 | Authenticated ATM detail view is durably recorded | Before revealing the detail panel, React obtains same-origin CSRF token and sends POST to BFF, which matches supplied UUID/RRN against private payment-history API. Fraud service persists `ATM_PAYMENT_DETAILS_VIEWED` for exactly that UUID with server-derived signed OIDC subject. React displays details **only after HTTP 204**. |
+| MC-AUD-002 | Denied administrative action recorded, but not applied | Authenticated Editor POST against proposal/approval/rejection routes must receive HTTP 403 after durable `RULE_ACTION_DENIED` with bounded logical target (`RULE_PROPOSAL_CREATE` etc.) and signed Editor subject. Rule config remains unchanged and no `RULE_PROPOSED`/approved transition is fabricated. |
+| MC-AUD-003 | Audit failure fails closed | Missing payment history, incorrect UUID/RRN, failed audit write or invalid CSRF must not reveal details or mutate policy. BFF responds with explicit safe error and no secrets. |
+| MC-AUD-004 | React system audit shows real persisted events | Real Keycloak Playwright run reads `/bff/audit-events` after a payment detail view and denied proposal, then confirms the event and matching target in React's system audit view. |
+| MC-AUD-005 | Privacy and access controls | Only bounded action types and validated UUID/logical target are written, with actor/roles taken from verified backend identity; no PAN, raw ISO, customer payload, browser-supplied actor, secret or session cookie is persisted. |
+
+**Status:** implementation submitted for acceptance; **not PASS** until exact-head Java, frontend, isolated-browser, real Keycloak and maker-checker CI checks finish successfully. These events use the existing append-only `system_audit_events` schema; no migration or operator environment changes. Access to ATM payment details is a privileged auditable operation; view-only navigation and RRN filtering remain intentionally outside the first activity-audit slice.
+
 ## Evidence register
 
 | Evidence | Status |
