@@ -56,11 +56,6 @@ jobs:
           set -euo pipefail
           python3 scripts/assessor-bootstrap.py
           python3 scripts/ci-playwright-bootstrap.py
-          governed="$(python3 -c 'import secrets; print("SYN" + secrets.token_hex(5).upper()[:9])')"
-          while [[ "$governed" == "$E2E_ATM_APPROVED_RRN" || "$governed" == "$E2E_ATM_BLOCKED_RRN" ]]; do
-            governed="$(python3 -c 'import secrets; print("SYN" + secrets.token_hex(5).upper()[:9])')"
-          done
-          echo "E2E_ATM_GOVERNED_RRN=$governed" >> "$GITHUB_ENV"
           test "$(stat -c %a .env)" = 600
           test "$(stat -c %a .local/atm-secrets.env)" = 600
           docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml config --quiet || {
@@ -68,6 +63,18 @@ jobs:
             # can be valid before that network exists. No retained service touched.
             exit 1
           }
+
+      - name: Generate third unique governed synthetic ATM RRN
+        shell: bash
+        run: |
+          set -euo pipefail
+          governed="$(python3 -c 'import secrets; print("SYN" + secrets.token_hex(5).upper()[:9])')"
+          while [[ "$governed" == "$E2E_ATM_APPROVED_RRN" || "$governed" == "$E2E_ATM_BLOCKED_RRN" ]]; do
+            governed="$(python3 -c 'import secrets; print("SYN" + secrets.token_hex(5).upper()[:9])')"
+          done
+          echo "E2E_ATM_GOVERNED_RRN=$governed" >> "$GITHUB_ENV"
+          test -n "$E2E_ATM_APPROVED_RRN"
+          test -n "$E2E_ATM_BLOCKED_RRN"
 
       - name: Build the payment runtime on the isolated host
         run: mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
