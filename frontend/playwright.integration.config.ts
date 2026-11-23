@@ -4,6 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 // Browser recording is deliberately disabled: OIDC responses can contain secrets.
 export default defineConfig({
   testDir: "./e2e/integration",
+  // The maker-checker suite mutates policy and has a separate isolated workflow.
+  testIgnore: "**/maker-checker.spec.ts",
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
