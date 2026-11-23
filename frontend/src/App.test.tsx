@@ -232,7 +232,7 @@ describe("Fraud Operations dashboard", () => {
       expect(scroll).toHaveBeenCalledWith({behavior: "smooth", block: "nearest"});
     } finally {
       if (oldScroll) Element.prototype.scrollIntoView = oldScroll;
-      else delete (Element.prototype as Element & {scrollIntoView?: unknown}).scrollIntoView;
+      else delete (Element.prototype as unknown as {scrollIntoView?: unknown}).scrollIntoView;
     }
   });
 
