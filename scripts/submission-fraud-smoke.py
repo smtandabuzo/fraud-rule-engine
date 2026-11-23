@@ -104,6 +104,10 @@ def main():
     status, _ = call(base_url, "/api/v1/evaluations/assess", method="POST", body=invalid, key=key)
     require_status(status, 400, "invalid merchant category rejected")
     print("SUCCESS: core Fraud Rule Engine submission smoke passed; all data synthetic; no secret printed")
+    # Opaque identifiers are synthetic and refer to the exact committed core evaluation.
+    # Never output the API credential or internal account/customer identifiers.
+    print(f"ASSESSOR_EVALUATION_ID={evaluation_id}")
+    print(f"ASSESSOR_TRANSACTION_ID={transaction_id}")
 
 
 if __name__ == "__main__":
