@@ -163,6 +163,20 @@ export function createApp({
 
     async function sendFraudApi(req, res, pathname, options) {
         const {status, payload} = await callFraudApi(pathname, options);
+        // The Java service rejects proposer self-approval with HTTP 403.
+        // Record that security denial in a separate append-only transaction:
+        // the rejected business transition itself must not emit RULE_APPROVED.
+        const forbiddenDecision = /^\/api\/v1\/proposals\/[0-9a-f-]{36}\/(approve|reject)$/.exec(pathname);
+        if (status === 403 && forbiddenDecision && options?.actor) {
+            try {
+                await recordUserActivity(req.session.user, "RULE_ACTION_DENIED",
+                    forbiddenDecision[1] === "approve" ? "RULE_PROPOSAL_APPROVE" : "RULE_PROPOSAL_REJECT");
+            } catch {
+                res.status(503).json({error: "AUDIT_UNAVAILABLE",
+                    message: "The rejected administrative action could not be audited."});
+                return;
+            }
+        }
         res.status(status).json(payload ?? {});
     }
 
