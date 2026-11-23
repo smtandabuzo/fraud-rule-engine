@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ApiError,
   approveProposal,
+  recordAtmPaymentDetailAccess,
   getDashboard,
   getAtmPaymentHistory,
   getEvaluation,
@@ -91,6 +92,8 @@ export default function App() {
   const [refreshingResults, setRefreshingResults] = useState(false);
   const [atmHistory, setAtmHistory] = useState<AtmPaymentHistory | null>(null);
   const [atmFeedError, setAtmFeedError] = useState<string | null>(null);
+  const [atmAccessError, setAtmAccessError] = useState<string | null>(null);
+  const [atmAccessPendingId, setAtmAccessPendingId] = useState<string | null>(null);
   const [atmFeedLoading, setAtmFeedLoading] = useState(false);
   const [atmSelectedPayment, setAtmSelectedPayment] = useState<AtmPayment | null>(null);
   const lastAtmSectionScroll = useRef(false);
@@ -182,8 +185,52 @@ export default function App() {
     };
   }, [user?.id, canReadAtmPayments, activeSection]);
 
+  // Always read the durable audit source when an authorized user opens the
+  // System Audit tab. A list captured during initial login may be stale after
+  // another authenticated user has just been denied or approved.
+  useEffect(() => {
+    if (!user || !canReadAudit || activeSection !== "system-audit") return;
+    let current = true;
+    getSystemAuditEvents()
+      .then((events) => { if (current) setSystemAuditEvents(events.content); })
+      .catch(() => {
+        // Keep existing records visible; avoid substituting fabricated events.
+        if (current) setError("System audit could not be refreshed.");
+      });
+    return () => { current = false; };
+  }, [user?.id, canReadAudit, activeSection]);
+
   const atmVisiblePayments = atmHistory?.payments.filter((payment) =>
     payment.rrn.includes(atmRrnFilter.trim().toUpperCase())) ?? [];
+
+  async function handleAtmPaymentDetails(payment: AtmPayment) {
+    setAtmAccessError(null);
+    if (atmSelectedPayment?.paymentId === payment.paymentId) {
+      setAtmSelectedPayment(null);
+      return;
+    }
+    setAtmAccessPendingId(payment.paymentId);
+    setAtmSelectedPayment(null);
+    try {
+      // Never reveal the detail panel when the trusted audit write fails.
+      await recordAtmPaymentDetailAccess(payment.paymentId, payment.rrn);
+      setAtmSelectedPayment(payment);
+      if (canReadAudit) {
+        // Audit persistence succeeded already; a read-only refresh must not
+        // misrepresent the actual access event as an audit-write failure.
+        try {
+          const events = await getSystemAuditEvents();
+          setSystemAuditEvents(events.content);
+        } catch {
+          // Keep the detail visible; an explicit System Audit refresh can retry.
+        }
+      }
+    } catch (cause) {
+      setAtmAccessError(cause instanceof Error ? cause.message : "ATM payment detail access could not be audited.");
+    } finally {
+      setAtmAccessPendingId(null);
+    }
+  }
 
   async function handleSignOut() {
     try {
@@ -671,6 +718,7 @@ export default function App() {
                       atmFeedError ? "Feed disconnected" : atmHistory ? "Live feed connected" : "Open this section to load"}</span>
                   </div>
                   {atmFeedError && <p className="atm-policy-warning" role="alert">ATM history unavailable: {atmFeedError}. Existing payment rows have not been replaced with simulated UI data.</p>}
+                  {atmAccessError && <p className="atm-policy-warning" role="alert">{atmAccessError} No payment details were opened.</p>}
                   <div className="table-wrap">
                     <table>
                       <thead><tr><th>Updated</th><th>RRN / STAN</th><th>Amount (ZAR)</th><th>Authorization</th><th>Issuer code</th><th>Dispense</th><th>Reversal</th><th>Details</th></tr></thead>
@@ -684,9 +732,11 @@ export default function App() {
                             <td><span className={`atm-status ${payment.issuerResponseCode === "00" ? "approved" : "neutral"}`}>{payment.issuerResponseCode ?? "—"}</span></td>
                             <td><span className={`atm-status ${payment.dispenseStatus.toLowerCase()}`}>{payment.dispenseStatus}</span></td>
                             <td><span className={`atm-status ${payment.reversalStatus.toLowerCase()}`}>{payment.reversalStatus}</span></td>
-                            <td><button type="button" className="text-action" onClick={() =>
-                              setAtmSelectedPayment(atmSelectedPayment?.paymentId === payment.paymentId ? null : payment)}>
-                              {atmSelectedPayment?.paymentId === payment.paymentId ? "Hide details" : "View details"}
+                            <td><button type="button" className="text-action"
+                              disabled={atmAccessPendingId !== null}
+                              onClick={() => void handleAtmPaymentDetails(payment)}>
+                              {atmAccessPendingId === payment.paymentId ? "Auditing…" :
+                                atmSelectedPayment?.paymentId === payment.paymentId ? "Hide details" : "View details"}
                             </button></td>
                           </tr>
                         ))}
@@ -861,7 +911,7 @@ export default function App() {
               {canReadAudit && (
                 <section className="panel system-audit-panel" id="system-audit">
                   <div className="panel-heading rules-heading">
-                    <div><h2>System audit log</h2><p>SSO sign-ins/outs and rule/API key changes</p></div>
+                    <div><h2>System audit log</h2><p>SSO activity, ATM payment-detail access, denied rule actions and governed changes</p></div>
                     <span className="audit-readonly">READ ONLY</span>
                   </div>
                   <div className="table-wrap">

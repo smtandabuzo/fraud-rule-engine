@@ -42,7 +42,7 @@ public class SystemAuditEventController {
     @PostMapping("/activity")
     @PreAuthorize("hasAnyRole('RISK_MANAGER', 'ADMIN')")
     public ResponseEntity<Void> recordUserActivity(@Valid @RequestBody UserActivityAuditRequest request) {
-        eventService.recordUserActivity(request.actionType());
+        eventService.recordUserActivity(request.actionType(), request.targetResourceId());
         return ResponseEntity.noContent().build();
     }
 }

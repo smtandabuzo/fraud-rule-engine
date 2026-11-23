@@ -401,6 +401,7 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
     });
 
     it("requires CSRF and approval permission before forwarding a decision", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(null, {status: 204}));
         const missingCsrf = await request("/bff/proposals/proposal-1/approve", {
             role: "SSO_Admin",
             method: "POST",
@@ -413,10 +414,15 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
             method: "POST",
         });
         expect(editor.status).toBe(403);
-        expect(fraudApiFetch).not.toHaveBeenCalled();
+        expect(fraudApiFetch).toHaveBeenCalledTimes(1);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname)
+            .toBe("/api/v1/audit-events/activity");
+        expect(JSON.parse(fraudApiFetch.mock.calls[0][1].body))
+            .toEqual({actionType: "RULE_ACTION_DENIED", targetResourceId: "RULE_PROPOSAL_APPROVE"});
     });
 
-    it("rejects editor proposal creation and listing before any upstream call", async () => {
+    it("audits editor proposal denial but never forwards the business mutation", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(null, {status: 204}));
         const create = await request("/bff/rules/AMOUNT_THRESHOLD/proposals", {
             role: "SSO_Editor", csrf: csrfToken, method: "POST",
             body: {weight: 40, enabled: true, parameters: {threshold: "50000"}},
@@ -425,7 +431,12 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         expect(await create.json()).toMatchObject({error: "FORBIDDEN"});
         const list = await request("/bff/proposals", {role: "SSO_Editor"});
         expect(list.status).toBe(403);
-        expect(fraudApiFetch).not.toHaveBeenCalled();
+        expect(fraudApiFetch).toHaveBeenCalledTimes(1);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname)
+            .toBe("/api/v1/audit-events/activity");
+        expect(JSON.parse(fraudApiFetch.mock.calls[0][1].body))
+            .toEqual({actionType: "RULE_ACTION_DENIED", targetResourceId: "RULE_PROPOSAL_CREATE"});
+        expect(fraudApiFetch.mock.calls[0][1].headers["X-Actor-Roles"]).toBe("SSO_Editor");
     });
 
     it("rejects unauthenticated and CSRF-invalid rule changes without forwarding", async () => {
@@ -445,7 +456,8 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         expect(fraudApiFetch).not.toHaveBeenCalled();
     });
 
-    it("restricts approval and rejection to risk managers/admins", async () => {
+    it("restricts and durably audits approval and rejection denied to all unauthorized roles", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(null, {status: 204}));
         for (const role of ["User", "SSO_Editor", "SSO_Auditor"]) {
             for (const action of ["approve", "reject"]) {
                 const response = await request(`/bff/proposals/proposal-1/${action}`, {
@@ -454,6 +466,50 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
                 expect(response.status).toBe(403);
             }
         }
+        expect(fraudApiFetch).toHaveBeenCalledTimes(6);
+        for (const [url, options] of fraudApiFetch.mock.calls) {
+            expect(new URL(url).pathname).toBe("/api/v1/audit-events/activity");
+            expect(JSON.parse(options.body).actionType).toBe("RULE_ACTION_DENIED");
+        }
+    });
+
+    it("records backend self-approval 403 as a separate signed denied-action audit, not a rule approval", async () => {
+        fraudApiFetch
+            .mockResolvedValueOnce(new Response(JSON.stringify({message: "Proposer cannot self-approve"}), {status: 403}))
+            .mockResolvedValueOnce(new Response(null, {status: 204}));
+        const response = await request("/bff/proposals/11111111-1111-4111-8111-111111111111/approve", {
+            role: "SSO_Admin", subject: "same-maker", csrf: csrfToken, method: "POST", body: {},
+        });
+        expect(response.status).toBe(403);
+        expect(fraudApiFetch).toHaveBeenCalledTimes(2);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname)
+            .toBe("/api/v1/proposals/11111111-1111-4111-8111-111111111111/approve");
+        expect(new URL(fraudApiFetch.mock.calls[1][0]).pathname)
+            .toBe("/api/v1/audit-events/activity");
+        expect(JSON.parse(fraudApiFetch.mock.calls[1][1].body))
+            .toEqual({actionType: "RULE_ACTION_DENIED", targetResourceId: "RULE_PROPOSAL_APPROVE"});
+        expect(fraudApiFetch.mock.calls[1][1].headers["X-Actor-ID"]).toBe("same-maker");
+    });
+
+    it("fails closed when the denied-action audit backend cannot persist an event", async () => {
+        fraudApiFetch.mockResolvedValue(new Response(JSON.stringify({message: "error"}), {status: 503}));
+        const response = await request("/bff/rules/AMOUNT_THRESHOLD/proposals", {
+            role: "SSO_Editor", csrf: csrfToken, method: "POST",
+            body: {weight: 40, enabled: true, parameters: {threshold: "50"}},
+        });
+        expect(response.status).toBe(503);
+        expect(await response.json()).toMatchObject({error: "AUDIT_UNAVAILABLE"});
+        expect(fraudApiFetch).toHaveBeenCalledTimes(1);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname)
+            .toBe("/api/v1/audit-events/activity");
+    });
+
+    it("refuses unaudited or spoofed payment detail views if the private read model is absent", async () => {
+        const response = await request(
+            "/bff/atm/payments/11111111-1111-4111-8111-111111111111/access", {
+                role: "SSO_Admin", csrf: csrfToken, method: "POST", body: {rrn: "E2E000000001"},
+            });
+        expect(response.status).toBe(503);
         expect(fraudApiFetch).not.toHaveBeenCalled();
     });
 

@@ -104,6 +104,23 @@ export async function signOut(): Promise<void> {
   form.submit();
 }
 
+/** Explicit, audited access gate before displaying an ATM payment's detail panel.
+ * The trusted BFF validates the payment UUID/RRN against its private read-model
+ * source and persists a signed, server-derived OIDC audit event.
+ */
+export async function recordAtmPaymentDetailAccess(paymentId: string, rrn: string): Promise<void> {
+  const token = await getCsrfToken();
+  const response = await fetch(`/bff/atm/payments/${encodeURIComponent(paymentId)}/access`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+    body: JSON.stringify({ rrn }),
+  });
+  if (!response.ok) {
+    throw new ApiError("Payment details could not be verified and audited.", response.status);
+  }
+}
+
 /** Live, read-only synthetic ATM lifecycle history; no browser-to-DB access. */
 export async function getAtmPaymentHistory(rrn?: string): Promise<AtmPaymentHistory> {
   const query = rrn ? `?rrn=${encodeURIComponent(rrn)}` : "";

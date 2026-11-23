@@ -76,6 +76,19 @@ test("MC-PRE: distinct signed Keycloak identities, negative paths, reject and st
     // Editor cannot propose even when carrying an otherwise valid CSRF token.
     const editorResponse = await post(editor.page, proposalPath, change("50", original));
     expect(editorResponse.status()).toBe(403);
+    const editorSession = await (await editor.page.request.get("/bff/session")).json();
+    const editorDeniedAudit = await checker.page.request.get("/bff/audit-events?page=0&size=100");
+    expect(editorDeniedAudit.status()).toBe(200);
+    expect((await editorDeniedAudit.json()).content).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        actionType: "RULE_ACTION_DENIED",
+        targetResourceId: "RULE_PROPOSAL_CREATE",
+        actorId: editorSession.id,
+      }),
+    ]));
+    await checker.page.goto("/#system-audit");
+    await expect(checker.page.locator("#system-audit")).toContainText("RULE_ACTION_DENIED");
+    await expect(checker.page.locator("#system-audit")).toContainText("RULE_PROPOSAL_CREATE");
 
     // Invalid parameters are rejected before any pending proposal is persisted.
     const invalid = await post(maker.page, proposalPath, {
@@ -103,6 +116,15 @@ test("MC-PRE: distinct signed Keycloak identities, negative paths, reject and st
     const selfApprove = await post(maker.page, `/bff/proposals/${primaryData.proposalId}/approve`);
     expect(selfApprove.status()).toBe(403);
     expect((await config(maker.page)).parameters.threshold).toBe("50000");
+    const selfDeniedEvents = await checker.page.request.get("/bff/audit-events?page=0&size=100");
+    expect(selfDeniedEvents.status()).toBe(200);
+    expect((await selfDeniedEvents.json()).content).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        actionType: "RULE_ACTION_DENIED",
+        targetResourceId: "RULE_PROPOSAL_APPROVE",
+        actorId: makerSession.id,
+      }),
+    ]));
 
     // Rejection must not activate the proposed threshold.
     const reject = await post(checker.page, `/bff/proposals/${rejectedData.proposalId}/reject`,
@@ -160,6 +182,22 @@ test("MC-POST: fresh ISO payment is blocked by approved amount threshold and is 
 
     const details = maker.page.getByRole("region", { name: "Selected ATM payment details" });
     await expect(details).toContainText("Authorization: DECLINED");
+    const shownPaymentId = (await details.textContent())?.match(/Payment ID: ([0-9a-f-]{36})/)?.[1];
+    expect(shownPaymentId).toMatch(/^[0-9a-f-]{36}$/);
+    const auditApi = await maker.page.request.get("/bff/audit-events?page=0&size=100");
+    expect(auditApi.status()).toBe(200);
+    const accessed = (await auditApi.json()).content.find(
+      (item: { actionType: string; targetResourceId: string; actorId: string }) =>
+        item.actionType === "ATM_PAYMENT_DETAILS_VIEWED" && item.targetResourceId === shownPaymentId,
+    );
+    expect(accessed).toBeDefined();
+    const makerSession = await (await maker.page.request.get("/bff/session")).json();
+    expect(accessed.actorId).toBe(makerSession.id);
+    // React's own system audit view must render the durable event, not a
+    // synthetic UI-only activity entry.
+    await maker.page.goto("/#system-audit");
+    await expect(maker.page.locator("#system-audit")).toContainText("ATM_PAYMENT_DETAILS_VIEWED");
+    await expect(maker.page.locator("#system-audit")).toContainText(shownPaymentId!);
     await expect(details).toContainText("Issuer response: Not persisted");
     await expect(details).toContainText("Evidence: PERSISTED");
     await expect(details).toContainText("Policy: ATM-V1");

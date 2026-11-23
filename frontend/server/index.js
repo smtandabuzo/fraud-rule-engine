@@ -96,6 +96,23 @@ export function createApp({
         };
     }
 
+    // Denied administrative actions are security events, not RULE_PROPOSED or
+    // RULE_APPROVED business transitions. Fail closed if durable audit fails.
+    function requireAuditedRulePermission(permission, target) {
+        return async (req, res, next) => {
+            if (hasPermission(req.session.user, permission)) return next();
+            try {
+                await recordUserActivity(req.session.user, "RULE_ACTION_DENIED", target);
+            } catch {
+                res.status(503).json({error: "AUDIT_UNAVAILABLE",
+                    message: "The security denial could not be recorded."});
+                return;
+            }
+            res.status(403).json({error: "FORBIDDEN",
+                message: "Your SSO role does not permit this action."});
+        };
+    }
+
     function validCsrfToken(req) {
         const expected = req.session.csrfToken;
         const supplied = req.get("X-CSRF-Token") ?? req.body?.csrf_token;
@@ -146,13 +163,27 @@ export function createApp({
 
     async function sendFraudApi(req, res, pathname, options) {
         const {status, payload} = await callFraudApi(pathname, options);
+        // The Java service rejects proposer self-approval with HTTP 403.
+        // Record that security denial in a separate append-only transaction:
+        // the rejected business transition itself must not emit RULE_APPROVED.
+        const forbiddenDecision = /^\/api\/v1\/proposals\/[0-9a-f-]{36}\/(approve|reject)$/.exec(pathname);
+        if (status === 403 && forbiddenDecision && options?.actor) {
+            try {
+                await recordUserActivity(req.session.user, "RULE_ACTION_DENIED",
+                    forbiddenDecision[1] === "approve" ? "RULE_PROPOSAL_APPROVE" : "RULE_PROPOSAL_REJECT");
+            } catch {
+                res.status(503).json({error: "AUDIT_UNAVAILABLE",
+                    message: "The rejected administrative action could not be audited."});
+                return;
+            }
+        }
         res.status(status).json(payload ?? {});
     }
 
-    async function recordUserActivity(user, actionType) {
+    async function recordUserActivity(user, actionType, targetResourceId) {
         const {status} = await callFraudApi("/api/v1/audit-events/activity", {
             method: "POST",
-            body: {actionType},
+            body: targetResourceId === undefined ? {actionType} : {actionType, targetResourceId},
             actor: {id: user.sub, roles: user.roles},
         });
         if (status < 200 || status >= 300) {
@@ -319,6 +350,47 @@ export function createApp({
 
     // Separate payment-lifecycle read-model boundary: BFF session and role
     // required; never return payment DB credentials or internal service token.
+    // Opening detail is a deliberate access event, not merely reading a feed
+    // row. Verify payment identity against the private authoritative read API;
+    // the browser cannot invent a UUID and cause a false audit trail.
+    app.post("/bff/atm/payments/:paymentId/access", requirePermission("payment:read"), async (req, res) => {
+        const paymentId = req.params.paymentId;
+        const rrn = req.body?.rrn;
+        if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(paymentId)
+            || typeof rrn !== "string" || !/^[A-Z0-9]{12}$/.test(rrn)) {
+            res.status(400).json({error: "INVALID_PAYMENT_REFERENCE"});
+            return;
+        }
+        if (!settings.paymentHistoryUrl || !settings.paymentHistoryToken) {
+            res.status(503).json({error: "ATM_HISTORY_NOT_CONFIGURED"});
+            return;
+        }
+        try {
+            const target = new URL("/internal/atm/payments", settings.paymentHistoryUrl);
+            target.searchParams.set("rrn", rrn);
+            target.searchParams.set("limit", "50");
+            const upstream = await fetchImpl(target, {
+                headers: {Accept: "application/json",
+                    Authorization: `Bearer ${settings.paymentHistoryToken}`},
+                signal: AbortSignal.timeout(5_000),
+            });
+            if (!upstream.ok) throw new Error("Payment read unavailable");
+            const result = await upstream.json();
+            if (result?.source !== "payment_lifecycle" || !Array.isArray(result.payments)
+                || !result.payments.some((payment) => payment.paymentId === paymentId
+                    && payment.rrn === rrn)) {
+                res.status(404).json({error: "PAYMENT_NOT_FOUND"});
+                return;
+            }
+            await recordUserActivity(req.session.user, "ATM_PAYMENT_DETAILS_VIEWED", paymentId);
+            res.set("Cache-Control", "no-store");
+            res.status(204).end();
+        } catch {
+            res.status(503).json({error: "ATM_ACCESS_AUDIT_UNAVAILABLE",
+                message: "Payment details access could not be verified and audited."});
+        }
+    });
+
     app.get("/bff/atm/payments", requirePermission("payment:read"), async (req, res) => {
         if (!settings.paymentHistoryUrl || !settings.paymentHistoryToken) {
             res.status(503).json({error: "ATM_HISTORY_NOT_CONFIGURED",
@@ -432,7 +504,7 @@ export function createApp({
         await sendFraudApi(req, res, "/api/v1/proposals", {query});
     });
 
-    app.post("/bff/rules/:ruleName/proposals", requirePermission("rule:propose"), async (req, res) => {
+    app.post("/bff/rules/:ruleName/proposals", requireAuditedRulePermission("rule:propose", "RULE_PROPOSAL_CREATE"), async (req, res) => {
         await sendFraudApi(req, res, `/api/v1/rules/${encodeURIComponent(req.params.ruleName)}/proposals`, {
             method: "POST",
             body: req.body,
@@ -440,7 +512,7 @@ export function createApp({
         });
     });
 
-    app.post("/bff/proposals/:proposalId/approve", requirePermission("rule:approve"), async (req, res) => {
+    app.post("/bff/proposals/:proposalId/approve", requireAuditedRulePermission("rule:approve", "RULE_PROPOSAL_APPROVE"), async (req, res) => {
         await sendFraudApi(req, res, `/api/v1/proposals/${encodeURIComponent(req.params.proposalId)}/approve`, {
             method: "POST",
             body: {},
@@ -448,7 +520,7 @@ export function createApp({
         });
     });
 
-    app.post("/bff/proposals/:proposalId/reject", requirePermission("rule:approve"), async (req, res) => {
+    app.post("/bff/proposals/:proposalId/reject", requireAuditedRulePermission("rule:approve", "RULE_PROPOSAL_REJECT"), async (req, res) => {
         await sendFraudApi(req, res, `/api/v1/proposals/${encodeURIComponent(req.params.proposalId)}/reject`, {
             method: "POST",
             body: req.body ?? {},
