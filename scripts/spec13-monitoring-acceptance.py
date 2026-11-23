@@ -6,6 +6,7 @@ Only bounded metric names, outcomes and dashboard metadata are printed.
 """
 import base64
 import json
+import math
 import os
 import sys
 import time
@@ -101,10 +102,22 @@ def verify_grafana():
         rows = prom_query('atm_fraud_preflight_total{job="fraud-service",verdict="' + verdict + '"}',
                           through_grafana=True)
         assert rows and float(rows[0]["value"][1]) > 0, f"MON-005 Grafana Prometheus proxy empty: {verdict}"
-    quantile = ('histogram_quantile(0.95, sum(rate('
-                'atm_fraud_preflight_duration_seconds_bucket{job="fraud-service"}[5m])) by (le))')
-    prom_query(quantile, through_grafana=True)  # Query is valid, though rate can be empty until enough scrapes.
-    print("PASS MON-005 Grafana dashboard provisioned and datasource proxy returns live series", flush=True)
+    # Use expressions from the provisioned dashboard, not a second hardcoded
+    # interpretation. Rate/quantile panels require at least two scrape samples.
+    rate_expression = panels["ATM Fraud Preflight — Verdict Rate (not ISO outcome)"]["targets"][0]["expr"]
+    latency_expression = next(
+        target["expr"] for target in panels["ATM Fraud Preflight — Latency p50/p95/p99 (ms)"]["targets"]
+        if target["legendFormat"] == "p95"
+    )
+    def populated_positive(expression):
+        rows = prom_query(expression, through_grafana=True)
+        return any(math.isfinite(float(row["value"][1])) and float(row["value"][1]) > 0
+                   for row in rows)
+    await_condition("MON-005 Grafana preflight verdict-rate panel produces nonzero live series",
+                    lambda: populated_positive(rate_expression))
+    await_condition("MON-005 Grafana preflight p95 latency panel produces finite positive live series",
+                    lambda: populated_positive(latency_expression))
+    print("PASS MON-005 Grafana dashboard provisioned and both panel expressions return live data", flush=True)
 
 
 if __name__ == "__main__":
