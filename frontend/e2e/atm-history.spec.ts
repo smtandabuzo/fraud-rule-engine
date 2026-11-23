@@ -67,6 +67,11 @@ async function mockReadOnlyBff(page: Page, options: {
     const respond = (body: unknown, status = 200) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (endpoint === "/bff/session") return respond(session);
+    if (endpoint === "/bff/csrf") return respond({token: "isolated-browser-contract-csrf"});
+    if (/^\/bff\/atm\/payments\/[a-f0-9-]{36}\/access$/.test(endpoint)) {
+      if (route.request().method() !== "POST") return respond({message: "Method not allowed"}, 405);
+      return route.fulfill({status: 204, body: ""});
+    }
     if (endpoint === "/bff/dashboard") return respond(dashboard);
     if (endpoint === "/bff/atm/payments") {
       if (session.roles.includes("SSO_Editor")) return respond({ message: "Forbidden" }, 403);
