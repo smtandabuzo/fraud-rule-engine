@@ -122,6 +122,8 @@ class SystemAuditEventServiceTest {
         assertThatThrownBy(() -> service.recordUserActivity(
                 "ATM_PAYMENT_DETAILS_VIEWED", "PAN:1234")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.recordUserActivity(
+                "RULE_ACTION_DENIED", null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recordUserActivity(
                 "RULE_ACTION_DENIED", "/api/v1/rules?secret=abc"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.recordUserActivity(
