@@ -713,7 +713,7 @@ export default function App() {
                         <p>Correlation ID: {atmSelectedPayment.fraudEvaluation.correlationId}</p>
                         <p>Evaluated: {atmSelectedPayment.fraudEvaluation.evaluatedAt
                           ? new Date(atmSelectedPayment.fraudEvaluation.evaluatedAt).toLocaleString("en-ZA") : "Unavailable"}</p>
-                        <p>Policy: {atmSelectedPayment.fraudEvaluation.policyVersion} · Fraud decision: <span className={`atm-status ${atmSelectedPayment.fraudEvaluation.finalDecision.toLowerCase()}`}>{atmSelectedPayment.fraudEvaluation.finalDecision}</span></p>
+                        <p>Policy: {atmSelectedPayment.fraudEvaluation.policyVersion} · Fraud decision: <span className={`atm-status ${(atmSelectedPayment.fraudEvaluation.finalDecision ?? "UNAVAILABLE").toLowerCase()}`}>{atmSelectedPayment.fraudEvaluation.finalDecision}</span></p>
                         <table aria-label="Actual ATM rule outcomes"><thead><tr><th>Evaluated rule</th><th>Outcome</th><th>What this result means</th></tr></thead>
                           <tbody>{atmSelectedPayment.fraudEvaluation.ruleResults?.map((rule) =>
                             <tr key={rule.ruleName}><td>{rule.ruleName}</td><td><span className={`atm-status ${rule.triggered ? "triggered" : "not-triggered"}`}>{rule.triggered ? "TRIGGERED" : "NOT TRIGGERED"}</span></td><td>{atmOutcomeExplanation(rule.ruleName, rule.triggered)}</td></tr>)}
