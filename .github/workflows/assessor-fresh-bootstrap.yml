@@ -56,9 +56,7 @@ jobs:
           set +a
           ready=0
           for attempt in $(seq 1 30); do
-            status=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' \\
-              -H "X-API-Key: ${API_KEY_RISK_MANAGEMENT}" \\
-              'http://127.0.0.1:8080/api/v1/evaluations?page=0&size=1' || true)
+            status=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H "X-API-Key: ${API_KEY_RISK_MANAGEMENT}" 'http://127.0.0.1:8080/api/v1/evaluations?page=0&size=1' || true)
             if [ "$status" = 200 ]; then
               echo "Authenticated core read route ready on attempt $attempt"
               ready=1
