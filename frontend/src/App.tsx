@@ -201,8 +201,14 @@ export default function App() {
       await recordAtmPaymentDetailAccess(payment.paymentId, payment.rrn);
       setAtmSelectedPayment(payment);
       if (canReadAudit) {
-        const events = await getSystemAuditEvents();
-        setSystemAuditEvents(events.content);
+        // Audit persistence succeeded already; a read-only refresh must not
+        // misrepresent the actual access event as an audit-write failure.
+        try {
+          const events = await getSystemAuditEvents();
+          setSystemAuditEvents(events.content);
+        } catch {
+          // Keep the detail visible; an explicit System Audit refresh can retry.
+        }
       }
     } catch (cause) {
       setAtmAccessError(cause instanceof Error ? cause.message : "ATM payment detail access could not be audited.");
