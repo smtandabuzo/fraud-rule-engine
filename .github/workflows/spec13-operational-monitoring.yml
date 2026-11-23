@@ -72,8 +72,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash scripts/local-atm.sh verify
-          bash scripts/local-atm.sh verify-blocked
+          # Compose container health can precede gateway route readiness; fail
+          # boundedly if authenticated SYSTEM preflight never becomes usable.
+          ready=false
+          for attempt in $(seq 1 20); do
+            if bash scripts/local-atm.sh verify >/dev/null 2>&1 &&
+               bash scripts/local-atm.sh verify-blocked >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          test "$ready" = true
+          echo "PASS authenticated ATM SYSTEM preflight reached through gateway"
           python3 scripts/spec13-monitoring-acceptance.py baseline
           echo "MON_BASELINE_APPROVED=$(python3 scripts/spec13-monitoring-acceptance.py value APPROVED)" >> "$GITHUB_ENV"
           echo "MON_BASELINE_BLOCKED=$(python3 scripts/spec13-monitoring-acceptance.py value BLOCKED)" >> "$GITHUB_ENV"
