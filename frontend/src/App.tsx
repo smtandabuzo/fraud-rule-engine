@@ -93,6 +93,7 @@ export default function App() {
   const [atmFeedError, setAtmFeedError] = useState<string | null>(null);
   const [atmFeedLoading, setAtmFeedLoading] = useState(false);
   const [atmSelectedPayment, setAtmSelectedPayment] = useState<AtmPayment | null>(null);
+  const lastAtmSectionScroll = useRef(false);
   const [atmRrnFilter, setAtmRrnFilter] = useState("");
   const [activeSection, setActiveSection] = useState(() => window.location.hash.slice(1) || "overview");
   const evaluationRequestId = useRef(0);
@@ -123,6 +124,27 @@ export default function App() {
     window.addEventListener("hashchange", updateActiveSection);
     return () => window.removeEventListener("hashchange", updateActiveSection);
   }, []);
+
+  // Hash navigation can run before the dashboard is loaded, so scroll once the
+  // actual payment-history section exists (including a directly opened URL).
+  useEffect(() => {
+    if (activeSection !== "atm-transactions") {
+      lastAtmSectionScroll.current = false;
+      return;
+    }
+    if (!dashboard || !canReadAtmPayments || lastAtmSectionScroll.current) return;
+    const panel = document.getElementById("atm-transactions");
+    if (!panel) return;
+    lastAtmSectionScroll.current = true;
+    panel.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [activeSection, dashboard, canReadAtmPayments]);
+
+  // Bring the selected payment and its independent fraud evidence into view;
+  // polling replaces payment objects, but the selected payment ID stays stable.
+  useEffect(() => {
+    if (!atmSelectedPayment) return;
+    document.getElementById("atm-payment-detail")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+  }, [atmSelectedPayment?.paymentId]);
 
   // Poll only while the user is actively viewing ATM transactions.
   useEffect(() => {
@@ -449,7 +471,9 @@ export default function App() {
           <a className={`nav-item ${activeSection === "proposals" ? "active active-proposals" : ""}`} href="#proposals" aria-current={activeSection === "proposals" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">⇄</span> Rule approvals</a>
           {canReadAudit && <a className={`nav-item ${activeSection === "system-audit" ? "active active-system-audit" : ""}`} href="#system-audit" aria-current={activeSection === "system-audit" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">▣</span> System audit</a>}
           <a className={`nav-item ${activeSection === "evaluations" ? "active active-evaluations" : ""}`} href="#evaluations" aria-current={activeSection === "evaluations" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">▤</span> Evaluations</a>
-          {canReadAtmPayments && <a className={`nav-item ${activeSection === "atm-transactions" ? "active active-evaluations" : ""}`} href="#atm-transactions" aria-current={activeSection === "atm-transactions" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">▣</span> ATM transactions (live)</a>}
+          {canReadAtmPayments && <a className={`nav-item ${activeSection === "atm-transactions" ? "active active-evaluations" : ""}`} href="#atm-transactions" onClick={() => {
+            document.getElementById("atm-transactions")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+          }} aria-current={activeSection === "atm-transactions" ? "location" : undefined}><span className="nav-icon" aria-hidden="true">▣</span> ATM transactions (live)</a>}
         </nav>
         <div className="sidebar-bottom">
           <div className="environment-tag"><span className="status-dot" /> LOCAL ENVIRONMENT</div>
@@ -643,7 +667,7 @@ export default function App() {
                     <label htmlFor="atm-rrn-filter">Filter by RRN</label>
                     <input id="atm-rrn-filter" value={atmRrnFilter} maxLength={12}
                       placeholder="SYN000000001" onChange={(event) => setAtmRrnFilter(event.target.value)} />
-                    <span aria-live="polite">{atmFeedLoading ? "Checking for new transactions…" :
+                    <span className={`atm-feed-status ${atmFeedError ? "disconnected" : atmHistory ? "connected" : "loading"}`} role="status">{atmFeedLoading ? "Checking for new transactions…" :
                       atmFeedError ? "Feed disconnected" : atmHistory ? "Live feed connected" : "Open this section to load"}</span>
                   </div>
                   {atmFeedError && <p className="atm-policy-warning" role="alert">ATM history unavailable: {atmFeedError}. Existing payment rows have not been replaced with simulated UI data.</p>}
@@ -652,14 +676,14 @@ export default function App() {
                       <thead><tr><th>Updated</th><th>RRN / STAN</th><th>Amount (ZAR)</th><th>Authorization</th><th>Issuer code</th><th>Dispense</th><th>Reversal</th><th>Details</th></tr></thead>
                       <tbody>
                         {atmVisiblePayments.map((payment) => (
-                          <tr key={payment.paymentId}>
+                          <tr key={payment.paymentId} className={atmSelectedPayment?.paymentId === payment.paymentId ? "atm-row-selected" : undefined}>
                             <td>{new Date(payment.updatedAt).toLocaleString("en-ZA")}</td>
                             <td><span className="rule-name">{payment.rrn}</span><br />STAN {payment.stan}</td>
                             <td>{(payment.amountMinor / 100).toLocaleString("en-ZA", {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
-                            <td><span className={`decision-badge ${payment.authorizationStatus.toLowerCase()}`}>{payment.authorizationStatus}</span></td>
-                            <td>{payment.issuerResponseCode ?? "—"}</td>
-                            <td>{payment.dispenseStatus}</td>
-                            <td>{payment.reversalStatus}</td>
+                            <td><span className={`decision-badge atm-status ${payment.authorizationStatus.toLowerCase()}`}>{payment.authorizationStatus}</span></td>
+                            <td><span className={`atm-status ${payment.issuerResponseCode === "00" ? "approved" : "neutral"}`}>{payment.issuerResponseCode ?? "—"}</span></td>
+                            <td><span className={`atm-status ${payment.dispenseStatus.toLowerCase()}`}>{payment.dispenseStatus}</span></td>
+                            <td><span className={`atm-status ${payment.reversalStatus.toLowerCase()}`}>{payment.reversalStatus}</span></td>
                             <td><button type="button" className="text-action" onClick={() =>
                               setAtmSelectedPayment(atmSelectedPayment?.paymentId === payment.paymentId ? null : payment)}>
                               {atmSelectedPayment?.paymentId === payment.paymentId ? "Hide details" : "View details"}
@@ -673,26 +697,26 @@ export default function App() {
                       </tbody>
                     </table>
                   </div>
-                  {atmSelectedPayment && <div className="evaluation-details atm-payment-detail">
+                  {atmSelectedPayment && <div className="evaluation-details atm-payment-detail" id="atm-payment-detail" role="region" aria-label="Selected ATM payment details">
                     <section aria-label="Payment lifecycle">
                       <h3>Payment lifecycle</h3>
                       <p>Payment ID: {atmSelectedPayment.paymentId}</p>
                       <p>Terminal: {atmSelectedPayment.terminalId} · RRN: {atmSelectedPayment.rrn} · STAN: {atmSelectedPayment.stan}</p>
-                      <p>Authorization: {atmSelectedPayment.authorizationStatus} · Issuer response: {atmSelectedPayment.issuerResponseCode ?? "Not persisted"}</p>
-                      <p>Dispense: {atmSelectedPayment.dispenseStatus} · Reversal: {atmSelectedPayment.reversalStatus}</p>
+                      <p>Authorization: <span className={`atm-status ${atmSelectedPayment.authorizationStatus.toLowerCase()}`}>{atmSelectedPayment.authorizationStatus}</span> · Issuer response: <span className={`atm-status ${atmSelectedPayment.issuerResponseCode === "00" ? "approved" : "neutral"}`}>{atmSelectedPayment.issuerResponseCode ?? "Not persisted"}</span></p>
+                      <p>Dispense: <span className={`atm-status ${atmSelectedPayment.dispenseStatus.toLowerCase()}`}>{atmSelectedPayment.dispenseStatus}</span> · Reversal: <span className={`atm-status ${atmSelectedPayment.reversalStatus.toLowerCase()}`}>{atmSelectedPayment.reversalStatus}</span></p>
                       <p>Created: {new Date(atmSelectedPayment.createdAt).toLocaleString("en-ZA")} · Updated: {new Date(atmSelectedPayment.updatedAt).toLocaleString("en-ZA")}</p>
                     </section>
                     <section aria-label="Fraud evaluation">
                       <h3>Fraud evaluation (independent of issuer authorization)</h3>
                       {atmSelectedPayment.fraudEvaluation?.availability === "PERSISTED" ? <>
-                        <p>Evidence: PERSISTED · Source: {atmSelectedPayment.fraudEvaluation.source}</p>
+                        <p>Evidence: <span className="atm-status approved">PERSISTED</span> · Source: {atmSelectedPayment.fraudEvaluation.source}</p>
                         <p>Correlation ID: {atmSelectedPayment.fraudEvaluation.correlationId}</p>
                         <p>Evaluated: {atmSelectedPayment.fraudEvaluation.evaluatedAt
                           ? new Date(atmSelectedPayment.fraudEvaluation.evaluatedAt).toLocaleString("en-ZA") : "Unavailable"}</p>
-                        <p>Policy: {atmSelectedPayment.fraudEvaluation.policyVersion} · Fraud decision: {atmSelectedPayment.fraudEvaluation.finalDecision}</p>
+                        <p>Policy: {atmSelectedPayment.fraudEvaluation.policyVersion} · Fraud decision: <span className={`atm-status ${atmSelectedPayment.fraudEvaluation.finalDecision.toLowerCase()}`}>{atmSelectedPayment.fraudEvaluation.finalDecision}</span></p>
                         <table aria-label="Actual ATM rule outcomes"><thead><tr><th>Evaluated rule</th><th>Outcome</th><th>What this result means</th></tr></thead>
                           <tbody>{atmSelectedPayment.fraudEvaluation.ruleResults?.map((rule) =>
-                            <tr key={rule.ruleName}><td>{rule.ruleName}</td><td>{rule.triggered ? "TRIGGERED" : "NOT TRIGGERED"}</td><td>{atmOutcomeExplanation(rule.ruleName, rule.triggered)}</td></tr>)}
+                            <tr key={rule.ruleName}><td>{rule.ruleName}</td><td><span className={`atm-status ${rule.triggered ? "triggered" : "not-triggered"}`}>{rule.triggered ? "TRIGGERED" : "NOT TRIGGERED"}</span></td><td>{atmOutcomeExplanation(rule.ruleName, rule.triggered)}</td></tr>)}
                           </tbody></table>
                         {atmSelectedPayment.fraudEvaluation.ruleResults?.length === 0 &&
                           <p>No individual rule evaluations recorded; do not interpret this as no rules triggered.</p>}
@@ -700,7 +724,7 @@ export default function App() {
                           atmSelectedPayment.fraudEvaluation.ruleResults?.length === 3 &&
                           atmSelectedPayment.fraudEvaluation.ruleResults.every((rule) => !rule.triggered) &&
                           <p>Evaluated — No rules triggered.</p>}
-                      </> : <p role="status">Evaluation unavailable — no persisted ATM assessment evidence for this payment.</p>}
+                      </> : <p role="status"><span className="atm-status unavailable">UNAVAILABLE</span> — no persisted ATM assessment evidence for this payment.</p>}
                     </section>
                   </div>}
                   <div className="audit-disclaimer">The payment DB stores authorization and lifecycle outcomes. A null issuer code does not mean ISO 05 or 91. Fraud evaluation evidence is stored separately and is shown only when actually persisted against this payment. This feed is not a cash-dispense or settlement record.</div>
