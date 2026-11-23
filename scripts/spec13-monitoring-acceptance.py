@@ -16,7 +16,7 @@ import urllib.request
 PROM = "http://127.0.0.1:9090"
 GRAFANA = "http://127.0.0.1:3000"
 VERDICTS = ("APPROVED", "BLOCKED")
-ALLOWED_METRIC_LABELS = {"__name__", "job", "instance", "application", "verdict"}
+ALLOWED_METRIC_LABELS = {"__name__", "job", "instance", "application", "verdict", "le"}
 
 
 def read_json(url, *, grafana=False):
