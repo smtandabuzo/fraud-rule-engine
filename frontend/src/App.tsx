@@ -85,6 +85,10 @@ export default function App() {
   const [evaluationLoading, setEvaluationLoading] = useState(false);
   const [selectedEvaluation, setSelectedEvaluation] = useState<EvaluationDetail | null>(null);
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+  const [lookupEvaluationId, setLookupEvaluationId] = useState("");
+  const [lookupResult, setLookupResult] = useState<EvaluationDetail | null>(null);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [refreshingResults, setRefreshingResults] = useState(false);
   const [atmHistory, setAtmHistory] = useState<AtmPaymentHistory | null>(null);
   const [atmFeedError, setAtmFeedError] = useState<string | null>(null);
   const [atmFeedLoading, setAtmFeedLoading] = useState(false);
@@ -260,6 +264,50 @@ export default function App() {
       }
     } finally {
       if (requestId === evaluationRequestId.current) setEvaluationLoading(false);
+    }
+  }
+
+  // The core categorized-fraud audit and ATM payment lifecycle are deliberately distinct.
+  // Refresh only reads the existing authenticated core evaluation endpoints.
+  async function refreshEvaluationResults() {
+    const requestId = ++evaluationRequestId.current;
+    detailRequestId.current += 1;
+    setRefreshingResults(true);
+    setError(null);
+    try {
+      const [metrics, page] = await Promise.all([getDashboard(), getEvaluations(0)]);
+      if (requestId !== evaluationRequestId.current) return;
+      setDashboard(metrics);
+      setEvaluationFilter("all");
+      setEvaluationPage(page);
+      setSelectedEvaluation(null);
+      setDetailLoadingId(null);
+    } catch (cause) {
+      if (requestId === evaluationRequestId.current)
+        setError(cause instanceof Error ? cause.message : "Could not refresh core fraud evaluations.");
+    } finally {
+      if (requestId === evaluationRequestId.current) setRefreshingResults(false);
+    }
+  }
+
+  async function findEvaluationById(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const evaluationId = lookupEvaluationId.trim();
+    if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(evaluationId)) {
+      setLookupResult(null);
+      setError("Enter a valid core fraud evaluation UUID from the smoke script.");
+      return;
+    }
+    setLookupResult(null);
+    setLookupLoading(true);
+    setError(null);
+    try {
+      const result = await getEvaluation(evaluationId);
+      setLookupResult(result);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Evaluation could not be found.");
+    } finally {
+      setLookupLoading(false);
     }
   }
 
@@ -492,6 +540,9 @@ export default function App() {
                       BLOCKED: "Blocked transactions",
                     }[evaluationFilter]}</p>
                   </div>
+                  <button className="text-action" type="button" onClick={() => void refreshEvaluationResults()} disabled={refreshingResults}>
+                    {refreshingResults ? "Refreshing…" : "Refresh core results"}
+                  </button>
                   {evaluationFilter === "recent"
                     ? <button className="text-action" type="button" onClick={() => void loadEvaluations("all", 0)}>View all transactions</button>
                     : <button className="text-action" type="button" onClick={() => {
@@ -505,6 +556,28 @@ export default function App() {
                     }}>Show recent</button>}
                   <span className="audit-readonly">READ ONLY</span>
                 </div>
+                <p className="audit-disclaimer">Core categorized fraud evaluations (MCC/weighted scoring) are separate from the <a href="#atm-transactions">synthetic ATM payment history</a>. ATM ISO transactions are not stored in this evaluation list.</p>
+                <form className="evaluation-lookup" onSubmit={(event) => void findEvaluationById(event)}>
+                  <label htmlFor="evaluation-lookup-id">Find a core synthetic evaluation by ID</label>
+                  <input id="evaluation-lookup-id" value={lookupEvaluationId}
+                    onChange={(event) => { setLookupEvaluationId(event.target.value); setLookupResult(null); }}
+                    placeholder="ASSESSOR_EVALUATION_ID from core smoke" />
+                  <button className="button button-primary" type="submit"
+                    disabled={lookupLoading || !lookupEvaluationId.trim()}>{lookupLoading ? "Finding…" : "Find evaluation"}</button>
+                </form>
+                {lookupResult && <div className="evaluation-lookup-result" role="region" aria-label="Found core fraud evaluation">
+                  <strong>Persisted core fraud evaluation found</strong>
+                  <p>Transaction: {lookupResult.transactionId}</p>
+                  <p>Evaluation ID: {lookupResult.evaluationId}</p>
+                  <p>Customer: {lookupResult.customerId}</p>
+                  <p>Decision: {lookupResult.decision} · Risk score: {lookupResult.riskScore}</p>
+                  <strong>Rule breakdown</strong>
+                  {lookupResult.ruleResults.length > 0
+                    ? <ul>{lookupResult.ruleResults.map((rule) =>
+                        <li key={rule.ruleName}>{rule.ruleName}: {rule.triggered ? "Triggered" : "Not triggered"} ({rule.score} points){rule.reason ? ` — ${rule.reason}` : ""}</li>
+                      )}</ul>
+                    : <p>No rule results were recorded for this evaluation.</p>}
+                </div>}
                 <div className="table-wrap">
                   <table>
                     <thead><tr><th>Time</th><th>Transaction</th><th>Customer</th><th>Decision</th><th>Risk score</th><th>Details</th></tr></thead>
