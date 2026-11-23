@@ -129,15 +129,16 @@ jobs:
           set +a
           docker compose -f docker-compose.payment-demo.yml exec -T -e PGPASSWORD="$SYNTHETIC_PAYMENT_DB_PASSWORD" payment-demo-db \
             psql -h 127.0.0.1 -U payment_demo -d payment_demo -X -v ON_ERROR_STOP=1 \
-            -v approved="$E2E_ATM_APPROVED_RRN" -v blocked="$E2E_ATM_BLOCKED_RRN" -tAc \
-            "SELECT CASE WHEN
-              COUNT(*) = 2 AND
-              COUNT(e.correlation_id) = 2 AND
-              COUNT(*) FILTER (WHERE p.rrn = :'approved' AND p.authorization_status = 'APPROVED' AND p.issuer_response_code = '00' AND e.final_verdict = 'APPROVED') = 1 AND
-              COUNT(*) FILTER (WHERE p.rrn = :'blocked' AND p.authorization_status = 'DECLINED' AND p.issuer_response_code IS NULL AND e.final_verdict = 'BLOCKED' AND e.rule_outcomes @> '[{\"ruleName\":\"COUNTRY_BLOCKLIST\",\"triggered\":true}]'::jsonb) = 1
-              THEN 'PASS' ELSE 'FAIL' END
-             FROM payment_lifecycle p LEFT JOIN payment_atm_fraud_evidence e ON e.payment_id=p.payment_id
-             WHERE p.rrn IN (:'approved',:'blocked');" | grep -x PASS
+              -v approved="$E2E_ATM_APPROVED_RRN" -v blocked="$E2E_ATM_BLOCKED_RRN" -tA <<'SQL' | grep -x PASS
+          SELECT CASE WHEN
+            COUNT(*) = 2 AND
+            COUNT(e.correlation_id) = 2 AND
+            COUNT(*) FILTER (WHERE p.rrn = :'approved' AND p.authorization_status = 'APPROVED' AND p.issuer_response_code = '00' AND e.final_verdict = 'APPROVED') = 1 AND
+            COUNT(*) FILTER (WHERE p.rrn = :'blocked' AND p.authorization_status = 'DECLINED' AND p.issuer_response_code IS NULL AND e.final_verdict = 'BLOCKED' AND e.rule_outcomes @> '[{"ruleName":"COUNTRY_BLOCKLIST","triggered":true}]'::jsonb) = 1
+            THEN 'PASS' ELSE 'FAIL' END
+          FROM payment_lifecycle p LEFT JOIN payment_atm_fraud_evidence e ON e.payment_id=p.payment_id
+          WHERE p.rrn IN (:'approved',:'blocked');
+          SQL
 
       - name: Install frontend and pinned browser runner
         working-directory: frontend
