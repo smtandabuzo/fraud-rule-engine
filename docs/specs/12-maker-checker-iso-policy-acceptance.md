@@ -1,0 +1,45 @@
+# Spec 12 — Maker–checker signed identity and fresh ISO policy impact
+
+**Workstream:** 2 of 7. **Status: CI acceptance PENDING until exact-head real-service workflow passes.** This extends [Spec 11](11-playwright-browser-functional-acceptance.md); it does not replace the previously merged Keycloak/BFF/ATM browser suite.
+
+## Scope and invariants
+
+- Only an entirely fresh GitHub-hosted runner with no existing containers, Docker volumes or local .env credentials may execute policy mutations. Never run `MC-PRE` against the operator's retained database. Isolated services: Keycloak, Redis session store, Express BFF, Java gateway/fraud engine, PostgreSQL, read-only payment-history API and existing loopback synthetic ATM service.
+- Keep the ordinary real Playwright integration test read-only with respect to effective rule policy. The maker–checker suite uses its **own** config, workflow, and two-phase invocation surrounding a genuine synthetic ATM ISO request.
+- Maker `local-admin` and checker `local-approver` must be **distinct Keycloak OIDC subject IDs** (not merely differently labelled sessions). Editor is a third login with restricted roles. The BFF signs verified actor assertions; Spring checks signature, caller identity and role. Browser never receives the signing secret or API key.
+- No raw ISO/card/customer data, token, cookie, session, secret, full browser trace or screenshots in public artifacts. Real-service Playwright tracing, screenshots and video are disabled.
+- Preserve the already observed **approved** R100 withdrawal from the initial default policy (`AMOUNT_THRESHOLD.threshold=50000` ZAR). The approved policy change lowers the threshold to `50` ZAR, causing a **new, independent RRN** at R100 to receive synthetic `0210/05`, payment DECLINED/issuer SQL NULL, persisted ATM-V1 fraud BLOCKED evidence, and the genuinely triggered `AMOUNT_THRESHOLD` rule. This is not an issuer decline, settlement, hardware dispense or real payments test.
+
+## Test matrix
+
+| ID | Observable requirement | Evidence gate |
+| --- | --- | --- |
+| MC-001 | Two real independent Keycloak admin identities | Read separate `/bff/session` subjects; distinct `id` values and `SSO_Admin` roles |
+| MC-002 | Signed actor boundary; forged header rejected | Valid CI-only RISK_MANAGER API key plus invented X-Actor-ID/roles/timestamp **without** HMAC to real gateway must return HTTP 403, without policy modification |
+| MC-003 | Editor forbidden from proposing despite valid CSRF | Third real Keycloak Editor session; POST `/bff/rules/AMOUNT_THRESHOLD/proposals` = HTTP 403 |
+| MC-004 | Invalid ATM threshold rejected early | POST malformed `threshold=-1` = HTTP 400; original config unchanged |
+| MC-005 | Pending and four-eyes approval | Maker proposes 50, policy stays 50000 while pending; maker self-approval = 403, checker approval = 200 with different proposer/approver UUID; effective threshold becomes 50 |
+| MC-006 | Rejected change does not activate | Maker proposal 70, checker rejects, status REJECTED; effective policy unchanged |
+| MC-007 | Stale proposal cannot overwrite newer approved state | Propose 60 before approval of 50; after approval stale 60 returns HTTP 409, remains PENDING and effective policy remains 50 |
+| MC-008 | Audit traceability | RULE_APPROVED and RULE_REJECTED event target identifiers equal the actual proposal UUIDs |
+| MC-009 | Approved config changes a **fresh** ATM ISO transaction | New unused RRN through existing TCP loopback synthetic ATM V2 returns response 05; durable payment DECLINED, issuer code NULL; independent PostgreSQL JOIN shows BLOCKED + AMOUNT_THRESHOLD TRIGGERED |
+| MC-010 | Authenticated React shows actual governed outcome | Same new RRN visible in real admin UI with distinct payment and fraud lifecycle sections, persisted ATM-V1 evidence and triggered AMOUNT_THRESHOLD |
+| MC-011 | Historical payment is not retroactively rewritten | Previously persisted approved RRN remains APPROVED/issuer 00 after policy revision; verify with read-only SQL (separate from fresh ISO request) |
+
+**Accept MC-001–011 only when the exact PR-head CI run proves each.** Other concurrency and 3DS/issuer certification tests remain governed by their own specifications. No automation may change any retained assessor database or effective configuration.
+
+## Implementation boundaries
+
+- [`frontend/e2e/integration/maker-checker.spec.ts`](../../frontend/e2e/integration/maker-checker.spec.ts) — two phases, real Chromium, no route mocks, distinct authenticated OIDC contexts.
+- [`frontend/playwright.maker-checker.config.ts`](../../frontend/playwright.maker-checker.config.ts) — isolated config, no token-bearing artifacts.
+- [`.github/workflows/maker-checker-atm.yml`](../../.github/workflows/maker-checker-atm.yml) — fresh runner; starts actual disposable services and accepts only matching real persisted SQL and ISO outcomes. Existing Spec 11 browser tests remain an independent required gate.
+- Follow-up after Workstream 7 remains two bounded demos of already implemented reversal/recovery and Spec 05 fraud-service transactional outbox; neither calls for a new payment-owned outbox or real issuer authority.
+
+## Evidence register
+
+| Evidence | Status |
+| --- | --- |
+| Spec 11 real Keycloak/BFF/fraud/ATM integration PR #42 | PASSED and merged, independent baseline |
+| Spec 12 isolated two-user policy and negative-path browser test | PENDING exact-head CI |
+| Spec 12 triggered fresh ISO and independent DB join | PENDING exact-head CI |
+| Spec 12 successful result on main after merge | PENDING |
