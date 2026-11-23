@@ -103,7 +103,7 @@ test("PW-004: approved payment displays all three real fixture rule outcomes sep
   await expect(detail).toContainText("11111111-1111-4111-8111-111111111111");
   await expect(detail).toContainText("Issuer response: 00");
   await expect(detail).toContainText("Correlation ID: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
-  await expect(detail.getByText("APPROVED", { exact: true })).toHaveClass(/approved/);
+  await expect(detail.getByRole("region", { name: "Fraud evaluation" }).getByText("APPROVED", { exact: true })).toHaveClass(/approved/);
   await expect(detail.getByRole("table", { name: "Actual ATM rule outcomes" }).getByText("NOT TRIGGERED")).toHaveCount(3);
 });
 
