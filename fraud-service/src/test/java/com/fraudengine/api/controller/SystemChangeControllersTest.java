@@ -143,20 +143,53 @@ class SystemChangeControllersTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"actionType\":\"USER_SIGNED_IN\"}"))
                 .andExpect(status().isNoContent());
-        verify(auditEventService).recordUserActivity("USER_SIGNED_IN");
+        verify(auditEventService).recordUserActivity("USER_SIGNED_IN", null);
 
         mockMvc.perform(post("/api/v1/audit-events/activity")
                         .header("X-API-Key", RISK_MANAGER_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"actionType\":\"USER_SIGNED_OUT\"}"))
                 .andExpect(status().isNoContent());
-        verify(auditEventService).recordUserActivity("USER_SIGNED_OUT");
+        verify(auditEventService).recordUserActivity("USER_SIGNED_OUT", null);
 
         mockMvc.perform(post("/api/v1/audit-events/activity")
                         .header("X-API-Key", ANALYST_KEY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"actionType\":\"USER_SIGNED_IN\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recordsBoundedAtmAccessAndDeniedRuleEventsForRiskManagerApiClient() throws Exception {
+        String paymentId = "11111111-1111-4111-8111-111111111111";
+        mockMvc.perform(post("/api/v1/audit-events/activity")
+                        .header("X-API-Key", RISK_MANAGER_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actionType\":\"ATM_PAYMENT_DETAILS_VIEWED\",\"targetResourceId\":\"" + paymentId + "\"}"))
+                .andExpect(status().isNoContent());
+        verify(auditEventService).recordUserActivity("ATM_PAYMENT_DETAILS_VIEWED", paymentId);
+
+        mockMvc.perform(post("/api/v1/audit-events/activity")
+                        .header("X-API-Key", RISK_MANAGER_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actionType\":\"RULE_ACTION_DENIED\",\"targetResourceId\":\"RULE_PROPOSAL_CREATE\"}"))
+                .andExpect(status().isNoContent());
+        verify(auditEventService).recordUserActivity("RULE_ACTION_DENIED", "RULE_PROPOSAL_CREATE");
+
+        mockMvc.perform(post("/api/v1/audit-events/activity")
+                        .header("X-API-Key", ANALYST_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actionType\":\"RULE_ACTION_DENIED\",\"targetResourceId\":\"RULE_PROPOSAL_CREATE\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rejectsFreeformOrSensitiveAuditTargetIdentifiers() throws Exception {
+        mockMvc.perform(post("/api/v1/audit-events/activity")
+                        .header("X-API-Key", RISK_MANAGER_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actionType\":\"ATM_PAYMENT_DETAILS_VIEWED\",\"targetResourceId\":\"PAN-123456\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
