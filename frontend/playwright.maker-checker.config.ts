@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // No auth traces, screenshots or videos; browser artifacts could contain OIDC data.
 export default defineConfig({
   testDir: "./e2e/integration",
-  testMatch: "maker-checker.spec.ts",
+  testMatch: "**/maker-checker.spec.ts",
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
