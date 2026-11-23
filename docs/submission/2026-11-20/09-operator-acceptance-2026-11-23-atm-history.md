@@ -20,6 +20,18 @@ Approved transaction RRN: SYNE3DB45774
 Blocked transaction RRN:  SYNB584BAA68
 ```
 
+**Reproducible RRN generation commands used by operator (do not reuse recorded RRNs):**
+
+```bash
+APPROVED_RRN="SYN$(python3 -c 'import secrets; print(secrets.token_hex(5).upper()[:9])')"
+BLOCKED_RRN="SYN$(python3 -c 'import secrets; print(secrets.token_hex(5).upper()[:9])')"
+while [ "$BLOCKED_RRN" = "$APPROVED_RRN" ]; do
+  BLOCKED_RRN="SYN$(python3 -c 'import secrets; print(secrets.token_hex(5).upper()[:9])')"
+done
+echo "Approved transaction RRN: $APPROVED_RRN"
+echo "Blocked transaction RRN:  $BLOCKED_RRN"
+```
+
 No collision was reported in the observed runs; the generator does not query PostgreSQL to guarantee global uniqueness. No historical RRN was intentionally reused; neither flow reset or modified existing stored payment records.
 
 ## A. Fresh approved withdrawal - operator PASS
