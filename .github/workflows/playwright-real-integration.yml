@@ -75,6 +75,10 @@ jobs:
           source .env
           source .local/atm-secrets.env
           set +a
+          # Payment Compose declares a fixed project/network name used by the
+          # opt-in frontend external-network overlay. Never let the root CI
+          # COMPOSE_PROJECT_NAME override it.
+          export COMPOSE_PROJECT_NAME=fraud-payment-demo
           docker compose -f docker-compose.payment-demo.yml up -d --wait payment-demo-db
           docker compose -f docker-compose.payment-demo.yml up -d --build --wait payment-history-api
 
@@ -127,6 +131,7 @@ jobs:
           set -a
           source .local/atm-secrets.env
           set +a
+          export COMPOSE_PROJECT_NAME=fraud-payment-demo
           docker compose -f docker-compose.payment-demo.yml exec -T -e PGPASSWORD="$SYNTHETIC_PAYMENT_DB_PASSWORD" payment-demo-db \
             psql -h 127.0.0.1 -U payment_demo -d payment_demo -X -v ON_ERROR_STOP=1 \
               -v approved="$E2E_ATM_APPROVED_RRN" -v blocked="$E2E_ATM_BLOCKED_RRN" -tA <<'SQL' | grep -x PASS
@@ -159,7 +164,7 @@ jobs:
         shell: bash
         run: |
           docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml ps || true
-          docker compose -f docker-compose.payment-demo.yml ps || true
+          COMPOSE_PROJECT_NAME=fraud-payment-demo docker compose -f docker-compose.payment-demo.yml ps || true
           docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml logs --no-color --tail=45 frontend api-gateway fraud-service keycloak 2>&1 | python3 scripts/assessor-redact-logs.py || true
 
       - name: Tear down only this fresh hosted-runner Compose context
@@ -168,5 +173,5 @@ jobs:
         run: |
           # No local developer context is ever targeted by this workflow.
           docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml down --volumes --remove-orphans || true
-          docker compose -f docker-compose.payment-demo.yml down --volumes --remove-orphans || true
+          COMPOSE_PROJECT_NAME=fraud-payment-demo docker compose -f docker-compose.payment-demo.yml down --volumes --remove-orphans || true
           rm -f .env .local/atm-secrets.env core-smoke.log approved-iso.log blocked-iso.log
