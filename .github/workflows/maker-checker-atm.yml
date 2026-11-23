@@ -225,6 +225,28 @@ jobs:
           WHERE p.rrn = :'governed';
           SQL
 
+      - name: Verify historical approval retained after new governed fraud decision
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source .local/atm-secrets.env
+          set +a
+          export COMPOSE_PROJECT_NAME=fraud-payment-demo
+          docker compose -f docker-compose.payment-demo.yml exec -T -e PGPASSWORD="$SYNTHETIC_PAYMENT_DB_PASSWORD" payment-demo-db \
+            psql -h 127.0.0.1 -U payment_demo -d payment_demo -X -v ON_ERROR_STOP=1 \
+              -v original="$E2E_ATM_APPROVED_RRN" -tA <<'SQL' | grep -x PASS
+          SELECT CASE WHEN COUNT(*) = 1
+            AND COUNT(*) FILTER (
+              WHERE p.authorization_status = 'APPROVED'
+                AND p.issuer_response_code = '00'
+                AND e.final_verdict = 'APPROVED'
+            ) = 1 THEN 'PASS' ELSE 'FAIL' END
+          FROM payment_lifecycle p
+          LEFT JOIN payment_atm_fraud_evidence e ON e.payment_id = p.payment_id
+          WHERE p.rrn = :'original';
+          SQL
+
       - name: Verify governed ISO payment in real authenticated React UI
         working-directory: frontend
         env:
