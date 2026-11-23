@@ -215,3 +215,20 @@ td { padding: 11px 15px; border-top: 1px solid #f0f2f5; color: #5d6b7e; font-siz
 .evaluation-lookup-result { margin:0 16px 14px; padding:12px; background:#f1f6ff; border:1px solid #d8e6fd; border-radius:6px; font-size:12px; overflow-wrap:anywhere; }
 .evaluation-lookup-result p { margin:6px 0; }
 .evaluation-lookup-result ul { margin:7px 0; padding-left:20px; }
+
+/* ATM history: visually distinct lifecycle and fraud decisions; never derive one from another. */
+#atm-transactions { scroll-margin-top: 18px; }
+#atm-payment-detail { scroll-margin-top: 24px; border-left: 3px solid #2874e8; background: #f8fbff; padding: 16px; border-radius: 6px; }
+#atm-payment-detail section + section { border-top: 1px solid #e2e9f3; margin-top: 16px; padding-top: 15px; }
+.atm-row-selected { background: #edf5ff; box-shadow: inset 3px 0 #2874e8; }
+.atm-status { display: inline-block; padding: 3px 8px; border-radius: 5px; font-size: 10px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.atm-status.approved, .atm-status.not-triggered, .atm-status.not_required { background: #e7f6ed; color: #166534; }
+.atm-status.declined, .atm-status.blocked, .atm-status.failed, .atm-status.triggered { background: #fdecec; color: #a62532; }
+.atm-status.unknown, .atm-status.pending, .atm-status.unavailable { background: #fff3d6; color: #885500; }
+.atm-status.not_started, .atm-status.neutral { background: #edf1f6; color: #53657a; }
+.atm-feed-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; border-radius: 5px; padding: 5px 8px; }
+.atm-feed-status.connected { color: #166534; background: #e7f6ed; }
+.atm-feed-status.disconnected { color: #a62532; background: #fdecec; }
+.atm-feed-status.loading { color: #53657a; background: #edf1f6; }
+.atm-feed-status::before { content: "●"; font-size: 9px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
