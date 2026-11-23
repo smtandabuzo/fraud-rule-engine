@@ -207,3 +207,11 @@ td { padding: 11px 15px; border-top: 1px solid #f0f2f5; color: #5d6b7e; font-siz
 .atm-feed-toolbar input { padding:8px; border:1px solid #dbe4f0; border-radius:6px; font-size:11px; max-width:180px; }
 .atm-payment-detail { margin:10px 15px; overflow-wrap:anywhere; }
 .atm-feed-toolbar span { margin-left:auto; }
+
+/* Assessor: exact core evaluation lookup (distinct from ATM payment history). */
+.evaluation-lookup { display:flex; flex-wrap:wrap; gap:9px; align-items:end; padding:12px 16px; border-top:1px solid #edf0f4; }
+.evaluation-lookup label { flex-basis:100%; color:#60738c; font-size:11px; font-weight:700; }
+.evaluation-lookup input { flex:1 1 260px; min-width:190px; border:1px solid #dbe4f0; border-radius:6px; padding:10px; font:inherit; font-size:12px; }
+.evaluation-lookup-result { margin:0 16px 14px; padding:12px; background:#f1f6ff; border:1px solid #d8e6fd; border-radius:6px; font-size:12px; overflow-wrap:anywhere; }
+.evaluation-lookup-result p { margin:6px 0; }
+.evaluation-lookup-result ul { margin:7px 0; padding-left:20px; }

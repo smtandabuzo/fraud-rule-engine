@@ -46,6 +46,30 @@ jobs:
           docker compose -f docker-compose.yml ps fraud-service api-gateway
           curl -fsS --max-time 15 http://127.0.0.1:8080/actuator/health
 
+      - name: Wait for authenticated fraud read path (gateway circuit-breaker readiness)
+        run: |
+          # Container health alone may precede a route's usable state; probe a
+          # read-only endpoint before sending the first irreversible POST.
+          # No API key or response body is printed. Fail if readiness never arrives.
+          set -a
+          . ./.env
+          set +a
+          ready=0
+          for attempt in $(seq 1 30); do
+            status=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H "X-API-Key: ${API_KEY_RISK_MANAGEMENT}" 'http://127.0.0.1:8080/api/v1/evaluations?page=0&size=1' || true)
+            if [ "$status" = 200 ]; then
+              echo "Authenticated core read route ready on attempt $attempt"
+              ready=1
+              break
+            fi
+            echo "Authenticated core read route not ready (HTTP ${status:-unavailable}); retry $attempt/30"
+            sleep 3
+          done
+          if [ "$ready" != 1 ]; then
+            echo "Authenticated core read route did not become ready; refusing to submit a transaction."
+            exit 1
+          fi
+
       - name: Authenticated categorized fraud assessment, persistence and retrieval
         run: |
           set -a
