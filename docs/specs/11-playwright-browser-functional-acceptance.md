@@ -47,6 +47,17 @@ Do not create new fraud decisions, payment identities in retained databases, liv
 - Record accessibility, cross-browser compatibility (Workstream 6) and consent/credential-handling boundaries.
 - Record exact final CI/workflow SHA and test results. Tests in this PR may close **only the initial mock-backed browser-contract portion**.
 
+## Real isolated-services extension (PR following initial browser contract)
+
+**Status: IN PROGRESS pending exact-head CI.** This is a different, **real integration** suite from the deterministic browser-contract tests. Do not mark PASS until GitHub-hosted CI proves the exact test execution.
+
+- `frontend/e2e/integration/real-services.spec.ts`: real Chromium with **no Playwright page.route mocks**, via a real Keycloak authorization-code + PKCE login, Redis-backed BFF session, Spring Boot fraud service and gateway, authenticated payment-history BFF, real isolated PostgreSQL and synthetic ATM ISO runner.
+- `frontend/playwright.integration.config.ts`: separate runner at localhost:5173. Disables traces, screenshots and videos to prevent OIDC cookies, credentials and tokens entering CI artifacts.
+- `.github/workflows/playwright-real-integration.yml`: separate fresh hosted Ubuntu 24.04 Docker environment; creates a new `.env` and protected `.local/atm-secrets.env`, bootstraps a new database, starts real Keycloak and services, produces one new persisted core fraud assessment and two new ATM ISO transactions using the existing `scripts/local-atm.sh` runner, checks the actual SQL evidence join, then runs real Playwright tests.
+- `scripts/ci-playwright-bootstrap.py`: refuses non-CI use and refuses existing local credential stores. The workflow explicitly rejects an already populated Docker context. Disposable CI volumes may be deleted **only on the ephemeral hosted runner**, never in the operator's retained local environment.
+- Explicit gates: (1) Keycloak admin login and BFF session, (2) exact core evaluation UUID read through the BFF, (3) exact new approved and country-blocked ATM RRNs, actual persisted evidence, NULL issuer code for blocked, (4) real independently authenticated editor request returning HTTP 403 for ATM payment history and rule-config retrieval. No maker–checker proposal mutation here; that belongs to Workstream 2.
+- **Limitation:** A real UI/BFF/DB integration PASS proves only the newly generated isolated synthetic cases, not trusted real issuer activity, actual dispense, settlement, multi-node fault tolerance, or full signed maker–checker acceptance.
+
 ## After Workstream 7: bounded resilience demonstrations
 
 **Two presentations, not new production subsystems:** (1) one existing synthetic reversal/restart/recovery scenario illustrating uncertain `0430/91` and no fictitious financial compensation, and (2) one existing **fraud-service Spec 05** outbox commit-before-publish process-crash/retry proof with consumer-owned deduplication. Document evidence and do not build a new payment-owned outbox or trusted reversal authority merely to satisfy this demo roadmap.
