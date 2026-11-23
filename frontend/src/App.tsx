@@ -185,6 +185,21 @@ export default function App() {
     };
   }, [user?.id, canReadAtmPayments, activeSection]);
 
+  // Always read the durable audit source when an authorized user opens the
+  // System Audit tab. A list captured during initial login may be stale after
+  // another authenticated user has just been denied or approved.
+  useEffect(() => {
+    if (!user || !canReadAudit || activeSection !== "system-audit") return;
+    let current = true;
+    getSystemAuditEvents()
+      .then((events) => { if (current) setSystemAuditEvents(events.content); })
+      .catch(() => {
+        // Keep existing records visible; avoid substituting fabricated events.
+        if (current) setError("System audit could not be refreshed.");
+      });
+    return () => { current = false; };
+  }, [user?.id, canReadAudit, activeSection]);
+
   const atmVisiblePayments = atmHistory?.payments.filter((payment) =>
     payment.rrn.includes(atmRrnFilter.trim().toUpperCase())) ?? [];
 
