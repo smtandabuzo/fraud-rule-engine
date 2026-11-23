@@ -1,6 +1,6 @@
 # Spec 12 — Maker–checker signed identity and fresh ISO policy impact
 
-**Workstream:** 2 of 7. **Status: CI acceptance PENDING until exact-head real-service workflow passes.** This extends [Spec 11](11-playwright-browser-functional-acceptance.md); it does not replace the previously merged Keycloak/BFF/ATM browser suite.
+**Workstream:** 2 of 7. **Status: ISOLATED CI ACCEPTED (23 November 2026); operator-local replay NOT PERFORMED.** This extends [Spec 11](11-playwright-browser-functional-acceptance.md); it does not replace the previously merged Keycloak/BFF/ATM browser suite.
 
 ## Scope and invariants
 
@@ -47,13 +47,26 @@
 | MC-AUD-004 | React system audit shows real persisted events | Real Keycloak Playwright run reads `/bff/audit-events` after a payment detail view and denied proposal, then confirms the event and matching target in React's system audit view. |
 | MC-AUD-005 | Privacy and access controls | Only bounded action types and validated UUID/logical target are written, with actor/roles taken from verified backend identity; no PAN, raw ISO, customer payload, browser-supplied actor, secret or session cookie is persisted. |
 
-**Status:** implementation submitted for acceptance; **not PASS** until exact-head Java, frontend, isolated-browser, real Keycloak and maker-checker CI checks finish successfully. These events use the existing append-only `system_audit_events` schema; no migration or operator environment changes. Access to ATM payment details is a privileged auditable operation; view-only navigation and RRN filtering remain intentionally outside the first activity-audit slice.
+**Status:** isolated real-service CI acceptance PASS on PR #44 exact head `dd6bb657ef596dfef01e16080380f0a391e12911`. The real maker-checker and browser workflows passed. Standalone Java unit-test execution was not independently established from the three reviewed browser/integration workflow logs (Docker image builds there skip Maven tests). These events use the existing append-only `system_audit_events` schema; no migration or operator environment changes. Access to ATM payment details is a privileged auditable operation; view-only navigation and RRN filtering remain intentionally outside the first activity-audit slice.
 
 ## Evidence register
 
 | Evidence | Status |
 | --- | --- |
 | Spec 11 real Keycloak/BFF/fraud/ATM integration PR #42 | PASSED and merged, independent baseline |
-| Spec 12 isolated two-user policy and negative-path browser test | PENDING exact-head CI |
-| Spec 12 triggered fresh ISO and independent DB join | PENDING exact-head CI |
-| Spec 12 successful result on main after merge | PENDING |
+| Spec 12 isolated two-user policy and negative-path browser test | **PASSED** — [maker-checker CI #45207774890](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45207774890), MC-PRE |
+| Spec 12 triggered fresh ISO and independent DB join | **PASSED** — same run, MC-POST and independent SQL |
+| PR #44 merged into `main` | **CONFIRMED** — merge commit `0f71e01c20bd8950d600a5b000ebd04fa285ec3e` on 23 November 2026 |
+| Isolated Chromium browser contract | **PASSED** — [CI #45207774332](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45207774332) |
+| Real Keycloak/BFF/ATM browser integration | **PASSED** — [CI #45207774426](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45207774426), four Playwright cases |
+| MC-AUD-001–005 (audited detail access, denial, fail-closed and UI display) | **CI ACCEPTED** — maker-checker Playwright persisted-event assertions and Java/BFF automated coverage; separate operator-local replay not performed |
+| Standalone Java unit-test gate on exact PR head | **NOT INDEPENDENTLY VERIFIED** in the reviewed three workflows; container Maven packaging used `-DskipTests` |
+| Retained assessor database / manual local operator run | **NOT PERFORMED**, deliberately outside disposable CI scope |
+
+## Acceptance disposition — 23 November 2026
+
+**Decision: ACCEPT Spec 12 isolated CI workstream and close the implementation/CI acceptance slice.** The exact PR head `dd6bb657ef596dfef01e16080380f0a391e12911` has successful independent maker-checker, isolated browser-contract and real Keycloak/BFF/ATM workflows. GitHub PR #44 was merged as `0f71e01c20bd8950d600a5b000ebd04fa285ec3e`. Logs explicitly report `MC-PRE PASS`, `MC-POST PASS`, and four real-service integration browser tests passed. The maker-checker Playwright checks inspect persisted `RULE_ACTION_DENIED` and `ATM_PAYMENT_DETAILS_VIEWED` records through the backend and verify their display in the React System Audit section.
+
+**Scope limitation:** All policy-changing tests ran in a fresh disposable runner. The operator's retained assessor database was not modified or inspected, and an independent manual local replay was not carried out. This closure does not certify physical ATM dispense, issuer settlement, reversal/recovery, authoritative-outcome reconciliation or unresolved frontend dependency findings. Standalone exact-head Java unit-test execution was not established by these workflow logs; these isolated workflows built their Java Docker images with Maven tests skipped. Avoid treating those tests as independently verified here.
+
+**Evidence:** [PR #44](https://github.com/smtandabuzo/fraud-rule-engine/pull/44) (closure audit comment); [maker-checker run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45207774890); [browser contract run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45207774332); [real-service browser run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45207774426).
