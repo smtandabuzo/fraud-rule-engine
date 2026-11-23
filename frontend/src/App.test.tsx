@@ -251,6 +251,8 @@ describe("Fraud Operations dashboard", () => {
     expect(await screen.findByText("SYN000000909")).toBeInTheDocument();
     expect(screen.getByText("750,00")).toBeInTheDocument();
     expect(screen.getByText("STAN 909")).toBeInTheDocument();
+    expect(screen.getByText("APPROVED")).toHaveClass("atm-status", "approved");
+    expect(screen.getByText("NOT_STARTED")).toHaveClass("atm-status", "not_started");
     expect(screen.getByText("Live feed connected")).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain("/bff/atm/payments");
     const atmSection = screen.getByRole("region", {name: "Live ATM transaction history"});
@@ -291,6 +293,8 @@ describe("Fraud Operations dashboard", () => {
     const table = screen.getByRole("table", {name: "Actual ATM rule outcomes"});
     expect(within(table).getByText("Trusted terminal country matched the configured country blocklist.")).toBeInTheDocument();
     expect(within(table).getAllByRole("row")).toHaveLength(3); // header + only two executed rules
+    expect(within(table).getByText("TRIGGERED")).toHaveClass("atm-status", "triggered");
+    expect(within(section).getAllByText("BLOCKED")[0]).toHaveClass("atm-status", "blocked");
     expect(within(table).queryByText("TIME_OF_DAY")).not.toBeInTheDocument();
     expect(screen.queryByText("Evaluated — No rules triggered.")).not.toBeInTheDocument();
   });
@@ -313,7 +317,8 @@ describe("Fraud Operations dashboard", () => {
     fireEvent.click(screen.getByRole("link", {name:"ATM transactions (live)"}));
     const section = screen.getByRole("region", {name:"Live ATM transaction history"});
     fireEvent.click(await within(section).findByRole("button", {name:"View details"}));
-    expect(screen.getByText(/Evaluation unavailable — no persisted ATM assessment evidence/)).toBeInTheDocument();
+    expect(screen.getByText(/no persisted ATM assessment evidence for this payment/)).toBeInTheDocument();
+    expect(screen.getByText("UNAVAILABLE")).toHaveClass("atm-status", "unavailable");
     expect(screen.queryByText("Evaluated — No rules triggered.")).not.toBeInTheDocument();
   });
 
