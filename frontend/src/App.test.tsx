@@ -59,6 +59,19 @@ const atmPaymentHistory = {
       ]}}],
 };
 
+// After the initial dashboard/ATM feed requests, explicit detail views need
+// an isolated CSRF grant, durable access acknowledgement and audit-log refresh.
+function auditedAtmDetailStub(url: string | URL | Request): Promise<Response> {
+  const pathname = new URL(typeof url === "string" ? url : url instanceof URL ? url.href : url.url,
+    window.location.origin).pathname;
+  if (pathname === "/bff/csrf") return Promise.resolve(Response.json({token: "unit-csrf"}));
+  if (/^\/bff\/atm\/payments\/[^/]+\/access$/.test(pathname)) {
+    return Promise.resolve(new Response(null, {status: 204}));
+  }
+  if (pathname === "/bff/audit-events") return Promise.resolve(Response.json({content: []}));
+  return Promise.reject(new Error("Unexpected request in ATM detail test: " + pathname));
+}
+
 describe("Fraud Operations dashboard", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -222,14 +235,15 @@ describe("Fraud Operations dashboard", () => {
         .mockResolvedValueOnce(Response.json({content: []}))
         .mockResolvedValueOnce(Response.json({content: []}))
         .mockResolvedValueOnce(Response.json({}))
-        .mockResolvedValueOnce(Response.json(atmPaymentHistory)));
+        .mockResolvedValueOnce(Response.json(atmPaymentHistory))
+        .mockImplementation(auditedAtmDetailStub));
       render(<App />);
       expect(await screen.findByText("SYN000000909")).toBeInTheDocument();
       expect(scroll).toHaveBeenCalledWith({behavior: "smooth", block: "start"});
       const payment = screen.getByRole("region", {name: "Live ATM transaction history"});
       fireEvent.click(within(payment).getByRole("button", {name: "View details"}));
-      expect(screen.getByRole("region", {name: "Selected ATM payment details"})).toBeInTheDocument();
-      expect(scroll).toHaveBeenCalledWith({behavior: "smooth", block: "nearest"});
+      expect(await screen.findByRole("region", {name: "Selected ATM payment details"})).toBeInTheDocument();
+      await waitFor(() => expect(scroll).toHaveBeenCalledWith({behavior: "smooth", block: "nearest"}));
     } finally {
       if (oldScroll) Element.prototype.scrollIntoView = oldScroll;
       else delete (Element.prototype as unknown as {scrollIntoView?: unknown}).scrollIntoView;
@@ -243,7 +257,8 @@ describe("Fraud Operations dashboard", () => {
       .mockResolvedValueOnce(Response.json({ content: [] }))
       .mockResolvedValueOnce(Response.json({ content: [] }))
       .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json(atmPaymentHistory));
+      .mockResolvedValueOnce(Response.json(atmPaymentHistory))
+        .mockImplementation(auditedAtmDetailStub);
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
     await screen.findByText("Good day, Local");
@@ -257,7 +272,7 @@ describe("Fraud Operations dashboard", () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain("/bff/atm/payments");
     const atmSection = screen.getByRole("region", {name: "Live ATM transaction history"});
     fireEvent.click(within(atmSection).getByRole("button", {name: "View details"}));
-    expect(screen.getByText(/Payment ID: p1/)).toBeInTheDocument();
+    expect(await screen.findByText(/Payment ID: p1/)).toBeInTheDocument();
     expect(screen.getByRole("region", {name: "Payment lifecycle"})).toBeInTheDocument();
     expect(screen.getByRole("region", {name: "Fraud evaluation"})).toBeInTheDocument();
     expect(screen.getByText(/Correlation ID: 11111111-1111-4111-8111-111111111111/)).toBeInTheDocument();
@@ -284,13 +299,14 @@ describe("Fraud Operations dashboard", () => {
       .mockResolvedValueOnce(Response.json({content: []}))
       .mockResolvedValueOnce(Response.json({content: []}))
       .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json(blocked)));
+      .mockResolvedValueOnce(Response.json(blocked))
+      .mockImplementation(auditedAtmDetailStub));
     render(<App />);
     await screen.findByText("Good day, Local");
     fireEvent.click(screen.getByRole("link", {name: "ATM transactions (live)"}));
     const section = screen.getByRole("region", {name: "Live ATM transaction history"});
     fireEvent.click(await within(section).findByRole("button", {name: "View details"}));
-    const table = screen.getByRole("table", {name: "Actual ATM rule outcomes"});
+    const table = await screen.findByRole("table", {name: "Actual ATM rule outcomes"});
     expect(within(table).getByText("Trusted terminal country matched the configured country blocklist.")).toBeInTheDocument();
     expect(within(table).getAllByRole("row")).toHaveLength(3); // header + only two executed rules
     expect(within(table).getByText("TRIGGERED")).toHaveClass("atm-status", "triggered");
@@ -310,14 +326,15 @@ describe("Fraud Operations dashboard", () => {
       .mockResolvedValueOnce(Response.json({content:[]}))
       .mockResolvedValueOnce(Response.json({content:[]}))
       .mockResolvedValueOnce(Response.json({}))
-      .mockResolvedValueOnce(Response.json(withoutEvidence));
+      .mockResolvedValueOnce(Response.json(withoutEvidence))
+      .mockImplementation(auditedAtmDetailStub);
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
     await screen.findByText("Good day, Local");
     fireEvent.click(screen.getByRole("link", {name:"ATM transactions (live)"}));
     const section = screen.getByRole("region", {name:"Live ATM transaction history"});
     fireEvent.click(await within(section).findByRole("button", {name:"View details"}));
-    expect(screen.getByText(/no persisted ATM assessment evidence for this payment/)).toBeInTheDocument();
+    expect(await screen.findByText(/no persisted ATM assessment evidence for this payment/)).toBeInTheDocument();
     expect(screen.getByText("UNAVAILABLE")).toHaveClass("atm-status", "unavailable");
     expect(screen.queryByText("Evaluated — No rules triggered.")).not.toBeInTheDocument();
   });
