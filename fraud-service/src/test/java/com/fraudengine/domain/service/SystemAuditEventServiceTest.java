@@ -84,6 +84,52 @@ class SystemAuditEventServiceTest {
     }
 
     @Test
+    void recordAtmDetailAccessPersistsOnlyPaymentUuidAndSignedActorIdentity() {
+        when(actorContext.currentActor()).thenReturn(new CurrentActorContext.Actor(
+                "oidc-operator", List.of("SSO_Auditor"), "trace-activity-1"));
+        String paymentId = "11111111-1111-4111-8111-111111111111";
+        service.recordUserActivity("ATM_PAYMENT_DETAILS_VIEWED", paymentId);
+
+        ArgumentCaptor<SystemAuditEventEntity> captor =
+                ArgumentCaptor.forClass(SystemAuditEventEntity.class);
+        verify(repository).save(captor.capture());
+        var event = captor.getValue();
+        assertThat(event.getActionType()).isEqualTo("ATM_PAYMENT_DETAILS_VIEWED");
+        assertThat(event.getTargetResourceId()).isEqualTo(paymentId);
+        assertThat(event.getActorId()).isEqualTo("oidc-operator");
+        assertThat(event.getActorRoles()).containsExactly("SSO_Auditor");
+        assertThat(event.getBeforeState()).isEmpty();
+        assertThat(event.getAfterState()).containsOnlyKeys("roles");
+        assertThat(event.getCorrelationId()).isEqualTo("trace-activity-1");
+    }
+
+    @Test
+    void recordSecurityDenialPersistsAllowlistedActionNotClientPayload() {
+        when(actorContext.currentActor()).thenReturn(new CurrentActorContext.Actor(
+                "editor-oidc", List.of("SSO_Editor"), "trace-activity-2"));
+        service.recordUserActivity("RULE_ACTION_DENIED", "RULE_PROPOSAL_CREATE");
+        ArgumentCaptor<SystemAuditEventEntity> captor =
+                ArgumentCaptor.forClass(SystemAuditEventEntity.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().getActionType()).isEqualTo("RULE_ACTION_DENIED");
+        assertThat(captor.getValue().getTargetResourceId()).isEqualTo("RULE_PROPOSAL_CREATE");
+        assertThat(captor.getValue().getActorId()).isEqualTo("editor-oidc");
+        assertThat(captor.getValue().getAfterState()).containsOnlyKeys("roles");
+    }
+
+    @Test
+    void rejectUntrustedActivityTargets() {
+        assertThatThrownBy(() -> service.recordUserActivity(
+                "ATM_PAYMENT_DETAILS_VIEWED", "PAN:1234")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recordUserActivity(
+                "RULE_ACTION_DENIED", "/api/v1/rules?secret=abc"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recordUserActivity(
+                "USER_SIGNED_IN", "another-actor"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void recordUserActivityAcceptsSignOutEvents() {
         when(actorContext.currentActor()).thenReturn(new CurrentActorContext.Actor(
                 "sso-user", List.of("SSO_Admin"), "correlation-3"));
