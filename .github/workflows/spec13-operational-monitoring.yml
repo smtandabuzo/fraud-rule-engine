@@ -66,7 +66,7 @@ jobs:
           export COMPOSE_PROJECT_NAME=fraud-payment-demo
           docker compose -f docker-compose.payment-demo.yml up -d --wait payment-demo-db
           export COMPOSE_PROJECT_NAME="spec13-monitor-${{ github.run_id }}"
-          docker compose -f docker-compose.yml up -d --build --wait prometheus grafana
+          docker compose -f docker-compose.yml up -d --build --wait api-gateway prometheus grafana
 
       - name: Confirm SYSTEM identity and read initial Prometheus counters
         shell: bash
