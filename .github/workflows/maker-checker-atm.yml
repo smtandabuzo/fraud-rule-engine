@@ -1,0 +1,250 @@
+name: ATM maker-checker real identity and governed ISO acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/e2e/integration/maker-checker.spec.ts'
+      - 'frontend/playwright.maker-checker.config.ts'
+      - 'scripts/ci-playwright-bootstrap.py'
+      - 'frontend/src/**'
+      - 'frontend/server/**'
+      - 'docker-compose*.yml'
+      - 'frontend/keycloak/**'
+      - '.github/workflows/maker-checker-atm.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-maker-checker-atm:
+    name: Distinct OIDC maker/checker + protected ATM policy + new ISO result
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      # Only on a brand-new hosted runner with its own Docker context.
+      COMPOSE_PROJECT_NAME: pwmaker-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Prove fresh disposable context before creating any state
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e .env
+          test ! -e .local/atm-secrets.env
+          test -z "$(docker ps -aq)"
+          test -z "$(docker volume ls -q)"
+          test -z "$(docker network ls -q --filter name=fraud-payment-demo_default)"
+
+      - name: Generate fresh private local-only credentials and identifiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/assessor-bootstrap.py
+          python3 scripts/ci-playwright-bootstrap.py
+          governed="$(python3 -c 'import secrets; print("SYN" + secrets.token_hex(5).upper()[:9])')"
+          while [[ "$governed" == "$E2E_ATM_APPROVED_RRN" || "$governed" == "$E2E_ATM_BLOCKED_RRN" ]]; do
+            governed="$(python3 -c 'import secrets; print("SYN" + secrets.token_hex(5).upper()[:9])')"
+          done
+          echo "E2E_ATM_GOVERNED_RRN=$governed" >> "$GITHUB_ENV"
+          test "$(stat -c %a .env)" = 600
+          test "$(stat -c %a .local/atm-secrets.env)" = 600
+          docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml config --quiet || {
+            # External payment-demo network is declared by the overlay; configuration
+            # can be valid before that network exists. No retained service touched.
+            exit 1
+          }
+
+      - name: Build the payment runtime on the isolated host
+        run: mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+
+      - name: Boot fresh isolated payment PostgreSQL and real read-only payment history API
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source .env
+          source .local/atm-secrets.env
+          set +a
+          # Payment Compose declares a fixed project/network name used by the
+          # opt-in frontend external-network overlay. Never let the root CI
+          # COMPOSE_PROJECT_NAME override it.
+          export COMPOSE_PROJECT_NAME=fraud-payment-demo
+          docker compose -f docker-compose.payment-demo.yml up -d --wait payment-demo-db
+          docker compose -f docker-compose.payment-demo.yml up -d --build --wait payment-history-api
+
+      - name: Boot fresh Keycloak Redis gateway fraud and authenticated React BFF
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source .env
+          source .local/atm-secrets.env
+          set +a
+          docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml up -d --build --wait fraud-service api-gateway keycloak frontend
+          curl -fsS --max-time 15 http://127.0.0.1:5173/healthz >/dev/null
+          curl -fsS --max-time 15 http://127.0.0.1:8080/actuator/health >/dev/null
+
+      - name: Verify the registered ATM SYSTEM key and country block policy
+        shell: bash
+        run: |
+          bash scripts/local-atm.sh verify
+          bash scripts/local-atm.sh verify-blocked
+
+      - name: Execute real synthetic core assessment and persist exact returned UUID
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source .env
+          set +a
+          python3 scripts/submission-fraud-smoke.py > core-smoke.log
+          grep '^SUCCESS:' core-smoke.log
+          eval_id="$(sed -n 's/^ASSESSOR_EVALUATION_ID=//p' core-smoke.log)"
+          [[ "$eval_id" =~ ^[0-9a-fA-F-]{36}$ ]]
+          echo "E2E_CORE_EVALUATION_ID=$eval_id" >> "$GITHUB_ENV"
+          rm core-smoke.log
+
+      - name: Send real new approved and blocked ISO requests to isolated payment backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/local-atm.sh run "$E2E_ATM_APPROVED_RRN" 00 > approved-iso.log
+          grep -E 'mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00' approved-iso.log
+          bash scripts/local-atm.sh run-blocked "$E2E_ATM_BLOCKED_RRN" > blocked-iso.log
+          grep -E 'mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedIssuerCode=NONE' blocked-iso.log
+          rm approved-iso.log blocked-iso.log
+
+      - name: Assert two independent payment-to-fraud evidence rows exist in PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source .local/atm-secrets.env
+          set +a
+          export COMPOSE_PROJECT_NAME=fraud-payment-demo
+          docker compose -f docker-compose.payment-demo.yml exec -T -e PGPASSWORD="$SYNTHETIC_PAYMENT_DB_PASSWORD" payment-demo-db \
+            psql -h 127.0.0.1 -U payment_demo -d payment_demo -X -v ON_ERROR_STOP=1 \
+              -v approved="$E2E_ATM_APPROVED_RRN" -v blocked="$E2E_ATM_BLOCKED_RRN" -tA <<'SQL' | grep -x PASS
+          SELECT CASE WHEN
+            COUNT(*) = 2 AND
+            COUNT(e.correlation_id) = 2 AND
+            COUNT(*) FILTER (WHERE p.rrn = :'approved' AND p.authorization_status = 'APPROVED' AND p.issuer_response_code = '00' AND e.final_verdict = 'APPROVED') = 1 AND
+            COUNT(*) FILTER (WHERE p.rrn = :'blocked' AND p.authorization_status = 'DECLINED' AND p.issuer_response_code IS NULL AND e.final_verdict = 'BLOCKED' AND e.rule_outcomes @> '[{"ruleName":"COUNTRY_BLOCKLIST","triggered":true}]'::jsonb) = 1
+            THEN 'PASS' ELSE 'FAIL' END
+          FROM payment_lifecycle p LEFT JOIN payment_atm_fraud_evidence e ON e.payment_id=p.payment_id
+          WHERE p.rrn IN (:'approved',:'blocked');
+          SQL
+
+      - name: Install frontend and pinned browser runner
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --audit-level=moderate
+          npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.56.1
+          npx playwright install --with-deps chromium
+
+      - name: Real Keycloak + real Express BFF + persisted core and ATM acceptance
+        working-directory: frontend
+        env:
+          E2E_KEYCLOAK_PASSWORD: local-only-password
+        run: npx playwright test --config=playwright.integration.config.ts
+
+      - name: Reject forged OIDC actor headers at real Java boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source .env
+          set +a
+          # A valid risk-management API key must not make unsigned SSO claims trusted.
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --header "X-API-Key: $API_KEY_RISK_MANAGEMENT" \
+            --header "Content-Type: application/json" \
+            --header "X-Actor-ID: forged-approver" \
+            --header "X-Actor-Roles: SSO_Admin" \
+            --header "X-Actor-Timestamp: $(date +%s)" \
+            --data '{"weight":50,"enabled":true,"parameters":{"threshold":"50"}}' \
+            http://127.0.0.1:8080/api/v1/rules/AMOUNT_THRESHOLD/proposals)"
+          test "$status" = 403
+          echo "PASS forged actor identity without HMAC rejected HTTP 403"
+
+      - name: Execute real independent maker-checker approval and negative paths
+        working-directory: frontend
+        env:
+          E2E_KEYCLOAK_PASSWORD: local-only-password
+        run: npx playwright test --config=playwright.maker-checker.config.ts --grep 'MC-PRE'
+
+      - name: Submit fresh synthetic ISO withdrawal under independently approved threshold
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This ISO request is R100; approved amount limit now R50, so ATM-V1
+          # must BLOCK on amount, independently of the original country fixture.
+          bash scripts/local-atm.sh run "$E2E_ATM_GOVERNED_RRN" 05 > governed-iso.log
+          grep -E 'mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedIssuerCode=NONE' governed-iso.log
+          rm -f governed-iso.log
+
+      - name: Verify governed payment and actual triggered rule in independent SQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source .local/atm-secrets.env
+          set +a
+          export COMPOSE_PROJECT_NAME=fraud-payment-demo
+          docker compose -f docker-compose.payment-demo.yml exec -T -e PGPASSWORD="$SYNTHETIC_PAYMENT_DB_PASSWORD" payment-demo-db \
+            psql -h 127.0.0.1 -U payment_demo -d payment_demo -X -v ON_ERROR_STOP=1 \
+              -v governed="$E2E_ATM_GOVERNED_RRN" -tA <<'SQL' | grep -x PASS
+          SELECT CASE WHEN count(*) = 1
+            AND count(e.correlation_id) = 1
+            AND count(*) FILTER (
+              WHERE p.authorization_status = 'DECLINED'
+                AND p.issuer_response_code IS NULL
+                AND e.final_verdict = 'BLOCKED'
+                AND e.policy_version = 'ATM-V1'
+                AND e.rule_outcomes @> '[{"ruleName":"AMOUNT_THRESHOLD","triggered":true}]'::jsonb
+              ) = 1
+            THEN 'PASS' ELSE 'FAIL' END
+          FROM payment_lifecycle p
+          LEFT JOIN payment_atm_fraud_evidence e ON e.payment_id = p.payment_id
+          WHERE p.rrn = :'governed';
+          SQL
+
+      - name: Verify governed ISO payment in real authenticated React UI
+        working-directory: frontend
+        env:
+          E2E_KEYCLOAK_PASSWORD: local-only-password
+        run: npx playwright test --config=playwright.maker-checker.config.ts --grep 'MC-POST'
+
+
+      - name: Show only bounded redacted startup logs on failure
+        if: failure()
+        shell: bash
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml ps || true
+          COMPOSE_PROJECT_NAME=fraud-payment-demo docker compose -f docker-compose.payment-demo.yml ps || true
+          docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml logs --no-color --tail=45 frontend api-gateway fraud-service keycloak 2>&1 | python3 scripts/assessor-redact-logs.py || true
+
+      - name: Tear down only this fresh hosted-runner Compose context
+        if: always()
+        shell: bash
+        run: |
+          # No local developer context is ever targeted by this workflow.
+          docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml down --volumes --remove-orphans || true
+          COMPOSE_PROJECT_NAME=fraud-payment-demo docker compose -f docker-compose.payment-demo.yml down --volumes --remove-orphans || true
+          rm -f .env .local/atm-secrets.env core-smoke.log approved-iso.log blocked-iso.log governed-iso.log
