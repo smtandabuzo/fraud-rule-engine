@@ -7,7 +7,7 @@
 ## Source provenance
 
 - **Terminal text:** operator supplied in the 23 November conversation, locally executed at 12:43 and 12:44 SAST. Original private logs remain on operator host; no secrets copied to this document.
-- **React screenshots:** `Screenshot from 2026-11-23 12-47-02.png` (approved) and `Screenshot from 2026-11-23 12-47-10.png` (blocked). These are user-supplied capture filenames, **not** committed GitHub binaries; a separately delivered screenshot PDF may carry the images. Authentication context and `/#atm-transactions` are visible in screenshots.
+- **React screenshots:** `Screenshot from 2026-11-23 12-47-02.png` (approved; SHA-256 `b70745e97fe44dd3846a82a2c86d2d67712eef59d433c920f159c738093a667c`) and `Screenshot from 2026-11-23 12-47-10.png` (blocked; SHA-256 `9b5b30935efc7a54e590484fd93b7e74614770055b467ea0a9623350020c635d`). SHA-256 calculated from the exact conversation-uploaded screenshot files, **not** independently verified against original workstation captures. These files are not committed as GitHub binaries; the accompanying operator-held PDF reproduces them. Authentication context and `/#atm-transactions` are visible in screenshots.
 - **Code context:** PR #38 merged at `5430ab70fcfd0c00e828d06a9583e2177233af4f` (auto-scroll and semantic statuses), [post-merge CI #45151328521](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45151328521) SUCCESS for frontend selective build/tests/audit. **Checked-out operator source SHA was not supplied**, so do not label the actual local runtime as proven to be this SHA.
 - **Historical comparison:** [19 Nov payment/fraud DB/log correlation](06-atm-fraud-evaluation-traceability-acceptance.md) remains independent evidence; the two RRNs below are **new**.
 
@@ -69,12 +69,12 @@ mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedI
 | Field | Observed in React expanded payment detail |
 | --- | --- |
 | RRN / terminal / STAN | `SYNB584BAA68` / `ATM00001` / `123456` |
-| Payment UUID | `9cc810f4-d2e4-37c8-a613-0d44d8b9dae5` |
+| Payment UUID | `9cc610f4-d2e4-37c8-a613-0d44d8b9dae5` |
 | Payment authorization / issuer response | `DECLINED` / `Not persisted` (SQL NULL implied by read projection, not separately queried) |
 | Dispense / reversal | `NOT_STARTED` / `NOT_REQUIRED` |
 | Payment created / updated | `2026/11/23 12:44:05` / `12:44:06` |
 | Fraud evidence | `PERSISTED` from `payment_atm_fraud_evidence` |
-| Fraud correlation UUID | `eea8275-dfb3-4a51-b3d7-c481a24319a4` |
+| Fraud correlation UUID | `faee8275-dfb3-4a51-b3d7-c481a24319a4` |
 | Fraud timestamp / policy / decision | `2026/11/23 12:44:06` / `ATM-V1` / `BLOCKED` |
 | Actually evaluated rules | `AMOUNT_THRESHOLD`: NOT TRIGGERED; `COUNTRY_BLOCKLIST`: **TRIGGERED** |
 | Unevaluated rules | `TIME_OF_DAY` **not shown**; do not infer it passed or failed. |
@@ -104,7 +104,7 @@ git rev-parse HEAD
 
 # Inspect only matching preexisting fraud decisions; do not upload unfiltered logs.
 docker compose -f docker-compose.yml logs --since=2026-11-23T12:42:00+02:00 --no-color fraud-service \
-  | grep -E 'd9355be7-1993-45bd-8b88-2eb319607f21|eea8275-dfb3-4a51-b3d7-c481a24319a4' \
+  | grep -E 'd9355be7-1993-45bd-8b88-2eb319607f21|faee8275-dfb3-4a51-b3d7-c481a24319a4' \
   | cut -c 1-350
 
 # Requires existing payment-demo database; read-only join, no schema changes.
