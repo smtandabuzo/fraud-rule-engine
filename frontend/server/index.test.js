@@ -473,6 +473,24 @@ describe("BFF route security and upstream contract (stub sessions; no real OIDC/
         }
     });
 
+    it("records backend self-approval 403 as a separate signed denied-action audit, not a rule approval", async () => {
+        fraudApiFetch
+            .mockResolvedValueOnce(new Response(JSON.stringify({message: "Proposer cannot self-approve"}), {status: 403}))
+            .mockResolvedValueOnce(new Response(null, {status: 204}));
+        const response = await request("/bff/proposals/11111111-1111-4111-8111-111111111111/approve", {
+            role: "SSO_Admin", subject: "same-maker", csrf: csrfToken, method: "POST", body: {},
+        });
+        expect(response.status).toBe(403);
+        expect(fraudApiFetch).toHaveBeenCalledTimes(2);
+        expect(new URL(fraudApiFetch.mock.calls[0][0]).pathname)
+            .toBe("/api/v1/proposals/11111111-1111-4111-8111-111111111111/approve");
+        expect(new URL(fraudApiFetch.mock.calls[1][0]).pathname)
+            .toBe("/api/v1/audit-events/activity");
+        expect(JSON.parse(fraudApiFetch.mock.calls[1][1].body))
+            .toEqual({actionType: "RULE_ACTION_DENIED", targetResourceId: "RULE_PROPOSAL_APPROVE"});
+        expect(fraudApiFetch.mock.calls[1][1].headers["X-Actor-ID"]).toBe("same-maker");
+    });
+
     it("fails closed when the denied-action audit backend cannot persist an event", async () => {
         fraudApiFetch.mockResolvedValue(new Response(JSON.stringify({message: "error"}), {status: 503}));
         const response = await request("/bff/rules/AMOUNT_THRESHOLD/proposals", {
