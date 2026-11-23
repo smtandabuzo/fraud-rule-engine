@@ -147,6 +147,30 @@ describe("Fraud Operations dashboard", () => {
     }
   });
 
+  it("refreshes durable denied-action records when the System Audit tab opens", async () => {
+    const fetched = vi.fn()
+      .mockResolvedValueOnce(Response.json(session))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json({content: []}))
+      .mockResolvedValueOnce(Response.json({content: []}))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({content: [{
+        eventId: "audit-denied", actorId: "editor-oidc", actorRoles: ["SSO_Editor"],
+        actionType: "RULE_ACTION_DENIED", targetResourceId: "RULE_PROPOSAL_CREATE",
+        beforeState: {}, afterState: {roles: ["SSO_Editor"]},
+        correlationId: "corr-denied", occurredAt: "2026-11-23T10:43:16Z",
+      }]}));
+    vi.stubGlobal("fetch", fetched);
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    fireEvent.click(screen.getByRole("link", {name: "System audit"}));
+    expect(await screen.findByText("RULE_ACTION_DENIED")).toBeInTheDocument();
+    expect(screen.getByText("RULE_PROPOSAL_CREATE")).toBeInTheDocument();
+    expect(screen.getByText("editor-oidc")).toBeInTheDocument();
+    expect(fetched.mock.calls.filter(([url]) => url === "/bff/audit-events?page=0&size=100"))
+      .toHaveLength(2);
+  });
+
   it("does not show privileged navigation to a normal user", async () => {
     vi.stubGlobal("fetch", vi.fn()
       .mockResolvedValueOnce(Response.json({ ...session, roles: ["User"] }))
