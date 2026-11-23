@@ -383,6 +383,68 @@ describe("Fraud Operations dashboard", () => {
     await waitFor(() => expect(window.location.hash).toBe("#rules"));
   });
 
+  it("retrieves a generated core evaluation by exact ID, not from the ATM payment feed", async () => {
+    const id = "e75bdb32-8407-4475-abbd-13eaf0e47e78";
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({...session, roles: ["User"]}))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json({
+        evaluationId: id, transactionId: "SUBMISSION-synthetic-abc",
+        customerId: "SYNTHETIC-abc", decision: "FLAGGED", riskScore: 42,
+        evaluatedAt: "2026-11-18T17:00:00Z",
+        ruleResults: [{ruleName: "AMOUNT_THRESHOLD", triggered: true, score: 42,
+          reason: "Test threshold exceeded"}],
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    fireEvent.change(screen.getByLabelText("Find a core synthetic evaluation by ID"), {target: {value: id}});
+    fireEvent.click(screen.getByRole("button", {name: "Find evaluation"}));
+    const found = await screen.findByRole("region", {name: "Found core fraud evaluation"});
+    expect(found).toHaveTextContent("SUBMISSION-synthetic-abc");
+    expect(found).toHaveTextContent("FLAGGED");
+    expect(found).toHaveTextContent("AMOUNT_THRESHOLD: Triggered");
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/bff/evaluations/${id}`, expect.objectContaining({credentials: "same-origin"}),
+    );
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain("/bff/atm/payments");
+  });
+
+  it("rejects invalid evaluation IDs without sending a request", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({...session, roles: ["User"]}))
+      .mockResolvedValueOnce(Response.json(dashboard));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    fireEvent.change(screen.getByLabelText("Find a core synthetic evaluation by ID"), {target: {value: "SYN000009913"}});
+    fireEvent.click(screen.getByRole("button", {name: "Find evaluation"}));
+    expect(await screen.findByText("Enter a valid core fraud evaluation UUID from the smoke script.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes core dashboard metrics and persisted evaluations through existing BFF paths", async () => {
+    const current = {...dashboard, evaluations: {...dashboard.evaluations, totalEvaluations: 101}};
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({...session, roles: ["User"]}))
+      .mockResolvedValueOnce(Response.json(dashboard))
+      .mockResolvedValueOnce(Response.json(current))
+      .mockResolvedValueOnce(Response.json({
+        content: [{evaluationId: "e-new", transactionId: "SUBMISSION-new", customerId: "SYNTHETIC-new",
+          decision: "APPROVED", riskScore: 0, evaluatedAt: "2026-11-18T17:00:00Z"}],
+        totalElements: 1, totalPages: 1, number: 0, size: 20,
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await screen.findByText("Good day, Local");
+    fireEvent.click(screen.getByRole("button", {name: "Refresh core results"}));
+    expect(await screen.findByText("SUBMISSION-new")).toBeInTheDocument();
+    expect(screen.getByRole("link", {name: "Total evaluations: 101. View transactions"})).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => String(url)))
+      .toContain("/bff/evaluations?page=0&size=20&sort=evaluatedAt%2Cdesc");
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain("/bff/atm/payments");
+  });
+
   it("updates the selected workspace navigation section", async () => {
     vi.stubGlobal("fetch", vi.fn()
       .mockResolvedValueOnce(Response.json({ ...session, roles: ["User"] }))
