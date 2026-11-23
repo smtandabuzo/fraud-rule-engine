@@ -19,7 +19,7 @@ async function signIn(page: Page, username: string) {
   await page.getByRole("link", { name: /Continue with SSO/i }).click();
   await expect(page).toHaveURL(/localhost:8180\/realms\/fraud-local/);
   await page.getByLabel(/username/i).fill(username);
-  await page.getByLabel(/password/i).fill(password!);
+  await page.locator('input#password[type="password"]').fill(password!);
   await page.getByRole("button", { name: /sign in/i }).click();
   await expect(page).toHaveURL(/^http:\/\/localhost:5173\//);
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
