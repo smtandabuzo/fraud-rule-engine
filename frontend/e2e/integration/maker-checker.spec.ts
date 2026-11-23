@@ -116,6 +116,15 @@ test("MC-PRE: distinct signed Keycloak identities, negative paths, reject and st
     const selfApprove = await post(maker.page, `/bff/proposals/${primaryData.proposalId}/approve`);
     expect(selfApprove.status()).toBe(403);
     expect((await config(maker.page)).parameters.threshold).toBe("50000");
+    const selfDeniedEvents = await checker.page.request.get("/bff/audit-events?page=0&size=100");
+    expect(selfDeniedEvents.status()).toBe(200);
+    expect((await selfDeniedEvents.json()).content).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        actionType: "RULE_ACTION_DENIED",
+        targetResourceId: "RULE_PROPOSAL_APPROVE",
+        actorId: makerSession.id,
+      }),
+    ]));
 
     // Rejection must not activate the proposed threshold.
     const reject = await post(checker.page, `/bff/proposals/${rejectedData.proposalId}/reject`,
