@@ -99,6 +99,10 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+    distribution:
+      # Grafana's HTTP p50/p95/p99 panel requires Prometheus buckets.
+      percentiles-histogram:
+        http.server.requests: true
   tracing:
     sampling:
       probability: ${OTEL_SAMPLING_PROBABILITY:0.05}

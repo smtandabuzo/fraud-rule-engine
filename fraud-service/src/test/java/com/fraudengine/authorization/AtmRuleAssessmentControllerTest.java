@@ -1,6 +1,10 @@
 package com.fraudengine.authorization;
 
 import ch.qos.logback.classic.Logger;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fraudengine.config.SecurityConfig;
@@ -26,7 +30,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(AtmRuleAssessmentController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, AtmRuleAssessmentControllerTest.MetricsConfiguration.class})
 class AtmRuleAssessmentControllerTest {
     private static final String PATH = "/api/v2/atm/assessments";
     private static final String BODY = """
@@ -36,6 +40,15 @@ class AtmRuleAssessmentControllerTest {
             """;
 
     @Autowired MockMvc mvc;
+    @Autowired MeterRegistry metrics;
+
+    @TestConfiguration
+    static class MetricsConfiguration {
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
+    }
     @MockitoBean ApiKeyValidator validator;
     @MockitoBean AtmRuleAssessmentService policy;
 
@@ -128,6 +141,42 @@ class AtmRuleAssessmentControllerTest {
             logger.detachAppender(appender);
             appender.stop();
         }
+    }
+
+
+    @Test
+    void atmPreflightRecordsBoundedVerdictMetricsWithoutIdentifiers() throws Exception {
+        when(policy.assess(any())).thenReturn(
+                new AtmRuleAssessmentService.Response("ATM-V1", AtmRuleAssessmentService.Verdict.BLOCKED));
+        double before = metrics.counter("atm.fraud.preflight", "verdict", "BLOCKED").count();
+        mvc.perform(post(PATH).header("X-API-Key", "synthetic-system-key")
+                        .header("X-Correlation-ID", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk());
+        assertThat(metrics.counter("atm.fraud.preflight", "verdict", "BLOCKED").count())
+                .isEqualTo(before + 1);
+        assertThat(metrics.get("atm.fraud.preflight.duration").timer().count()).isGreaterThan(0);
+        assertThat(metrics.getMeters().stream()
+                .filter(meter -> meter.getId().getName().startsWith("atm.fraud.preflight"))
+                .flatMap(meter -> meter.getId().getTags().stream())
+                .map(tag -> tag.getKey()))
+                .containsOnly("verdict");
+        assertThat(metrics.getMeters().stream()
+                .filter(meter -> meter.getId().getName().startsWith("atm.fraud.preflight"))
+                .flatMap(meter -> meter.getId().getTags().stream())
+                .map(tag -> tag.getValue()))
+                .doesNotContain("synthetic-account", "synthetic-customer", "ATM00001");
+    }
+
+    @Test
+    void policyExceptionIsCountedAsInvalidWithoutChangingHttpContract() throws Exception {
+        when(policy.assess(any())).thenThrow(new IllegalArgumentException("synthetic customer must not leak"));
+        double before = metrics.counter("atm.fraud.preflight", "verdict", "INVALID").count();
+        mvc.perform(post(PATH).header("X-API-Key", "synthetic-system-key")
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isBadRequest());
+        assertThat(metrics.counter("atm.fraud.preflight", "verdict", "INVALID").count())
+                .isEqualTo(before + 1);
     }
 
     @Test
