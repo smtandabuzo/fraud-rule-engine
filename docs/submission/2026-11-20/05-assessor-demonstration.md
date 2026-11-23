@@ -21,7 +21,33 @@ python3 scripts/submission-fraud-smoke.py
 
 Expected **script assertions**, not invented console evidence: gateway `200`, categorized assessment `201`, persisted item and filtered list `200`, missing API key `401`, duplicate transaction `409`, invalid MCC `400`. [Two actual previous fresh CI successes](02-test-execution-summary.md). **Do not use this bootstrap against an already persisted developer database**: changing the `.env` key does not rotate an already seeded hash. Do not run `docker compose down -v` against existing operator volumes.
 
-## A3. Live ATM transaction visibility — operator acceptance pending
+## A2. Core categorized fraud — correlate a newly generated evaluation to React
+
+**This completes the original Project 2 trace:** categorized REST transaction → configurable weighted fraud rules → persisted `fraud_evaluations` record → authenticated exact-ID lookup. This is **not** an ATM ISO payment.
+
+After section A's successful, non-destructive core smoke, copy `ASSESSOR_EVALUATION_ID=<UUID>` and `ASSESSOR_TRANSACTION_ID=SUBMISSION-...` from its terminal output. They are safe synthetic identifiers, not API keys. Start the existing authenticated frontend using the same database and environment, then sign in using an authorized local account:
+
+```bash
+# Do not replace .env or reset the existing database.
+docker compose -f docker-compose.yml up -d --build --wait frontend
+# Browser: http://localhost:5173/#evaluations
+```
+
+Open **Evaluations → Refresh core results** to fetch current persisted results and dashboard totals, then paste **ASSESSOR_EVALUATION_ID** into **Find a core synthetic evaluation by ID** and choose **Find evaluation**. Compare the exact evaluation UUID, `SUBMISSION-...` transaction ID, fraud decision, risk score and rule outcomes with the script's persisted retrieval (the smoke already asserts assessment-to-GET equivalence). Record an authorized, sanitized screenshot with the terminal identifiers and UI result on the same checked-out SHA. The last 20 listed evaluations may roll over, which is why **exact-ID lookup** is the authoritative direct comparison. **Do not paste an ATM RRN into this input**; it expects a core evaluation UUID.
+
+## A3. ATM payment history — the primary Cash Devices integration demonstration
+
+**The ATM payment history already exists on current `main`.** It is distinct from section A2: synthetic ISO `0200/0210` ATM payments persist in `payment_demo.payment_lifecycle`, with a separately associated `payment_atm_fraud_evidence` record keyed by `payment_id`, not in `fraud_evaluations`. The authenticated BFF serves a read-only projection to **ATM transactions (live)**, which polls while open. **Start the ATM view before generating a new transaction.**
+
+Follow the [non-destructive startup and forward-only migration instructions](../../../README.md#assessor-walkthrough--see-new-atm-transactions-in-the-live-ui), preserving existing `.local/atm-secrets.env` and retained PostgreSQL volumes. Sign in as an admin, risk-manager or auditor; editor access to payment history is intentionally restricted. The URL is `http://localhost:5173/#atm-transactions`.
+
+**Approved demonstration:** `bash scripts/local-atm.sh verify`, then `bash scripts/local-atm.sh run <UNUSED_12_CHAR_RRN> 00`. Filter that exact RRN in React. Expand **View details**, inspect payment ID, terminal, RRN/STAN, amount, persisted authorization, issuer response, dispense/reversal state and timestamps. Under **Fraud evaluation**, inspect its distinct `ATM-V1` verdict, assessment correlation ID, actual rule outcomes and safe explanation. Confirm the corresponding payment/evidence join and the fraud-service correlation log.
+
+**Fraud-blocked demonstration:** `bash scripts/local-atm.sh verify-blocked`, then `bash scripts/local-atm.sh run-blocked <DIFFERENT_UNUSED_12_CHAR_RRN>`. Confirm the synthetic `0210/05` result, fraud `BLOCKED`, actual triggered `COUNTRY_BLOCKLIST`, corresponding persisted payment authorization state and matching React explanation. The issuer response column may be null where no issuer was invoked; **a null persisted issuer code is not an ISO response code**. The fraud decision and issuer authorization are independently meaningful. Do not fabricate results for rules skipped by early blocking.
+
+**Evidence expectations:** Record distinct core evaluation UUID and ATM RRN, actual checked-out SHA, the two commands, timestamps, sanitized terminal output, read-only DB observations and browser captures. If the runtime cannot be demonstrated, cite [existing operator evidence](06-atm-fraud-evaluation-traceability-acceptance.md) as historical, not a fresh pass. Never run `docker compose down -v` on retained data or expose credentials.
+
+## A3 (historical instructions retained). Live ATM transaction visibility — operator acceptance pending
 
 **Optional local demonstration only.** This adds a separate read-only Java payment-history API over the **payment_demo** lifecycle PostgreSQL database, privately reached through the authenticated BFF. No transaction is copied to `fraud_evaluations` and the browser has no database credentials.
 
