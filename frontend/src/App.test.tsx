@@ -251,7 +251,7 @@ describe("Fraud Operations dashboard", () => {
     expect(await screen.findByText("SYN000000909")).toBeInTheDocument();
     expect(screen.getByText("750,00")).toBeInTheDocument();
     expect(screen.getByText("STAN 909")).toBeInTheDocument();
-    expect(screen.getByText("APPROVED")).toHaveClass("atm-status", "approved");
+    expect(within(screen.getByRole("region", {name: "Live ATM transaction history"})).getByText("APPROVED")).toHaveClass("atm-status", "approved");
     expect(screen.getByText("NOT_STARTED")).toHaveClass("atm-status", "not_started");
     expect(screen.getByText("Live feed connected")).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain("/bff/atm/payments");
