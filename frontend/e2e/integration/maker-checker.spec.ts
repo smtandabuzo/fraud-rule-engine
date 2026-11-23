@@ -86,6 +86,9 @@ test("MC-PRE: distinct signed Keycloak identities, negative paths, reject and st
         actorId: editorSession.id,
       }),
     ]));
+    await checker.page.goto("/#system-audit");
+    await expect(checker.page.locator("#system-audit")).toContainText("RULE_ACTION_DENIED");
+    await expect(checker.page.locator("#system-audit")).toContainText("RULE_PROPOSAL_CREATE");
 
     // Invalid parameters are rejected before any pending proposal is persisted.
     const invalid = await post(maker.page, proposalPath, {
