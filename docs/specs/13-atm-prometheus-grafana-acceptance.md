@@ -1,17 +1,17 @@
 # Spec 13 — ATM Prometheus/Grafana instrumentation audit and focused acceptance
 
-**Workstream:** 3 of 7. **Status:** implementation proposed; exact PR-head CI and live scrape verification **PENDING**. Date: 23 November 2026.
+**Workstream:** 3 of 7. **Status:** PR #46 implementation **MERGED / JAVA CI PASSED**; independent disposable runtime operational verification **PASSED** on PR #47 test-code head `e13e8b6f905a06649caed2bed0ef756b036cf6b3`. Operator-local replay **NOT PERFORMED**. Date: 23 November 2026.
 
 ## Existing instrumentation — audit of `main`
 
 | Capability | Evidence | Disposition |
 | --- | --- | --- |
-| Prometheus | `docker/prometheus/prometheus.yml` scrapes `fraud-service:8080/actuator/prometheus` every 15 s; Compose provisions Prometheus. | Implemented; live scrape not verified in this review. |
-| Grafana | Compose provisions Grafana 11.2 and Prometheus datasource, 12-panel dashboard and two existing alert rules. | Implemented/configured; provisioning and alert firing not verified live. |
+| Prometheus | `docker/prometheus/prometheus.yml` scrapes `fraud-service:8080/actuator/prometheus` every 15 s; Compose provisions Prometheus. | **Operational CI PASS:** live Prometheus `up=1` observed in isolated run #45224806747. |
+| Grafana | Compose provisions Grafana 11.2 and Prometheus datasource, 12-panel dashboard and two existing alert rules. | **Operational CI PASS:** real Grafana dashboard and Prometheus proxy queried in run #45224806747; alert firing not verified. |
 | HTTP/JVM/Hikari/Kafka/Redis panels | Existing `docker/grafana/dashboards/fraud-engine.json`; some depend on meters that may not appear with no activity. | Configured, not individually proven against live series. |
 | Core (non-ATM) fraud metrics | `FraudMetrics` records decisions and score distribution; earlier Spec 05 metrics tests exercise outbox signals. | Code/tests present. NOT evidence of ATM preflight outcomes. |
 | HTTP p50/p95/p99 | Existing Grafana query uses `http_server_requests_seconds_bucket`; Spring histogram was not explicitly configured. | Fixed: enable the HTTP server request percentile histogram. |
-| ATM fraud preflight decisions and duration | `AtmRuleAssessmentController` previously logged verdict and correlation but did not record dedicated Micrometer measurements. | Fixed in this PR; bounded verdict counter and histogram timer. |
+| ATM fraud preflight decisions and duration | `AtmRuleAssessmentController` previously logged verdict and correlation but did not record dedicated Micrometer measurements. | Merged in PR #46; bounded verdict counter and histogram timer. Java CI passed. |
 | Final synthetic ISO `0210`/reversal/issuer outcome rate | Local-only `SyntheticAtmPaymentLoopbackListener` resides in payment integration code, not scraped by the fraud-service Prometheus job. | **Not implemented.** Do NOT equate ATM preflight APPROVED with ISO 00 or BLOCKED with every 05. Payment-layer metrics require independently scoped instrumentation/exporter. |
 | Full request end-to-end ISO latency / external service health | No confirmed Prometheus scrape source across the loopback payment path. | Deferred to payment-path monitoring/performance workstream. |
 
@@ -26,12 +26,12 @@
 
 | ID | Gate | Current evidence |
 | --- | --- | --- |
-| MON-001 | Authenticated ATM preflight BLOCKED records one `verdict=BLOCKED` counter and a timer observation | `AtmRuleAssessmentControllerTest.atmPreflightRecordsBoundedVerdictMetricsWithoutIdentifiers`; **CI PENDING** |
-| MON-002 | Metrics expose no account, customer, terminal, RRN, payment UUID or correlation-ID tags | Same test inspects all generated ATM preflight meter tags; **CI PENDING** |
+| MON-001 | Authenticated ATM preflight BLOCKED records one `verdict=BLOCKED` counter and a timer observation | `AtmRuleAssessmentControllerTest.atmPreflightRecordsBoundedVerdictMetricsWithoutIdentifiers`; **CI PASSED (PR #46, run 45214463148)** |
+| MON-002 | Metrics expose no account, customer, terminal, RRN, payment UUID or correlation-ID tags | Same test inspects all generated ATM preflight meter tags; **CI PASSED (PR #46, run 45214463148); live label inspection PASSED (PR #47, run 45224806747)** |
 | MON-003 | Policy `IllegalArgumentException` maintains safe HTTP 400 and records `verdict=INVALID` | `AtmRuleAssessmentControllerTest.policyExceptionIsCountedAsInvalidWithoutChangingHttpContract`; **CI PENDING** |
-| MON-004 | Existing HTTP latency panel has histogram buckets | Application config and dashboard checked statically; **live Prometheus series verification PENDING** |
-| MON-005 | Grafana new panels are valid JSON, use existing Prometheus datasource and only bounded aggregations | Static JSON inspection; **live Grafana query verification PENDING** |
-| MON-006 | Fresh synthetic ATM transactions produce visible counter/time-series changes | **NOT YET EXECUTED** against a running Prometheus/Grafana environment |
+| MON-004 | Existing HTTP latency panel has histogram buckets | Application config and dashboard checked statically; **PASSED (PR #47, run 45224806747): `up=1` and HTTP histogram series exported** |
+| MON-005 | Grafana new panels are valid JSON, use existing Prometheus datasource and only bounded aggregations | Static JSON inspection; **PASSED (PR #47, run 45224806747): both panel PromQL expressions yielded nonzero/finite live series through Grafana datasource** |
+| MON-006 | Fresh synthetic ATM transactions produce visible counter/time-series changes | **PASSED (PR #47, run 45224806747): distinct synthetic ISO responses `00` and `05`, both corresponding fraud-preflight counters increased from baseline 0, latency histogram observed** |
 | MON-007 | Final ISO outcome instrumentation distinct from fraud-preflight verdicts | **GAP RECORDED**, not claimed complete |
 
 ## Manual disposable-environment verification (read-only metrics)
@@ -51,3 +51,24 @@ Then open Grafana's Fraud Engine dashboard and confirm the two new panels change
 Synthetic ATM fraud preflight is NOT issuer authorization, settlement, hardware dispense or end-to-end ISO response. Existing Grafana core fraud and risk-score panels are not substitutes for ATM-specific evidence. Existing Kafka consumer lag, Redis circuit-breaker and risk-score metric names should be reconciled against actual scrape output before asserting operational validity. Alert thresholds are demonstration defaults, not production-tuned SLOs. No new Kafka, database migrations, payment outcomes or architecture introduced.
 
 **Closure rule:** CI success validates focused controller tests; Workstream 3 cannot be marked fully operator-accepted until MON-004–006 are verified in a live isolated runtime. Keep separate CI acceptance and operator acceptance labels.
+
+## Operational CI acceptance — independent disposable runtime
+
+This separate, deliberately narrow acceptance test is implemented in
+[`scripts/spec13-monitoring-acceptance.py`](../../scripts/spec13-monitoring-acceptance.py)
+and [`.github/workflows/spec13-operational-monitoring.yml`](../../.github/workflows/spec13-operational-monitoring.yml).
+It provisions a **fresh GitHub-hosted Docker runner**, separate payment-demo PostgreSQL, unchanged
+synthetic ATM loopback, real fraud-service, Prometheus and Grafana. It does **not**
+connect to or reset the operator's retained database.
+
+1. **MON-004:** Poll real Prometheus `up{job="fraud-service"} == 1`; verify `http_server_requests_seconds_bucket` exists after traffic.
+2. **MON-006:** Record the initial APPROVED/BLOCKED preflight counter values; send two distinct fresh synthetic ISO requests yielding `0210/00` and `0210/05`; verify both corresponding `atm_fraud_preflight_total` series increased, and the timer histogram exported observations. ISO codes are checked separately from fraud preflight verdicts.
+3. **MON-002:** Inspect all ATM preflight series labels and reject unknown/high-cardinality keys and synthetic identifier leaks.
+4. **MON-005:** Query the actual Grafana dashboard by UID; verify both panels and expressions; query Prometheus through Grafana's provisioned datasource proxy and verify live nonzero series (rather than assuming JSON provisioning means the panel works).
+5. **MON-001/003:** Preserve passed focused Java tests from PR #46.
+
+**Evidence status: ISOLATED OPERATIONAL CI PASSED.** [Spec 13 run #45224806747](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45224806747) on code head `e13e8b6f905a06649caed2bed0ef756b036cf6b3` completed SUCCESS, and the actual job logs were inspected. The workflow showed `PASS MON-004 Prometheus scraping fraud-service`, baseline `APPROVED=0` / `BLOCKED=0`, fresh synthetic `0210/00` and `0210/05` responses, `PASS MON-006` for both counter increments and histogram, `PASS MON-004 HTTP histogram exported`, `PASS MON-002 only bounded metric label keys and values`, and `PASS MON-005` for nonzero verdict-rate and finite positive p95 latency results through Grafana. The only subsequent PR-head change is this documentation evidence reconciliation; no application, monitoring workflow or verifier logic was changed after the passing run.
+
+**Disposition:** Spec 13 CI and isolated operational verification **ACCEPTED**; MON-007 payment-layer ISO outcome monitoring gap intentionally deferred. **No manual operator-local Grafana browser session or production-availability certification** was performed. These CI checks do not establish alert firing, the correctness of unrelated legacy Grafana panels, or final payment authorization response metrics.
+
+**Existing PR #46 Java evidence:** [GitHub Actions #45214463148](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45214463148) Build, Test & Coverage SUCCESS. [PR #46](https://github.com/smtandabuzo/fraud-rule-engine/pull/46) merged as `eb0b23fe558d488d758908e8dfc7180f9711a84b`.

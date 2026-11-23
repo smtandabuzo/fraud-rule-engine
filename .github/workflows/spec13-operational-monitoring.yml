@@ -1,0 +1,121 @@
+name: Spec 13 isolated operational monitoring acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/spec13-monitoring-acceptance.py'
+      - '.github/workflows/spec13-operational-monitoring.yml'
+      - 'docker/grafana/**'
+      - 'docker/prometheus/**'
+      - 'fraud-service/src/main/java/com/fraudengine/authorization/AtmRuleAssessmentController.java'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-monitoring:
+    name: Disposable Prometheus scrape + Grafana + fresh synthetic ATM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      COMPOSE_PROJECT_NAME: spec13-monitor-${{ github.run_id }}
+      GRAFANA_PASSWORD: ci-local-monitoring-only
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Guard fresh disposable runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e .env
+          test ! -e .local/atm-secrets.env
+          test -z "$(docker ps -aq)"
+          test -z "$(docker volume ls -q)"
+          test -z "$(docker network ls -q --filter name=fraud-payment-demo_default)"
+
+      - name: Bootstrap synthetic-only credentials and unique RRNs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/assessor-bootstrap.py
+          python3 scripts/ci-playwright-bootstrap.py
+          test "$(stat -c %a .env)" = 600
+          test "$(stat -c %a .local/atm-secrets.env)" = 600
+          echo "MON_APPROVED_RRN=$(python3 -c 'import secrets; print("SYN"+secrets.token_hex(5).upper()[:9])')" >> "$GITHUB_ENV"
+          echo "MON_BLOCKED_RRN=$(python3 -c 'import secrets; print("SYN"+secrets.token_hex(5).upper()[:9])')" >> "$GITHUB_ENV"
+
+      - name: Build synthetic payment integration runtime
+        run: mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+
+      - name: Start fresh isolated payment database and fraud monitoring stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source .env
+          source .local/atm-secrets.env
+          set +a
+          export COMPOSE_PROJECT_NAME=fraud-payment-demo
+          docker compose -f docker-compose.payment-demo.yml up -d --wait payment-demo-db
+          export COMPOSE_PROJECT_NAME="spec13-monitor-${{ github.run_id }}"
+          docker compose -f docker-compose.yml up -d --build --wait api-gateway prometheus grafana
+
+      - name: Confirm SYSTEM identity and read initial Prometheus counters
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Compose container health can precede gateway route readiness; fail
+          # boundedly if authenticated SYSTEM preflight never becomes usable.
+          ready=false
+          for attempt in $(seq 1 20); do
+            if bash scripts/local-atm.sh verify >/dev/null 2>&1 &&
+               bash scripts/local-atm.sh verify-blocked >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          test "$ready" = true
+          echo "PASS authenticated ATM SYSTEM preflight reached through gateway"
+          python3 scripts/spec13-monitoring-acceptance.py baseline
+          echo "MON_BASELINE_APPROVED=$(python3 scripts/spec13-monitoring-acceptance.py value APPROVED)" >> "$GITHUB_ENV"
+          echo "MON_BASELINE_BLOCKED=$(python3 scripts/spec13-monitoring-acceptance.py value BLOCKED)" >> "$GITHUB_ENV"
+
+      - name: Run two fresh real synthetic ISO requests via ATM preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/local-atm.sh run "$MON_APPROVED_RRN" 00 > approved-synthetic.log
+          grep -E 'mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00' approved-synthetic.log
+          bash scripts/local-atm.sh run-blocked "$MON_BLOCKED_RRN" > blocked-synthetic.log
+          grep -E 'mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedIssuerCode=NONE' blocked-synthetic.log
+          rm -f approved-synthetic.log blocked-synthetic.log
+
+      - name: Verify Prometheus scrape, label privacy, Grafana panels and live Grafana datasource
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/spec13-monitoring-acceptance.py after
+
+      - name: Redacted bounded service diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          docker compose -f docker-compose.yml ps || true
+          docker compose -f docker-compose.yml logs --no-color --tail=35 fraud-service prometheus grafana 2>&1 | python3 scripts/assessor-redact-logs.py || true
+
+      - name: Clean only the fresh CI environments
+        if: always()
+        shell: bash
+        run: |
+          docker compose -f docker-compose.yml down --volumes --remove-orphans || true
+          COMPOSE_PROJECT_NAME=fraud-payment-demo docker compose -f docker-compose.payment-demo.yml down --volumes --remove-orphans || true
+          rm -f .env .local/atm-secrets.env approved-synthetic.log blocked-synthetic.log
