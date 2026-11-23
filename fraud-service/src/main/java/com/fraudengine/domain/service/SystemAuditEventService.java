@@ -53,7 +53,7 @@ public class SystemAuditEventService {
                 target = java.util.UUID.fromString(targetResourceId).toString();
             }
             case "RULE_ACTION_DENIED" -> {
-                if (!DENIED_TARGETS.contains(targetResourceId)) {
+                if (targetResourceId == null || !DENIED_TARGETS.contains(targetResourceId)) {
                     throw new IllegalArgumentException("Invalid denied-action audit target");
                 }
                 target = targetResourceId;
