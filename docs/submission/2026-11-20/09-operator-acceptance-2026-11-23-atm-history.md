@@ -2,7 +2,7 @@
 
 **Scope:** real local synthetic ATM V2 calls -> authenticated fraud-policy assessment -> payment lifecycle persistence -> independently persisted fraud evidence -> authenticated React live payment-history view. Environment: operator-owned Ubuntu development host, Cape Town/SAST. **No live ATM hardware, cash dispense, issuer bank, real customer/card data or settlement.**
 
-**Overall status: OPERATOR TERMINAL + AUTHENTICATED REACT UI CORRELATION: PASSED for both flows.** Direct PostgreSQL read-only join and matching **fraud-service application log** are *not* supplied for these fresh RRNs; do not overstate these separate verification gates. The operator-provided UI shows `PERSISTED` evidence sourced from the read-model (`payment_atm_fraud_evidence`), but the screenshot alone is not an independent SQL dump. See prior 19 Nov direct DB + service-log acceptance in [06](06-atm-fraud-evaluation-traceability-acceptance.md).
+**Overall status: OPERATOR TERMINAL + AUTHENTICATED REACT UI + INDEPENDENT FRAUD-SERVICE LOG + READ-ONLY POSTGRESQL JOIN: PASSED for both flows (23 Nov 2026).** All four source layers match both fresh RRNs, payment UUIDs, fraud correlation IDs and outcomes. The operator did not provide a local `git rev-parse HEAD` or workstation-original screenshot checksum; those provenance details remain separately open. The operator-provided UI shows `PERSISTED` evidence sourced from the read-model (`payment_atm_fraud_evidence`); a subsequent independent read-only SQL JOIN now confirms those exact rows. See prior 19 Nov direct DB + service-log acceptance in [06](06-atm-fraud-evaluation-traceability-acceptance.md).
 
 ## Source provenance
 
@@ -101,12 +101,56 @@ mode=SEPARATE_ATM_RUNTIME response=05 persistedAuthorization=DECLINED persistedI
 | Fresh approved payment history + associated fraud evidence | **OPERATOR UI PASS** | Terminal response `00`, new RRN, payment UUID, real persisted evidence projection, all three non-triggered rules. |
 | Fresh blocked-country payment history + evidence | **OPERATOR UI PASS** | Preflight `NG` BLOCKED; terminal response `05`; new RRN, payment UUID, 2 actually evaluated rules; null issuer projection. |
 | Coloured statuses & expanded lifecycle/fraud sections | **OPERATOR UI PASS** | Screenshots show green approval, red decline/blocked/triggered, distinct nontriggered badges. Automatic scrolling transition itself **not independently captured**. |
-| Direct PostgreSQL payment/evidence JOIN for these two RRNs | **NOT YET OBSERVED (23 Nov)** | Earlier 19 Nov DB JOINs are separate transactions, not a substitute. |
-| Fraud-service log matching each new correlation UUID | **NOT YET OBSERVED (23 Nov)** | Both scripts print `sourceFraudVerification=REQUIRES_SERVICE_TRACE`; do not mark log correlation PASS yet. |
+| Direct PostgreSQL payment/evidence JOIN for these two RRNs | **OPERATOR VERIFIED PASS (23 Nov)** | Two returned rows, exactly one per RRN, matching both payment UUIDs, policy, verdict and actual JSON rule outcomes; issuer code `00` for approved and SQL `NULL` for blocked. See independent proof below. |
+| Fraud-service log matching each new correlation UUID | **OPERATOR VERIFIED PASS (23 Nov)** | Both UUIDs appear in `AtmRuleAssessmentController` INFO logs, with the expected `APPROVED` and `BLOCKED` decisions and `ATM-V1` policy at matching UTC times. See proof below. |
 | Local checked-out Git commit + screenshot provenance/checksum | **PARTIAL** | User screenshots/terminal captured; local `git rev-parse HEAD` and operator-held screenshot hashes not supplied. |
 | Real issuer, hardware dispense, settlement, production/PCI certification | **OUT OF SCOPE** | Synthetic fixture only. |
 
-## Non-destructive follow-up, only if independent log/DB evidence is needed
+## C. Independent log and database corroboration - both checks CLOSED (23 Nov 2026)
+
+**Source:** user-supplied output of `docker compose ... logs --no-color fraud-service` filtered by the exact correlation IDs, and a separately executed **read-only** `psql` payment/evidence LEFT JOIN on the **existing** `payment_demo` database. These observations followed the terminal transactions and authenticated React screenshots. **Result: VERIFIED PASS for both checks.** The following are short, verbatim data fields from the provided output; no secrets or raw card/ISO payloads are recorded.
+
+### C1. Actual fraud-service application logs (UTC)
+
+| RRN | Fraud controller log timestamp | Correlation UUID (exact match) | Log decision | Policy |
+| --- | --- | --- | --- | --- |
+| `SYNE3DB45774` | `2026-11-23T10:43:16.878799492Z` | `d9355be7-1993-45bd-8b88-2eb319607f21` | `atmFraudAssessment=APPROVED` | `ATM-V1` |
+| `SYNB584BAA68` | `2026-11-23T10:44:06.299194215Z` | `faee8275-dfb3-4a51-b3d7-c481a24319a4` | `atmFraudAssessment=BLOCKED` | `ATM-V1` |
+
+Both entries originate from `com.fraudengine.authorization.AtmRuleAssessmentController` with `level=INFO`, `clientName=payment-gateway` and `service=fraud-service`. The approved record includes `traceId=c87663d693d56631ff1978d8b135764a`; the blocked record includes `traceId=245da0329a5feafb5c962716339ace04`. Each timestamp is consistent with the SAST terminal and UI time (UTC+02:00). **This closes the original `sourceFraudVerification=REQUIRES_SERVICE_TRACE` follow-up for these two transactions only**; the message printed by the historical script remains a correct reminder that its own run does not internally establish source log correlation.
+
+### C2. Independent read-only payment/evidence SQL join
+
+The operator's `LEFT JOIN payment_atm_fraud_evidence e ON e.payment_id = p.payment_id`, constrained by both RRNs, returned exactly **`(2 rows)`**:
+
+| RRN | Payment UUID | Authorization | Issuer code | Joined fraud UUID | Policy | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| `SYNE3DB45774` | `2d60cfb9-034d-380f-9215-a7b6833a1f67` | `APPROVED` | `00` | `d9355be7-1993-45bd-8b88-2eb319607f21` | `ATM-V1` | `APPROVED` |
+| `SYNB584BAA68` | `9cc610f4-d2e4-37c8-a613-0d44d8b9dae5` | `DECLINED` | SQL `NULL` | `faee8275-dfb3-4a51-b3d7-c481a24319a4` | `ATM-V1` | `BLOCKED` |
+
+Actual joined `rule_outcomes` JSONB:
+
+```json
+{
+  "approved": [
+    {"ruleName":"AMOUNT_THRESHOLD","triggered":false},
+    {"ruleName":"COUNTRY_BLOCKLIST","triggered":false},
+    {"ruleName":"TIME_OF_DAY","triggered":false}
+  ],
+  "blocked": [
+    {"ruleName":"AMOUNT_THRESHOLD","triggered":false},
+    {"ruleName":"COUNTRY_BLOCKLIST","triggered":true}
+  ]
+}
+```
+
+The `approved` and `blocked` wrapper keys above are **presentation labels** grouping the two independent JSONB arrays; they are not a claim about the database schema or a literal SQL result. The blocked transaction has **no `TIME_OF_DAY` rule result**: early blocking is not misrepresented as an evaluation. The blocked **terminal ISO `05` is not the issuer code**; the database confirms issuer response `NULL`.
+
+**Cross-layer equality:** both RRNs, both payment UUIDs, both fraud correlation UUIDs, both `ATM-V1` decisions and actual evaluated-rule results match the previous terminal and authenticated React evidence. No database write, service restart, new synthetic ATM payment or secret rotation was required.
+
+**Remaining provenance caveat:** local `git rev-parse HEAD` and independently checked original workstation screenshot SHA-256 were not furnished. This does not invalidate the transaction-specific runtime checks but prevents asserting that the operator's executing checkout SHA was proven. Production issuer, cash dispense, settlement, live device protocol/certification and other acceptance tests remain out of scope or independently open.
+
+## Reproduction commands - historical verified evidence, read-only
 
 These checks are **read-only**; do not generate more transactions or rotate credentials.
 
@@ -135,4 +179,4 @@ docker compose -f docker-compose.yml logs --since=2026-11-23T12:42:00+02:00 --no
 )
 ```
 
-Interpret any missing log record as *unverified*, not automatically as a failed fraud decision. Secrets, raw ISO/card fields and private configuration must remain excluded from shared evidence. Preserve payment/demo and main PostgreSQL volumes.
+The above log matches and SQL JOIN were **observed and verified on 23 November**. If repeating on another machine yields no matching old logs, treat missing local log retention as an evidence-reproduction limitation rather than retroactively invalidating the recorded operator output. Secrets, raw ISO/card fields and private configuration must remain excluded from shared evidence. Preserve payment/demo and main PostgreSQL volumes.
