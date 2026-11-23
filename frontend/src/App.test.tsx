@@ -210,6 +210,32 @@ describe("Fraud Operations dashboard", () => {
       .not.toContain("/bff/proposals?page=0&size=100");
   });
 
+  it("scrolls to a directly linked ATM history panel after async dashboard initialization", async () => {
+    window.history.replaceState({}, "", "/#atm-transactions");
+    const scroll = vi.fn();
+    const oldScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      vi.stubGlobal("fetch", vi.fn()
+        .mockResolvedValueOnce(Response.json(session))
+        .mockResolvedValueOnce(Response.json(dashboard))
+        .mockResolvedValueOnce(Response.json({content: []}))
+        .mockResolvedValueOnce(Response.json({content: []}))
+        .mockResolvedValueOnce(Response.json({}))
+        .mockResolvedValueOnce(Response.json(atmPaymentHistory)));
+      render(<App />);
+      expect(await screen.findByText("SYN000000909")).toBeInTheDocument();
+      expect(scroll).toHaveBeenCalledWith({behavior: "smooth", block: "start"});
+      const payment = screen.getByRole("region", {name: "Live ATM transaction history"});
+      fireEvent.click(within(payment).getByRole("button", {name: "View details"}));
+      expect(screen.getByRole("region", {name: "Selected ATM payment details"})).toBeInTheDocument();
+      expect(scroll).toHaveBeenCalledWith({behavior: "smooth", block: "nearest"});
+    } finally {
+      if (oldScroll) Element.prototype.scrollIntoView = oldScroll;
+      else delete (Element.prototype as Element & {scrollIntoView?: unknown}).scrollIntoView;
+    }
+  });
+
   it("shows real synthetic ATM payments retrieved from the authenticated BFF", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json(session))
