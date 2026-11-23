@@ -1,0 +1,55 @@
+name: Playwright browser contract (isolated)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/e2e/**'
+      - 'frontend/playwright.config.ts'
+      - 'frontend/src/**'
+      - 'frontend/vite.config.ts'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - '.github/workflows/playwright-browser.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chromium-browser-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install existing reproducible app dependencies
+        run: npm ci
+      - name: Audit original frontend dependency lockfile
+        run: npm audit --audit-level=moderate
+      # Temporary standalone, version-pinned tool installation. This deliberately
+      # does not change the app lockfile; migrate to a dedicated locked e2e
+      # package when introducing the fully integrated Keycloak browser suite.
+      - name: Install pinned Playwright test runner
+        run: npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.56.1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run isolated Chromium browser-contract acceptance
+        run: npx playwright test --config=playwright.config.ts
+      - name: Upload redacted Playwright failure reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-playwright-chromium-${{ github.run_id }}
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

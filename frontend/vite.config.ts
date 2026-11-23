@@ -11,6 +11,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Playwright specs use the real browser runner, never Vitest.
+    exclude: ["e2e/**", "**/node_modules/**", "**/dist/**"],
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
   },
