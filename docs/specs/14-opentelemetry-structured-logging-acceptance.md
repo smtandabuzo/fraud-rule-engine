@@ -25,8 +25,8 @@
 | --- | --- | --- |
 | OBS-001 | Existing OTel bridge, OTLP config and Jaeger provisioning accurately inventoried | **CODE AUDIT COMPLETE** |
 | OBS-002 | Valid correlation headers preserved; unsafe headers replaced before forwarding | **JAVA CI PASSED #45353692122; local redeployment of PR #50 not independently verified** |
-| OBS-003 | Invalid externally supplied ID cannot be reflected or propagated as arbitrary text | **TEST ADDED; CI PENDING** |
-| OBS-004 | DLT diagnostics contain bounded non-sensitive metadata, not Kafka key/exception message | **TEST ADDED; CI PENDING** |
+| OBS-003 | Invalid externally supplied ID cannot be reflected or propagated as arbitrary text | **JAVA CI PASSED #45353692122; local redeployment of PR #50 not independently verified** |
+| OBS-004 | DLT diagnostics contain bounded non-sensitive metadata, not Kafka key/exception message | **JAVA CI PASSED #45353692122; local redeployment of PR #50 not independently verified** |
 | OBS-005 | JSON structured logs retain safe trace context and existing MDC allowlist | **JAVA CI PASSED #45353692122; live safe JSON event confirmed for fraud-service** |
 | OBS-006 | Actual gateway→fraud-service trace IDs appear in Jaeger under the same sampled trace | **OPERATOR-VISUAL PASS (24 Nov): 11 spans / two services / `/api/v2/atm/assessments`, trace `da2386957bb3214d55beb612d84eb542`** |
 | OBS-007 | Structured JSON logs can be correlated with observed Jaeger trace IDs and contain no sensitive payload | **PARTIAL LOCAL PASS:** matching fraud-service trace ID extracted from JSON; gateway log-event match and unfiltered live-message privacy scan unverified |
