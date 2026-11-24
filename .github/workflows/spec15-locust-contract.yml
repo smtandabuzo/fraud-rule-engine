@@ -35,7 +35,22 @@ jobs:
         run: |
           python -m py_compile load-tests/atm_locustfile.py load-tests/atm_safety.py load-tests/spec15_evaluate.py load-tests/spec15_metrics.py load-tests/spec15_resource_check.py load-tests/test_spec15.py
           python -m unittest discover -s load-tests -p 'test_spec15.py' -v
-      - name: Validate standalone benchmark workflow YAML
-        run: python -c "import yaml; workflow=yaml.safe_load(open('.github/workflows/spec15-atm-benchmark.yml')); assert 'benchmark' in workflow['jobs']"
+      - name: Validate benchmark workflow and required resource gate
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+          path = Path('.github/workflows/spec15-atm-benchmark.yml')
+          content = path.read_text()
+          workflow = yaml.safe_load(content)
+          assert 'benchmark' in workflow['jobs']
+          assert 'docker stats' not in content, 'Hosted CI must not run Docker stats'
+          steps = workflow['jobs']['benchmark']['steps']
+          executed = '\\n'.join(str(step.get('run', '')) for step in steps)
+          assert 'spec15_metrics.py' in executed
+          assert 'spec15_resource_check.py' in executed
+          assert 'spec15_evaluate.py' in executed
+          print('PASS: no Docker stats; Prometheus evidence and performance gates retained')
+          PY
       - name: Log tool version
         run: locust --version
