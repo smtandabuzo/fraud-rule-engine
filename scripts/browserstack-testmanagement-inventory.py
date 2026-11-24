@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 
 HOST = "https://test-management.browserstack.com"
 PROJECT_NAME = "Fraud Rule Engine"
-CASE_PREFIX = re.compile(r"^(TC-0[5-9]-[A-Z0-9-]+|PW-[0-9]{3}|MC-[0-9]{3})\\b")
+CASE_PREFIX = re.compile(r"^(TC-0[5-9]-[A-Z0-9-]+|PW-[0-9]{3}|MC-[0-9]{3})\b")
 MAX_PAGES = 60
 
 class BridgeError(Exception):
@@ -124,7 +124,7 @@ def main():
     old_umask = os.umask(0o077)
     try:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+        args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         args.output.chmod(0o600)
     finally:
         os.umask(old_umask)
