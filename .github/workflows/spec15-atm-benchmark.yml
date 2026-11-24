@@ -1,0 +1,158 @@
+name: Spec 15 isolated ATM preflight Locust benchmark
+
+# Intentionally MANUAL ONLY: never issue load against developer/assessor data.
+# This workflow runs on a brand-new hosted runner, bootstraps fresh credentials
+# and deletes only its own disposable environment at the end.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Disposable ATM V2 preflight + Prometheus performance evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      COMPOSE_PROJECT_NAME: spec15-atm-${{ github.run_id }}
+      SPEC15_DISPOSABLE_TARGET: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Refuse existing containers, volumes, accounts or credential files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CI" = true
+          test "$GITHUB_ACTIONS" = true
+          test ! -e .env
+          test ! -e .local/atm-secrets.env
+          test -z "$(docker ps -aq)"
+          test -z "$(docker volume ls -q)"
+          test -z "$(docker network ls -q --filter name=fraud-payment-demo_default)"
+          test "$COMPOSE_PROJECT_NAME" = "spec15-atm-${{ github.run_id }}"
+          echo "PASS: exclusively fresh disposable CI host"
+
+      - name: Prepare private synthetic SYSTEM credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/assessor-bootstrap.py
+          python3 scripts/ci-playwright-bootstrap.py
+          test "$(stat -c %a .env)" = 600
+          test "$(stat -c %a .local/atm-secrets.env)" = 600
+          echo "PASS: generated private credentials for this disposable run"
+
+      - name: Install Locust and verify harness/threshold gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install 'locust>=2.32,<3'
+          locust --version
+          python -m unittest discover -s load-tests -p test_spec15.py -v
+
+      - name: Launch genuine app, redis, PostgreSQL and Prometheus
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a; source .env; set +a
+          docker compose up -d --build --wait api-gateway prometheus
+          python3 scripts/local-secrets.py verify
+          python3 scripts/local-secrets.py verify-blocked
+          curl -fsS http://127.0.0.1:8080/actuator/health >/dev/null
+          echo "PASS: two authenticated synthetic ATM policy controls reachable"
+
+      - name: Record fixed test environment and safe metric baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p load-tests/results/spec15
+          {
+            echo "repo_sha=${{ github.sha }}"
+            echo "runner=ubuntu-24.04 (fresh hosted runner)"
+            echo "logical_cpu=$(nproc)"
+            echo "locust_version=$(locust --version)"
+            echo "workload=ATM V2 fraud preflight ONLY; not ISO 8583 transaction TPS"
+            echo "policy=ATM-V1, static synthetic account and terminal, 80/20 approved/blocked"
+            echo "docker_compose_project=$COMPOSE_PROJECT_NAME"
+          } > load-tests/results/spec15/environment.txt
+          docker compose ps --format json | python3 -c 'import sys,json; print("PASS: Compose services running (no credentials printed)")'
+          docker stats --no-stream --format '{{.Name}} CPU={{.CPUPerc}} MEM={{.MemUsage}}' > load-tests/results/spec15/docker-stats-before.txt
+
+      - name: Run limited smoke, steady baseline and exploratory increased concurrency
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a; source .env; set +a
+          # Safety guards reject non-GitHub Actions, non-disposable or remote hosts.
+          # No local retained data, no payment_demo DB and no ISO listener.
+          python3 load-tests/spec15_metrics.py --seconds 245 --interval 10 \
+            --out load-tests/results/spec15/resources.csv &
+          monitor_pid=$!
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+          locust -f load-tests/atm_locustfile.py AtmPreflightUser \
+            --headless -u 5 -r 1 --run-time 30s \
+            --host http://127.0.0.1:8080 \
+            --csv load-tests/results/spec15/smoke \
+            --html load-tests/results/spec15/smoke.html
+          locust -f load-tests/atm_locustfile.py AtmPreflightUser \
+            --headless -u 10 -r 2 --run-time 120s \
+            --host http://127.0.0.1:8080 \
+            --csv load-tests/results/spec15/steady \
+            --html load-tests/results/spec15/steady.html
+          locust -f load-tests/atm_locustfile.py AtmPreflightUser \
+            --headless -u 20 -r 5 --run-time 45s \
+            --host http://127.0.0.1:8080 \
+            --csv load-tests/results/spec15/exploratory \
+            --html load-tests/results/spec15/exploratory.html
+          kill "$monitor_pid" 2>/dev/null || true
+          wait "$monitor_pid" 2>/dev/null || true
+          trap - EXIT
+
+      - name: Apply PROVISIONAL steady ATM-preflight acceptance thresholds
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 load-tests/spec15_evaluate.py \
+            --stats load-tests/results/spec15/steady_stats.csv \
+            --min-requests 200 --min-rps 5 \
+            --max-p95-ms 750 --max-p99-ms 1500 \
+            --max-failure-percent 1 \
+            | tee load-tests/results/spec15/steady-verdict.txt
+          echo "NOTE: measured RPS is preflight requests/sec, NOT end-to-end ISO TPS"
+
+      - name: Capture post-test resource state (numeric/operational only)
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p load-tests/results/spec15
+          docker compose ps > load-tests/results/spec15/compose-status.txt || true
+          docker stats --no-stream --format '{{.Name}} CPU={{.CPUPerc}} MEM={{.MemUsage}}' > load-tests/results/spec15/docker-stats-after.txt || true
+          echo "NOTE: 20-user step is exploratory; separate from 10-user steady acceptance"
+
+      - name: Upload assessor replay evidence (never credentials or logs)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spec15-atm-preflight-${{ github.run_id }}
+          path: load-tests/results/spec15/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Remove ONLY this fresh CI project's volumes
+        if: always()
+        shell: bash
+        run: |
+          if [[ "$GITHUB_ACTIONS" == true && "$COMPOSE_PROJECT_NAME" == "spec15-atm-${{ github.run_id }}" ]]; then
+            docker compose down --volumes --remove-orphans || true
+          fi
+          rm -f .env .local/atm-secrets.env
