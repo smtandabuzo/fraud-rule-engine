@@ -221,6 +221,12 @@ class LatencyAttributionTests(unittest.TestCase):
         self.assertEqual(parsed["atm_fraud_preflight_duration_seconds_count"], 100)
         self.assertEqual(parsed["atm_fraud_preflight_duration_seconds_sum"], 24)
         self.assertEqual(parsed["jvm_memory_used_bytes"], 104857600)
+        histogram = parse_series(
+            'atm_fraud_preflight_duration_seconds_count{verdict="APPROVED"} 20\\n'
+            'atm_fraud_preflight_duration_seconds_bucket{verdict="APPROVED",le="0.2"} 10\\n'
+            'atm_fraud_preflight_duration_seconds_bucket{verdict="APPROVED",le="0.5"} 20\\n'
+        )
+        self.assertEqual(histogram["atm_fraud_preflight_duration_seconds_bucket_p95_bound_seconds"], .5)
         self.assertNotIn(secret, str(parsed))
         row = build_row(parsed, parsed, True, True, "steady_10_user",
                         "2026-11-24T12:00:00Z")
