@@ -32,6 +32,8 @@ METRICS = {
     "reactor_netty_connection_provider_pending_connections",
     "reactor_netty_connection_provider_active_connections",
     "reactor_netty_connection_provider_idle_connections",
+    "atm_fraud_preflight_duration_seconds_bucket",
+    "http_server_requests_seconds_bucket",
 }
 METRIC_LINE = re.compile(
     r"^(?P<name>[a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{(?P<labels>[^\r\n]*)\})?\s+"
@@ -53,12 +55,15 @@ FIELDS = [
     "fraud_preflight_count", "fraud_preflight_sum_seconds",
     "fraud_hikari_active", "fraud_hikari_pending",
     "gateway_netty_pending", "gateway_netty_active", "gateway_netty_idle",
+    "gateway_http_p50_estimate_ms", "gateway_http_p95_estimate_ms",
+    "fraud_preflight_p50_estimate_ms", "fraud_preflight_p95_estimate_ms",
 ]
 
 
 def parse_series(exposition: str) -> dict:
     """Reject arbitrary names and never persist or echo raw label values."""
     result = {}
+    buckets = {}
     for line in exposition.splitlines():
         match = METRIC_LINE.match(line)
         if not match or match["name"] not in METRICS:
@@ -73,12 +78,38 @@ def parse_series(exposition: str) -> dict:
         name = match["name"]
         if name == "jvm_memory_used_bytes" and labels.get("area") != "heap":
             continue
+        if name.endswith("_bucket"):
+            bound = labels.get("le")
+            if not bound:
+                continue
+            try:
+                upper = float(bound)
+            except ValueError:
+                continue
+            if not (0 <= upper < 1e8):
+                continue
+            if name.startswith("http_server_requests_") and (
+                labels.get("uri") != "/api/v2/atm/assessments" or labels.get("status") != "200"
+            ):
+                continue
+            buckets.setdefault(name, {})[upper] = buckets.setdefault(name, {}).get(upper, 0.0) + value
+            continue
         if name.startswith("http_server_requests_"):
             # Exact fixture endpoint if normalized; exclude health and actuator.
             # If URI tagging is absent, we explicitly mark the HTTP metric missing.
             if labels.get("uri") != "/api/v2/atm/assessments" or labels.get("status") != "200":
                 continue
         result[name] = result.get(name, 0.0) + value
+    for name, bounds in buckets.items():
+        # Buckets are cumulative; the recorded p95 is an upper-bound estimate
+        # on the *cumulative* histogram at this point, NOT per-stage Locust p95.
+        total = max(bounds.values(), default=0.0)
+        if total <= 0:
+            continue
+        for label, quantile in (("p50", 0.50), ("p95", 0.95)):
+            eligible = sorted(k for k, v in bounds.items() if v >= total * quantile)
+            if eligible:
+                result[name + "_" + label + "_bound_seconds"] = eligible[0]
     return result
 
 
@@ -127,6 +158,10 @@ def build_row(gateway: dict, fraud: dict, gateway_ok: bool, fraud_ok: bool,
         "gateway_netty_pending": val(gateway, "reactor_netty_connection_provider_pending_connections"),
         "gateway_netty_active": val(gateway, "reactor_netty_connection_provider_active_connections"),
         "gateway_netty_idle": val(gateway, "reactor_netty_connection_provider_idle_connections"),
+        "gateway_http_p50_estimate_ms": val(gateway, "http_server_requests_seconds_bucket_p50_bound_seconds", 1000),
+        "gateway_http_p95_estimate_ms": val(gateway, "http_server_requests_seconds_bucket_p95_bound_seconds", 1000),
+        "fraud_preflight_p50_estimate_ms": val(fraud, "atm_fraud_preflight_duration_seconds_bucket_p50_bound_seconds", 1000),
+        "fraud_preflight_p95_estimate_ms": val(fraud, "atm_fraud_preflight_duration_seconds_bucket_p95_bound_seconds", 1000),
     }
 
 
