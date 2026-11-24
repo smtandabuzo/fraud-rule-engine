@@ -11,6 +11,8 @@ from spec15_evaluate import evaluate
 from spec15_resource_check import verify_resource_samples
 from spec15_gateway_diagnostics import parse_gateway_metrics
 from spec15_live_comparison import extract_breaker_metrics, sanitized_events, classify_exception
+from spec15_latency_samples import parse_series, build_row, FIELDS
+from spec15_latency_report import summarize
 
 VALID = {"CI": "true", "GITHUB_ACTIONS": "true", "SPEC15_DISPOSABLE_TARGET": "true",
          "API_KEY_PAYMENT_GATEWAY": "nonsecret-unit-fixture"}
@@ -196,6 +198,57 @@ class TransitionAndComparisonDiagnosticsTests(unittest.TestCase):
         self.assertEqual(classify_exception(TimeoutError("synthetic-secret")), "timeout")
         self.assertEqual(classify_exception(ConnectionRefusedError("synthetic-secret")),
                          "connection_error")
+
+
+class LatencyAttributionTests(unittest.TestCase):
+    def test_prometheus_exposition_strips_unknown_labels_and_filters_non_fixture_routes(self):
+        secret = "CUSTOMER_SENSITIVE_SENTINEL"
+        input_text = (
+            'process_cpu_usage{customer="' + secret + '"} 0.62\\n'
+            'jvm_memory_used_bytes{area="heap",customer="' + secret + '"} 104857600\\n'
+            'jvm_memory_used_bytes{area="nonheap"} 10485760\\n'
+            'http_server_requests_seconds_count{uri="/actuator/health",status="200"} 999\\n'
+            'http_server_requests_seconds_count{uri="/api/v2/atm/assessments",status="200"} 100\\n'
+            'http_server_requests_seconds_sum{uri="/api/v2/atm/assessments",status="200"} 31.5\\n'
+            'atm_fraud_preflight_duration_seconds_count{verdict="APPROVED"} 80\\n'
+            'atm_fraud_preflight_duration_seconds_count{verdict="BLOCKED"} 20\\n'
+            'atm_fraud_preflight_duration_seconds_sum{verdict="APPROVED"} 20\\n'
+            'atm_fraud_preflight_duration_seconds_sum{verdict="BLOCKED"} 4\\n'
+            'untrusted_customer_id{account="' + secret + '"} 900\\n'
+        )
+        parsed = parse_series(input_text)
+        self.assertEqual(parsed["http_server_requests_seconds_count"], 100)
+        self.assertEqual(parsed["atm_fraud_preflight_duration_seconds_count"], 100)
+        self.assertEqual(parsed["atm_fraud_preflight_duration_seconds_sum"], 24)
+        self.assertEqual(parsed["jvm_memory_used_bytes"], 104857600)
+        self.assertNotIn(secret, str(parsed))
+        row = build_row(parsed, parsed, True, True, "steady_10_user",
+                        "2026-11-24T12:00:00Z")
+        self.assertEqual(set(row), set(FIELDS))
+        self.assertEqual(row["gateway_process_cpu_fraction"], .62)
+        self.assertNotIn(secret, str(row))
+
+    def test_latency_deltas_and_resource_peaks_never_fake_missing_metrics(self):
+        before = {"gateway_http_count": "40", "gateway_http_sum_seconds": "15",
+                  "fraud_http_count": "40", "fraud_http_sum_seconds": "9",
+                  "fraud_preflight_count": "40", "fraud_preflight_sum_seconds": "7",
+                  "gateway_process_cpu_fraction": "0.2", "gateway_netty_pending": ""}
+        after = {"gateway_http_count": "80", "gateway_http_sum_seconds": "27",
+                 "fraud_http_count": "80", "fraud_http_sum_seconds": "17",
+                 "fraud_preflight_count": "80", "fraud_preflight_sum_seconds": "12",
+                 "gateway_process_cpu_fraction": "0.8", "gateway_netty_pending": ""}
+        result = summarize([before, after])
+        self.assertEqual(result["gateway_http"]["mean_server_ms"], 300)
+        self.assertEqual(result["fraud_rule_evaluation"]["mean_server_ms"], 125)
+        self.assertEqual(result["gateway_process_cpu_fraction"]["peak"], .8)
+        self.assertEqual(result["gateway_netty_pending"]["status"], "NOT_MEASURED")
+        self.assertIn("not", result["warning"].lower())
+
+    def test_missing_samples_cannot_claim_gateway_or_fraud_latency(self):
+        result = summarize([{}, {}])
+        self.assertEqual(result["gateway_http"]["status"], "NOT_MEASURED")
+        self.assertEqual(result["fraud_rule_evaluation"]["status"], "NOT_MEASURED")
+        self.assertEqual(result["fraud_preflight_p95_estimate_ms"]["status"], "NOT_MEASURED")
 
 
 if __name__ == "__main__":
