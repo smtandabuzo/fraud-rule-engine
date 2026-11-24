@@ -30,6 +30,10 @@
         <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
             <encoder class="net.logstash.logback.encoder.LogstashEncoder">
                 <customFields>{"service":"${appName}"}</customFields>
+                <!-- Only trace context may be emitted as structured MDC. Never
+                     serialize arbitrary caller-provided or library MDC fields. -->
+                <includeMdcKeyName>traceId</includeMdcKeyName>
+                <includeMdcKeyName>spanId</includeMdcKeyName>
                 <throwableConverter class="net.logstash.logback.stacktrace.ShortenedThrowableConverter">
                     <maxDepthPerThrowable>30</maxDepthPerThrowable>
                     <rootCauseFirst>true</rootCauseFirst>
