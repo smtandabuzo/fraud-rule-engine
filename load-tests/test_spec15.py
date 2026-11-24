@@ -1,0 +1,69 @@
+"""Spec 15 deterministic safety, fixture and CSV evaluator tests."""
+import csv
+from datetime import datetime, timezone
+from pathlib import Path
+import tempfile
+import unittest
+
+from atm_safety import validate_isolated_target
+from spec15_evaluate import evaluate
+
+VALID = {"CI": "true", "SPEC15_DISPOSABLE_TARGET": "true",
+         "API_KEY_PAYMENT_GATEWAY": "nonsecret-unit-fixture"}
+
+
+class SafetyTests(unittest.TestCase):
+    def test_allows_disposable_ci_loopback_only(self):
+        validate_isolated_target("http://127.0.0.1:8080", VALID)
+
+    def test_refuses_retained_machine_and_nonloopback_hosts(self):
+        for values in ({"CI": "false", **{k:v for k,v in VALID.items() if k != "CI"}},
+                       {k:v for k,v in VALID.items() if k != "SPEC15_DISPOSABLE_TARGET"},
+                       {k:v for k,v in VALID.items() if k != "API_KEY_PAYMENT_GATEWAY"}):
+            with self.assertRaises(ValueError):
+                validate_isolated_target("http://127.0.0.1:8080", values)
+        for host in ("http://localhost:5432", "https://127.0.0.1:8080",
+                     "http://fraud-service:8080", "http://127.0.0.1:8080/api",
+                     "http://user:pass@127.0.0.1:8080", "http://10.89.0.15:8080"):
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                validate_isolated_target(host, VALID)
+
+
+class EvaluationTests(unittest.TestCase):
+    def write_csv(self, directory, requests=800, failures=0, rps=8.1, p95=320, p99=610):
+        p = Path(directory) / "benchmark_stats.csv"
+        with p.open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=["Type", "Name", "Request Count",
+                    "Failure Count", "Requests/s", "95%", "99%"])
+            writer.writeheader()
+            writer.writerow({"Type": "", "Name": "Aggregated", "Request Count": requests,
+                             "Failure Count": failures, "Requests/s": rps,
+                             "95%": p95, "99%": p99})
+        return p
+
+    def check(self, path):
+        return evaluate(path, min_requests=200, min_rps=5,
+                        max_p95=750, max_p99=1500, max_failure_percent=1)
+
+    def test_passes_bounded_synthetic_baseline(self):
+        with tempfile.TemporaryDirectory() as d:
+            ok, result = self.check(self.write_csv(d))
+            self.assertTrue(ok)
+            self.assertIn("PASS ATM-PREFLIGHT", result)
+
+    def test_fails_latency_errors_or_rate(self):
+        with tempfile.TemporaryDirectory() as d:
+            for kwargs in ({"failures": 20}, {"p95": 950}, {"p99": 2000},
+                           {"rps": 2}, {"requests": 10}):
+                with self.subTest(kwargs=kwargs):
+                    ok, _ = self.check(self.write_csv(d, **kwargs))
+                    self.assertFalse(ok)
+
+    def test_never_treats_missing_or_zero_results_as_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            ok, _ = self.check(self.write_csv(d, requests=0))
+            self.assertFalse(ok)
+
+
+if __name__ == "__main__":
+    unittest.main()
