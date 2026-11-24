@@ -35,6 +35,21 @@ try {
     await delay(500);
   }
   assert.ok(ready, "Synthetic Vite server never started");
+  // Validate the actual browser-compatible session establishment mechanism.
+  // Redirect handling is disabled to inspect the Set-Cookie response without
+  // using BrowserStack minutes, credentials or real session material.
+  const bootstrap = await fetch(base + "/__spec16/fixture?case=admin", {
+    redirect: "manual", signal: AbortSignal.timeout(4000),
+  });
+  assert.equal(bootstrap.status, 302);
+  assert.equal(bootstrap.headers.get("location"), "/");
+  assert.match(bootstrap.headers.get("set-cookie") ?? "",
+    /^spec16_case=admin; Path=\/; HttpOnly; SameSite=Lax$/);
+  const invalid = await fetch(base + "/__spec16/fixture?case=unknown", {
+    redirect: "manual", signal: AbortSignal.timeout(4000),
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.headers.get("set-cookie"), null);
   assert.equal((await read("/bff/session")).status, 401);
   assert.equal((await read("/bff/session", "admin")).body.roles[0], "SSO_Admin");
   assert.equal((await read("/bff/session", "editor")).body.roles[0], "SSO_Editor");

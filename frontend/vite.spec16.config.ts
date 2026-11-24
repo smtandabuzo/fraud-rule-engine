@@ -17,6 +17,24 @@ function syntheticBff(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathname = new URL(req.url ?? "/", "http://127.0.0.1:5173").pathname;
+        if (pathname === "/__spec16/fixture") {
+          // A real HTTP response creates the cookie in the remote Safari
+          // browser's own cookie jar. Avoid Playwright CDP cookie injection,
+          // which was not reliable on remote WebKit.
+          const params = new URL(req.url ?? "/", "http://127.0.0.1:5173").searchParams;
+          const selected = params.get("case");
+          if (!["admin", "auditor", "editor", "unavailable"].includes(selected ?? "")) {
+            res.statusCode = 400;
+            res.end("Invalid isolated fixture");
+            return;
+          }
+          res.statusCode = 302;
+          res.setHeader("Set-Cookie", `spec16_case=${selected}; Path=/; HttpOnly; SameSite=Lax`);
+          res.setHeader("Cache-Control", "no-store");
+          res.setHeader("Location", "/");
+          res.end();
+          return;
+        }
         if (!pathname.startsWith("/bff/")) return next();
 
         const cookies = req.headers.cookie ?? "";
