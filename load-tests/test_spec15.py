@@ -10,6 +10,7 @@ from atm_safety import validate_isolated_target
 from spec15_evaluate import evaluate
 from spec15_resource_check import verify_resource_samples
 from spec15_gateway_diagnostics import parse_gateway_metrics
+from spec15_live_comparison import extract_breaker_metrics, sanitized_events, classify_exception
 
 VALID = {"CI": "true", "GITHUB_ACTIONS": "true", "SPEC15_DISPOSABLE_TARGET": "true",
          "API_KEY_PAYMENT_GATEWAY": "nonsecret-unit-fixture"}
@@ -152,6 +153,49 @@ class GatewayDiagnosticsTests(unittest.TestCase):
 
     def test_metrics_missing_never_invent_circuit_breaker_state(self):
         self.assertEqual(parse_gateway_metrics(['# no matching metrics']), {})
+
+
+class TransitionAndComparisonDiagnosticsTests(unittest.TestCase):
+    def test_breaker_metrics_reveal_state_and_failed_vs_not_permitted_counts(self):
+        exposition = (
+            'resilience4j_circuitbreaker_state{name="fraud-service",state="closed"} 0.0\n'
+            'resilience4j_circuitbreaker_state{name="fraud-service",state="open"} 1.0\n'
+            'resilience4j_circuitbreaker_failure_rate{name="fraud-service"} 60.0\n'
+            'resilience4j_circuitbreaker_calls_seconds_count{name="fraud-service",kind="failed"} 6.0\n'
+            'resilience4j_circuitbreaker_calls_seconds_count{name="fraud-service",kind="not_permitted"} 400.0\n'
+            'resilience4j_circuitbreaker_state{name="other-route",state="closed"} 1.0\n'
+        )
+        observed = extract_breaker_metrics(exposition)
+        self.assertEqual(observed["state"], "OPEN")
+        self.assertEqual(observed["failure_rate"], 60.0)
+        self.assertEqual(observed["counts"]["failed"], 6)
+        self.assertEqual(observed["counts"]["not_permitted"], 400)
+
+    def test_event_export_keeps_only_classification_and_timestamp(self):
+        sentinel = "SENSITIVE_CUSTOMER_CARD_MARKER"
+        raw = {"circuitBreakerEvents": [
+            {"circuitBreakerName": "fraud-service",
+             "creationTime": "2026-11-24T12:00:01.000Z",
+             "type": "STATE_TRANSITION", "stateTransition": "CLOSED_TO_OPEN"},
+            {"circuitBreakerName": "fraud-service",
+             "creationTime": "2026-11-24T12:00:02.000Z",
+             "type": "ERROR", "throwable": "java.net.ConnectException: " + sentinel},
+            {"circuitBreakerName": "unrelated",
+             "type": "ERROR", "throwable": sentinel},
+        ]}
+        classified = sanitized_events(raw)
+        self.assertEqual(len(classified), 2)
+        self.assertEqual(classified[0]["from"], "CLOSED")
+        self.assertEqual(classified[0]["to"], "OPEN")
+        self.assertIn("2026-11-24", classified[0]["timestamp"])
+        self.assertEqual(classified[1]["failure_class"], "connection")
+        self.assertNotIn(sentinel, str(classified))
+        self.assertEqual(sanitized_events({}), [])
+
+    def test_transport_error_classification_does_not_emit_exception_message(self):
+        self.assertEqual(classify_exception(TimeoutError("synthetic-secret")), "timeout")
+        self.assertEqual(classify_exception(ConnectionRefusedError("synthetic-secret")),
+                         "connection_error")
 
 
 if __name__ == "__main__":
