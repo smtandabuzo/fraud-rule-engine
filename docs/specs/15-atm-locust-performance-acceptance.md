@@ -1,0 +1,81 @@
+# Spec 15 — ATM fraud-preflight load testing: audit, workload and acceptance
+
+**Workstream:** 5 of 7. **Status:** implementation / CI validation pending. Updated 24 November 2026. **No ATM performance capacity has yet been measured by this new harness.**
+
+## 1. Existing evidence audit (do not mix benchmark populations)
+
+| Asset | Observed behavior | Interpretation |
+| --- | --- | --- |
+| `load-tests/locustfile.py` | Functional (1 user), steady load (50), stress (200), soak (10), targeting general `/api/v1/evaluations/assess`. Uses a hardcoded legacy `test-api-key-dev-001`, relies on broad general-fraud routes and has no ATM V2 workload. | Retain as **legacy general-fraud** test suite. Do not reuse its authentication or run it against ATM/retained data. |
+| `load-tests/spike_shape.py` | 4-minute spike, imports legacy `LoadTestUser`. | Existing burst scenario is unrelated to ATM preflight; do not automatically run. |
+| `load-tests/results/stress_stats.csv` | Dated July 2026: 2,669 attempts, 2,412 failures (~90.37%), 5.62 RPS, aggregate p95 61,000 ms, p99 89,000 ms. | **Failed historical general-fraud stress run**, not a successful benchmark or ATM result. |
+| `load-tests/results/stress_failures.csv` | 403 (authentication/authorization) and 500 errors; causes not independently established. | Do not extrapolate stress capacity from these failures. |
+| Spec 13 instrumentation | `atm_fraud_preflight_total` low-cardinality verdict counter, `atm_fraud_preflight_duration_seconds_bucket` timer, HTTP histogram, Prometheus + Grafana. | **Verified operationally**, but no prior steady-state load benchmark. These measure **fraud preflight**, not final ISO/issuer/dispense latency. |
+| Spec 14 tracing | Gateway→fraud-service OTLP/Jaeger observed locally; JSON log correlation verified. | Suitable qualitative latency-path diagnosis, not a replacement for timed throughput measurements. |
+| Gateway rate limit | Redis token bucket currently configured 200 replenish tokens/sec, burst 500, per resolved API key; GET retries only. | Test below rate limit so it measures legitimate request latency rather than artificially enforced HTTP 429s. Historical ADR default 5/10 is not current configuration. |
+| Resources | JVM heap, process CPU, Hikari pool available from Micrometer; `docker stats` gives container CPU/memory. | Capture simultaneous metrics before interpreting throughput. |
+
+## 2. Correct scope and immutable safety boundaries
+
+The test target is **real authenticated `POST /api/v2/atm/assessments` via the API Gateway**. It evaluates the current `ATM-V1` policy using synthetic fixture values; it does **not** write `payment_demo.payment_lifecycle`, generate ISO 0200/0210, allocate cash, invoke real issuers or test recovery. It is therefore wrong to report the benchmark's requests/second as **ATM ISO TPS**. General REST `fraud_evaluations` writes are also not in the workload.
+
+**No traffic shall be directed to the operator's existing local Docker/database environment.** The automated entry point is an **opt-in GitHub Actions `workflow_dispatch`**, hosted on a new disposable Ubuntu runner only. It checks no existing containers/volumes/credentials, creates new restricted CI-only SYSTEM credentials and service data, and tears down its own named project. At runtime the Locust harness refuses to start without `CI=true`, `GITHUB_ACTIONS=true`, `SPEC15_DISPOSABLE_TARGET=true`, matching `API_KEY_PAYMENT_GATEWAY`, and loopback `http://127.0.0.1:8080`. This is a precaution, not permission to falsify the flags on a retained computer. No manual local load command is recommended.
+
+## 3. Synthetic assessment mix and run profile
+
+| Scenario | Request fixture | Weight | Assertions |
+| --- | --- | ---: | --- |
+| Standard ZA | Fixed synthetic terminal/account/customer, ZA, ZAR 100.00, past-day 12:00 SAST | 80% | HTTP 200, policy ATM-V1, verdict APPROVED, no triggered rules, correlation UUID echoed |
+| Blocked-country NG | Same synthetic fixture with country NG | 20% | HTTP 200, policy ATM-V1, verdict BLOCKED and COUNTRY_BLOCKLIST actually triggered, correlation UUID echoed |
+
+All requests use new opaque correlation UUIDs; no actual account/card/customer identifiers are used, and the request is not persisted as an ISO payment. Locust marks an HTTP 200 with the wrong policy/verdict as a **failure**. A disposable baseline seeded from current policy is a prerequisite; do not weaken assertions to turn broken policy into a successful benchmark.
+
+| Stage | Concurrent users | Spawn rate | Duration | Role |
+| --- | ---: | ---: | ---: | --- |
+| Sanity/warmup | 5 | 1 user/s | 30 s | Basic request and policy correctness |
+| Steady assessor baseline | 10 | 2 users/s | 120 s | **Provisional acceptance gate** |
+| Bounded exploratory increase | 20 | 5 users/s | 45 s | Inspect degradation, **not** an asserted capacity ceiling |
+
+Each virtual user uses `constant_pacing(1.0)`, so offered load is bounded at **approximately one completed task/user/second**, with actual throughput determined by latency and ramp-up. This is deliberately **below** the configured gateway 200 RPS rate limiter. These are *illustrative conservative preflight loads*, **not** a measured representation of Capitec production transaction traffic.
+
+## 4. Provisional measurement and acceptance targets
+
+For the **steady 10-user run only** (prior to seeing actual results):
+
+| Metric | Demonstration threshold | Why |
+| --- | --- | --- |
+| Successful preflight HTTP and business contract | All expected 200+verdict+correlation checks; failures <= **1.0%** total | Non-200, incorrect verdict and contract mismatches all count as failures |
+| Requests completed | >= **200** | Prevent trivial/near-empty successes |
+| Completed throughput | >= **5.0 preflight requests/s** | Verify sustained activity, not offered users |
+| Client-observed p95 response | <= **750 ms** | Provisional local-lab target, not a banking SLA |
+| Client-observed p99 response | <= **1500 ms** | Provisional tail-latency target, not a banking SLA |
+| Additional 20-user step | Record errors, RPS, p95/p99 without an automatic PASS threshold | Explore capacity shape; never silently merge into the steady acceptance metric |
+
+Targets were chosen *before* seeing performance results and are **hypotheses**, not historical measured service commitments. No benchmark PASS or production-ready capacity claim is warranted until the separate disposable workflow actually runs successfully.
+
+## 5. System resource and observability evidence
+
+The CI workflow samples numeric Prometheus values approximately every 10 seconds and exports `resources.csv`: fraud-service scrape `up`, JVM heap bytes, process CPU fraction, Hikari active/pending connections and ATM APPROVED/BLOCKED preflight counts. It also captures bounded `docker stats` before/after, and Locust HTML/CSV per workload stage. All evidence is generated in the disposable CI runner and uploaded as **short-lived CI artifacts**. The Prometheus time series identify fraud preflight outcomes; they are not authoritative issuer result rates. Evaluate memory/pool trends alongside client percentiles, not on request counts alone.
+
+The **existing Grafana dashboard** includes ATM verdict-rate and p50/p95/p99 *service-side preflight* latency series. Locust percentiles are **client-observed gateway HTTP latency** and need not match Grafana service-only latency. Jaeger can explain a slow sampled trace in the CI environment; it does not certify statistical percentiles.
+
+## 6. Repeatable assessor procedure (no data reset on assessor laptop)
+
+1. Open GitHub **Actions → Spec 15 isolated ATM preflight Locust benchmark → Run workflow**, on the accepted revision of `main`. Do not target the existing desktop Docker services.
+2. Confirm the log's **fresh hosted runner guard** and new synthetic credential generation PASS before any load. The exact commit SHA and test tool version are written into the evidence artifact.
+3. Review functional correctness before measured load. Evaluate **the steady test's** Locust HTML/CSV summary and `steady-verdict.txt`; verify the exploratory 20-user stage is reported separately.
+4. Download the workflow's `spec15-atm-preflight-<run_id>` artifact: `environment.txt`, `smoke_stats.csv`, `steady_stats.csv`, `exploratory_stats.csv`, HTML reports, `resources.csv`, and Docker CPU/memory snapshots. No credentials or raw request bodies should be in the artifact.
+5. Correlate client p95/p99 with Prometheus resource usage and ATM preflight counter deltas; note the exact revision, run URL, runner configuration and observed threshold disposition.
+6. **Do not claim** physical ATM transaction TPS, issuer service availability, real ATM concurrency, production SLOs or financial settlement.
+
+### Automated verification inventory
+
+- `load-tests/atm_locustfile.py`: synthetic-only, authentication-protected 80/20 policy workload.
+- `load-tests/atm_safety.py`: strict CI/loopback/disposable credential guard.
+- `load-tests/spec15_evaluate.py`: data-driven fail-closed evaluator of Locust aggregate CSV.
+- `load-tests/spec15_metrics.py`: read-only aggregate Prometheus resource sampler.
+- `load-tests/test_spec15.py`: safety and threshold unit tests.
+- `.github/workflows/spec15-locust-contract.yml`: lightweight PR CI for syntax and safety contract; does **not** benchmark.
+- `.github/workflows/spec15-atm-benchmark.yml`: **manual** isolated live benchmark; only it can establish new runtime performance.
+
+**Disposition now:** AUDIT COMPLETE; performance harness IMPLEMENTED, validation/independent runtime benchmark **PENDING**. Preserve historical failed measurements and honest scope limits. The broader repository documentation consolidation remains deferred until completion of all seven workstreams.
