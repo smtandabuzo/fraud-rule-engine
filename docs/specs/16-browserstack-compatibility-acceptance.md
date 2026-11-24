@@ -2,6 +2,12 @@
 
 **Workstream:** 6/7. **Status:** WINDOWS CHROME SINGLE-SCENARIO SMOKE PASSED (GitHub CI); FULL FOUR-PLATFORM MATRIX NOT RUN. This is intentionally independent of Spec 15's open latency failure.
 
+## Safari focused retry #45418117491 — FAILED (24 November 2026)
+
+[GitHub Actions #45418117491](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45418117491), `main` at `55b1108f70a1747b3f6693ce893349801ec15692`, **0/2 passed** on `safari_smoke`: macOS Safari PW-003 failed with missing ATM History heading; iOS Safari PW-003 failed with missing/stale heading. The isolated server-side BFF contract passed before the remote tests, but that only proves loopback fixture behavior on the runner, **not** the browser's fixture session. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/75712f20ca019a893599e008dd2dcebe1a0aec94).
+
+**New focused hypothesis:** remote Safari's browser context `addCookies()` with a loopback URL might not establish the session seen by the isolated Vite server. This remains a hypothesis, not a proven cause. Proposed correction uses a synthetic, same-origin `/__spec16/fixture?case=...` endpoint returning an HTTP 302 with an HttpOnly, SameSite=Lax cookie, followed by explicit in-browser `/bff/session` status verification. The local contract now verifies response status, cookie flags and rejects invalid fixture modes **before** spending BrowserStack minutes. No production auth mechanism is changed, and the fallback remains 401, not an inferred admin. Keep Safari as FAIL until a fresh remote run proves otherwise.
+
 ## Full-matrix failure and targeted Safari correction — 24 November 2026
 
 **Run:** [#45414354117](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45414354117), commit `4cbb6c49093ac5da8c1995c3649080a646eb3bde`, conclusion **FAIL**. BrowserStack [build](https://automate.browserstack.com/dashboard/v2/builds/2adb0e459c405fae3a989391e1bf584d6cdb5994): **13/24 passed, 11/24 failed**.
