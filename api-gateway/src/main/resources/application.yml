@@ -73,6 +73,17 @@ resilience4j:
         slow-call-duration-threshold: 2s
         slow-call-rate-threshold: 80
         register-health-indicator: true
+  # Reactive CircuitBreaker applies Resilience4j TimeLimiter independently of
+  # Spring Cloud Gateway's 60-second Netty response timeout. Its default 1s
+  # caused gateway failures to accumulate under otherwise successful direct
+  # fraud-service requests in Spec 15's disposable 10-user benchmark.
+  # Use a finite 5s safety bound; retain the 10-call / 50% circuit breaker,
+  # fallback, and all Locust p95/p99/failure acceptance thresholds.
+  timelimiter:
+    instances:
+      fraud-service:
+        timeout-duration: 5s
+        cancel-running-future: true
 
 management:
   endpoints:
