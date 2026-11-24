@@ -14,7 +14,7 @@ on:
         type: choice
         required: true
         default: smoke
-        options: [smoke, full]
+        options: [smoke, safari_smoke, full]
 
 permissions:
   contents: read
@@ -79,7 +79,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$SPEC16_TEST_MODE" == "smoke" ]]; then
+          if [[ "$SPEC16_TEST_MODE" == "smoke" || "$SPEC16_TEST_MODE" == "safari_smoke" ]]; then
             npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts --grep 'PW-003'
           elif [[ "$SPEC16_TEST_MODE" == "full" ]]; then
             npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts
@@ -103,6 +103,8 @@ jobs:
             echo "test_mode=$SPEC16_TEST_MODE"
             if [[ "$SPEC16_TEST_MODE" == "smoke" ]]; then
               echo "platforms=Windows Chrome only; PW-003"
+            elif [[ "$SPEC16_TEST_MODE" == "safari_smoke" ]]; then
+              echo "platforms=macOS Safari and iOS Safari only; PW-003"
             else
               echo "platforms=Windows Chrome; OS X Safari; Android Chrome; iOS Safari"
             fi
