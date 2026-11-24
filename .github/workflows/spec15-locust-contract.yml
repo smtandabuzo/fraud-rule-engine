@@ -33,7 +33,7 @@ jobs:
         run: python -m pip install 'locust>=2.32,<3' 'pyyaml>=6,<7'
       - name: Compile test files and run isolated unit checks (no HTTP calls)
         run: |
-          python -m py_compile load-tests/atm_locustfile.py load-tests/atm_safety.py load-tests/spec15_evaluate.py load-tests/spec15_metrics.py load-tests/spec15_resource_check.py load-tests/spec15_gateway_diagnostics.py load-tests/spec15_live_comparison.py load-tests/test_spec15.py
+          python -m py_compile load-tests/atm_locustfile.py load-tests/atm_safety.py load-tests/spec15_evaluate.py load-tests/spec15_metrics.py load-tests/spec15_resource_check.py load-tests/spec15_gateway_diagnostics.py load-tests/spec15_live_comparison.py load-tests/spec15_latency_samples.py load-tests/spec15_latency_report.py load-tests/test_spec15.py
           python -m unittest discover -s load-tests -p 'test_spec15.py' -v
       - name: Validate benchmark workflow and required resource gate
         run: |
@@ -56,6 +56,10 @@ jobs:
           assert 'spec15_evaluate.py' in executed
           assert 'spec15_gateway_diagnostics.py' in executed, 'Missing diagnostic on failed steady run'
           assert 'spec15_live_comparison.py' in executed, 'Missing in-flight breaker/paired-probe diagnostics'
+          assert 'spec15_latency_samples.py' in executed, 'Missing gateway/fraud latency samples'
+          assert 'spec15_latency_report.py' in executed, 'Missing attribution summary'
+          assert 'latency-attribution.json' in executed
+          assert 'latency_pid' in executed, 'Latency sampler must be managed'
           assert 'docker-compose.spec15-diagnostics.yml' in executed, 'Direct service must be CI-only'
           assert 'comparison_pid' in executed, 'Sampler must be tracked and terminated'
           assert 'load-tests/results/spec15' in executed
