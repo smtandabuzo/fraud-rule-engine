@@ -1,0 +1,31 @@
+name: Spec 14 synthetic gateway verifier tests
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/spec14-live-log-privacy.py'
+      - 'scripts/test_spec14_live_log_privacy.py'
+      - '.github/workflows/spec14-python.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/spec14-live-log-privacy.py'
+      - 'scripts/test_spec14_live_log_privacy.py'
+      - '.github/workflows/spec14-python.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile and exercise synthetic verifier (no Docker or external services)
+        run: |
+          python -m py_compile scripts/spec14-live-log-privacy.py scripts/test_spec14_live_log_privacy.py
+          python -m unittest discover -s scripts -p 'test_spec14_live_log_privacy.py' -v

@@ -103,3 +103,9 @@ This **projected** log view demonstrates trace correlation; it **cannot** attest
 - **OBS-007d:** General exception-message/stack-trace redaction across all components — **OUT OF SCOPE / NOT VERIFIED**. Unit tests are not equivalent to broad runtime privacy certification.
 
 This is one bounded Workstream 4 increment; the repository-wide documentation rationalization remains deferred until all seven workstreams close.
+
+### 24 November operator startup-race observation and verifier correction
+
+After pulling merge `58a0b258865ed30db761293e557719f999ef0e95`, the operator rebuilt and recreated **api-gateway only** from the new sources, preserving application databases. Docker reported gateway **health: starting** at three seconds old. The immediately executed `python3 scripts/spec14-live-log-privacy.py` terminated with `ConnectionResetError: [Errno 104]` **before receiving an HTTP response or inspecting logs**. This is **NOT a privacy assertion failure** and OBS-007c remains **LOCAL NOT VERIFIED**. The timing is consistent with a gateway JVM startup race; no gateway application exception has yet been established.
+
+The focused follow-up adds a bounded read-only Actuator `/actuator/health` readiness check before issuing the single negative synthetic request, plus a friendly failure message if the server disconnects. It neither alters gateway application logic nor sends real payment/customer data. `scripts/test_spec14_live_log_privacy.py` exercises readiness after a synthetic connection reset and no probe when the health endpoint remains DOWN. Once this change is merged, use `python3 scripts/spec14-live-log-privacy.py` against the existing *healthy* gateway; do not rebuild any containers simply for a Python script change. Record **PASS only after real operator output**.
