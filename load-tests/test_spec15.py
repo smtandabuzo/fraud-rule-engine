@@ -12,7 +12,7 @@ from spec15_resource_check import verify_resource_samples
 from spec15_gateway_diagnostics import parse_gateway_metrics
 from spec15_live_comparison import extract_breaker_metrics, sanitized_events, classify_exception
 from spec15_latency_samples import parse_series, build_row, FIELDS
-from spec15_latency_report import summarize
+from spec15_latency_report import summarize, paired_latency_distribution
 
 VALID = {"CI": "true", "GITHUB_ACTIONS": "true", "SPEC15_DISPOSABLE_TARGET": "true",
          "API_KEY_PAYMENT_GATEWAY": "nonsecret-unit-fixture"}
@@ -243,6 +243,25 @@ class LatencyAttributionTests(unittest.TestCase):
         self.assertEqual(result["gateway_process_cpu_fraction"]["peak"], .8)
         self.assertEqual(result["gateway_netty_pending"]["status"], "NOT_MEASURED")
         self.assertIn("not", result["warning"].lower())
+
+    def test_paired_latency_distributions_require_both_correct_http_200_results(self):
+        rows = [
+            {"gateway_status": "200", "direct_status": "200",
+             "gateway_outcome": "contract_ok", "direct_outcome": "contract_ok",
+             "gateway_ms": "650", "direct_ms": "180"},
+            {"gateway_status": "200", "direct_status": "200",
+             "gateway_outcome": "contract_ok", "direct_outcome": "contract_ok",
+             "gateway_ms": "900", "direct_ms": "210"},
+            {"gateway_status": "503", "direct_status": "200",
+             "gateway_outcome": "http_5xx", "direct_outcome": "contract_ok",
+             "gateway_ms": "5", "direct_ms": "220"},
+        ]
+        report = paired_latency_distribution(rows)
+        self.assertEqual(report["successful_pairs"], 2)
+        self.assertEqual(report["gateway_p95_ms"], 900)
+        self.assertEqual(report["direct_p95_ms"], 210)
+        self.assertEqual(report["paired_elapsed_delta_p50_ms"], 470)
+        self.assertEqual(paired_latency_distribution(rows[-1:])["status"], "NOT_MEASURED")
 
     def test_missing_samples_cannot_claim_gateway_or_fraud_latency(self):
         result = summarize([{}, {}])
