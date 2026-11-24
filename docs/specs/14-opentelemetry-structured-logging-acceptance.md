@@ -6,8 +6,8 @@
 
 | Component | Existing behavior | Verification boundary |
 | --- | --- | --- |
-| API Gateway | Micrometer OTel bridge and OTLP exporter; configured 5% tracing sampling; `traceId`/`spanId` in JSON log encoder; `X-Correlation-ID` forwarded/echoed | Dependencies/configuration present. **No completed live Jaeger span-continuity review for this workstream.** |
-| Fraud service | Micrometer OTel bridge and OTLP exporter; 5% sampling; JSON Logstash encoder with allowlisted MDC (`traceId`, `spanId`, `clientName`, `transactionId`, masked `customerId`) | Existing structured logging privacy unit test ensures unknown MDC keys are excluded, **not** redaction of log messages or throwable text. |
+| API Gateway | Micrometer OTel bridge and OTLP exporter; application default 5% sampling; root Docker Compose overrides to **100%** for local demo; `traceId`/`spanId` in JSON log encoder; `X-Correlation-ID` forwarded/echoed | Dependencies/configuration present. **No completed live Jaeger span-continuity review for this workstream.** |
+| Fraud service | Micrometer OTel bridge and OTLP exporter; application default 5% sampling, root Compose local override **100%**; JSON Logstash encoder with allowlisted MDC (`traceId`, `spanId`, `clientName`, `transactionId`, masked `customerId`) | Existing structured logging privacy unit test ensures unknown MDC keys are excluded, **not** redaction of log messages or throwable text. |
 | ATM controller | Validates canonical UUID or generates new one; logs bounded policy/verdict and correlation; transaction/payment evidence separately correlatable by UUID | Local synthetic payment and fraud correlation is already demonstrated; **same distributed W3C trace from host payment JVM to gateway to service not established**. |
 | Kafka receive | Observation enabled for main transaction Kafka listener; MDC transaction and masked customer identifiers | `DltConsumer` path historically logged raw key and exception message, which can include untrusted payload fragments. |
 | Jaeger | Local Compose Jaeger all-in-one exposes UI at `http://localhost:16686` and OTLP receiver at port 4318 | Container provisioning present, but screenshot/actual matching cross-service traces and exporter endpoint readiness remain **operator verification gates**. |
@@ -34,10 +34,10 @@
 
 ## Isolated operator verification (no policy/data reset)
 
-Keep the existing developer environment and retained databases. First record `git rev-parse HEAD`, then ensure the gateway, fraud service and Jaeger are running through the usual Compose commands (never `down -v`). For a deliberate local *demonstration only*, `OTEL_SAMPLING_PROBABILITY=1.0` can be supplied to the gateway **and** fraud service during a controlled restart; restore 5% default afterward. Sampling changes must not be used to claim production-compliant retention or capacity.
+Keep the existing developer environment and retained databases. First record `git rev-parse HEAD`, then ensure the gateway, fraud service and Jaeger are running through the usual Compose commands (never `down -v`). Root Docker Compose **already sets** `OTEL_SAMPLING_PROBABILITY: "1.0"` for both gateway and fraud service, although the application default is 0.05. No extra sampling override or service restart is needed on the unchanged local Compose setup; distinguish this demonstration setting from a production deployment. Sampling changes must not be used to claim production-compliant retention or capacity.
 
 - Use an authenticated existing synthetic ATM preflight (e.g. `bash scripts/local-atm.sh verify`), which does not require a new ISO/payment DB write; record only safe correlation UUID and status.
-- In Jaeger UI `http://localhost:16686`, select gateway/fraud-service traces in the correct time window, confirm matching `traceId` and upstream/downstream spans (only when actually observed); absence at 5% sample rate is not by itself a failure.
+- In Jaeger UI `http://localhost:16686`, select gateway/fraud-service traces in the correct time window, confirm matching `traceId` and upstream/downstream spans (only when actually observed); if the active runtime uses application-default 5% sampling rather than Compose's 100% demo override, absence of an individual trace is not by itself a failure.
 - Compare safe `traceId`/`spanId` in `docker compose logs api-gateway fraud-service` with Jaeger spans. Do not post full unredacted logs, actor assertions, API keys, request bodies or raw ISO payloads.
 - Do **not** infer distributed span continuity solely from matching `X-Correlation-ID`: the application-level correlation UUID and W3C trace ID are distinct identifiers.
 
