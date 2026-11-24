@@ -7,6 +7,8 @@
 
 **Selected assessment: Software Engineer III (Backend), Project 2 — Fraud Rule Engine Service.** Target position: **Capitec Software Engineer: Back-End III (Cash Devices)**. The required product processes *categorized transaction events*, applies fraud rules, **persists results**, and exposes **authenticated retrieval APIs**. The synthetic ATM/ISO 8583 lab in this repository is a **role-relevant extension**, not a substitute for these capabilities.
 
+> **Focused assessor reproducibility update (24 November 2026):** For one non-destructive path from synthetic ATM requests through **React payment/fraud evidence → durable access audit → visual Prometheus → visual Grafana**, follow [Assessor demonstration, section E](docs/submission/2026-11-20/05-assessor-demonstration.md#e-one-path-assessor-reproduction--atm-audit-prometheus-and-grafana-24-november-2026). [Spec 12 local evidence](docs/specs/12-maker-checker-iso-policy-acceptance.md#operator-local-audit-and-payment-evidence--2324-november-2026) and [Spec 13 local evidence](docs/specs/13-atm-prometheus-grafana-acceptance.md#operator-local-reconciliation--24-november-2026-non-destructive) distinguish actual operator observations from disposable CI. Policy-changing security tests remain confined to disposable CI; the **comprehensive documentation re-review is deferred until all seven workstreams are finished**. The historical 22 November status above remains a dated snapshot, not the current local acceptance position.
+
 ### Start here — satisfy the selected backend brief
 
 | Requirement | Implemented module / API |

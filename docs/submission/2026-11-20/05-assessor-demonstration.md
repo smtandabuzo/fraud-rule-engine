@@ -1,6 +1,6 @@
 # Assessor demonstration — non-destructive, reproducible path
 
-> **Integration update (22 November 2026):** The ATM payment-history and fraud-evidence implementation is merged in `main` (`769c89a3`), with a documented approved/blocked/historical-unavailable operator trace from earlier revisions; see [traceability record](06-atm-fraud-evaluation-traceability-acceptance.md). Sections A3/A4 below retain their earlier historical acceptance wording for provenance; **do not** treat their “PR #33 only” or “no individual fraud verdict persisted” statements as the current architecture. The UI now displays persisted fraud outcomes and generic rule explanations; a fresh final-`main` operator replay remains pending. Follow the [updated presentation and demo guide](08-role-alignment-demo-and-architecture-defense.md) and root README walkthrough.\n\n**Objective:** show Project 2 core fraud engine first, then ATM fraud rule policy/governance extension, using synthetic data. **No actual cash, card or issuer operations.** Run on a **dedicated local development host / isolated Docker context**: root Compose has fixed ports and static network addresses, and cannot safely coexist with another same-project deployment on the same Docker host. A fresh checkout and empty volumes are required for fresh seeding.
+> **Historical integration update (22 November 2026):** The ATM payment-history and fraud-evidence implementation is merged in `main` (`769c89a3`), with a documented approved/blocked/historical-unavailable operator trace from earlier revisions; see [traceability record](06-atm-fraud-evaluation-traceability-acceptance.md). Sections A3/A4 below retain their earlier historical acceptance wording for provenance; **do not** treat their “PR #33 only” or “no individual fraud verdict persisted” statements as the current architecture. The UI now displays persisted fraud outcomes and generic rule explanations; the 24 November local operator walkthrough in section E below supersedes that pending status for the two fresh ATM scenarios. Follow the [updated presentation and demo guide](08-role-alignment-demo-and-architecture-defense.md) and root README walkthrough.\n\n**Objective:** show Project 2 core fraud engine first, then ATM fraud rule policy/governance extension, using synthetic data. **No actual cash, card or issuer operations.** Run on a **dedicated local development host / isolated Docker context**: root Compose has fixed ports and static network addresses, and cannot safely coexist with another same-project deployment on the same Docker host. A fresh checkout and empty volumes are required for fresh seeding.
 
 **Operator acceptance update - 23 November 2026:** The selected Project 2 core-fraud exact-ID React lookup was operator verified in a browser screenshot (23 Nov, 11:29 SAST). The live ATM feed was also operator verified as connected with historical persisted rows (11:44), then two fresh synthetic ATM records with separate payment/fraud panels were captured at 12:47. The two actual RRNs, ISO terminal results, payment and fraud UUIDs and remaining independent checks are recorded in [09 - 23 Nov approved and blocked ATM history acceptance](09-operator-acceptance-2026-11-23-atm-history.md). This does **not** close the separate direct DB/service-log verification nor new signed-identity/maker-checker acceptance. The earlier historical text and instructions below are retained where useful.
 
@@ -73,3 +73,112 @@ The original 12 Nov two-browser general fraud maker/checker proof is already doc
 ## D. Evidence capture / assessor reporting
 
 Record `git rev-parse HEAD`, CI URLs, test timestamps, sanitized HTTP status and relevant non-sensitive rule parameters. Never capture Keycloak authorization code/state, session cookies, `X-API-Key`, HMAC secret/signature, real account identifiers or card/ISO payloads in public screenshots. Reference the [test ledger](02-test-execution-summary.md) and [security limits](04-security-and-known-limitations.md). Do not call skipped CI jobs passes, and do not claim an unverified production-ready ATM platform.
+
+
+## E. One-path assessor reproduction — ATM, audit, Prometheus and Grafana (24 November 2026)
+
+**Purpose:** one bounded, non-destructive extension to sections A–D; **not** a replacement for the core Project 2 assessment, nor a claim of production readiness. Use an isolated local test host. For a completely new installation, complete section A and [the root ATM live-history bootstrap](../../../README.md#assessor-walkthrough--see-new-atm-transactions-in-the-live-ui) first. For an **existing** lab with initialized databases, preserve all existing volumes, `.env`, `.local/atm-secrets.env` and registered credentials. **Never** run fresh-credential bootstrap, `down -v`, `volume prune` or a policy-changing maker/checker test on retained assessor data. Java/Maven on the host is required for the `scripts/local-atm.sh run` loopback client.
+
+### E1. Prepare and record the tested revision
+
+```bash
+cd fraud-rule-engine                   # or your existing repository checkout
+git status --short
+git rev-parse HEAD                    # record this exact SHA in the evidence ledger
+test -f .env && test -f .local/atm-secrets.env
+set -a
+source .env
+source .local/atm-secrets.env
+set +a
+# Do not print or commit secret environment variables.
+```
+
+On an existing initialized lab, the payment-demo password in the shell must match its persisted PostgreSQL volume. If missing, recover the existing secret; **do not generate a new password for the old database**.
+
+### E2. Start the three dependent service groups in the correct order
+
+```bash
+# First: existing fraud service and its dependencies (no recreation needed if healthy).
+docker compose -f docker-compose.yml up -d --no-recreate fraud-service api-gateway
+# Second: separately managed payment-demo PostgreSQL and read-only history API.
+docker compose -f docker-compose.payment-demo.yml up -d --no-recreate --wait payment-demo-db
+docker compose -f docker-compose.payment-demo.yml up -d --no-recreate --wait payment-history-api
+# Third: the authenticated frontend must join the separate payment-history network.
+docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml \
+  up -d --no-recreate --wait frontend
+# Fourth: monitoring.
+docker compose -f docker-compose.yml up -d --no-recreate prometheus grafana
+docker compose -f docker-compose.payment-demo.yml ps payment-demo-db payment-history-api
+docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml \
+  ps fraud-service api-gateway frontend prometheus grafana
+curl -fsS http://localhost:5173/healthz
+```
+
+If the **first-time** frontend is not yet built, use `up -d --build --wait frontend` with the same live-UI overlay **after** the payment-demo network exists. Mere container restart does not replace an outdated compiled React bundle. A failed ATM listener with `Connection to 127.0.0.1:5434 refused` means the **separate payment-demo database** is down or inaccessible; do not change the fraud policy, reset the database or rewrite ISO code. Check `docker compose -f docker-compose.payment-demo.yml ps payment-demo-db` and `ss -ltn 'sport = :5434'`. If HTTP UI shows a transient fraud-service unavailable banner, verify the gateway and backend readiness before blaming the UI.
+
+### E3. Run two **fresh** synthetic transactions with unique RRNs
+
+Choose two distinct, never-used, **exactly 12-character** synthetic RRNs; do **not** reuse the historical examples in this document.
+
+```bash
+bash scripts/local-atm.sh verify
+bash scripts/local-atm.sh verify-blocked
+bash scripts/local-atm.sh run <UNUSED_12_CHAR_APPROVED_RRN> 00
+bash scripts/local-atm.sh run-blocked <DIFFERENT_UNUSED_12_CHAR_BLOCKED_RRN>
+```
+
+Expected: the first returns `mode=SEPARATE_ATM_RUNTIME response=00 persistedAuthorization=APPROVED persistedIssuerCode=00`; the second returns `response=05 persistedAuthorization=DECLINED persistedIssuerCode=NONE`. These are **synthetic** ISO outputs and actual local payment-lifecycle persistence, not bank settlement or physical dispensing. The output `sourceFraudVerification=REQUIRES_SERVICE_TRACE` deliberately requires independent correlation verification; see section A3 and the root README for the read-only payment/evidence JOIN and fraud-service correlation-log cross-check.
+
+### E4. Demonstrate React payment evidence and durable access audit
+
+Open `http://localhost:5173`; sign in with the local Keycloak admin identity. In **ATM Transactions (live)** verify **Live feed connected**, locate each new RRN and choose **View details**. Capture payment UUID, actual payment outcome, separate **Fraud evaluation** verdict and only the actually triggered/not-triggered ATM-V1 rules. The declined country-blocklist fixture must show `COUNTRY_BLOCKLIST: TRIGGERED`, with **no fabricated issuer response**. Open **System Audit** and verify that viewing each payment generated a separate `ATM_PAYMENT_DETAILS_VIEWED` event with its own matching payment UUID and authenticated actor. Do not publish OIDC tokens, cookies, raw ISO fields, customer identifiers or secrets.
+
+**Maker/checker read-only demonstration:** show the three effective ATM controls and governance views; never submit/approve/reject proposals against the retained lab. The separate identity, unsigned-header HTTP 403, rejected/stale proposal and independent approval changing a *new* ISO decision are already verified in the [Spec 12 isolated maker/checker record](../../specs/12-maker-checker-iso-policy-acceptance.md). Show those CI artifacts for policy-changing cases, not a repeated destructive test.
+
+### E5. Verify Prometheus **visually** and by read-only API
+
+Open `http://localhost:9090` in a browser. Enter the following expressions in the **Prometheus expression field**, not the Bash shell. Use **Table** for instant counters and **Graph** for changes over time:
+
+```promql
+up{job="fraud-service"}
+```
+
+Expected value `1`. Then:
+
+```promql
+atm_fraud_preflight_total{job="fraud-service"}
+```
+
+and:
+
+```promql
+atm_fraud_preflight_duration_seconds_count{job="fraud-service"}
+```
+
+For a 15-minute per-verdict graph (capture the graph **during or shortly after** generating traffic):
+
+```promql
+sum by (verdict) (
+  increase(atm_fraud_preflight_total{job="fraud-service"}[15m])
+)
+```
+
+Capture both APPROVED and BLOCKED series. If `atm_fraud_preflight_total` is initially absent after restarting the service, run `bash scripts/local-atm.sh verify` to create an authenticated preflight observation; merely opening React payment history does not increment these counters. The verification scripts can issue **multiple** preflight requests per single ISO attempt, so preflight-counter deltas **need not equal** the ISO transaction count. A graph may fall back to zero after the selected rolling interval. For a terminal API check use:
+
+```bash
+curl -sG --data-urlencode 'query=up{job="fraud-service"}' http://localhost:9090/api/v1/query
+curl -sG --data-urlencode 'query=atm_fraud_preflight_total' http://localhost:9090/api/v1/query
+```
+
+### E6. Verify Grafana visually and record limitations
+
+Open `http://localhost:3000`. The default fresh local username is `admin`, and the initial password defaults to `admin` unless `GRAFANA_PASSWORD` was set; an existing persistent Grafana database may retain a changed password. Never print or publish it. Open the provisioned Fraud Engine dashboard; set **Last 15 minutes** (or a broader window that actually contains the run) and verify:
+
+- **ATM Fraud Preflight — Verdict Rate (not ISO outcome)**: APPROVED/BLOCKED series from the real Prometheus datasource.
+- **ATM Fraud Preflight — Latency p50/p95/p99 (ms)**: finite preflight latency estimates and correctly labeled units.
+
+Record screenshots of both panels. The preflight monitoring job does **not** expose authoritative final ISO response rate or end-to-end ISO latency. Other historical dashboard panels (including Kafka consumer lag, general decision/risk score, and HTTP errors) may show no data during this ATM-specific scenario; do not relabel these as ATM telemetry. Dashboard alert firing and production SLOs are not certified.
+
+### E7. Acceptance evidence and handoff
+
+Capture tested commit SHA, local date/time, anonymized RRNs, **before/after** Prometheus cumulative counters and duration count, Prometheus Table/Graph screenshots, Grafana panel screenshots, both React payment/fraud detail screens, System Audit events, relevant safe terminal outputs and optional read-only database/correlation verification. Evidence is **operator-provided** unless independently rerun. The [Spec 12 register](../../specs/12-maker-checker-iso-policy-acceptance.md) and [Spec 13 register](../../specs/13-atm-prometheus-grafana-acceptance.md) distinguish local browser observations from isolated CI results. **The broader documentation inventory and rewrite is deliberately deferred until all seven workstreams are complete.**

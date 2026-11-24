@@ -70,3 +70,18 @@
 **Scope limitation:** All policy-changing tests ran in a fresh disposable runner. The operator's retained assessor database was not modified or inspected, and an independent manual local replay was not carried out. This closure does not certify physical ATM dispense, issuer settlement, reversal/recovery, authoritative-outcome reconciliation or unresolved frontend dependency findings. Standalone exact-head Java unit-test execution was not established by these workflow logs; these isolated workflows built their Java Docker images with Maven tests skipped. Avoid treating those tests as independently verified here.
 
 **Evidence:** [PR #44](https://github.com/smtandabuzo/fraud-rule-engine/pull/44) (closure audit comment); [maker-checker run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45207774890); [browser contract run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45207774332); [real-service browser run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45207774426).
+
+
+## Operator-local audit and payment evidence — 23–24 November 2026
+
+**Additional evidence (not a repeat of the isolated CI maker/checker mutation suite):** the operator supplied authenticated React browser screenshots against the retained local lab. On 23 November an admin opening an existing payment detail caused `ATM_PAYMENT_DETAILS_VIEWED` events observed at **19:41:32** and **19:42:16** SAST with the exact displayed payment UUID as audit target. On 24 November the operator successfully ran `SYNMON000001` and `SYNMON000002`, opened their real React payment detail views and showed:
+
+- `SYNMON000001`: authorization **APPROVED**, persisted issuer `00`, ATM-V1 fraud **APPROVED**, no evaluated rule triggered; payment UUID `f9107d3b-10f4-3757-9e89-293453a183f1`.
+- `SYNMON000002`: authorization **DECLINED**, persisted issuer code **not present**, ATM-V1 fraud **BLOCKED**, `COUNTRY_BLOCKLIST` **TRIGGERED**; payment UUID `89783ae8-13e1-3319-9303-e1e3d8e05016`.
+- System Audit showed fresh `ATM_PAYMENT_DETAILS_VIEWED` entries at **09:39:29** (blocked payment) and **09:39:40** (approved payment), both with matching target payment UUID and authenticated `SSO_Admin` actor. The local React feed displayed **Live feed connected**.
+
+**Disposition:** **MC-AUD-001 and payment-access portion of MC-AUD-004 OPERATOR-BROWSER PASS** on local evidence (also CI accepted). Browser-only evidence does **not**, by itself, independently certify PostgreSQL durability across restart or prove all actor-HMAC internals; those have existing isolated automated integration gates. The specific `RULE_ACTION_DENIED` negative path (MC-AUD-002), stale/rejected proposals and fresh policy-changing maker/checker are **CI ACCEPTED but not rerun locally**: deliberately avoid changes to the retained local policy. The operator's earlier 12 November original maker/checker evidence remains accepted and should not be repeated unnecessarily.
+
+**Provenance:** supplied screenshots `Screenshot from 2026-11-24 09-39-24.png`, `09-39-34.png`, `09-39-49.png`, and `09-41-32.png`, plus the 23 November screenshots; **images not committed** to GitHub. Exact operator checkout SHA remains to be captured. The reproducible non-destructive walkthrough is [assessor demonstration section E](../submission/2026-11-20/05-assessor-demonstration.md#e-one-path-assessor-reproduction--atm-audit-prometheus-and-grafana-24-november-2026).
+
+**Deferred:** a repository-wide documentation re-review and consolidation is intentionally postponed until all seven roadmap workstreams are complete.
