@@ -43,6 +43,9 @@ def parse_gateway_metrics(lines: list[str]) -> dict[str, float]:
         for metric in ALLOWED_METRICS:
             if not (line.startswith(metric + "{") or line.startswith(metric + " ")):
                 continue
+            if metric.startswith("resilience4j") and 'name="fraud-service"' not in line:
+                # Never combine separate breaker instances into one result.
+                continue
             numeric = line.rsplit(" ", 1)[-1].strip()
             if not SAFE_VALUE.fullmatch(numeric):
                 continue
