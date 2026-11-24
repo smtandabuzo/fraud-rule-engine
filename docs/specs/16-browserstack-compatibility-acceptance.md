@@ -2,6 +2,17 @@
 
 **Workstream:** 6/7. **Status:** WINDOWS CHROME SINGLE-SCENARIO SMOKE PASSED (GitHub CI); FULL FOUR-PLATFORM MATRIX NOT RUN. This is intentionally independent of Spec 15's open latency failure.
 
+## Safari retry #45420276873 — BrowserStack Local transport failure (24 November 2026)
+
+[GitHub Actions #45420276873](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45420276873), main SHA `8c75eb6b05d60a969ac1641aaad975a6a147b32e`, **0/2 tests passed**; [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/46db2a8d4964a431c64536685113bbc22824fc42).
+
+- The CI-hosted synthetic fixture server's local contract passed.
+- macOS Safari reported `page.goto: Could not connect to the server` for `http://127.0.0.1:5173/__spec16/fixture?case=admin`.
+- iOS Safari reported `Remote browser must establish isolated synthetic BFF session`, expected HTTP 200, actual sentinel 0 (browser fetch network error).
+- This run is evidence of a **remote private-host transport problem**, not an authenticated user-flow or ATM policy failure. Root cause remains unproven.
+- Follow-up hypothesis: using literal `127.0.0.1` as remote browser baseURL targets the device's own loopback rather than the CI host. BrowserStack's documentation describes private URLs through **BrowserStack Local** and uses `localhost` in local testing examples. The focused candidate changes only the BrowserStack Playwright baseURL to `http://localhost:5173` and enables SDK `browserStackLocalOptions.forcelocal: true` to route the private site through the tunnel. The guarded CI-only fixture server and fail-closed tests remain unchanged.
+- **Retest policy:** first run the 2-case manual `safari_smoke` after green CI and reviewed merge. Do not mark macOS/iOS or the full four-platform matrix PASS without new remote evidence. Do not rerun the full 24-case matrix while this private-host connectivity check is unresolved.
+
 ## Safari focused retry #45418117491 — FAILED (24 November 2026)
 
 [GitHub Actions #45418117491](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45418117491), `main` at `55b1108f70a1747b3f6693ce893349801ec15692`, **0/2 passed** on `safari_smoke`: macOS Safari PW-003 failed with missing ATM History heading; iOS Safari PW-003 failed with missing/stale heading. The isolated server-side BFF contract passed before the remote tests, but that only proves loopback fixture behavior on the runner, **not** the browser's fixture session. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/75712f20ca019a893599e008dd2dcebe1a0aec94).
