@@ -16,6 +16,10 @@ The complete **9-page** screenshot-backed assessor report is prepared as
 `docs/submission/2026-11-20/ATM_Fraud_Evaluation_Traceability_Acceptance_19Nov2026.pdf`.
 The full version-controlled [Markdown acceptance report](06-atm-fraud-evaluation-traceability-acceptance.md) and the operator-supplied fraud-service correlation log are already committed. Once the PDF is uploaded to PR #33, replace this paragraph with a working relative PDF link and confirm the SHA-256 after checkout.
 
+## New assessor entry point — performance without access or fork (24 November 2026)
+
+Use the [Assessor Quick Start — Functional ATM + Spec 15 Performance](10-assessor-atm-locust-quickstart.md). The assessor may choose **existing historical performance evidence with version-controlled original Locust CSVs** ([run results, source SHA, hashes and explicit failures](10-spec15-recorded-performance-evidence.md)), a fresh authorized GitHub Actions `Run workflow` on `main`, or an independent workflow run in an assessor-controlled fork. The **review-only historical option needs no local setup, fork, credentials or GitHub write permission**. The benchmark measures ATM fraud-preflight HTTP requests, **not** ISO 8583 payment TPS. The strongest historical 10-user result had **0% HTTP failures but p95=1,200ms and failed the unchanged <=750ms requirement**. Do not imply the 20-user exploratory test passed or that a historical run certified current `main`.
+
 ## Recommended assessor reading path (10–15 minutes)
 
 1. [Role fit, live demo and architecture defence](08-role-alignment-demo-and-architecture-defense.md): why this project matters for the Cash Devices role and how to present it.\n2. [Requirements-to-code traceability](01-requirements-traceability.md): what Project 2 requires and how the ATM extension fits.
