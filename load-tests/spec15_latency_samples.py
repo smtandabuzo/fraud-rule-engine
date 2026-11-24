@@ -40,7 +40,7 @@ METRIC_LINE = re.compile(
     r"(?P<value>[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?)"
     r"(?:\s|$)"
 )
-SAFE_LABEL = re.compile(r'(?:^|,)\s*(?P<key>area|status|uri)="(?P<value>[^"]{0,120})"')
+SAFE_LABEL = re.compile(r'(?:^|,)\s*(?P<key>area|status|uri|le)="(?P<value>[^"]{0,120})"')
 stop = False
 
 FIELDS = [
