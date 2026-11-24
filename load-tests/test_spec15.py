@@ -8,7 +8,7 @@ import unittest
 from atm_safety import validate_isolated_target
 from spec15_evaluate import evaluate
 
-VALID = {"CI": "true", "SPEC15_DISPOSABLE_TARGET": "true",
+VALID = {"CI": "true", "GITHUB_ACTIONS": "true", "SPEC15_DISPOSABLE_TARGET": "true",
          "API_KEY_PAYMENT_GATEWAY": "nonsecret-unit-fixture"}
 
 
@@ -17,7 +17,7 @@ class SafetyTests(unittest.TestCase):
         validate_isolated_target("http://127.0.0.1:8080", VALID)
 
     def test_refuses_retained_machine_and_nonloopback_hosts(self):
-        for values in ({"CI": "false", **{k:v for k,v in VALID.items() if k != "CI"}},
+        for values in ({"CI": "false", **{k:v for k,v in VALID.items() if k != "CI"}},\n                       {k:v for k,v in VALID.items() if k != "GITHUB_ACTIONS"},
                        {k:v for k,v in VALID.items() if k != "SPEC15_DISPOSABLE_TARGET"},
                        {k:v for k,v in VALID.items() if k != "API_KEY_PAYMENT_GATEWAY"}):
             with self.assertRaises(ValueError):
