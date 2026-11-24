@@ -158,12 +158,12 @@ class GatewayDiagnosticsTests(unittest.TestCase):
 class TransitionAndComparisonDiagnosticsTests(unittest.TestCase):
     def test_breaker_metrics_reveal_state_and_failed_vs_not_permitted_counts(self):
         exposition = (
-            'resilience4j_circuitbreaker_state{name="fraud-service",state="closed"} 0.0\\n'
-            'resilience4j_circuitbreaker_state{name="fraud-service",state="open"} 1.0\\n'
-            'resilience4j_circuitbreaker_failure_rate{name="fraud-service"} 60.0\\n'
-            'resilience4j_circuitbreaker_calls_seconds_count{name="fraud-service",kind="failed"} 6.0\\n'
-            'resilience4j_circuitbreaker_calls_seconds_count{name="fraud-service",kind="not_permitted"} 400.0\\n'
-            'resilience4j_circuitbreaker_state{name="other-route",state="closed"} 1.0\\n'
+            'resilience4j_circuitbreaker_state{name="fraud-service",state="closed"} 0.0\n'
+            'resilience4j_circuitbreaker_state{name="fraud-service",state="open"} 1.0\n'
+            'resilience4j_circuitbreaker_failure_rate{name="fraud-service"} 60.0\n'
+            'resilience4j_circuitbreaker_calls_seconds_count{name="fraud-service",kind="failed"} 6.0\n'
+            'resilience4j_circuitbreaker_calls_seconds_count{name="fraud-service",kind="not_permitted"} 400.0\n'
+            'resilience4j_circuitbreaker_state{name="other-route",state="closed"} 1.0\n'
         )
         observed = extract_breaker_metrics(exposition)
         self.assertEqual(observed["state"], "OPEN")
