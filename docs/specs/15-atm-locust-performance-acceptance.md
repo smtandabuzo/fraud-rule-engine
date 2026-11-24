@@ -28,7 +28,7 @@ The test target is **real authenticated `POST /api/v2/atm/assessments` via the A
 | Standard ZA | Fixed synthetic terminal/account/customer, ZA, ZAR 100.00, past-day 12:00 SAST | 80% | HTTP 200, policy ATM-V1, verdict APPROVED, no triggered rules, correlation UUID echoed |
 | Blocked-country NG | Same synthetic fixture with country NG | 20% | HTTP 200, policy ATM-V1, verdict BLOCKED and COUNTRY_BLOCKLIST actually triggered, correlation UUID echoed |
 
-All requests use new opaque correlation UUIDs; no actual account/card/customer identifiers are used, and the request is not persisted as an ISO payment. Locust marks an HTTP 200 with the wrong policy/verdict as a **failure**. A disposable baseline seeded from current policy is a prerequisite; do not weaken assertions to turn broken policy into a successful benchmark.
+The steady-state CSV gate additionally requires both scenario names and an actually observed **10%–30% BLOCKED** mix (tolerance around the requested 20%), with the two scenario counts totaling the aggregate. Non-finite latency statistics fail closed. All requests use new opaque correlation UUIDs; no actual account/card/customer identifiers are used, and the request is not persisted as an ISO payment. Locust marks an HTTP 200 with the wrong policy/verdict as a **failure**. A disposable baseline seeded from current policy is a prerequisite; do not weaken assertions to turn broken policy into a successful benchmark.
 
 | Stage | Concurrent users | Spawn rate | Duration | Role |
 | --- | ---: | ---: | ---: | --- |
