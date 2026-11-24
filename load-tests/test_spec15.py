@@ -17,7 +17,8 @@ class SafetyTests(unittest.TestCase):
         validate_isolated_target("http://127.0.0.1:8080", VALID)
 
     def test_refuses_retained_machine_and_nonloopback_hosts(self):
-        for values in ({"CI": "false", **{k:v for k,v in VALID.items() if k != "CI"}},\n                       {k:v for k,v in VALID.items() if k != "GITHUB_ACTIONS"},
+        for values in ({"CI": "false", **{k:v for k,v in VALID.items() if k != "CI"}},
+                       {k:v for k,v in VALID.items() if k != "GITHUB_ACTIONS"},
                        {k:v for k,v in VALID.items() if k != "SPEC15_DISPOSABLE_TARGET"},
                        {k:v for k,v in VALID.items() if k != "API_KEY_PAYMENT_GATEWAY"}):
             with self.assertRaises(ValueError):
