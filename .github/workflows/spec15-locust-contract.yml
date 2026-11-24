@@ -64,6 +64,14 @@ jobs:
           assert 'spec15_resource_check.py' in executed, 'Mandatory resource gate must remain'
           assert '--max-failure-percent 1' in executed, 'Strict failure gate must remain'
           assert '--max-p95-ms 750' in executed and '--max-p99-ms 1500' in executed
+          # No exploratory load unless ALL strict steady-state metric gates
+          # were evaluated successfully; a zero Locust exit is insufficient.
+          assert 'steady_gate_exit=0' in executed
+          assert 'steady_gate_exit=$?' in executed
+          assert 'steady_exit" -eq 0 && "$steady_gate_exit" -eq 0' in executed
+          assert 'exploratory-run-status.txt' in executed
+          assert 'exploratory-skipped.txt' in executed
+          assert 'resource-verdict.txt' in executed
           print('PASS: no Docker stats; Prometheus evidence and performance gates retained')
           PY
       - name: Log tool version
