@@ -182,3 +182,45 @@ Record screenshots of both panels. The preflight monitoring job does **not** exp
 ### E7. Acceptance evidence and handoff
 
 Capture tested commit SHA, local date/time, anonymized RRNs, **before/after** Prometheus cumulative counters and duration count, Prometheus Table/Graph screenshots, Grafana panel screenshots, both React payment/fraud detail screens, System Audit events, relevant safe terminal outputs and optional read-only database/correlation verification. Evidence is **operator-provided** unless independently rerun. The [Spec 12 register](../../specs/12-maker-checker-iso-policy-acceptance.md) and [Spec 13 register](../../specs/13-atm-prometheus-grafana-acceptance.md) distinguish local browser observations from isolated CI results. **The broader documentation inventory and rewrite is deliberately deferred until all seven workstreams are complete.**
+
+
+## F. Spec 14 — OpenTelemetry/Jaeger and synthetic-only structured-log privacy
+
+This short extension to section E verifies **already implemented** OpenTelemetry and the **narrow** gateway privacy regression; it neither requires a payment transaction nor changes the existing fraud policy. See [Spec 14 evidence/limitations](../../specs/14-opentelemetry-structured-logging-acceptance.md) for the CI and operator acceptance ledger. On an existing lab, **never** delete volumes, replace identities or clear payment records.
+
+### F1. Verify Jaeger and existing cross-service tracing
+
+```bash
+git rev-parse HEAD
+docker compose ps jaeger api-gateway fraud-service
+curl -fsS http://localhost:16686/api/services
+bash scripts/local-atm.sh verify
+```
+
+Expected service list includes `api-gateway` and `fraud-service`; `local-atm.sh verify` returns **HTTP 200** for the authenticated SYSTEM synthetic preflight. The root Docker Compose already sets trace sampling to 100% for local demo, distinct from the application-default 5%. Open **http://localhost:16686**, select `api-gateway`, and search the recent hour. Select a trace labelled **HTTP POST** (not the many `/actuator/health` GETs), expand the timeline, verify the nested `api-gateway` HTTP client span → `fraud-service` HTTP server span at `/api/v2/atm/assessments`, and capture trace ID, duration, services and span hierarchy. The historical local example (24 November 10:34 SAST) has trace `da2386957bb3214d55beb612d84eb542`, 11 spans and 391.29 ms; a new run **will have a different trace ID**.
+
+Find a matching structured event, if emitted, **without displaying raw business log messages**:
+
+```bash
+docker compose logs --no-log-prefix --since=20m api-gateway fraud-service |
+  jq -Rc 'fromjson? | select(.traceId != null) |
+          {service, traceId, spanId, level}' | tail -30
+```
+
+Compare any fraud-service `traceId` with the 32-hex trace ID in Jaeger. **The gateway intentionally does not emit an INFO log for every successful request**: absence of such a gateway log line does not invalidate the Jaeger gateway→fraud-service trace. `X-Correlation-ID` is a separate application-level UUID, not the Jaeger trace ID. A filtered `jq` projection proves correlation but **cannot** prove the raw messages are free of sensitive material.
+
+### F2. Synthetic live gateway JSON-log privacy (no real data)
+
+Update the checkout to a release containing `scripts/spec14-live-log-privacy.py` and the matching gateway logging changes. Only after that revision's CI has passed, rebuild **only** the gateway to replace an older image (this does not reset PostgreSQL):
+
+```bash
+docker compose up -d --build --no-deps --force-recreate api-gateway
+docker compose ps api-gateway
+python3 scripts/spec14-live-log-privacy.py
+```
+
+The script sends **one unauthenticated synthetic GET** with a random non-secret marker in the path/query and invalid `X-Correlation-ID`, expects HTTP **401** and a safe regenerated UUID, then inspects a narrow **unprojected JSON gateway log** window **locally in memory**. It confirms that the actual WARN record reports a fixed `route=api`, exposes no injected marker or forbidden structured keys, and prints **only** a bounded PASS/FAIL verdict. The script does not emit or collect customer, payment or bearer/API-key values and does not change the effective fraud policy. This tests only **that synthetic negative request**; it is **not** blanket throwable/payload redaction certification. If it fails, record the failure without copying raw logs into the assessor pack.
+
+### F3. Evidence and scope boundary
+
+Record tested checkout SHA **and the newly built gateway image/recreation time**, Jaeger span screenshot and trace ID, any safe JSON projection, the verifier's PASS/FAIL console line and a reference to the matching Spec 14 CI run. Do not claim the old 24 November local containers were running PR #50's hardening before they were rebuilt. Defer full Node BFF/host synthetic payment trace continuity, cross-service exception-text redaction, all-service request logging and the repository-wide documentation overhaul until separately scoped workstreams are completed.
