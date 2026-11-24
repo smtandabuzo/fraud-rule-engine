@@ -135,16 +135,29 @@ jobs:
           # without displaying unsanitized app logs or customer data.
           python3 load-tests/spec15_gateway_diagnostics.py \
             --out load-tests/results/spec15/gateway-after-steady.json || true
-          # Do not offer 20-user exploratory load after a failed 10-user step.
-          # Provisional acceptance always applies to 10 users and is unchanged.
-          if [[ "$steady_exit" -eq 0 ]]; then
+          # Locust exit=0 only means the runner completed; it DOES NOT mean
+          # that the agreed 10-user steady acceptance thresholds passed.
+          # Evaluate the exact same strict gate BEFORE any exploratory load,
+          # preserving its result even when p95 or business assertions fail.
+          steady_gate_exit=0
+          python3 load-tests/spec15_evaluate.py \
+            --stats load-tests/results/spec15/steady_stats.csv \
+            --min-requests 200 --min-rps 5 \
+            --max-p95-ms 750 --max-p99-ms 1500 \
+            --max-failure-percent 1 \
+            | tee load-tests/results/spec15/steady-verdict.txt || steady_gate_exit=$?
+          echo "steady_gate_exit=$steady_gate_exit" >> load-tests/results/spec15/steady-run-status.txt
+          if [[ "$steady_exit" -eq 0 && "$steady_gate_exit" -eq 0 ]]; then
+            exploratory_exit=0
             locust -f load-tests/atm_locustfile.py AtmPreflightUser \
               --headless -u 20 -r 5 --run-time 45s \
               --host http://127.0.0.1:8080 \
               --csv load-tests/results/spec15/exploratory \
-              --html load-tests/results/spec15/exploratory.html
+              --html load-tests/results/spec15/exploratory.html || exploratory_exit=$?
+            echo "locust_exploratory_exit=$exploratory_exit" > load-tests/results/spec15/exploratory-run-status.txt
+            echo "NOTE: exploratory results are diagnostic, not the steady acceptance verdict"
           else
-            echo "SKIPPED: 20-user exploration withheld after failing 10-user steady workload" \
+            echo "SKIPPED: 20-user exploration withheld because 10-user steady did not pass all acceptance gates" \
               > load-tests/results/spec15/exploratory-skipped.txt
           fi
           kill "$monitor_pid" 2>/dev/null || true
