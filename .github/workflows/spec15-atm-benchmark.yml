@@ -86,7 +86,18 @@ jobs:
             echo "docker_compose_project=$COMPOSE_PROJECT_NAME"
           } > load-tests/results/spec15/environment.txt
           docker compose ps --format json | python3 -c 'import sys,json; print("PASS: Compose services running (no credentials printed)")'
-          docker stats --no-stream --format '{{.Name}} CPU={{.CPUPerc}} MEM={{.MemUsage}}' > load-tests/results/spec15/docker-stats-before.txt
+          # Docker daemon may intermittently reject a no-stream stats request on
+          # newly healthy Compose services (observed exit 255 on hosted runner).
+          # Preserve that diagnostic, but treat Docker snapshots as supplemental:
+          # the separate Prometheus resource gate remains mandatory.
+          if docker stats --no-stream --format '{{.Name}} CPU={{.CPUPerc}} MEM={{.MemUsage}}' \
+            > load-tests/results/spec15/docker-stats-before.txt 2>/dev/null; then
+            echo "PASS: supplemental Docker CPU/memory snapshot captured"
+          else
+            echo "UNAVAILABLE: Docker stats snapshot; see mandatory Prometheus resources.csv" \
+              > load-tests/results/spec15/docker-stats-before.txt
+            echo "WARN: supplemental Docker stats unavailable; Prometheus metrics still required"
+          fi
 
       - name: Run limited smoke, steady baseline and exploratory increased concurrency
         shell: bash
@@ -139,7 +150,11 @@ jobs:
         run: |
           mkdir -p load-tests/results/spec15
           docker compose ps > load-tests/results/spec15/compose-status.txt || true
-          docker stats --no-stream --format '{{.Name}} CPU={{.CPUPerc}} MEM={{.MemUsage}}' > load-tests/results/spec15/docker-stats-after.txt || true
+          if ! docker stats --no-stream --format '{{.Name}} CPU={{.CPUPerc}} MEM={{.MemUsage}}' \
+            > load-tests/results/spec15/docker-stats-after.txt 2>/dev/null; then
+            echo "UNAVAILABLE: Docker stats snapshot; consult resources.csv" \
+              > load-tests/results/spec15/docker-stats-after.txt
+          fi
           echo "NOTE: 20-user step is exploratory; separate from 10-user steady acceptance"
 
       - name: Upload assessor replay evidence (never credentials or logs)
