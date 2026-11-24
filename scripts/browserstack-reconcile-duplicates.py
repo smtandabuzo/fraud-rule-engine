@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Read-only reconciliation of the six BrowserStack Test Management PW pairs.
+
+Calls GET only. Exports case fields and case-history counts to a one-day private
+GitHub Actions artifact. Does not create, update, archive, or delete anything.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import sys
+from urllib.parse import urlencode
+
+PAIRS = {
+    "PW-003": ("TC-99", "TC-591"),
+    "PW-004": ("TC-100", "TC-592"),
+    "PW-005": ("TC-101", "TC-593"),
+    "PW-006": ("TC-102", "TC-594"),
+    "PW-007": ("TC-104", "TC-595"),
+    "PW-010": ("TC-103", "TC-598"),
+}
+PROJECT = "PR-2"
+base = f"/api/v2/projects/{PROJECT}/test-cases"
+
+def safe_text(value, limit=2500):
+    text = re.sub(r"\\s+", " ", str(value or "")).strip()
+    return text[:limit]
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    if not (os.getenv("CI") == "true" and os.getenv("GITHUB_ACTIONS") == "true"):
+        raise RuntimeError("Read-only CI bridge requires GitHub Actions")
+    if args.output.name != "browserstack-duplicate-reconciliation.json":
+        raise RuntimeError("Unexpected artifact name")
+    username = os.getenv("BROWSERSTACK_USERNAME")
+    key = os.getenv("BROWSERSTACK_ACCESS_KEY")
+    if not username or not key:
+        raise RuntimeError("Actions secrets missing")
+    bridge = runpy.run_path("scripts/browserstack-testmanagement-inventory.py")
+    get = bridge["get"]
+
+    identifiers = [id for pair in PAIRS.values() for id in pair]
+    query = urlencode({"id": ",".join(identifiers), "page_size": 100})
+    payload = get(f"{base}?{query}", username, key)
+    found = {str(c.get("identifier")): c for c in payload.get("test_cases", [])}
+    if len(found) != len(identifiers):
+        raise RuntimeError("Incomplete case detail response; no reconciliation asserted")
+
+    rows = []
+    for logical_id, (canonical, imported) in PAIRS.items():
+        for kind, identifier in (("canonical_automated", canonical), ("imported_reference", imported)):
+            case = found[identifier]
+            history = get(f"{base}/{identifier}/history", username, key)
+            steps = case.get("steps") or []
+            rows.append({
+                "logical_id": logical_id,
+                "role": kind,
+                "browserstack_id": identifier,
+                "title": safe_text(case.get("title"), 400),
+                "automation_status": safe_text(case.get("automation_status"), 100),
+                "template": safe_text(case.get("template"), 100),
+                "folder_id": case.get("folder_id"),
+                "status": safe_text(case.get("status"), 100),
+                "description": safe_text(case.get("description")),
+                "preconditions": safe_text(case.get("preconditions")),
+                "steps": [
+                    {"step": safe_text(x.get("step"), 1200),
+                     "expected": safe_text(x.get("result"), 1200)}
+                    for x in steps if isinstance(x, dict)
+                ],
+                "history_count": history.get("info", {}).get("count"),
+                "has_attachments": bool(case.get("attachments")),
+            })
+    result = {
+        "project": PROJECT,
+        "scope": "read-only six-pair duplicate content/history reconciliation",
+        "cases": rows,
+        "note": "History count does not prove test-run association; no changes made."
+    }
+    old = os.umask(0o077)
+    try:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\\n")
+        args.output.chmod(0o600)
+    finally:
+        os.umask(old)
+    print("PASS: read-only case content/history inspected for six logical IDs and 12 BrowserStack cases.")
+    print("No archive, update, delete, or automated test execution performed.")
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        # Never print API URLs, credentials or raw response data.
+        print(f"::error::Duplicate reconciliation read failed ({type(error).__name__})", file=sys.stderr)
+        raise SystemExit(1)
