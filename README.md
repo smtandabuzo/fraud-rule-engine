@@ -11,7 +11,7 @@
 
 > **Workstream 4 replay:** To view an actual gateway→fraud-service ATM span in Jaeger and run a synthetic-only **live gateway JSON-log privacy** check without customer data, follow [assessor demonstration section F](docs/submission/2026-11-20/05-assessor-demonstration.md#f-spec-14--opentelemetryjaeger-and-synthetic-only-structured-log-privacy) and the [Spec 14 acceptance register](docs/specs/14-opentelemetry-structured-logging-acceptance.md). The gateway traces successful requests but does not emit an application INFO event for each successful HTTP request. Live gateway privacy acceptance must be separately operator-observed after a rebuilt local gateway.
 
-### Start here — satisfy the selected backend brief
+> **Workstream 5 — safe performance demonstration:** A separate [Spec 15 ATM Locust benchmark](docs/specs/15-atm-locust-performance-acceptance.md) runs **only via an opt-in, empty GitHub-hosted CI runner** and captures actual gateway preflight RPS, p95/p99, error rate and Prometheus resource samples. Follow [assessor demonstration, section G](docs/submission/2026-11-20/05-assessor-demonstration.md#g-spec-15--repeatable-atm-preflight-performance-demonstration-isolated-ci). **Never run load on retained assessor volumes; general fraud Locust stress reports are not ATM measurements.** No performance PASS is claimed without a successful independent operational benchmark.\n\n### Start here — satisfy the selected backend brief
 
 | Requirement | Implemented module / API |
 | --- | --- |
