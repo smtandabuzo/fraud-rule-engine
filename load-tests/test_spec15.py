@@ -187,6 +187,7 @@ class TransitionAndComparisonDiagnosticsTests(unittest.TestCase):
         self.assertEqual(len(classified), 2)
         self.assertEqual(classified[0]["from"], "CLOSED")
         self.assertEqual(classified[0]["to"], "OPEN")
+        self.assertIn("2026-11-24", classified[0]["timestamp"])
         self.assertEqual(classified[1]["failure_class"], "connection")
         self.assertNotIn(sentinel, str(classified))
         self.assertEqual(sanitized_events({}), [])
