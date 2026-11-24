@@ -216,6 +216,11 @@ Update the checkout to a release containing `scripts/spec14-live-log-privacy.py`
 ```bash
 docker compose up -d --build --no-deps --force-recreate api-gateway
 docker compose ps api-gateway
+# Optional: ensure the endpoint is healthy before the live check.
+curl -fsS http://localhost:8080/actuator/health
+# The verifier also performs its own bounded health check before sending
+# one synthetic negative request; it prints FAIL rather than a traceback if
+# the JVM is still starting or disconnects.
 python3 scripts/spec14-live-log-privacy.py
 ```
 
