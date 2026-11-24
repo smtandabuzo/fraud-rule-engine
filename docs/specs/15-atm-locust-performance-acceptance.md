@@ -55,7 +55,7 @@ Targets were chosen *before* seeing performance results and are **hypotheses**, 
 
 ## 5. System resource and observability evidence
 
-The CI workflow samples numeric Prometheus values approximately every 10 seconds and exports `resources.csv`: fraud-service scrape `up`, JVM heap bytes, process CPU fraction, Hikari active/pending connections and ATM APPROVED/BLOCKED preflight counts. It also captures bounded `docker stats` before/after, and Locust HTML/CSV per workload stage. All evidence is generated in the disposable CI runner and uploaded as **short-lived CI artifacts**. The Prometheus time series identify fraud preflight outcomes; they are not authoritative issuer result rates. Evaluate memory/pool trends alongside client percentiles, not on request counts alone.
+The CI workflow samples numeric Prometheus values approximately every 10 seconds and exports `resources.csv`: fraud-service scrape `up`, JVM heap bytes, process CPU fraction, Hikari active/pending connections and ATM APPROVED/BLOCKED preflight counts. It also captures bounded `docker stats` before/after, and Locust HTML/CSV per workload stage. A separate fail-closed resource evidence validator requires at least five healthy fraud-service scrape samples, finite process CPU and positive JVM heap observations, plus increases in both preflight-verdict counters; it reports only numeric aggregate peaks/deltas in `resource-verdict.txt`. There is **no production CPU or heap capacity SLO** asserted before measuring hardware behavior. All evidence is generated in the disposable CI runner and uploaded as **short-lived CI artifacts**. The Prometheus time series identify fraud preflight outcomes; they are not authoritative issuer result rates. Evaluate memory/pool trends alongside client percentiles, not on request counts alone.
 
 The **existing Grafana dashboard** includes ATM verdict-rate and p50/p95/p99 *service-side preflight* latency series. Locust percentiles are **client-observed gateway HTTP latency** and need not match Grafana service-only latency. Jaeger can explain a slow sampled trace in the CI environment; it does not certify statistical percentiles.
 
@@ -64,7 +64,7 @@ The **existing Grafana dashboard** includes ATM verdict-rate and p50/p95/p99 *se
 1. Open GitHub **Actions → Spec 15 isolated ATM preflight Locust benchmark → Run workflow**, on the accepted revision of `main`. Do not target the existing desktop Docker services.
 2. Confirm the log's **fresh hosted runner guard** and new synthetic credential generation PASS before any load. The exact commit SHA and test tool version are written into the evidence artifact.
 3. Review functional correctness before measured load. Evaluate **the steady test's** Locust HTML/CSV summary and `steady-verdict.txt`; verify the exploratory 20-user stage is reported separately.
-4. Download the workflow's `spec15-atm-preflight-<run_id>` artifact: `environment.txt`, `smoke_stats.csv`, `steady_stats.csv`, `exploratory_stats.csv`, HTML reports, `resources.csv`, and Docker CPU/memory snapshots. No credentials or raw request bodies should be in the artifact.
+4. Download the workflow's `spec15-atm-preflight-<run_id>` artifact: `environment.txt`, `smoke_stats.csv`, `steady_stats.csv`, `exploratory_stats.csv`, HTML reports, `resources.csv`, `resource-verdict.txt`, and Docker CPU/memory snapshots. No credentials or raw request bodies should be in the artifact.
 5. Correlate client p95/p99 with Prometheus resource usage and ATM preflight counter deltas; note the exact revision, run URL, runner configuration and observed threshold disposition.
 6. **Do not claim** physical ATM transaction TPS, issuer service availability, real ATM concurrency, production SLOs or financial settlement.
 
@@ -73,7 +73,7 @@ The **existing Grafana dashboard** includes ATM verdict-rate and p50/p95/p99 *se
 - `load-tests/atm_locustfile.py`: synthetic-only, authentication-protected 80/20 policy workload.
 - `load-tests/atm_safety.py`: strict CI/loopback/disposable credential guard.
 - `load-tests/spec15_evaluate.py`: data-driven fail-closed evaluator of Locust aggregate CSV.
-- `load-tests/spec15_metrics.py`: read-only aggregate Prometheus resource sampler.
+- `load-tests/spec15_metrics.py`: read-only aggregate Prometheus resource sampler.\n- `load-tests/spec15_resource_check.py`: fail-closed evidence completeness and scrape health gate; does not assert production CPU limits.
 - `load-tests/test_spec15.py`: safety and threshold unit tests.
 - `.github/workflows/spec15-locust-contract.yml`: lightweight PR CI for syntax and safety contract; does **not** benchmark.
 - `.github/workflows/spec15-atm-benchmark.yml`: **manual** isolated live benchmark; only it can establish new runtime performance.
