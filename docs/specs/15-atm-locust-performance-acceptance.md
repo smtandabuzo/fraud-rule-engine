@@ -1,6 +1,6 @@
 # Spec 15 — ATM fraud-preflight load testing: audit, workload and acceptance
 
-**Workstream:** 5 of 7. **Status:** implementation / CI validation pending. Updated 24 November 2026. **No ATM performance capacity has yet been measured by this new harness.**
+**Workstream:** 5 of 7. **Status:** initial harness **IMPLEMENTED / CONTRACT CI PASSED** (run #45368287137); full disposable runtime benchmark **NOT YET EXECUTED**. Updated 24 November 2026. **No ATM performance capacity has yet been measured by this new harness.**
 
 ## 1. Existing evidence audit (do not mix benchmark populations)
 
@@ -78,4 +78,4 @@ The **existing Grafana dashboard** includes ATM verdict-rate and p50/p95/p99 *se
 - `.github/workflows/spec15-locust-contract.yml`: lightweight PR CI for syntax and safety contract; does **not** benchmark.
 - `.github/workflows/spec15-atm-benchmark.yml`: **manual** isolated live benchmark; only it can establish new runtime performance.
 
-**Disposition now:** AUDIT COMPLETE; performance harness IMPLEMENTED, validation/independent runtime benchmark **PENDING**. Preserve historical failed measurements and honest scope limits. The broader repository documentation consolidation remains deferred until completion of all seven workstreams.
+**Disposition now:** AUDIT COMPLETE; performance harness IMPLEMENTED, isolated safety/fixture/threshold test CI **PASSED** in [run #45368287137](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45368287137). The manually dispatched real-service benchmark and resulting **measured performance verdict remain PENDING**. Preserve historical failed measurements and honest scope limits. The broader repository documentation consolidation remains deferred until completion of all seven workstreams.
