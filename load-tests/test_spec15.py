@@ -8,6 +8,7 @@ import unittest
 
 from atm_safety import validate_isolated_target
 from spec15_evaluate import evaluate
+from spec15_resource_check import verify_resource_samples
 
 VALID = {"CI": "true", "GITHUB_ACTIONS": "true", "SPEC15_DISPOSABLE_TARGET": "true",
          "API_KEY_PAYMENT_GATEWAY": "nonsecret-unit-fixture"}
@@ -92,6 +93,39 @@ class EvaluationTests(unittest.TestCase):
     def test_never_treats_missing_or_zero_results_as_pass(self):
         with tempfile.TemporaryDirectory() as d:
             ok, _ = self.check(self.write_csv(d, requests=0))
+            self.assertFalse(ok)
+
+
+class ResourceEvidenceTests(unittest.TestCase):
+    def test_requires_scrape_heap_cpu_and_both_verdict_increments(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "resources.csv"
+            fields = ["utc_time", "fraud_service_up", "process_cpu_fraction",
+                      "jvm_heap_bytes", "hikari_active", "hikari_pending",
+                      "preflight_approved_total", "preflight_blocked_total"]
+            with path.open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields)
+                writer.writeheader()
+                for i in range(6):
+                    writer.writerow({
+                        "utc_time": f"synthetic-{i}",
+                        "fraud_service_up": 1,
+                        "process_cpu_fraction": 0.2,
+                        "jvm_heap_bytes": 50000000 + i,
+                        "hikari_active": 0,
+                        "hikari_pending": 0,
+                        "preflight_approved_total": i * 8,
+                        "preflight_blocked_total": i * 2,
+                    })
+            ok, _ = verify_resource_samples(path)
+            self.assertTrue(ok)
+            rows = list(csv.DictReader(path.open()))
+            rows[-1]["fraud_service_up"] = "0"
+            with path.open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields)
+                writer.writeheader()
+                writer.writerows(rows)
+            ok, _ = verify_resource_samples(path)
             self.assertFalse(ok)
 
 
