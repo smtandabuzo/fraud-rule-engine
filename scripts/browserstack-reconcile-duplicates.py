@@ -25,7 +25,7 @@ PROJECT = "PR-2"
 base = f"/api/v2/projects/{PROJECT}/test-cases"
 
 def safe_text(value, limit=2500):
-    text = re.sub(r"\\s+", " ", str(value or "")).strip()
+    text = re.sub(r"\s+", " ", str(value or "")).strip()
     return text[:limit]
 
 def main():
@@ -84,7 +84,7 @@ def main():
     old = os.umask(0o077)
     try:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\\n")
+        args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
         args.output.chmod(0o600)
     finally:
         os.umask(old)
