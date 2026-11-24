@@ -1,0 +1,38 @@
+name: BrowserStack six-case reconciliation (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Inspect original and imported PW cases without mutation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+      BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compare BrowserStack case details and history (GET only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 scripts/browserstack-reconcile-duplicates.py --output .local/browserstack-duplicate-reconciliation.json
+          test "$(stat -c %a .local/browserstack-duplicate-reconciliation.json)" = 600
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: browserstack-duplicate-reconciliation-${{ github.run_id }}
+          path: .local/browserstack-duplicate-reconciliation.json
+          retention-days: 1
+          if-no-files-found: error
+      - name: Clean ephemeral comparison
+        if: always()
+        run: rm -f .local/browserstack-duplicate-reconciliation.json
