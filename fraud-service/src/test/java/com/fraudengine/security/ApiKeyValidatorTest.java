@@ -1,6 +1,8 @@
 package com.fraudengine.security;
 
 import com.fraudengine.persistence.entity.ApiKeyEntity;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import com.fraudengine.persistence.repository.ApiKeyRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +29,7 @@ class ApiKeyValidatorTest {
 
     @Mock ApiKeyRepository apiKeyRepository;
     @Spy PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    @Spy MeterRegistry meterRegistry = new SimpleMeterRegistry();
     @InjectMocks ApiKeyValidator validator;
 
     private ApiKeyEntity activeKey;
@@ -38,6 +41,19 @@ class ApiKeyValidatorTest {
         activeKey.setRole("FRAUD_ANALYST");
         activeKey.setActive(true);
         activeKey.setKeyHash(ENCODER.encode(RAW_KEY));
+    }
+
+    @Test
+    void validationEmitsAggregateDatabaseAndHashTimingsWithoutSensitiveLabels() {
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(activeKey));
+        assertThat(validator.validate(RAW_KEY)).isPresent();
+        for (String name : List.of("fraud.auth.api_key.db.duration",
+                "fraud.auth.api_key.verify.duration", "fraud.auth.api_key.total.duration")) {
+            var timer = meterRegistry.get(name).timer();
+            assertThat(timer.count()).isEqualTo(1);
+            assertThat(timer.totalTime(java.util.concurrent.TimeUnit.NANOSECONDS)).isPositive();
+            assertThat(timer.getId().getTags()).isEmpty();
+        }
     }
 
     @Test

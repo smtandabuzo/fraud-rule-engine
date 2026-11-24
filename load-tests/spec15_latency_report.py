@@ -16,6 +16,9 @@ SUMMARIES = {
     "gateway_http": ("gateway_http_count", "gateway_http_sum_seconds"),
     "fraud_http": ("fraud_http_count", "fraud_http_sum_seconds"),
     "fraud_rule_evaluation": ("fraud_preflight_count", "fraud_preflight_sum_seconds"),
+    "fraud_auth_database": ("fraud_auth_db_count", "fraud_auth_db_sum_seconds"),
+    "fraud_auth_password_verify": ("fraud_auth_verify_count", "fraud_auth_verify_sum_seconds"),
+    "fraud_auth_total": ("fraud_auth_total_count", "fraud_auth_total_sum_seconds"),
 }
 RESOURCES = (
     "gateway_process_cpu_fraction", "fraud_process_cpu_fraction",
