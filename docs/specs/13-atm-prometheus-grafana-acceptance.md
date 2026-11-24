@@ -1,6 +1,6 @@
 # Spec 13 — ATM Prometheus/Grafana instrumentation audit and focused acceptance
 
-**Workstream:** 3 of 7. **Status:** PR #46 implementation **MERGED / JAVA CI PASSED**; independent disposable runtime operational verification **PASSED** on PR #47 test-code head `e13e8b6f905a06649caed2bed0ef756b036cf6b3`. Operator-local Prometheus and Grafana acceptance **OBSERVED PASS (24 November 2026)**; tested checkout SHA not yet supplied.
+**Workstream:** 3 of 7. **Status:** PR #46 implementation **MERGED / JAVA CI PASSED**; independent disposable runtime operational verification **PASSED** on PR #47 test-code head `e13e8b6f905a06649caed2bed0ef756b036cf6b3`. Operator-local Prometheus and Grafana acceptance **OBSERVED PASS (24 November 2026)**; operator-reported tested checkout SHA `d3a54fcc19bb1f140a31ef3b9e7dc21f3633e355`.
 
 ## Existing instrumentation — audit of `main`
 
@@ -76,7 +76,7 @@ connect to or reset the operator's retained database.
 
 ## Operator-local reconciliation — 24 November 2026 (non-destructive)
 
-**Source:** user-supplied local terminal outputs and browser screenshots from an existing Ubuntu/Docker lab, **not** independently executed by CI or directly inspected on the host. Git checkout SHA for this local session **not captured**; do not attribute these observations to a specific SHA until `git rev-parse HEAD` is supplied. Screenshots remain in operator/chat custody; **not committed to the public repository**.
+**Source:** user-supplied local terminal outputs and browser screenshots from an existing Ubuntu/Docker lab, **not** independently executed by CI or directly inspected on the host. Operator subsequently supplied `git rev-parse HEAD` = `d3a54fcc19bb1f140a31ef3b9e7dc21f3633e355` for the local checkout on 24 November 2026. This identifies the source checkout, not a cryptographic attestation of the already-running container image revision. Screenshots remain in operator/chat custody; **not committed to the public repository**.
 
 | Gate | Actual observation | Status |
 | --- | --- | --- |
@@ -92,4 +92,4 @@ connect to or reset the operator's retained database.
 
 **Other observed monitoring caveats:** some legacy panels (Kafka Consumer Lag and HTTP Error Rate) displayed No data for the ATM test window; the existing `JVM Threads (Virtual Thread Pool)` label should not be treated as confirmed virtual-thread instrumentation. Alert firing and production tuning remain unchecked. The authenticated fraud-service scrape is distinct from exposing real payment identifiers. The manual visual acceptance is for the two **ATM preflight panels only**, not every preexisting dashboard panel.
 
-**Evidence handoff:** use the [single assessor reproduction path](../submission/2026-11-20/05-assessor-demonstration.md#e-one-path-assessor-reproduction--atm-audit-prometheus-and-grafana-24-november-2026). Preserve actual test images privately and include source SHA before publication; do not advertise screenshots as committed assets. Full documentation rationalization is deferred until seven workstreams close.
+**Evidence handoff:** use the [single assessor reproduction path](../submission/2026-11-20/05-assessor-demonstration.md#e-one-path-assessor-reproduction--atm-audit-prometheus-and-grafana-24-november-2026). Preserve actual test images privately and identify the operator-reported source SHA before publication; do not advertise screenshots as committed assets. Full documentation rationalization is deferred until seven workstreams close.
