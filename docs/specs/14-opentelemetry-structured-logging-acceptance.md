@@ -1,6 +1,6 @@
 # Spec 14 — OpenTelemetry and structured logging: existing-instrumentation audit
 
-**Workstream:** 4 of 7. **Status:** PR #50 merged (`bea762dbed23acfd0f1630cc2d42ff8d9179c308`) after successful selective Java CI run #45353692122; gateway-to-fraud Jaeger trace continuity and one fraud-service JSON log-to-trace match **operator-observed PASS**; broader log privacy and full end-to-end tracing remain unverified. Date: 24 November 2026.
+**Workstream:** 4 of 7. **Status:** synthetic live-log privacy verification extension under review; PR #50 merged (`bea762dbed23acfd0f1630cc2d42ff8d9179c308`) after successful selective Java CI run #45353692122; gateway-to-fraud Jaeger trace continuity and one fraud-service JSON log-to-trace match **operator-observed PASS**; broader log privacy and full end-to-end tracing remain unverified. Date: 24 November 2026.
 
 ## Audit of existing main (not a new tracing stack)
 
@@ -60,3 +60,46 @@ Keep the existing developer environment and retained databases. First record `gi
 **Screenshots:** operator-supplied 10:40 Jaeger Search and expanded trace timeline screenshots (screenshots remain in conversation/operator custody; **not stored as files in GitHub**). Trace inspection showed gateway HTTP client and fraud-service server span under the same trace ID, not simply coincident service traces.
 
 **Remaining bounded acceptance:** (1) inspect safe non-message JSON fields in gateway logs and confirm matching trace ID when such an event is emitted, or document that gateway request logs are not routinely emitted; (2) test live log-message/throwable privacy on synthetic sentinels in a disposable environment rather than exposing sensitive existing logs. Do not repeat the existing Jaeger span continuity demonstration. Further system-wide logging/observability additions remain a separate scope decision; global documentation review stays deferred.
+
+
+## OBS-007 extension — bounded live structured-log privacy (24 November 2026)
+
+**Gateway logging behavior (source-audited):** Normal successful HTTP traffic is traced by Micrometer/OTel and observable in Jaeger, but **the gateway has no per-success-request INFO application log**. A `CorrelationIdFilter` debug entry is suppressed by the configured INFO root level. `ApiKeyPresenceFilter` emits a WARN event for missing `X-API-Key` on `/api/**`; other gateway infrastructure may emit operational events. Therefore, the absence of a gateway log entry for the 10:34 ATM POST is **expected**, not evidence of trace-context failure. A Jaeger span and an application log are not interchangeable.
+
+**Privacy gap identified and narrowed:** Previously that gateway denial WARN included the untrusted request path (and the pre-PR #50 code accepted arbitrary correlation text). The new log message uses a **fixed route category** `route=api` plus the safe correlation UUID; it never prints request URI/query. The gateway JSON LogstashEncoder now uses an explicit MDC allowlist of **traceId/spanId** rather than serializing arbitrary MDC fields. Other services and throwable/message redaction generally are not thereby certified.
+
+**Unit regressions:** `ApiKeyPresenceFilterTest.deniedApiRequestLogsOnlySafeRouteAndGeneratedCorrelationId` submits an invalid synthetic correlation and an untrusted path/query marker through the actual filter sequence, asserts 401 + safe UUID and that no marker appears in the captured WARN. `GatewayStructuredLoggingPrivacyTest.jsonEncoderIncludesTraceContextButNotUnexpectedMdcFields` encodes a real Logback event, verifying trace/span fields remain while synthetic secret MDC keys are excluded. CI must pass on the exact PR code revision.
+
+**Live operator verifier:** `python3 scripts/spec14-live-log-privacy.py`. This invokes **one unauthenticated GET** under `/api/` (expected HTTP 401), with a randomly generated **synthetic marker** in request path/query and an invalid synthetic `X-Correlation-ID`. It reads only a short, time-bounded slice of **gateway** Docker logs *in local process memory*; never prints raw lines, credentials or customer data. It requires one matching JSON WARN event with a generated safe UUID and checks that no synthetic marker, unexpected secret fields, or malformed correlation header leaked into the captured logs. It prints a bounded PASS/FAIL summary, **not** real log contents. This does not exercise the fraud service or mutate its database, and it cannot establish privacy for every possible service exception.
+
+### Assessor reproduction (existing local lab only)
+
+```bash
+git rev-parse HEAD
+docker compose ps api-gateway fraud-service jaeger
+# After git update to a revision including this verifier, rebuild only the gateway
+# image to pick up its modified logging code/configuration. Preserve databases.
+docker compose up -d --build --no-deps --force-recreate api-gateway
+python3 scripts/spec14-live-log-privacy.py
+```
+
+Before rebuilding the gateway, confirm the existing fraud service is healthy. The CLI needs local `python3` and `docker compose`, but no `jq`, API key or payment database. The `--force-recreate` affects **only api-gateway**, not volumes or the effective fraud policy. **Do not** run it until new CI passes. Successful output begins `PASS OBS-007: live gateway JSON denial event...`.
+
+For distributed trace context, use the prior non-mutating `bash scripts/local-atm.sh verify` and Jaeger trace verification from OBS-006. The resulting Jaeger spans should appear even when gateway has no request-level INFO event. Extract safe structured fields only, for example:
+
+```bash
+docker compose logs --no-log-prefix --since=20m api-gateway fraud-service |
+  jq -Rc 'fromjson? | select(.traceId != null) |
+          {service, traceId, spanId, level}' | tail -30
+```
+
+This **projected** log view demonstrates trace correlation; it **cannot** attest message or throwable privacy. The dedicated verifier checks an actual **unprojected synthetic gateway denial event**, privately. It does not scan user data or raw logs for real customer values.
+
+### Current status and acceptance scope
+
+- **OBS-007a:** Jaeger-to-fraud-service JSON trace correlation — **OPERATOR PASS** from 24 November screenshots; no additional work required.
+- **OBS-007b:** Gateway success-request INFO logging expectation — **CODE AUDIT COMPLETE: not emitted by default**. No unnecessary logging has been added.
+- **OBS-007c:** Synthetic untrusted path/header plus gateway JSON MDC safe output — **IMPLEMENTED; CI PENDING; LOCAL PASS NOT YET OBSERVED**. Do not claim live acceptance before the operator executes the script.
+- **OBS-007d:** General exception-message/stack-trace redaction across all components — **OUT OF SCOPE / NOT VERIFIED**. Unit tests are not equivalent to broad runtime privacy certification.
+
+This is one bounded Workstream 4 increment; the repository-wide documentation rationalization remains deferred until all seven workstreams close.
