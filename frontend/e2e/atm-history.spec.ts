@@ -20,12 +20,18 @@ async function mockReadOnlyBff(page: Page, options: {
     const fixture = options.role === "editor" ? "editor"
       : options.role === "auditor" ? "auditor"
       : options.feedStatus === 503 ? "unavailable" : "admin";
-    // The CI-only Vite fixture server reads this cookie for all /bff routes.
-    // No browser-side request interception, genuine BFF or API key is involved.
-    await page.context().addCookies([{
-      name: "spec16_case", value: fixture, url: "http://127.0.0.1:5173",
-      sameSite: "Lax",
-    }]);
+    // Establish fixture identity via a same-origin HTTP 302 Set-Cookie.
+    // This works with Safari's native cookie jar and never relies on CDP
+    // cookie injection or network request interception.
+    await page.goto(`/__spec16/fixture?case=${fixture}`);
+    const status = await page.evaluate(async () => {
+      try {
+        return (await fetch("/bff/session", { credentials: "same-origin" })).status;
+      } catch {
+        return 0; // Network error; diagnostics must not include credentials.
+      }
+    });
+    expect(status, "Remote browser must establish isolated synthetic BFF session").toBe(200);
     return;
   }
   await page.route("**/bff/**", async (route) => {
