@@ -6,6 +6,7 @@ transaction identifiers, raw responses or customer data are read or emitted.
 """
 import argparse
 import csv
+import math
 from pathlib import Path
 
 
@@ -24,8 +25,25 @@ def evaluate(stats_path: Path, *, min_requests: int, min_rps: float,
         p99 = float(total["99%"])
     except (KeyError, TypeError, ValueError):
         return False, "invalid aggregate statistics"
-    if requests <= 0 or failures < 0 or failures > requests:
-        return False, "invalid aggregate request/failure counts"
+    if (requests <= 0 or failures < 0 or failures > requests
+            or not all(math.isfinite(value) for value in (rps, p95, p99))
+            or rps < 0 or p95 <= 0 or p99 <= 0):
+        return False, "invalid aggregate request/failure/latency values"
+    by_name = {row.get("Name"): row for row in rows}
+    approved = by_name.get("ATM preflight [synthetic ZA APPROVED]")
+    blocked = by_name.get("ATM preflight [synthetic NG BLOCKED]")
+    if not approved or not blocked:
+        return False, "missing approved or blocked ATM workload"
+    try:
+        approved_count = int(approved["Request Count"])
+        blocked_count = int(blocked["Request Count"])
+    except (KeyError, TypeError, ValueError):
+        return False, "invalid workload request counts"
+    if approved_count + blocked_count != requests or blocked_count <= 0 or approved_count <= 0:
+        return False, "workload counts do not match aggregate"
+    blocked_fraction = blocked_count / requests
+    if not 0.10 <= blocked_fraction <= 0.30:
+        return False, "approved/blocked workload mix outside 80/20 tolerance"
     failure_percent = failures * 100.0 / requests
     reasons = []
     if requests < min_requests:
