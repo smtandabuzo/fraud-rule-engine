@@ -204,17 +204,17 @@ class LatencyAttributionTests(unittest.TestCase):
     def test_prometheus_exposition_strips_unknown_labels_and_filters_non_fixture_routes(self):
         secret = "CUSTOMER_SENSITIVE_SENTINEL"
         input_text = (
-            'process_cpu_usage{customer="' + secret + '"} 0.62\\n'
-            'jvm_memory_used_bytes{area="heap",customer="' + secret + '"} 104857600\\n'
-            'jvm_memory_used_bytes{area="nonheap"} 10485760\\n'
-            'http_server_requests_seconds_count{uri="/actuator/health",status="200"} 999\\n'
-            'http_server_requests_seconds_count{uri="/api/v2/atm/assessments",status="200"} 100\\n'
-            'http_server_requests_seconds_sum{uri="/api/v2/atm/assessments",status="200"} 31.5\\n'
-            'atm_fraud_preflight_duration_seconds_count{verdict="APPROVED"} 80\\n'
-            'atm_fraud_preflight_duration_seconds_count{verdict="BLOCKED"} 20\\n'
-            'atm_fraud_preflight_duration_seconds_sum{verdict="APPROVED"} 20\\n'
-            'atm_fraud_preflight_duration_seconds_sum{verdict="BLOCKED"} 4\\n'
-            'untrusted_customer_id{account="' + secret + '"} 900\\n'
+            'process_cpu_usage{customer="' + secret + '"} 0.62\n'
+            'jvm_memory_used_bytes{area="heap",customer="' + secret + '"} 104857600\n'
+            'jvm_memory_used_bytes{area="nonheap"} 10485760\n'
+            'http_server_requests_seconds_count{uri="/actuator/health",status="200"} 999\n'
+            'http_server_requests_seconds_count{uri="/api/v2/atm/assessments",status="200"} 100\n'
+            'http_server_requests_seconds_sum{uri="/api/v2/atm/assessments",status="200"} 31.5\n'
+            'atm_fraud_preflight_duration_seconds_count{verdict="APPROVED"} 80\n'
+            'atm_fraud_preflight_duration_seconds_count{verdict="BLOCKED"} 20\n'
+            'atm_fraud_preflight_duration_seconds_sum{verdict="APPROVED"} 20\n'
+            'atm_fraud_preflight_duration_seconds_sum{verdict="BLOCKED"} 4\n'
+            'untrusted_customer_id{account="' + secret + '"} 900\n'
         )
         parsed = parse_series(input_text)
         self.assertEqual(parsed["http_server_requests_seconds_count"], 100)
