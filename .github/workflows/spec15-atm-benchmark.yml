@@ -121,6 +121,12 @@ jobs:
           python3 load-tests/spec15_live_comparison.py \
             --out-dir load-tests/results/spec15 --seconds 125 --interval 5 &
           comparison_pid=$!
+          # Read-only, low-rate metrics collection for gateway/server timing,
+          # both JVMs and host contention. No new load; no raw metric labels.
+          python3 load-tests/spec15_latency_samples.py \
+            --out load-tests/results/spec15/latency-samples.csv \
+            --seconds 125 --interval 5 &
+          latency_pid=$!
           steady_exit=0
           locust -f load-tests/atm_locustfile.py AtmPreflightUser \
             --headless -u 10 -r 2 --run-time 120s \
@@ -131,6 +137,11 @@ jobs:
           # Stop after the stage, but allow the sampler to flush JSON/CSV evidence.
           kill "$comparison_pid" 2>/dev/null || true
           wait "$comparison_pid" 2>/dev/null || true
+          kill "$latency_pid" 2>/dev/null || true
+          wait "$latency_pid" 2>/dev/null || true
+          python3 load-tests/spec15_latency_report.py \
+            --samples load-tests/results/spec15/latency-samples.csv \
+            --out load-tests/results/spec15/latency-attribution.json || true
           # Diagnose circuit-breaker state and upstream/gateway HTTP codes
           # without displaying unsanitized app logs or customer data.
           python3 load-tests/spec15_gateway_diagnostics.py \
