@@ -1,5 +1,15 @@
 # Spec 15 — ATM fraud-preflight load testing: audit, workload and acceptance
 
+## 24 November 2026 — verified failing baseline and authentication optimization candidate
+
+- **Latest verified isolated 10-user benchmark:** [#45403872519](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45403872519) at `a15db63459651f11180a2b9abbdca27cf7eba59b`. **FAIL**: 1,002 completed HTTP preflight requests, 8.44 RPS, 0% errors; **p95 1,800 ms > 750 ms** and **p99 2,300 ms > 1,500 ms**. Monitoring PASS does **not** override failure.
+- Latency attribution reports mean *password hash verification* 211.97 ms, mean active-key DB lookup 77.84 ms, mean total API-key validation 289.89 ms, mean ATM preflight 434.56 ms. These are aggregate server measurements, not interchangeable with Locust client percentiles.
+- **Proposed focused correction, not an acceptance PASS:** process-local bounded HMAC-keyed fingerprint cache remembers **only** the stored BCrypt hash that has previously been successfully verified for a presented raw credential. Every HTTP request still fetches the active-key records and resolves the current role/customer scope from those records. A deactivated or rotated hash is not present in that request's active-key rows, so the fast path cannot authorize it; on mismatch the entry is removed and normal BCrypt verification applies. The cache stores no raw credentials or unkeyed credential digest, is bounded to 256 entries, and uses a random startup HMAC key; unknown/invalid credentials still undergo normal BCrypt checks. No bypass on the first successful use and no relaxation of failed authentication.
+- Regression tests explicitly exercise repeated successful authentication with one BCrypt check, active-key refresh on every request, immediate deactivation, rotation, scope and role changes, wrong-key denial, and low-cardinality timing metrics.
+- **Outstanding:** PR #67 (one-Redis-snapshot-per-ATM-assessment) remains **OPEN / NOT MERGED**. Its prospective latency gains must not be attributed to a new benchmark until separately merged and measured. Neither an API-key correction nor the future Redis optimization is proof of p95/p99.
+- **Gate unchanged:** >=200 completed HTTP requests, >=5 RPS, <=1% HTTP failures, **p95 <=750ms**, **p99 <=1500ms**, mandatory Prometheus/resource monitor. Run only in the fresh disposable GitHub-hosted Spec 15 environment. **Keep status FAILED until a new, exact-SHA 10-user run passes every acceptance criterion.**
+
+
 **Workstream:** 5 of 7. **Status:** initial harness **IMPLEMENTED / CONTRACT CI PASSED** (run #45368287137); full disposable runtime benchmark **NOT YET EXECUTED**. Updated 24 November 2026. **No ATM performance capacity has yet been measured by this new harness.**
 
 ## 1. Existing evidence audit (do not mix benchmark populations)
