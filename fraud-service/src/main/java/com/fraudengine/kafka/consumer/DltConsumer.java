@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
-import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.stereotype.Component;
@@ -22,17 +21,13 @@ public class DltConsumer {
             containerFactory = "dltListenerContainerFactory"
     )
     public void onDeadLetter(ConsumerRecord<String, byte[]> record) {
-        String originalTopic = headerString(record.headers(), KafkaHeaders.DLT_ORIGINAL_TOPIC);
-        String exceptionFqcn = headerString(record.headers(), KafkaHeaders.DLT_EXCEPTION_FQCN);
-        String exceptionMessage = headerString(record.headers(), KafkaHeaders.DLT_EXCEPTION_MESSAGE);
-
-        MDC.put("dltOriginalTopic", originalTopic != null ? originalTopic : "unknown");
-        try {
-            log.error("Dead-lettered message key={} originalTopic={} exception={} message={}",
-                    record.key(), originalTopic, exceptionFqcn, exceptionMessage);
-        } finally {
-            MDC.remove("dltOriginalTopic");
-        }
+        // DLT headers and keys can contain attacker-controlled IDs, secrets or raw
+        // deserialization fragments. Log only broker numeric location and the
+        // presence of diagnostic headers; preserve the DLT itself for controlled review.
+        boolean originalTopicPresent = record.headers().lastHeader(KafkaHeaders.DLT_ORIGINAL_TOPIC) != null;
+        boolean exceptionTypePresent = record.headers().lastHeader(KafkaHeaders.DLT_EXCEPTION_FQCN) != null;
+        log.error("Dead-lettered record partition={} offset={} originalTopicHeaderPresent={} exceptionTypeHeaderPresent={}",
+                record.partition(), record.offset(), originalTopicPresent, exceptionTypePresent);
     }
 
     static String headerString(Headers headers, String name) {
