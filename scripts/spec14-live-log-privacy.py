@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 
 GATEWAY_URL = "http://127.0.0.1:8080"
+HEALTH_URL = GATEWAY_URL + "/actuator/health"
 UUID_PATTERN = re.compile(r"^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$")
 
 
@@ -33,7 +34,26 @@ def collect_recent_logs(since: str) -> list[str]:
     return result.stdout.splitlines()
 
 
+def wait_for_gateway_ready(attempts: int = 20, interval_seconds: float = 1.0) -> bool:
+    """Do not send the synthetic negative request while the JVM is still booting."""
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(HEALTH_URL, timeout=3) as response:
+                # Require Actuator to declare readiness, not just an open TCP port.
+                body = json.load(response)
+                if response.status == 200 and body.get("status") == "UP":
+                    return True
+        except (OSError, ValueError, json.JSONDecodeError, TimeoutError):
+            pass
+        if attempt + 1 < attempts:
+            time.sleep(interval_seconds)
+    return False
+
+
 def main() -> int:
+    if not wait_for_gateway_ready():
+        print("FAIL: gateway did not become healthy; check docker compose ps api-gateway")
+        return 1
     sentinel = "spec14synthetic" + secrets.token_hex(12)
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=2)).isoformat()
     # This is an intentionally invalid untrusted header. It is NOT a credential.
@@ -50,8 +70,8 @@ def main() -> int:
         status = response.code
         echoed = response.headers.get("X-Correlation-ID")
         response.close()
-    except urllib.error.URLError:
-        print("FAIL: gateway unreachable (check docker compose ps api-gateway)")
+    except (OSError, TimeoutError):
+        print("FAIL: gateway disconnected during synthetic request; check gateway health and retry")
         return 1
 
     if status != 401 or not echoed or not UUID_PATTERN.fullmatch(echoed):
