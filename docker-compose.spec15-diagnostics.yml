@@ -1,0 +1,10 @@
+services:
+  # CI-only diagnostic overlay. NEVER used by retained assessor docker compose.
+  # Binds the service to loopback on the disposable GitHub runner, not to LAN.
+  fraud-service:
+    ports:
+      - "127.0.0.1:18081:8080"
+  api-gateway:
+    environment:
+      # Diagnostic-only Actuator event endpoint, still on isolated CI host.
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus,circuitbreakers,circuitbreakerevents
