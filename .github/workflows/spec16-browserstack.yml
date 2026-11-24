@@ -1,15 +1,27 @@
 name: Spec 16 BrowserStack browser-contract compatibility
 
-# Deliberately manual / opt-in: consumes external BrowserStack sessions.
-# No attempt to start the retained developer/assessor Compose/database.
+# One-time Chrome smoke on the reviewed merge, plus explicit manual reruns.
+# Trigger is restricted to this workflow file on main and a unique merge marker.
+# No future push launches BrowserStack without this marker.
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/spec16-browserstack.yml']
   workflow_dispatch:
+    inputs:
+      test_mode:
+        description: "BrowserStack browser coverage"
+        type: choice
+        required: true
+        default: smoke
+        options: [smoke, full]
 
 permissions:
   contents: read
 
 jobs:
   browserstack-contract:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'spec16-browserstack-smoke-trigger-20261124') }}
     name: Synthetic React ATM UI on BrowserStack
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -19,6 +31,7 @@ jobs:
     env:
       BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
       BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      SPEC16_TEST_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_mode || 'smoke' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,11 +69,21 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          python3 ../scripts/spec16-browserstack-config.py --output browserstack.yml
+          python3 ../scripts/spec16-browserstack-config.py --output browserstack.yml --mode "$SPEC16_TEST_MODE"
           test "$(stat -c %a browserstack.yml)" = 600
           echo "PASS: private BrowserStack configuration generated; credentials are never printed"
-      - name: Run synthetic ATM UI compatibility contract on remote browsers
-        run: npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts
+      - name: Run selected synthetic ATM UI compatibility contract on remote browsers
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$SPEC16_TEST_MODE" == "smoke" ]]; then
+            npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts --grep 'PW-003'
+          elif [[ "$SPEC16_TEST_MODE" == "full" ]]; then
+            npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts
+          else
+            echo "::error::Invalid BrowserStack coverage mode"
+            exit 1
+          fi
       - name: Remove generated credentials
         if: always()
         shell: bash
@@ -74,7 +97,12 @@ jobs:
             echo "workflow_run=${{ github.run_id }}"
             echo "source_sha=${{ github.sha }}"
             echo "scope=synthetic React BFF browser contract only; not live SSO or ISO"
-            echo "platforms=Windows Chrome; OS X Safari; Android Chrome; iOS Safari"
+            echo "test_mode=$SPEC16_TEST_MODE"
+            if [[ "$SPEC16_TEST_MODE" == "smoke" ]]; then
+              echo "platforms=Windows Chrome only; PW-003"
+            else
+              echo "platforms=Windows Chrome; OS X Safari; Android Chrome; iOS Safari"
+            fi
             echo "evidence=BrowserStack Automate dashboard and GitHub Actions run status"
           } > ../docs/spec16-runtime/environment.txt
       - uses: actions/upload-artifact@v4
