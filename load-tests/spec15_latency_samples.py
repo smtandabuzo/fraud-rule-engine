@@ -103,7 +103,7 @@ def parse_series(exposition: str) -> dict:
     for name, bounds in buckets.items():
         # Buckets are cumulative; the recorded p95 is an upper-bound estimate
         # on the *cumulative* histogram at this point, NOT per-stage Locust p95.
-        total = max(bounds.values(), default=0.0)
+        total = result.get(name.replace("_bucket", "_count"), 0.0)
         if total <= 0:
             continue
         for label, quantile in (("p50", 0.50), ("p95", 0.95)):
