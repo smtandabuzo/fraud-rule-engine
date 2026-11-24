@@ -85,14 +85,53 @@ def summarize(rows: list[dict]) -> dict:
     return result
 
 
+def paired_latency_distribution(rows: list[dict]) -> dict:
+    """Compare successful fixture pairs, not all Locust traffic."""
+    gateway, direct, diffs = [], [], []
+    for row in rows:
+        if (row.get("gateway_status") != "200" or row.get("direct_status") != "200"
+                or row.get("gateway_outcome") != "contract_ok"
+                or row.get("direct_outcome") != "contract_ok"):
+            continue
+        g = finite_value(row, "gateway_ms")
+        d = finite_value(row, "direct_ms")
+        if g is not None and d is not None and g >= 0 and d >= 0:
+            gateway.append(g)
+            direct.append(d)
+            diffs.append(g - d)
+    if not gateway:
+        return {"status": "NOT_MEASURED", "successful_pairs": 0}
+    def quantile(values: list[float], fraction: float):
+        ordered = sorted(values)
+        index = max(0, math.ceil(fraction * len(ordered)) - 1)
+        return round(ordered[index], 2)
+    return {
+        "status": "MEASURED",
+        "successful_pairs": len(gateway),
+        "gateway_p50_ms": quantile(gateway, .5),
+        "gateway_p95_ms": quantile(gateway, .95),
+        "direct_p50_ms": quantile(direct, .5),
+        "direct_p95_ms": quantile(direct, .95),
+        "paired_elapsed_delta_p50_ms": quantile(diffs, .5),
+        "paired_elapsed_delta_p95_ms": quantile(diffs, .95),
+        "warning": "Sequential bounded synthetic pairs, not identical simultaneous requests or full-load Locust latency distribution",
+    }
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--samples", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--paired", type=Path)
     args = p.parse_args()
     try:
         with args.samples.open(encoding="utf-8", newline="") as handle:
             result = summarize(list(csv.DictReader(handle)))
+        if args.paired and args.paired.exists():
+            with args.paired.open(encoding="utf-8", newline="") as handle:
+                result["paired"] = paired_latency_distribution(list(csv.DictReader(handle)))
+        else:
+            result["paired"] = {"status": "NOT_MEASURED"}
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(result, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         print("DIAGNOSTIC: latency attribution summary saved; numerical metrics unavailable when absent")
