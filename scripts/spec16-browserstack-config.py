@@ -55,6 +55,8 @@ accessKey: {json.dumps(access_key)}
 projectName: Fraud Rule Engine - ATM UI synthetic contract
 buildName: Spec16 isolated synthetic UI compatibility
 browserstackLocal: true
+browserStackLocalOptions:
+  forcelocal: true
 debug: false
 networkLogs: false
 consoleLogs: errors
