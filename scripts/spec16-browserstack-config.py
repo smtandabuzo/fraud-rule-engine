@@ -10,30 +10,24 @@ import os
 from pathlib import Path
 
 
-def render(username: str, access_key: str) -> str:
+def render(username: str, access_key: str, mode: str = "smoke") -> str:
     if not username or not access_key:
         raise ValueError("BrowserStack secrets are required")
+    if mode not in ("smoke", "full"):
+        raise ValueError("Unsupported BrowserStack test mode")
     # JSON string literals are also valid YAML scalars. Escape all secret values
     # rather than interpolating them as raw YAML; no secret ever enters stdout.
-    return f"""userName: {json.dumps(username)}
-accessKey: {json.dumps(access_key)}
-projectName: Fraud Rule Engine - ATM UI synthetic contract
-buildName: Spec16 isolated synthetic UI compatibility
-browserstackLocal: true
-debug: false
-networkLogs: false
-consoleLogs: errors
-parallelsPerPlatform: 1
-platforms:
-  - os: Windows
+    platforms = """  - os: Windows
     osVersion: '11'
     browserName: chrome
     browserVersion: latest
     playwrightConfigOptions:
       name: windows-chrome
-  - os: OS X
+"""
+    if mode == "full":
+        platforms += """  - os: OS X
     osVersion: Sequoia
-    browserName: safari
+    browserName: playwright-webkit
     browserVersion: latest
     playwrightConfigOptions:
       name: macos-safari
@@ -50,17 +44,30 @@ platforms:
     playwrightConfigOptions:
       name: ios-safari
 """
+    return f"""userName: {json.dumps(username)}
+accessKey: {json.dumps(access_key)}
+projectName: Fraud Rule Engine - ATM UI synthetic contract
+buildName: Spec16 isolated synthetic UI compatibility
+browserstackLocal: true
+debug: false
+networkLogs: false
+consoleLogs: errors
+parallelsPerPlatform: 1
+platforms:
+{platforms.rstrip()}
+"""
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
     args = parser.parse_args()
     if os.getenv("CI") != "true" or os.getenv("GITHUB_ACTIONS") != "true":
         raise SystemExit("Refusing to generate BrowserStack credential file outside hosted CI")
     if args.output.name != "browserstack.yml":
         raise SystemExit("Refusing unexpected credential file name")
-    value = render(os.getenv("BROWSERSTACK_USERNAME", ""), os.getenv("BROWSERSTACK_ACCESS_KEY", ""))
+    value = render(os.getenv("BROWSERSTACK_USERNAME", ""), os.getenv("BROWSERSTACK_ACCESS_KEY", ""), args.mode)
     # Prevent accidental disclosure through permissive checkout permissions.
     old_mask = os.umask(0o077)
     try:
@@ -68,7 +75,7 @@ def main() -> int:
         args.output.chmod(0o600)
     finally:
         os.umask(old_mask)
-    print("PASS: configured four remote synthetic-only browser platforms")
+    print("PASS: configured synthetic-only BrowserStack mode=" + args.mode)
     return 0
 
 
