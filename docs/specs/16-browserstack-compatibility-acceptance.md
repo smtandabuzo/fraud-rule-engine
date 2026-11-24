@@ -1,6 +1,16 @@
 # Spec 16 — BrowserStack ATM UI compatibility acceptance
 
-**Workstream:** 6/7. **Status:** IMPLEMENTATION PROPOSED; **remote BrowserStack execution NOT YET VERIFIED**. This is intentionally independent of Spec 15's open latency failure.
+**Workstream:** 6/7. **Status:** WINDOWS CHROME SINGLE-SCENARIO SMOKE PASSED (GitHub CI); FULL FOUR-PLATFORM MATRIX NOT RUN. This is intentionally independent of Spec 15's open latency failure.
+
+## Verified initial Windows Chrome smoke — 24 November 2026
+
+- **GitHub Actions:** [#45412795042](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45412795042), conclusion **SUCCESS**, one attempt; completed on `main`.
+- **Exact tested SHA:** `8e454db8fd91af779299b6aa806322b51c121d88` (PR #68 squash merge).
+- **Job:** `Synthetic React ATM UI on BrowserStack`, successful.
+- **Explicit successful step:** `Run selected synthetic ATM UI compatibility contract on remote browsers`. Credential checks, npm audit, TypeScript/build, SDK install, private configuration, credential deletion, and artifact upload also succeeded.
+- **GitHub artifact:** `spec16-browserstack-manifest-45412795042` (artifact ID `14930506031`; GitHub reports 14-day retention through **8 December 2026**). The exact archived `environment.txt` declares `test_mode=smoke`, `platforms=Windows Chrome only; PW-003`, and synthetic React BFF browser-contract scope.
+- **What this proves:** the one-scenario Windows Chrome BrowserStack step returned success at the recorded SHA. **Not yet independently inspected:** BrowserStack dashboard session ID, device-level screenshots/recording, precise per-test Playwright log details. Do not claim these fields or all-device certification from the GitHub manifest alone.
+- **Disposition:** **PASS — Windows Chrome initial smoke only.** The remaining platform/scenario matrix is **NOT_RUN** until a separate manual `test_mode=full` execution is recorded.
 
 ## Scope and explicit limitations
 
@@ -32,7 +42,7 @@ The BrowserStack SDK's compatibility matrix and installed version may not suppor
 ## Evidence and fail-closed completion gates
 
 - [ ] Exact-commit manual workflow is executed and BrowserStack sessions are available.
-- [ ] Initial Windows Chrome smoke completes and its actual run / session is recorded. A smoke PASS is **not** a full compatibility PASS.
+- [x] Initial Windows Chrome smoke GitHub run completed successfully with saved synthetic scope manifest. BrowserStack session ID/dashboard link **not yet captured**. A smoke PASS is **not** a full compatibility PASS.
 - [ ] After separately opting into `full`, all four platform/browser cases are supported and executed; report per-platform case totals.
 - [ ] Existing audit/build and synthetic browser assertions pass; no reduced security thresholds.
 - [ ] Synthetic-only fixture boundaries are honoured. No real passwords/session cookies, customer identifiers, PIN/PAN, ISO payloads, persistent payment records or access tokens leave the environment.
