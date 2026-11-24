@@ -1,0 +1,42 @@
+name: BrowserStack Test Management read-only inventory
+
+# Only a deliberate manual run can contact BrowserStack Test Management.
+# Does NOT run Playwright, change cases, or consume BrowserStack Automate minutes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    name: Read Fraud Rule Engine test-case inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+      BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Read Test Management cases (GET only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 scripts/browserstack-testmanagement-inventory.py \
+            --output .local/browserstack-case-inventory.json
+          test "$(stat -c %a .local/browserstack-case-inventory.json)" = 600
+      - name: Upload limited private case inventory
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browserstack-testmanagement-inventory-${{ github.run_id }}
+          path: .local/browserstack-case-inventory.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Delete ephemeral inventory
+        if: always()
+        run: rm -f .local/browserstack-case-inventory.json
