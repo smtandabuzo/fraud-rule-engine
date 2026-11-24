@@ -11,7 +11,7 @@ if (process.env.CI !== "true" || process.env.GITHUB_ACTIONS !== "true"
   throw new Error("Spec16 fixture contract is restricted to isolated CI");
 }
 const base = "http://127.0.0.1:5173";
-const child = spawn("npx", ["vite", "--config", "vite.spec16.config.ts", "--host",
+const child = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--config", "vite.spec16.config.ts", "--host",
   "127.0.0.1", "--port", "5173", "--strictPort"], {
   stdio: "ignore", env: process.env,
 });
