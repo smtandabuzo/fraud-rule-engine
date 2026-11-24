@@ -13,7 +13,7 @@ from pathlib import Path
 def render(username: str, access_key: str, mode: str = "smoke") -> str:
     if not username or not access_key:
         raise ValueError("BrowserStack secrets are required")
-    if mode not in ("smoke", "full"):
+    if mode not in ("smoke", "full", "safari_smoke"):
         raise ValueError("Unsupported BrowserStack test mode")
     # JSON string literals are also valid YAML scalars. Escape all secret values
     # rather than interpolating them as raw YAML; no secret ever enters stdout.
@@ -24,20 +24,26 @@ def render(username: str, access_key: str, mode: str = "smoke") -> str:
     playwrightConfigOptions:
       name: windows-chrome
 """
-    if mode == "full":
+    if mode == "safari_smoke":
+        platforms = ""
+    if mode in ("full", "safari_smoke"):
         platforms += """  - os: OS X
     osVersion: Sequoia
     browserName: playwright-webkit
     browserVersion: latest
     playwrightConfigOptions:
       name: macos-safari
-  - deviceName: Samsung Galaxy S23 Ultra
+"""
+    if mode == "full":
+        platforms += """  - deviceName: Samsung Galaxy S23 Ultra
     osVersion: '13.0'
     browserName: chrome
     deviceOrientation: portrait
     playwrightConfigOptions:
       name: android-chrome
-  - deviceName: iPhone 15
+"""
+    if mode in ("full", "safari_smoke"):
+        platforms += """  - deviceName: iPhone 15
     osVersion: '17'
     browserName: safari
     deviceOrientation: portrait
@@ -61,7 +67,7 @@ platforms:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--mode", choices=("smoke", "full"), default="smoke")
+    parser.add_argument("--mode", choices=("smoke", "safari_smoke", "full"), default="smoke")
     args = parser.parse_args()
     if os.getenv("CI") != "true" or os.getenv("GITHUB_ACTIONS") != "true":
         raise SystemExit("Refusing to generate BrowserStack credential file outside hosted CI")

@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // BrowserStack SDK supplies the actual remote browser/platform projects.
-// This suite uses ONLY the deterministic BFF fixtures in e2e/atm-history.spec.ts.
+// This suite uses ONLY deterministic fixtures hosted by the CI-only Vite BFF server.
+// Remote Safari/WebKit does not depend on page.route() interception.
 // It deliberately disables captures: BrowserStack remote sessions must never
 // collect authentic session cookies, API keys or payment/customer data.
 export default defineConfig({
@@ -23,7 +24,7 @@ export default defineConfig({
     video: "off",
   },
   webServer: {
-    command: "npm run dev:ui -- --host 127.0.0.1 --port 5173 --strictPort",
+    command: "npx vite --config vite.spec16.config.ts --host 127.0.0.1 --port 5173 --strictPort",
     url: "http://127.0.0.1:5173",
     reuseExistingServer: false,
     timeout: 90_000,

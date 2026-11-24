@@ -2,6 +2,23 @@
 
 **Workstream:** 6/7. **Status:** WINDOWS CHROME SINGLE-SCENARIO SMOKE PASSED (GitHub CI); FULL FOUR-PLATFORM MATRIX NOT RUN. This is intentionally independent of Spec 15's open latency failure.
 
+## Full-matrix failure and targeted Safari correction — 24 November 2026
+
+**Run:** [#45414354117](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45414354117), commit `4cbb6c49093ac5da8c1995c3649080a646eb3bde`, conclusion **FAIL**. BrowserStack [build](https://automate.browserstack.com/dashboard/v2/builds/2adb0e459c405fae3a989391e1bf584d6cdb5994): **13/24 passed, 11/24 failed**.
+
+| Remote platform | Browser-contract results |
+| --- | --- |
+| Windows Chrome | 6/6 PASS |
+| Android Chrome | 6/6 PASS |
+| macOS Safari | 1/6 PASS, 5 FAIL |
+| iOS Safari | 0/6 PASS, 6 FAIL |
+
+Safari failures primarily report missing or stale ATM panels, payment rows and RRN filter controls, as well as element timeouts. This indicates that the deterministic BFF setup or rendering/navigation must be investigated on WebKit; **no conclusive root cause or browser compatibility PASS has been established**. A plausible failure mode is remote WebKit's browser-side `page.route()` request interception not applying consistently; that hypothesis is being tested, not asserted as proven.
+
+**Focused correction candidate:** the BrowserStack-only Playwright configuration now starts a CI-guarded loopback Vite server that answers synthetic `/bff/**` requests directly. The same fixtures are shared with local Chromium tests. Per-test synthetic roles/error states are set via browser-context cookies; no real Keycloak, backend, DB or credentials are involved. A local CI contract gate validates 401/no fixture, 200/admin, 403/editor, 503/disconnected, approved/blocked data and a synthetic access response **before** BrowserStack minutes are used. Browser-side request mocking remains in the existing isolated local Chromium contract suite.
+
+**Retest boundary:** until a new BrowserStack run exercises this correction, Safari remains **FAIL/UNVERIFIED**, and the complete four-platform matrix remains **FAIL**. Do not reclassify a green build or Chrome smoke as Safari acceptance. Spec 15 performance remains separately failing.
+
 ## Verified initial Windows Chrome smoke — 24 November 2026
 
 - **GitHub Actions:** [#45412795042](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45412795042), conclusion **SUCCESS**, one attempt; completed on `main`.
