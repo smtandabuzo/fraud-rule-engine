@@ -128,6 +128,9 @@ jobs:
             --max-p95-ms 750 --max-p99-ms 1500 \
             --max-failure-percent 1 \
             | tee load-tests/results/spec15/steady-verdict.txt
+          python3 load-tests/spec15_resource_check.py \
+            --resources load-tests/results/spec15/resources.csv \
+            | tee load-tests/results/spec15/resource-verdict.txt
           echo "NOTE: measured RPS is preflight requests/sec, NOT end-to-end ISO TPS"
 
       - name: Capture post-test resource state (numeric/operational only)
