@@ -1,0 +1,86 @@
+name: Spec 16 BrowserStack browser-contract compatibility
+
+# Deliberately manual / opt-in: consumes external BrowserStack sessions.
+# No attempt to start the retained developer/assessor Compose/database.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browserstack-contract:
+    name: Synthetic React ATM UI on BrowserStack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+      BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Refuse missing BrowserStack credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$BROWSERSTACK_USERNAME" || -z "$BROWSERSTACK_ACCESS_KEY" ]]; then
+            echo "::error::BrowserStack credentials are not configured as GitHub Actions secrets"
+            exit 1
+          fi
+          test "$CI" = true
+          test "$GITHUB_ACTIONS" = true
+          test ! -e .env
+          test ! -e ../.env
+          echo "PASS: opted-in hosted runner with externally provided secrets and no retained application credentials"
+      - name: Install reproducible frontend dependencies
+        run: npm ci
+      - name: Enforce existing frontend dependency audit
+        run: npm audit --audit-level=moderate
+      - name: TypeScript and production build
+        run: npm run build
+      - name: Install isolated BrowserStack SDK and pinned Playwright runner
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false --ignore-scripts browserstack-node-sdk @playwright/test@1.56.1
+          node -p '"BrowserStack SDK version=" + require("browserstack-node-sdk/package.json").version'
+          npx playwright --version
+      - name: Generate secret-only local BrowserStack configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 ../scripts/spec16-browserstack-config.py --output browserstack.yml
+          test "$(stat -c %a browserstack.yml)" = 600
+          echo "PASS: private BrowserStack configuration generated; credentials are never printed"
+      - name: Run synthetic ATM UI compatibility contract on remote browsers
+        run: npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts
+      - name: Remove generated credentials
+        if: always()
+        shell: bash
+        run: rm -f browserstack.yml
+      - name: Upload non-sensitive execution manifest
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p ../docs/spec16-runtime
+          {
+            echo "workflow_run=${{ github.run_id }}"
+            echo "source_sha=${{ github.sha }}"
+            echo "scope=synthetic React BFF browser contract only; not live SSO or ISO"
+            echo "platforms=Windows Chrome; OS X Safari; Android Chrome; iOS Safari"
+            echo "evidence=BrowserStack Automate dashboard and GitHub Actions run status"
+          } > ../docs/spec16-runtime/environment.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spec16-browserstack-manifest-${{ github.run_id }}
+          path: docs/spec16-runtime/environment.txt
+          retention-days: 14
+          if-no-files-found: ignore
