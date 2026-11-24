@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 // BrowserStack SDK supplies the actual remote browser/platform projects.
 // This suite uses ONLY deterministic fixtures hosted by the CI-only Vite BFF server.
 // Remote Safari/WebKit does not depend on page.route() interception.
+// Use localhost (BrowserStack Local's documented hostname), not a remote
+// device's own 127.0.0.1 loopback. The server stays isolated to CI.
 // It deliberately disables captures: BrowserStack remote sessions must never
 // collect authentic session cookies, API keys or payment/customer data.
 export default defineConfig({
@@ -18,7 +20,7 @@ export default defineConfig({
   reporter: "list",
   use: {
     ...devices["Desktop Chrome"],
-    baseURL: "http://127.0.0.1:5173",
+    baseURL: "http://localhost:5173",
     trace: "off",
     screenshot: "off",
     video: "off",
