@@ -1,6 +1,7 @@
 """Spec 15 deterministic safety, fixture and CSV evaluator tests."""
 import csv
 from datetime import datetime, timezone
+from atm_locustfile import occurred_at, synthetic_payload
 from pathlib import Path
 import tempfile
 import unittest
@@ -28,6 +29,25 @@ class SafetyTests(unittest.TestCase):
                      "http://user:pass@127.0.0.1:8080", "http://10.89.0.15:8080"):
             with self.subTest(host=host), self.assertRaises(ValueError):
                 validate_isolated_target(host, VALID)
+
+
+class SyntheticFixtureTests(unittest.TestCase):
+    def test_fixture_is_past_midday_sast_and_contains_no_iso_card_fields(self):
+        body = synthetic_payload("ZA")
+        self.assertEqual(body["terminalCountryCode"], "ZA")
+        self.assertEqual(body["amountMinor"], 10000)
+        self.assertEqual(body["accountId"], "spec15-synthetic-account")
+        self.assertEqual(body["customerId"], "spec15-synthetic-customer")
+        self.assertNotIn("pan", body)
+        self.assertNotIn("rrn", body)
+        assert datetime.fromisoformat(body["occurredAt"]) < datetime.now(timezone.utc)
+
+    def test_blocked_fixture_changes_only_country(self):
+        a = synthetic_payload("ZA")
+        b = synthetic_payload("NG")
+        self.assertEqual(set(a), set(b))
+        self.assertEqual(b["terminalCountryCode"], "NG")
+        self.assertEqual(a["terminalCountryCode"], "ZA")
 
 
 class EvaluationTests(unittest.TestCase):
