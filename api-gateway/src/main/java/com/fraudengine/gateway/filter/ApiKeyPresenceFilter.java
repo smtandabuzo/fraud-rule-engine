@@ -39,7 +39,9 @@ public class ApiKeyPresenceFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange);
         }
         String correlationId = exchange.getRequest().getHeaders().getFirst(CORRELATION_HEADER);
-        log.warn("Rejected missing API key path={} correlationId={}", path, correlationId);
+        // Do not log attacker-controlled path segments or query parameters. The
+        // preceding correlation filter supplies a validated opaque UUID.
+        log.warn("Rejected missing API key route=api correlationId={}", correlationId);
         var response = exchange.getResponse();
         response.setStatusCode(HttpStatus.UNAUTHORIZED);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
