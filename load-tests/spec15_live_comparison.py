@@ -155,8 +155,13 @@ def sanitized_events(data: dict) -> list[dict]:
             continue
         item = {"kind": event_type}
         timestamp = event.get("creationTime")
-        if isinstance(timestamp, str) and re.match(r"^\d{4}-\d\d-\d\dT", timestamp):
-            item["timestamp"] = timestamp[:40]
+        if isinstance(timestamp, str) and len(timestamp) <= 40:
+            try:
+                item["timestamp"] = datetime.fromisoformat(
+                    timestamp.replace("Z", "+00:00")
+                ).isoformat()
+            except ValueError:
+                pass
         transition = event.get("stateTransition")
         if event_type == "STATE_TRANSITION" and isinstance(transition, str):
             parts = transition.upper().split("_TO_")
