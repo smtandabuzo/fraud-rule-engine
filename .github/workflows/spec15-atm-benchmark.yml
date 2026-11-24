@@ -141,6 +141,7 @@ jobs:
           wait "$latency_pid" 2>/dev/null || true
           python3 load-tests/spec15_latency_report.py \
             --samples load-tests/results/spec15/latency-samples.csv \
+            --paired load-tests/results/spec15/paired-service-comparison.csv \
             --out load-tests/results/spec15/latency-attribution.json || true
           # Diagnose circuit-breaker state and upstream/gateway HTTP codes
           # without displaying unsanitized app logs or customer data.
