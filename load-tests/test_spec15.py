@@ -57,6 +57,15 @@ class EvaluationTests(unittest.TestCase):
             writer = csv.DictWriter(f, fieldnames=["Type", "Name", "Request Count",
                     "Failure Count", "Requests/s", "95%", "99%"])
             writer.writeheader()
+            approved = requests * 4 // 5
+            blocked = requests - approved
+            for label, amount in (
+                ("ATM preflight [synthetic ZA APPROVED]", approved),
+                ("ATM preflight [synthetic NG BLOCKED]", blocked),
+            ):
+                writer.writerow({"Type": "POST", "Name": label,
+                                 "Request Count": amount, "Failure Count": 0,
+                                 "Requests/s": rps, "95%": p95, "99%": p99})
             writer.writerow({"Type": "", "Name": "Aggregated", "Request Count": requests,
                              "Failure Count": failures, "Requests/s": rps,
                              "95%": p95, "99%": p99})
@@ -75,7 +84,7 @@ class EvaluationTests(unittest.TestCase):
     def test_fails_latency_errors_or_rate(self):
         with tempfile.TemporaryDirectory() as d:
             for kwargs in ({"failures": 20}, {"p95": 950}, {"p99": 2000},
-                           {"rps": 2}, {"requests": 10}):
+                           {"rps": 2}, {"requests": 10}, {"p95": float("nan")}, {"p99": float("inf")}):
                 with self.subTest(kwargs=kwargs):
                     ok, _ = self.check(self.write_csv(d, **kwargs))
                     self.assertFalse(ok)
