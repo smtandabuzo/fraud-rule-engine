@@ -1,0 +1,114 @@
+name: Spec 16 BrowserStack browser-contract compatibility
+
+# One-time Chrome smoke on the reviewed merge, plus explicit manual reruns.
+# Trigger is restricted to this workflow file on main and a unique merge marker.
+# No future push launches BrowserStack without this marker.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/spec16-browserstack.yml']
+  workflow_dispatch:
+    inputs:
+      test_mode:
+        description: "BrowserStack browser coverage"
+        type: choice
+        required: true
+        default: smoke
+        options: [smoke, full]
+
+permissions:
+  contents: read
+
+jobs:
+  browserstack-contract:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'spec16-browserstack-smoke-trigger-20261124') }}
+    name: Synthetic React ATM UI on BrowserStack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+      BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      SPEC16_TEST_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_mode || 'smoke' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Refuse missing BrowserStack credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$BROWSERSTACK_USERNAME" || -z "$BROWSERSTACK_ACCESS_KEY" ]]; then
+            echo "::error::BrowserStack credentials are not configured as GitHub Actions secrets"
+            exit 1
+          fi
+          test "$CI" = true
+          test "$GITHUB_ACTIONS" = true
+          test ! -e .env
+          test ! -e ../.env
+          echo "PASS: opted-in hosted runner with externally provided secrets and no retained application credentials"
+      - name: Install reproducible frontend dependencies
+        run: npm ci
+      - name: Enforce existing frontend dependency audit
+        run: npm audit --audit-level=moderate
+      - name: TypeScript and production build
+        run: npm run build
+      - name: Install isolated BrowserStack SDK and pinned Playwright runner
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false --ignore-scripts browserstack-node-sdk @playwright/test@1.56.1
+          node -p '"BrowserStack SDK version=" + require("browserstack-node-sdk/package.json").version'
+          npx playwright --version
+      - name: Generate secret-only local BrowserStack configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 ../scripts/spec16-browserstack-config.py --output browserstack.yml --mode "$SPEC16_TEST_MODE"
+          test "$(stat -c %a browserstack.yml)" = 600
+          echo "PASS: private BrowserStack configuration generated; credentials are never printed"
+      - name: Run selected synthetic ATM UI compatibility contract on remote browsers
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$SPEC16_TEST_MODE" == "smoke" ]]; then
+            npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts --grep 'PW-003'
+          elif [[ "$SPEC16_TEST_MODE" == "full" ]]; then
+            npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts
+          else
+            echo "::error::Invalid BrowserStack coverage mode"
+            exit 1
+          fi
+      - name: Remove generated credentials
+        if: always()
+        shell: bash
+        run: rm -f browserstack.yml
+      - name: Upload non-sensitive execution manifest
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p ../docs/spec16-runtime
+          {
+            echo "workflow_run=${{ github.run_id }}"
+            echo "source_sha=${{ github.sha }}"
+            echo "scope=synthetic React BFF browser contract only; not live SSO or ISO"
+            echo "test_mode=$SPEC16_TEST_MODE"
+            if [[ "$SPEC16_TEST_MODE" == "smoke" ]]; then
+              echo "platforms=Windows Chrome only; PW-003"
+            else
+              echo "platforms=Windows Chrome; OS X Safari; Android Chrome; iOS Safari"
+            fi
+            echo "evidence=BrowserStack Automate dashboard and GitHub Actions run status"
+          } > ../docs/spec16-runtime/environment.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spec16-browserstack-manifest-${{ github.run_id }}
+          path: docs/spec16-runtime/environment.txt
+          retention-days: 14
+          if-no-files-found: ignore
