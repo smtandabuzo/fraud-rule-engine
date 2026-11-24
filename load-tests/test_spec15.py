@@ -137,6 +137,7 @@ class GatewayDiagnosticsTests(unittest.TestCase):
             '# HELP resilience4j_circuitbreaker_state state',
             'resilience4j_circuitbreaker_state{name="fraud-service",state="open",client="' + marker + '"} 1.0',
             'resilience4j_circuitbreaker_state{name="fraud-service",state="closed"} 0.0',
+            'resilience4j_circuitbreaker_state{name="other-route",state="open"} 1.0',
             'http_server_requests_seconds_count{uri="/api/' + marker + '",status="503"} 943.0',
             'http_server_requests_seconds_count{uri="/api/' + marker + '",status="200"} 237.0',
             'http_server_requests_seconds_count{uri="/api/' + marker + '",status="418"} 8.0',
