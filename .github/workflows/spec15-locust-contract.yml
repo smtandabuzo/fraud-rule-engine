@@ -45,6 +45,10 @@ jobs:
           workflow = yaml.safe_load(content)
           assert 'benchmark' in workflow['jobs']
           assert 'docker stats' not in content, 'Hosted CI must not run Docker stats'
+          assert 'docker compose ps --format json |' not in content, 'Do not print an unconditional PASS from a failing Compose pipe'
+          assert 'python3 scripts/local-secrets.py verify' in content
+          assert 'python3 scripts/local-secrets.py verify-blocked' in content
+          assert 'curl -fsS http://127.0.0.1:8080/actuator/health' in content
           steps = workflow['jobs']['benchmark']['steps']
           executed = '\\n'.join(str(step.get('run', '')) for step in steps)
           assert 'spec15_metrics.py' in executed

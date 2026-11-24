@@ -85,7 +85,12 @@ jobs:
             echo "policy=ATM-V1, static synthetic account and terminal, 80/20 approved/blocked"
             echo "docker_compose_project=$COMPOSE_PROJECT_NAME"
           } > load-tests/results/spec15/environment.txt
-          docker compose ps --format json | python3 -c 'import sys,json; print("PASS: Compose services running (no credentials printed)")'
+          # No Compose CLI probe here: the immediately preceding launch step
+          # already required healthy services and successful authenticated
+          # APPROVED/BLOCKED ATM responses. A no-op pipe once printed PASS
+          # while the upstream docker compose ps command failed with exit 255.
+          # Retain the meaningful health and response assertions instead.
+          echo "PASS: startup health and authenticated ATM assessment checks completed in previous step"
           echo "INFO: Docker CLI stats intentionally not sampled on hosted CI; numeric Prometheus resources are mandatory"
 
       - name: Run limited smoke, steady baseline and exploratory increased concurrency
