@@ -5,62 +5,29 @@ import { expect, test, type Page } from "@playwright/test";
  * Not a substitute for independently authenticated Keycloak/BFF/DB/ATM E2E.
  * No external services, DB writes, application credentials or historical RRNs.
  */
-const admin = { id: "e2e-admin", name: "E2E Admin", email: "e2e@example.test", roles: ["SSO_Admin"] };
-const auditor = { ...admin, roles: ["SSO_Auditor"] };
-const editor = { ...admin, roles: ["SSO_Editor"] };
-const dashboard = {
-  evaluations: { totalEvaluations: 2, approved: 1, flagged: 0, blocked: 1, averageRiskScore: 40 },
-  rules: { totalRules: 3, activeRules: 3, rulesByCategory: {}, activeRulesByCategory: {} },
-  activeRules: [], recentEvaluations: [],
-};
-const payment = {
-  paymentId: "11111111-1111-4111-8111-111111111111",
-  terminalId: "ATMTEST1",
-  rrn: "E2E000000001",
-  stan: 101,
-  amountMinor: 75000,
-  authorizationStatus: "APPROVED",
-  issuerResponseCode: "00",
-  dispenseStatus: "NOT_STARTED",
-  reversalStatus: "NOT_REQUIRED",
-  createdAt: "2026-11-23T10:43:16Z",
-  updatedAt: "2026-11-23T10:43:17Z",
-  fraudEvaluation: {
-    availability: "PERSISTED", source: "payment_atm_fraud_evidence",
-    correlationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    evaluatedAt: "2026-11-23T10:43:16Z", policyVersion: "ATM-V1",
-    finalDecision: "APPROVED",
-    ruleResults: [
-      { ruleName: "AMOUNT_THRESHOLD", triggered: false },
-      { ruleName: "COUNTRY_BLOCKLIST", triggered: false },
-      { ruleName: "TIME_OF_DAY", triggered: false },
-    ],
-  },
-};
-const blocked = {
-  ...payment, paymentId: "22222222-2222-4222-8222-222222222222",
-  rrn: "E2E000000002", authorizationStatus: "DECLINED",
-  issuerResponseCode: null,
-  fraudEvaluation: {
-    ...payment.fraudEvaluation, correlationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    finalDecision: "BLOCKED",
-    ruleResults: [
-      { ruleName: "AMOUNT_THRESHOLD", triggered: false },
-      { ruleName: "COUNTRY_BLOCKLIST", triggered: true },
-    ],
-  },
-};
-const historical = {
-  ...payment, paymentId: "33333333-3333-4333-8333-333333333333",
-  rrn: "E2E000000003",
-  fraudEvaluation: { availability: "UNAVAILABLE", source: "NO_PERSISTED_ATM_EVIDENCE" },
-};
+import { admin, auditor, editor, dashboard, payment, blocked, historical } from "./spec16-fixtures";
+
+// Remote Safari uses a loopback-only CI fixture server, not browser request
+// interception, which is not consistently honoured by remote WebKit sessions.
+const browserStackFixture = process.env.SPEC16_BROWSER_CONTRACT === "true";
 
 async function mockReadOnlyBff(page: Page, options: {
   role?: "admin" | "auditor" | "editor";
   feedStatus?: number;
 } = {}) {
   const session = options.role === "editor" ? editor : options.role === "auditor" ? auditor : admin;
+  if (browserStackFixture) {
+    const fixture = options.role === "editor" ? "editor"
+      : options.role === "auditor" ? "auditor"
+      : options.feedStatus === 503 ? "unavailable" : "admin";
+    // The CI-only Vite fixture server reads this cookie for all /bff routes.
+    // No browser-side request interception, genuine BFF or API key is involved.
+    await page.context().addCookies([{
+      name: "spec16_case", value: fixture, url: "http://127.0.0.1:5173",
+      sameSite: "Lax",
+    }]);
+    return;
+  }
   await page.route("**/bff/**", async (route) => {
     const url = new URL(route.request().url());
     const endpoint = url.pathname;
