@@ -33,9 +33,8 @@ def read_health() -> str:
     return "UP" if data.get("status") == "UP" else "NOT_UP"
 
 
-def read_gateway_metrics() -> dict[str, float]:
-    with urllib.request.urlopen(BASE + "/actuator/prometheus", timeout=5) as response:
-        lines = response.read(2_000_000).decode("utf-8", errors="replace").splitlines()
+def parse_gateway_metrics(lines: list[str]) -> dict[str, float]:
+    """Reduce untrusted exposition to known metric names and safe enumerations."""
     values: dict[str, float] = {}
     for line in lines:
         if not line or line.startswith("#"):
@@ -62,6 +61,12 @@ def read_gateway_metrics() -> dict[str, float]:
             key = "__".join(parts)
             values[key] = values.get(key, 0.0) + float(numeric)
     return values
+
+
+def read_gateway_metrics() -> dict[str, float]:
+    with urllib.request.urlopen(BASE + "/actuator/prometheus", timeout=5) as response:
+        content = response.read(2_000_000).decode("utf-8", errors="replace")
+    return parse_gateway_metrics(content.splitlines())
 
 
 def main() -> int:
