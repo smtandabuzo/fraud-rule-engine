@@ -58,6 +58,7 @@ jobs:
               - 'mvnw.cmd'
               - 'fraud-common/**'
               - 'fraud-service/**'
+              - 'api-gateway/**'
               - 'transaction-service/**'
               - 'payment-integration-service/**'
               - 'notification-service/**'

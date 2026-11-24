@@ -15,8 +15,9 @@ public class FallbackController {
 
     @RequestMapping("/fallback")
     public ResponseEntity<Map<String, String>> fallback(ServerWebExchange exchange) {
-        String path = exchange.getRequest().getHeaders().getFirst("X-Forwarded-Path");
-        log.warn("Circuit breaker open — returning 503 for path={}", path != null ? path : "/fallback");
+        // X-Forwarded-Path can be supplied externally and may embed secrets or
+        // uncontrolled query text. Emit a fixed operational route identifier.
+        log.warn("Circuit breaker open — returning 503 route=fallback");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
                 "error", "SERVICE_UNAVAILABLE",
                 "message", "The fraud service is temporarily unavailable. Please retry shortly."
