@@ -1,0 +1,133 @@
+"""Spec 15 deterministic safety, fixture and CSV evaluator tests."""
+import csv
+from datetime import datetime, timezone
+from atm_locustfile import occurred_at, synthetic_payload
+from pathlib import Path
+import tempfile
+import unittest
+
+from atm_safety import validate_isolated_target
+from spec15_evaluate import evaluate
+from spec15_resource_check import verify_resource_samples
+
+VALID = {"CI": "true", "GITHUB_ACTIONS": "true", "SPEC15_DISPOSABLE_TARGET": "true",
+         "API_KEY_PAYMENT_GATEWAY": "nonsecret-unit-fixture"}
+
+
+class SafetyTests(unittest.TestCase):
+    def test_allows_disposable_ci_loopback_only(self):
+        validate_isolated_target("http://127.0.0.1:8080", VALID)
+
+    def test_refuses_retained_machine_and_nonloopback_hosts(self):
+        for values in ({"CI": "false", **{k:v for k,v in VALID.items() if k != "CI"}},
+                       {k:v for k,v in VALID.items() if k != "GITHUB_ACTIONS"},
+                       {k:v for k,v in VALID.items() if k != "SPEC15_DISPOSABLE_TARGET"},
+                       {k:v for k,v in VALID.items() if k != "API_KEY_PAYMENT_GATEWAY"}):
+            with self.assertRaises(ValueError):
+                validate_isolated_target("http://127.0.0.1:8080", values)
+        for host in ("http://localhost:5432", "https://127.0.0.1:8080",
+                     "http://fraud-service:8080", "http://127.0.0.1:8080/api",
+                     "http://user:pass@127.0.0.1:8080", "http://10.89.0.15:8080"):
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                validate_isolated_target(host, VALID)
+
+
+class SyntheticFixtureTests(unittest.TestCase):
+    def test_fixture_is_past_midday_sast_and_contains_no_iso_card_fields(self):
+        body = synthetic_payload("ZA")
+        self.assertEqual(body["terminalCountryCode"], "ZA")
+        self.assertEqual(body["amountMinor"], 10000)
+        self.assertEqual(body["accountId"], "spec15-synthetic-account")
+        self.assertEqual(body["customerId"], "spec15-synthetic-customer")
+        self.assertNotIn("pan", body)
+        self.assertNotIn("rrn", body)
+        assert datetime.fromisoformat(body["occurredAt"]) < datetime.now(timezone.utc)
+
+    def test_blocked_fixture_changes_only_country(self):
+        a = synthetic_payload("ZA")
+        b = synthetic_payload("NG")
+        self.assertEqual(set(a), set(b))
+        self.assertEqual(b["terminalCountryCode"], "NG")
+        self.assertEqual(a["terminalCountryCode"], "ZA")
+
+
+class EvaluationTests(unittest.TestCase):
+    def write_csv(self, directory, requests=800, failures=0, rps=8.1, p95=320, p99=610):
+        p = Path(directory) / "benchmark_stats.csv"
+        with p.open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=["Type", "Name", "Request Count",
+                    "Failure Count", "Requests/s", "95%", "99%"])
+            writer.writeheader()
+            approved = requests * 4 // 5
+            blocked = requests - approved
+            for label, amount in (
+                ("ATM preflight [synthetic ZA APPROVED]", approved),
+                ("ATM preflight [synthetic NG BLOCKED]", blocked),
+            ):
+                writer.writerow({"Type": "POST", "Name": label,
+                                 "Request Count": amount, "Failure Count": 0,
+                                 "Requests/s": rps, "95%": p95, "99%": p99})
+            writer.writerow({"Type": "", "Name": "Aggregated", "Request Count": requests,
+                             "Failure Count": failures, "Requests/s": rps,
+                             "95%": p95, "99%": p99})
+        return p
+
+    def check(self, path):
+        return evaluate(path, min_requests=200, min_rps=5,
+                        max_p95=750, max_p99=1500, max_failure_percent=1)
+
+    def test_passes_bounded_synthetic_baseline(self):
+        with tempfile.TemporaryDirectory() as d:
+            ok, result = self.check(self.write_csv(d))
+            self.assertTrue(ok)
+            self.assertIn("PASS ATM-PREFLIGHT", result)
+
+    def test_fails_latency_errors_or_rate(self):
+        with tempfile.TemporaryDirectory() as d:
+            for kwargs in ({"failures": 20}, {"p95": 950}, {"p99": 2000},
+                           {"rps": 2}, {"requests": 10}, {"p95": float("nan")}, {"p99": float("inf")}):
+                with self.subTest(kwargs=kwargs):
+                    ok, _ = self.check(self.write_csv(d, **kwargs))
+                    self.assertFalse(ok)
+
+    def test_never_treats_missing_or_zero_results_as_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            ok, _ = self.check(self.write_csv(d, requests=0))
+            self.assertFalse(ok)
+
+
+class ResourceEvidenceTests(unittest.TestCase):
+    def test_requires_scrape_heap_cpu_and_both_verdict_increments(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "resources.csv"
+            fields = ["utc_time", "fraud_service_up", "process_cpu_fraction",
+                      "jvm_heap_bytes", "hikari_active", "hikari_pending",
+                      "preflight_approved_total", "preflight_blocked_total"]
+            with path.open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields)
+                writer.writeheader()
+                for i in range(6):
+                    writer.writerow({
+                        "utc_time": f"synthetic-{i}",
+                        "fraud_service_up": 1,
+                        "process_cpu_fraction": 0.2,
+                        "jvm_heap_bytes": 50000000 + i,
+                        "hikari_active": 0,
+                        "hikari_pending": 0,
+                        "preflight_approved_total": i * 8,
+                        "preflight_blocked_total": i * 2,
+                    })
+            ok, _ = verify_resource_samples(path)
+            self.assertTrue(ok)
+            rows = list(csv.DictReader(path.open()))
+            rows[-1]["fraud_service_up"] = "0"
+            with path.open("w", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields)
+                writer.writeheader()
+                writer.writerows(rows)
+            ok, _ = verify_resource_samples(path)
+            self.assertFalse(ok)
+
+
+if __name__ == "__main__":
+    unittest.main()
