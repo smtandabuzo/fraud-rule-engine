@@ -104,21 +104,37 @@ jobs:
             --out load-tests/results/spec15/resources.csv &
           monitor_pid=$!
           trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+          # Preserve all three stage reports independently. Locust exits nonzero
+          # on high failure rate; do not lose steady CSV or diagnostic evidence
+          # before the strict evaluator has had a chance to classify the failure.
           locust -f load-tests/atm_locustfile.py AtmPreflightUser \
             --headless -u 5 -r 1 --run-time 30s \
             --host http://127.0.0.1:8080 \
             --csv load-tests/results/spec15/smoke \
             --html load-tests/results/spec15/smoke.html
+          steady_exit=0
           locust -f load-tests/atm_locustfile.py AtmPreflightUser \
             --headless -u 10 -r 2 --run-time 120s \
             --host http://127.0.0.1:8080 \
             --csv load-tests/results/spec15/steady \
-            --html load-tests/results/spec15/steady.html
-          locust -f load-tests/atm_locustfile.py AtmPreflightUser \
-            --headless -u 20 -r 5 --run-time 45s \
-            --host http://127.0.0.1:8080 \
-            --csv load-tests/results/spec15/exploratory \
-            --html load-tests/results/spec15/exploratory.html
+            --html load-tests/results/spec15/steady.html || steady_exit=$?
+          echo "locust_steady_exit=$steady_exit" > load-tests/results/spec15/steady-run-status.txt
+          # Diagnose circuit-breaker state and upstream/gateway HTTP codes
+          # without displaying unsanitized app logs or customer data.
+          python3 load-tests/spec15_gateway_diagnostics.py \
+            --out load-tests/results/spec15/gateway-after-steady.json || true
+          # Do not offer 20-user exploratory load after a failed 10-user step.
+          # Provisional acceptance always applies to 10 users and is unchanged.
+          if [[ "$steady_exit" -eq 0 ]]; then
+            locust -f load-tests/atm_locustfile.py AtmPreflightUser \
+              --headless -u 20 -r 5 --run-time 45s \
+              --host http://127.0.0.1:8080 \
+              --csv load-tests/results/spec15/exploratory \
+              --html load-tests/results/spec15/exploratory.html
+          else
+            echo "SKIPPED: 20-user exploration withheld after failing 10-user steady workload" \
+              > load-tests/results/spec15/exploratory-skipped.txt
+          fi
           kill "$monitor_pid" 2>/dev/null || true
           wait "$monitor_pid" 2>/dev/null || true
           trap - EXIT
@@ -127,15 +143,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Evaluate both gates even if Locust already reported HTTP 503s.
+          # Neither strict threshold nor mandatory resource evidence is relaxed.
+          load_pass=true
           python3 load-tests/spec15_evaluate.py \
             --stats load-tests/results/spec15/steady_stats.csv \
             --min-requests 200 --min-rps 5 \
             --max-p95-ms 750 --max-p99-ms 1500 \
             --max-failure-percent 1 \
-            | tee load-tests/results/spec15/steady-verdict.txt
+            | tee load-tests/results/spec15/steady-verdict.txt || load_pass=false
+          metrics_pass=true
           python3 load-tests/spec15_resource_check.py \
             --resources load-tests/results/spec15/resources.csv \
-            | tee load-tests/results/spec15/resource-verdict.txt
+            | tee load-tests/results/spec15/resource-verdict.txt || metrics_pass=false
+          if [[ "$load_pass" != true || "$metrics_pass" != true ]]; then
+            echo "FAIL: strict ATM-preflight or mandatory Prometheus acceptance not met"
+            exit 1
+          fi
           echo "NOTE: measured RPS is preflight requests/sec, NOT end-to-end ISO TPS"
 
       - name: Capture post-test resource state (numeric/operational only)

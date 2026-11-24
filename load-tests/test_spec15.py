@@ -9,6 +9,7 @@ import unittest
 from atm_safety import validate_isolated_target
 from spec15_evaluate import evaluate
 from spec15_resource_check import verify_resource_samples
+from spec15_gateway_diagnostics import parse_gateway_metrics
 
 VALID = {"CI": "true", "GITHUB_ACTIONS": "true", "SPEC15_DISPOSABLE_TARGET": "true",
          "API_KEY_PAYMENT_GATEWAY": "nonsecret-unit-fixture"}
@@ -127,6 +128,30 @@ class ResourceEvidenceTests(unittest.TestCase):
                 writer.writerows(rows)
             ok, _ = verify_resource_samples(path)
             self.assertFalse(ok)
+
+
+class GatewayDiagnosticsTests(unittest.TestCase):
+    def test_whitelisted_metrics_only_never_export_sensitive_labels(self):
+        marker = "syntheticSensitiveAccount159753"
+        lines = [
+            '# HELP resilience4j_circuitbreaker_state state',
+            'resilience4j_circuitbreaker_state{name="fraud-service",state="open",client="' + marker + '"} 1.0',
+            'resilience4j_circuitbreaker_state{name="fraud-service",state="closed"} 0.0',
+            'resilience4j_circuitbreaker_state{name="other-route",state="open"} 1.0',
+            'http_server_requests_seconds_count{uri="/api/' + marker + '",status="503"} 943.0',
+            'http_server_requests_seconds_count{uri="/api/' + marker + '",status="200"} 237.0',
+            'http_server_requests_seconds_count{uri="/api/' + marker + '",status="418"} 8.0',
+            'untrusted_raw_data{customer="' + marker + '"} 420.0',
+        ]
+        values = parse_gateway_metrics(lines)
+        self.assertEqual(values["resilience4j_circuitbreaker_state__state_open"], 1.0)
+        self.assertEqual(values["http_server_requests_seconds_count__status_503"], 943.0)
+        self.assertNotIn(marker, str(values))
+        self.assertNotIn("418", str(values))
+        self.assertNotIn("untrusted_raw_data", str(values))
+
+    def test_metrics_missing_never_invent_circuit_breaker_state(self):
+        self.assertEqual(parse_gateway_metrics(['# no matching metrics']), {})
 
 
 if __name__ == "__main__":
