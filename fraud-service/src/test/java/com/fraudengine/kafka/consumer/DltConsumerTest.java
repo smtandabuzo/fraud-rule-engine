@@ -1,8 +1,12 @@
 package com.fraudengine.kafka.consumer;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.junit.jupiter.api.BeforeEach;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.kafka.support.KafkaHeaders;
 
@@ -56,6 +60,34 @@ class DltConsumerTest {
                 "transaction.received.DLT", 0, 5L, "txn-no-headers", new byte[0]);
 
         assertThatNoException().isThrownBy(() -> dltConsumer.onDeadLetter(record));
+    }
+
+    @Test
+    void dltLoggingNeverIncludesKeyPayloadOrUntrustedExceptionText() {
+        Logger logger = (Logger) LoggerFactory.getLogger(DltConsumer.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            String secret = "synthetic-payment-secret-value";
+            ConsumerRecord<String, byte[]> record = buildRecord(
+                    "unsafe-key-" + secret,
+                    secret.getBytes(StandardCharsets.UTF_8),
+                    KafkaHeaders.DLT_ORIGINAL_TOPIC, "untrusted-topic-" + secret,
+                    KafkaHeaders.DLT_EXCEPTION_FQCN, "unsafe-exception-" + secret,
+                    KafkaHeaders.DLT_EXCEPTION_MESSAGE, "unsafe-message-" + secret);
+            dltConsumer.onDeadLetter(record);
+
+            assertThat(appender.list).hasSize(1);
+            String message = appender.list.get(0).getFormattedMessage();
+            assertThat(message).contains("partition=0", "offset=0",
+                    "originalTopicHeaderPresent=true", "exceptionTypeHeaderPresent=true");
+            assertThat(message).doesNotContain(secret, "unsafe-key", "unsafe-message", "unsafe-topic");
+            assertThat(appender.list.get(0).getArgumentArray()).doesNotContain(secret);
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test

@@ -36,7 +36,7 @@ class CorrelationIdFilterTest {
 
     @Test
     void preservesExistingCorrelationId() {
-        String existing = "my-existing-correlation-id";
+        String existing = "123e4567-e89b-42d3-a456-426614174000";
         var exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.get("/api/v1/fraud/evaluate")
                         .header("X-Correlation-ID", existing)
@@ -52,6 +52,26 @@ class CorrelationIdFilterTest {
 
         assertThat(captured.get(0).getRequest().getHeaders().getFirst("X-Correlation-ID"))
                 .isEqualTo(existing);
+    }
+
+    @Test
+    void replacesUnsafeCallerHeaderBeforeProxying() {
+        for (String unsafe : List.of("untrusted-correlation", "abc\\nforged", "a".repeat(1000),
+                "123e4567-e89b-42d3-a456-426614174000,attack")) {
+            var exchange = MockServerWebExchange.from(
+                    MockServerHttpRequest.get("/api/v2/atm/assessments")
+                            .header("X-Correlation-ID", unsafe).build());
+            List<ServerWebExchange> captured = new ArrayList<>();
+            filter.filter(exchange, e -> {
+                captured.add(e);
+                return Mono.empty();
+            }).block();
+            String forwarded = captured.get(0).getRequest().getHeaders().getFirst("X-Correlation-ID");
+            assertThat(forwarded).matches("[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
+            assertThat(forwarded).isNotEqualTo(unsafe);
+            assertThat(exchange.getResponse().getHeaders().getFirst("X-Correlation-ID")).isEqualTo(forwarded);
+            assertThat(captured.get(0).getRequest().getHeaders().get("X-Correlation-ID")).hasSize(1);
+        }
     }
 
     @Test

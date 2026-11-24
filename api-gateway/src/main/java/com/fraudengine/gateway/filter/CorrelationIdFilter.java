@@ -10,6 +10,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Ensures every request carries an X-Correlation-ID through the full call chain.
@@ -21,20 +22,23 @@ import java.util.UUID;
 public class CorrelationIdFilter implements GlobalFilter, Ordered {
 
     public static final String CORRELATION_ID_HEADER = "X-Correlation-ID";
+    // The ATM controller expects a canonical lower-case UUID; do not forward
+    // arbitrary caller-controlled text into service logs or correlation fields.
+    private static final Pattern SAFE_CORRELATION_ID = Pattern.compile(
+            "[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}");
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String correlationId = exchange.getRequest().getHeaders().getFirst(CORRELATION_ID_HEADER);
-        boolean generated = (correlationId == null || correlationId.isBlank());
+        boolean generated = correlationId == null || !SAFE_CORRELATION_ID.matcher(correlationId).matches();
         if (generated) {
             correlationId = UUID.randomUUID().toString();
-            log.debug("Generated correlationId={} path={}", correlationId,
-                    exchange.getRequest().getPath().value());
+            log.debug("Generated safe correlation ID for request");
         }
         final String id = correlationId;
 
         ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
-                .header(CORRELATION_ID_HEADER, id)
+                .headers(headers -> headers.set(CORRELATION_ID_HEADER, id))
                 .build();
 
         var response = exchange.getResponse();
