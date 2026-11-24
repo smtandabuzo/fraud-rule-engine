@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 
 def validate_isolated_target(host: str, env: dict | None = None) -> None:
     values = os.environ if env is None else env
-    if values.get("CI") != "true" or values.get("GITHUB_ACTIONS") != "true"\n            or values.get("SPEC15_DISPOSABLE_TARGET") != "true":
+    if values.get("CI") != "true" or values.get("GITHUB_ACTIONS") != "true"
+            or values.get("SPEC15_DISPOSABLE_TARGET") != "true":
         raise ValueError("Refusing benchmark outside an explicitly disposable CI runner")
     parsed = urlsplit(host)
     if (parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost")
