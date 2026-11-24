@@ -102,3 +102,23 @@ The **existing Grafana dashboard** includes ATM verdict-rate and p50/p95/p99 *se
 **Root cause of the misleading status:** `docker compose ps --format json | python3 -c 'import sys,json; print("PASS: Compose services running (no credentials printed)")'` unconditionally printed PASS without reading stdin. With `set -euo pipefail`, an upstream `docker compose ps` exit code 255 still failed the step, despite the misleading PASS message. The reason `docker compose ps` itself exited 255 is **not established** by the available logs. This is the third failure before the benchmark measured any traffic, **not** a p95, p99, error-rate, or throughput result.
 
 **Focused fix:** remove the untrusted status pipeline from the pre-benchmark evidence stage. Keep the preceding **actual** healthy startup gate and authenticated approved/blocked endpoint checks. Enhance contract CI to assert that the unsafe pipeline cannot reappear and the authentic health and preflight checks remain. All Locust workload thresholds and Prometheus CPU/JVM heap/scrape/verdict gates stay unchanged. Once the PR has passed CI and merged to `main`, the manually dispatched **disposable** benchmark must be repeated to gather the first performance results; no local assessor data may be used.
+
+## Operational attempt #45374806585 — first measured ATM preflight benchmark (24 November 2026)
+
+**Evidence:** [GitHub Actions run #45374806585](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45374806585), job #138378058361, source `cf5dbfd8a83589540035ae058b20024aa86c53c8`, **downloaded workflow artifact** `spec15-atm-preflight-45374806585` (artifact ID `14909414931`). Unlike attempts #45368864297, #45370727611 and #45372882722, this run **executed a measured Locust workload**, and **FAILED** legitimate workload correctness/availability limits.
+
+| Metric | 5-user warmup | 10-user steady (final artifact CSV) |
+| --- | ---: | ---: |
+| Requests | 135 | 1,161 |
+| Failed | 0 | 927 |
+| Failure rate | 0% | **79.84%** |
+| Completed request rate | 4.73 preflight requests/s | 9.75 preflight requests/s (mostly failures) |
+| Client p95 | 640 ms | ~1,000 ms |
+| Client p99 | 710 ms | ~1,000 ms |
+| Result | Contract/HTTP checks passed | **FAILED**; 503s disqualify throughput and latency claims |
+
+The terminal's final periodically printed aggregate differs slightly from the finalized CSV, because the sample is updated at different shutdown moments. Use **artifact CSV** for final totals, not 1,180/943 from the last terminal table. The artifact's `steady_failures.csv` reports 749 failed ZA APPROVED calls and 178 failed NG BLOCKED calls, both with unexpected HTTP **503**. First recorded 503 was at **10:30:57 UTC**, shortly after starting the 10-user stage at 10:30:52 UTC. No evidence of policy/verdict mismatch was recorded for HTTP 200 responses.
+
+**Mandatory resource artifact:** `resources.csv` had 16 samples; fraud-service scrape `up=1` throughout, process CPU fraction peaked ~0.535 (53.5%), JVM heap usage peaked 261,502,432 bytes (~249 MiB), Hikari active and pending connections sampled at 0, and ATM APPROVED/BLOCKED counters increased. Those snapshots do **not** establish capacity, but do not indicate clear fraud-service CPU/heap/pool exhaustion. Rapid 503s with initially successful calls raise a *hypothesis* of gateway circuit-breaker activation or gateway→upstream faults; **the cause is not established from the retained Locust/Prometheus files**, and 503 responses are genuine failures, not acceptable business verdicts.
+
+**Diagnostic follow-up (not a performance fix):** modify the isolated benchmark to capture a bounded after-steady gateway Actuator/Prometheus numerical snapshot, including Resilience4j circuit-breaker state and HTTP status counts when exported, **without printing labels, paths, raw logs or credentials**. Capture the Locust exit code, evaluate the failed steady CSV regardless of Locust's nonzero status, and skip unnecessary 20-user exploratory escalation after a failing steady run. Preserve the **same** error-rate, 5 RPS, 750 ms p95, 1500 ms p99, 200-request and mandatory Prometheus resource evidence gates. CI contract tests must verify those gates are still active. Only a fresh **manual, disposable** benchmark can confirm whether the circuit breaker actually opened; do not close Workstream 5 based on diagnostic test CI.
