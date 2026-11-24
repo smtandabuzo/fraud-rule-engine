@@ -1,6 +1,6 @@
 # Spec 14 — OpenTelemetry and structured logging: existing-instrumentation audit
 
-**Workstream:** 4 of 7. **Status:** synthetic live-log privacy verification extension under review; PR #50 merged (`bea762dbed23acfd0f1630cc2d42ff8d9179c308`) after successful selective Java CI run #45353692122; gateway-to-fraud Jaeger trace continuity and one fraud-service JSON log-to-trace match **operator-observed PASS**; broader log privacy and full end-to-end tracing remain unverified. Date: 24 November 2026.
+**Workstream:** 4 of 7. **Status:** bounded Workstream 4 acceptance **COMPLETE** (Java CI and operator-local tracing/logging checks), with scoped limitations below. PR #52 added synthetic log privacy validation and PR #53 added startup-readiness handling; PR #50 merged (`bea762dbed23acfd0f1630cc2d42ff8d9179c308`) after successful selective Java CI run #45353692122; gateway-to-fraud Jaeger trace continuity and one fraud-service JSON log-to-trace match **operator-observed PASS**; broader log privacy and full end-to-end tracing remain unverified. Date: 24 November 2026.
 
 ## Audit of existing main (not a new tracing stack)
 
@@ -29,7 +29,7 @@
 | OBS-004 | DLT diagnostics contain bounded non-sensitive metadata, not Kafka key/exception message | **JAVA CI PASSED #45353692122; local redeployment of PR #50 not independently verified** |
 | OBS-005 | JSON structured logs retain safe trace context and existing MDC allowlist | **JAVA CI PASSED #45353692122; live safe JSON event confirmed for fraud-service** |
 | OBS-006 | Actual gateway→fraud-service trace IDs appear in Jaeger under the same sampled trace | **OPERATOR-VISUAL PASS (24 Nov): 11 spans / two services / `/api/v2/atm/assessments`, trace `da2386957bb3214d55beb612d84eb542`** |
-| OBS-007 | Structured JSON logs can be correlated with observed Jaeger trace IDs and contain no sensitive payload | **PARTIAL LOCAL PASS:** matching fraud-service trace ID extracted from JSON; gateway log-event match and unfiltered live-message privacy scan unverified |
+| OBS-007 | Structured JSON trace correlation and bounded live synthetic gateway message privacy | **ACCEPTED FOR AGREED SCOPE:** fraud-service Jaeger log correlation LOCAL PASS; synthetic gateway HTTP 401 JSON privacy LOCAL PASS; generic exception/customer-event privacy NOT VERIFIED |
 | OBS-008 | Host payment-loopback and React/BFF tracing limitations explicitly recorded | **GAP DOCUMENTED** |
 
 ## Isolated operator verification (no policy/data reset)
@@ -99,7 +99,7 @@ This **projected** log view demonstrates trace correlation; it **cannot** attest
 
 - **OBS-007a:** Jaeger-to-fraud-service JSON trace correlation — **OPERATOR PASS** from 24 November screenshots; no additional work required.
 - **OBS-007b:** Gateway success-request INFO logging expectation — **CODE AUDIT COMPLETE: not emitted by default**. No unnecessary logging has been added.
-- **OBS-007c:** Synthetic untrusted path/header plus gateway JSON MDC safe output — **IMPLEMENTED; CI PENDING; LOCAL PASS NOT YET OBSERVED**. Do not claim live acceptance before the operator executes the script.
+- **OBS-007c:** Synthetic untrusted path/header plus actual gateway JSON log safe output — **OPERATOR-LOCAL PASS (24 Nov 2026)**. Java CI #45360392049 PASS, Python readiness CI #45363352076 PASS. The operator ran the live verifier after rebuilding gateway and pulling updated script; it returned HTTP 401, safe UUID and no injected synthetic marker. No raw logs were shared.
 - **OBS-007d:** General exception-message/stack-trace redaction across all components — **OUT OF SCOPE / NOT VERIFIED**. Unit tests are not equivalent to broad runtime privacy certification.
 
 This is one bounded Workstream 4 increment; the repository-wide documentation rationalization remains deferred until all seven workstreams close.
@@ -108,4 +108,18 @@ This is one bounded Workstream 4 increment; the repository-wide documentation ra
 
 After pulling merge `58a0b258865ed30db761293e557719f999ef0e95`, the operator rebuilt and recreated **api-gateway only** from the new sources, preserving application databases. Docker reported gateway **health: starting** at three seconds old. The immediately executed `python3 scripts/spec14-live-log-privacy.py` terminated with `ConnectionResetError: [Errno 104]` **before receiving an HTTP response or inspecting logs**. This is **NOT a privacy assertion failure** and OBS-007c remains **LOCAL NOT VERIFIED**. The timing is consistent with a gateway JVM startup race; no gateway application exception has yet been established.
 
-The focused follow-up adds a bounded read-only Actuator `/actuator/health` readiness check before issuing the single negative synthetic request, plus a friendly failure message if the server disconnects. It neither alters gateway application logic nor sends real payment/customer data. `scripts/test_spec14_live_log_privacy.py` exercises readiness after a synthetic connection reset and no probe when the health endpoint remains DOWN. Once this change is merged, use `python3 scripts/spec14-live-log-privacy.py` against the existing *healthy* gateway; do not rebuild any containers simply for a Python script change. Record **PASS only after real operator output**.
+The focused follow-up adds a bounded read-only Actuator `/actuator/health` readiness check before issuing the single negative synthetic request, plus a friendly failure message if the server disconnects. It neither alters gateway application logic nor sends real payment/customer data. `scripts/test_spec14_live_log_privacy.py` exercises readiness after a synthetic connection reset and no probe when the health endpoint remains DOWN. The corrected verifier was merged in PR #53. The operator subsequently ran `python3 scripts/spec14-live-log-privacy.py` against the healthy gateway and returned **PASS**, as documented below. No additional container rebuild was required for the Python-only readiness change.
+
+### OBS-007c final local operator result — 24 November 2026
+
+The operator provided the following **bounded result**, generated by `python3 scripts/spec14-live-log-privacy.py` after bringing the rebuilt gateway to readiness and updating the verifier to PR #53's version:
+
+```text
+PASS OBS-007: live gateway JSON denial event; HTTP 401; safe correlation UUID; synthetic path/query/header marker absent
+NOTE: verifies this one synthetic negative request, not redaction of arbitrary application exceptions or customer traffic
+NOTE: Jaeger spans do not imply a routine application log per successful HTTP request
+```
+
+**Assessment:** **OBS-007c OPERATOR-LOCAL PASS.** The verifier exercised a **synthetic negative-path request** and inspected a **real unprojected gateway JSON log event in memory**. The random synthetic query/path/header marker was not present; it did not read or expose existing payment/customer data. This result is local operator-provided evidence, **not** an independent assessor replay and **not** certification of all log messages, throwables or other services. It does not imply a gateway INFO event should exist for each successful request. Prior Java test CI #45360392049 succeeded after the selective CI filter was fixed to include `api-gateway/**`; Python readiness regression CI #45363352076 succeeded. Local checkout SHA for this final verifier execution was not supplied: obtain it before building the final assessor evidence pack.
+
+**Workstream 4 disposition: ACCEPTED against the agreed bounded scope.** Existing Jaeger gateway→fraud-service trace propagation and one matching fraud-service structured log were previously operator-observed; gateway-denial synthetic live privacy is now operator-observed. Do not expand this to real customer data or claim completed host Java/Node BFF span propagation or production-level exception redaction. Follow-up work belongs to a separately scoped security/observability backlog. Comprehensive documentation restructuring remains deferred until all seven workstreams finish.
