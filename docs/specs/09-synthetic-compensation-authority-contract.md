@@ -49,3 +49,7 @@ Add a narrowly scoped synthetic compensation authority with its own durable stor
 4. TC-09-014 remains separate: inspect existing payment telemetry before proposing metrics; defer payment outbox absent concrete event consumer. No new load/soak scope in this increment.
 
 This is a design proposal, not a release approval or proof of financial compensation.
+
+## Increment A implementation checkpoint
+
+Test-source-only JDBC authority fixture and four mandatory Docker/PostgreSQL tests added. Ed25519 v2 receipts bind the canonical command digest; existing HMAC v1 unchanged. Confirmed effect is one row; inquiry signs committed state. REV-01–03 pending CI. REV-04 covers missing, tampered, wrong-key and unavailable database at the authority boundary only; transport timeout, authenticated process interface, terminal FAILED outcome and payment-side unresolved/0430/91 assertions remain outstanding. No independent process or restricted database role is established yet; fixture uses a separate disposable container and in-process key. This is a partial Increment A foundation, not complete contract acceptance. No existing runtime wiring or assessor schema changed.
