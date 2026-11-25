@@ -17,7 +17,7 @@ public final class AuthorityProcess {
         ds.setURL(input.readLine()); ds.setUser(input.readLine()); ds.setPassword(input.readLine());
         ds.setConnectTimeout(1); ds.setSocketTimeout(2);
         var token = input.readLine();
-        var keys = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var keys = AuthoritySigningIdentity.loadOrCreate(java.nio.file.Path.of(input.readLine()));
         var authority = new SyntheticCompensationAuthority(ds, keys.getPrivate());
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 8);
         server.setExecutor(Executors.newFixedThreadPool(4));
@@ -47,7 +47,7 @@ public final class AuthorityProcess {
                 if ("delay".equals(exchange.getRequestHeaders().getFirst("X-Fixture-Fault"))) Thread.sleep(3500);
                 var r = receipt.orElseThrow();
                 var bytes = String.join("\n", r.operationId().toString(), r.paymentId().toString(),
-                        r.digest(), r.source(), r.observedAt().toString(), r.signature()).getBytes(StandardCharsets.US_ASCII);
+                        r.digest(), r.source(), r.observedAt().toString(), r.signature(), r.outcome()).getBytes(StandardCharsets.US_ASCII);
                 exchange.sendResponseHeaders(200, bytes.length);
                 exchange.getResponseBody().write(bytes);
             } catch (SyntheticCompensationAuthority.Conflict e) { exchange.sendResponseHeaders(409, -1);
