@@ -1,6 +1,24 @@
 # Spec 16 — BrowserStack ATM UI compatibility acceptance
 
-**Workstream:** 6/7. **Status (25 November 2026):** latest full BrowserStack run **21/24 PASS** at SHA `9c4057ed87816c38dd54232f0f15d4a256cae4f7` (Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 6/6, iOS Safari 3/6). All three iOS failures occurred during `browser.newContext`, before functional assertions. **Full compatibility remains NOT ACCEPTED.** These synthetic browser-contract results are separate from live Keycloak/ISO and the previously accepted Spec 15 benchmark.
+**Workstream:** 6/7. **Status (25 November 2026): COMPOSITE BROWSER-CONTRACT ACCEPTANCE PASS — 24/24** at SHA `efe9e8a12ce4dedbdb82c9c12d43f530495ef6f3`, [GitHub Actions #45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573). Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 6/6, iOS Safari 6/6. This is one successful GitHub Actions acceptance gate aggregating seven separate SDK processes, not a single 24-case BrowserStack SDK invocation. Synthetic React/BFF fixture coverage **does not** establish live Keycloak, ISO 8583 or PostgreSQL acceptance.
+
+## Accepted composite full matrix #45651645573 — 24/24 PASS (25 November 2026)
+
+[GitHub Actions #45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573), PR #108 merged SHA `efe9e8a12ce4dedbdb82c9c12d43f530495ef6f3`, manually dispatched `full`: **SUCCESS; 24 passing assertions across four platforms**. [BrowserStack Automate build reference returned by the SDK](https://automate.browserstack.com/dashboard/v2/builds/1bb23295511957c7a269ef9571ccced6b628340e).
+
+| Platform | Scenarios | Result |
+| --- | --- | --- |
+| Windows Chrome | PW-003, PW-004, PW-005, PW-006, PW-007, PW-010 | **6/6 PASS** |
+| Android Chrome | Same six | **6/6 PASS** |
+| macOS Safari | Same six | **6/6 PASS** |
+| iOS Safari | Same six | **6/6 PASS** |
+| **Total** | 24 distinct platform–scenario executions | **24/24 PASS** |
+
+**Execution structure:** The workflow first executed the 18 desktop/Android scenarios in one BrowserStack SDK process (`18 passed`). It then started **six additional fresh SDK processes**, one per iOS scenario, each reporting `1 passed`. Credential-free configuration tests, frontend dependency audit, build, isolated fixture contract, credential cleanup and execution manifest upload also passed. No retries or acceptance assertions were bypassed.
+
+**Evidence-provenance caveat:** All seven SDK process termination messages in this GitHub Actions job returned the **same BrowserStack Automate build URL** shown above, with different session identifiers. Thus, describe the evidence as **seven independent SDK processes under a single reported BrowserStack build reference**, not seven verified distinct BrowserStack builds and not one contiguous 24-case SDK execution. GitHub Actions #45651645573 is the authoritative aggregate gate. The assessor should inspect the BrowserStack build's actual test list and an authentic screenshot before interpreting its aggregate presentation. The previously failed 18/24 and 21/24 runs remain unchanged as historical failures.
+
+**Scope:** CI-only synthetic React + deterministic BFF routes; session bootstrap and intra-document hash navigation on remote Safari, with cold-start deep-link behavior tested in local Chromium. This does **not** substitute for real Keycloak maker–checker, signed actor assertions, ISO transactions, durable PostgreSQL evidence, reversal/recovery coverage or a deployed production AWS stack.
 
 ## Full matrix #45650225525 — 21/24 PASS, iOS context errors (25 November 2026)
 
