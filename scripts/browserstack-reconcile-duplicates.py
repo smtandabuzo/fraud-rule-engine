@@ -39,9 +39,24 @@ def linked_result_summary(get, username, key, case_id):
         visited.add(offset)
         path = f"{base}/{case_id}/results?{urlencode({'p': offset, 'page_size': 100})}"
         payload = get(path, username, key)
-        items = payload.get("test-results")
-        if not isinstance(items, list):
-            raise RuntimeError("TEST_RESULTS_ARRAY_MISSING")
+        # BrowserStack documents "test-results", but older account deployments
+        # may expose its snake_case equivalent. Do not infer zero results from
+        # an absent array: that would incorrectly authorize archiving.
+        candidates = [name for name in ("test-results", "test_results")
+                      if isinstance(payload.get(name), list)]
+        if len(candidates) != 1:
+            # Only fixed non-sensitive schema flags are emitted. No response
+            # payload, arbitrary keys, account details, or credentials.
+            info = payload.get("info")
+            count_available = isinstance(info, dict) and isinstance(info.get("count"), int)
+            response_flags = (
+                f"hyphen={type(payload.get('test-results')).__name__},"
+                f"underscore={type(payload.get('test_results')).__name__},"
+                f"results={type(payload.get('results')).__name__},"
+                f"info_count_present={count_available}"
+            )
+            raise RuntimeError(f"TEST_RESULTS_SCHEMA_UNRECOGNIZED({response_flags})")
+        items = payload[candidates[0]]
         for item in items:
             run_id = str(item.get("test_run_id") or "")
             if not re.fullmatch(r"TR-[0-9]+", run_id):
