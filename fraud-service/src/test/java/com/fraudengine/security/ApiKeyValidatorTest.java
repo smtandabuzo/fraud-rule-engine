@@ -20,6 +20,8 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 
 @ExtendWith(MockitoExtension.class)
 class ApiKeyValidatorTest {
@@ -54,6 +56,56 @@ class ApiKeyValidatorTest {
             assertThat(timer.totalTime(java.util.concurrent.TimeUnit.NANOSECONDS)).isPositive();
             assertThat(timer.getId().getTags()).isEmpty();
         }
+    }
+
+    @Test
+    void repeatedValidKeyAvoidsSecondBcryptButStillChecksActiveDatabaseRows() {
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(activeKey));
+        assertThat(validator.validate(RAW_KEY)).isPresent();
+        assertThat(validator.validate(RAW_KEY)).isPresent();
+        verify(apiKeyRepository, times(2)).findByActiveTrue();
+        verify(passwordEncoder, times(1)).matches(RAW_KEY, activeKey.getKeyHash());
+    }
+
+    @Test
+    void deactivatedKeyCannotUsePreviouslyVerifiedFingerprint() {
+        when(apiKeyRepository.findByActiveTrue())
+                .thenReturn(List.of(activeKey), List.of());
+        assertThat(validator.validate(RAW_KEY)).isPresent();
+        assertThat(validator.validate(RAW_KEY)).isEmpty();
+        verify(apiKeyRepository, times(2)).findByActiveTrue();
+    }
+
+    @Test
+    void rotationInvalidatesOldKeyEvenWhenClientRemainsActive() {
+        String originalHash = activeKey.getKeyHash();
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(activeKey));
+        assertThat(validator.validate(RAW_KEY)).isPresent();
+        activeKey.setKeyHash(ENCODER.encode("rotated-raw-key"));
+        assertThat(validator.validate(RAW_KEY)).isEmpty();
+        assertThat(validator.validate("rotated-raw-key")).isPresent();
+        verify(passwordEncoder, times(1)).matches(RAW_KEY, originalHash);
+        verify(apiKeyRepository, times(3)).findByActiveTrue();
+    }
+
+    @Test
+    void changedRoleAndScopeAreReadAgainInsteadOfCachedWithCredential() {
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(activeKey));
+        assertThat(validator.validate(RAW_KEY).orElseThrow().role()).isEqualTo("FRAUD_ANALYST");
+        activeKey.setRole("AUDITOR");
+        activeKey.getAllowedCustomerIds().add("SYNTH_CUSTOMER_42");
+        var current = validator.validate(RAW_KEY).orElseThrow();
+        assertThat(current.role()).isEqualTo("AUDITOR");
+        assertThat(current.allowedCustomerIds()).containsExactly("SYNTH_CUSTOMER_42");
+        verify(passwordEncoder, times(1)).matches(RAW_KEY, activeKey.getKeyHash());
+    }
+
+    @Test
+    void unverifiedWrongKeyIsNeverAddedToFastPath() {
+        when(apiKeyRepository.findByActiveTrue()).thenReturn(List.of(activeKey));
+        assertThat(validator.validate("wrong-key")).isEmpty();
+        assertThat(validator.validate("wrong-key")).isEmpty();
+        verify(passwordEncoder, times(2)).matches("wrong-key", activeKey.getKeyHash());
     }
 
     @Test
