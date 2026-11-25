@@ -2,6 +2,16 @@
 
 **Workstream:** 6/7. **Status (25 November 2026):** latest focused Safari smoke **1/2 PASS** (iOS PW-003 PASS, macOS PW-003 FAIL); full four-platform matrix **13/24 PASS** at its earlier tested SHA. Browser-contract results are not live Keycloak/ISO acceptance. Spec 15's later accepted 10-user performance run is separately documented in the testing guide.
 
+## Safari smoke #45627750763 — fixture data available; macOS UI remains open (25 November 2026)
+
+[GitHub Actions #45627750763](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45627750763), SHA `0035e9b2a121675a2a705f151cfa78a373b46489`, manual `safari_smoke`: **0/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/0069b5ff0d2aaf1dd162084c715e07fdcae3e8da).
+
+- macOS Safari: `connected` status assertion passed, but expected synthetic RRN `E2E000000001` did not become visible within 20 seconds. Read-only browser diagnostic `{"httpStatus":200,"rowCount":3,"expectedFixturePresent":true}` proves the test's **separate** direct fixture request can retrieve the rows. It does **not** prove React's polling request fired or completed.
+- iOS Safari: BrowserStack remote driver rejected `expect(locator).toHaveClass()` as unsupported, a test-runner regression. Prior run #45625870141 passed iOS PW-003 with the previous compatible matcher.
+- Source inspection: React ATM history polling deliberately skips requests while `document.hidden` is true and refreshes on `visibilitychange`; whether macOS BrowserStack reports hidden has **not yet been established**.
+- **Focused follow-up:** request browser foreground using Playwright's `page.bringToFront()`, assert the stable `connected` class through native DOM evaluation with `expect.poll`, and, if any connected/row assertion fails, log only synthetic fixture response metadata and redacted browser visibility/status state. Never infer success from the direct BFF probe alone.
+- **Retest:** relevant PR CI, then focused Safari PW-003 on the merged SHA; preserve transaction-row/navigation/viewport checks and the original performance/security gates. macOS remains **FAIL** until remote PASS; iOS's prior PASS is historical, not a current-run PASS.
+
 ## Safari smoke #45625870141 — iOS PW-003 PASSED, macOS transient feed-status assertion (25 November 2026)
 
 [GitHub Actions #45625870141](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45625870141), SHA `1b3a8fabe7976a206d0f257d50b81559514fb9e8`, manual `safari_smoke`: **1/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/37aed153d1266618b686342dd5a7595e6ecfde15).
