@@ -1,0 +1,45 @@
+# Testing and evidence strategy
+
+This repository separates **test definitions**, **executable checks**, and **execution results**. An imported test case is not an executed check. A green CI build is not evidence for a browser/platform scenario that CI did not run.
+
+## Where to find the truth
+
+| Need | Authority |
+| --- | --- |
+| Search manual / functional acceptance cases | [BrowserStack Test Management — Fraud Rule Engine](https://test-management.browserstack.com/projects/4364577) |
+| Read original Java/unit/integration checks | Source modules under `src/test` and the Maven reactor |
+| Inspect Playwright browser expectations | `frontend/e2e/`, `frontend/playwright.browserstack.config.ts` |
+| Inspect reproducible execution results | [GitHub Actions](https://github.com/smtandabuzo/fraud-rule-engine/actions), relevant BrowserStack Automate build IDs |
+| Review synthetic ATM preflight performance | [Spec 15 contract](../specs/15-atm-locust-performance-acceptance.md), [recorded Locust CSVs](../submission/2026-11-20/10-spec15-recorded-performance-evidence.md) |
+| Review browser compatibility | [Spec 16](../specs/16-browserstack-compatibility-acceptance.md) |
+| Review API/ISO/maker–checker contracts | Versioned specs `docs/specs/05–14` and executable tests; BrowserStack catalogue IDs link scenarios |
+
+## Case ownership and import provenance
+
+**Canonical case catalogue:** BrowserStack Test Management project [4364577](https://test-management.browserstack.com/projects/4364577) (API identifier `PR-2`). Imported cases retain their stable source IDs as prefixes in titles (`TC-05-…`, `PW-…`, `MC-…`). [Historical backend CSV](../browserstack-import/backend-github-testcases.csv) holds **226** source rows; [historical browser CSV](../browserstack-import/browser-github-testcases.csv) holds **21** rows (10 PW, 11 MC). These committed CSVs are **immutable migration snapshots**, not separately editable case catalogues. Do not keep rewriting historical specs just to duplicate changes made in BrowserStack.
+
+Read-only verification run [#45430693414](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45430693414) counted **253 active cases** with six overlapping logical PW identifiers. Original automated cases `TC-99, TC-100, TC-101, TC-102, TC-104, TC-103` should remain canonical until their linked run histories are inspected; imported `TC-591, TC-592, TC-593, TC-594, TC-595, TC-598` require [pair-by-pair reconciliation](../browserstack-import/SPEC16_DUPLICATE_RECONCILIATION.md). **Do not delete these cases or claim they have been archived.** Expected unique logical IDs after a reviewed six-case archive: 247 active; actual last verified active total: **253**.
+
+Never infer a PASS from a title, CSV field, or a BrowserStack imported record. Executable evidence must identify the tested Git SHA, environment/browser, result, and test name. Existing test cases may map to different evidence streams; backend tests cannot all execute in BrowserStack Automate.
+
+## Developer checks
+
+```bash
+mvn verify -B --no-transfer-progress
+```
+
+This requires the configured Maven/Java toolchain and Docker/Testcontainers availability. Focused integration tests may additionally require the documented isolated Compose dependencies. For the core fraud REST smoke use the [clean environment bootstrap](../../README.md#quick-start--clean-isolated-environment). For synthetic ATM ISO/DB/UI checks use [deployment guide](../DEPLOYMENT.md).
+
+## Remote browser execution
+
+The [Spec 16 GitHub Actions workflow](../../.github/workflows/spec16-browserstack.yml) is manually dispatched for BrowserStack Automate, with separate smoke/Safari/full modes. It requires correctly scoped BrowserStack Actions secrets and an isolated synthetic fixture server; it does **not** validate production banking identity.
+
+Last independently reported full matrix (24 Nov 2026): **13/24 passed** (Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 1/6, iOS Safari 0/6). Later Safari smoke failed. The unproven `localhost`/BrowserStack Local transport correction should be retested before a compatibility PASS is recorded.
+
+## Performance
+
+The [Spec 15 manual-only benchmark workflow](../../.github/workflows/spec15-atm-benchmark.yml) uses a **fresh disposable runner**, not retained workstation volumes. It measures `POST /api/v2/atm/assessments` (synthetic fraud preflight), **not** ISO ATM transaction throughput. The acceptance gate remains p95 <=750 ms, p99 <=1500 ms, >=5 responses/s, <=1% failed requests, >=200 completed requests, plus required resource evidence. Latest recorded diagnostic run [#45403872519](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45403872519) failed p95 1800 ms and p99 2300 ms, with 8.44 RPS and zero failures. Optimizations must be separately merged, exercised, and measured against unchanged gates.
+
+## Security and retention
+
+Use only synthetic data, least-privilege CI secrets, disposable test instances, and short-lived artifacts where necessary. Do not commit credentials, real customer/card data, session cookies, DB exports or unredacted BrowserStack API payloads. Keep versioned failure evidence where needed; do not overwrite historical measurements when a new run changes the outcome.
