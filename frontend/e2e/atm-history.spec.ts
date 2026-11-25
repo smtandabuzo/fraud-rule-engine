@@ -59,6 +59,29 @@ async function mockReadOnlyBff(page: Page, options: {
   });
 }
 
+// Remote BrowserStack fixtures already redirect into the application root
+// while establishing the synthetic cookie. Avoid a second full document
+// navigation, which caused detached controls on macOS WebKit in the full run.
+// Local Chromium still navigates to a fresh URL to check cold-start behavior.
+async function openSyntheticAtmHistory(page: Page): Promise<void> {
+  if (browserStackFixture) {
+    await page.evaluate(() => { window.location.hash = "#atm-transactions"; });
+    expect(await page.evaluate(() => window.location.hash === "#atm-transactions"),
+      "Remote browser must navigate to the ATM history section").toBe(true);
+  } else {
+    await page.goto("/#atm-transactions");
+  }
+}
+
+async function assertClassPresent(locator: ReturnType<Page["locator"]>, className: string): Promise<void> {
+  // BrowserStack's remote iOS driver does not implement expect.toHaveClass().
+  // Check the same class token in the browser DOM; never accept missing nodes.
+  await expect.poll(
+    () => locator.evaluate((element, expectedClass) => element.classList.contains(expectedClass), className),
+    { message: `Expected visible outcome to have CSS class ${className}` }
+  ).toBe(true);
+}
+
 test("PW-003: deep link navigates to live ATM history and displays persisted read-model rows", async ({ page }) => {
   // Test-only, synthetic-path metadata. Observe the application's own BFF
   // traffic before navigating; the late manual /bff/atm/payments probe cannot
@@ -200,7 +223,7 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
 
 test("PW-004: approved payment displays all three real fixture rule outcomes separately from issuer authorization", async ({ page }) => {
   await mockReadOnlyBff(page);
-  await page.goto("/#atm-transactions");
+  await openSyntheticAtmHistory(page);
   const panel = page.getByRole("region", { name: "Live ATM transaction history" });
   await expect(panel.getByText("E2E000000001")).toBeVisible();
   await panel.getByLabel("Filter by RRN").fill("E2E000000001");
@@ -209,13 +232,13 @@ test("PW-004: approved payment displays all three real fixture rule outcomes sep
   await expect(detail).toContainText("11111111-1111-4111-8111-111111111111");
   await expect(detail).toContainText("Issuer response: 00");
   await expect(detail).toContainText("Correlation ID: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
-  await expect(detail.getByRole("region", { name: "Fraud evaluation" }).getByText("APPROVED", { exact: true })).toHaveClass(/approved/);
+  await assertClassPresent(detail.getByRole("region", { name: "Fraud evaluation" }).getByText("APPROVED", { exact: true }), "approved");
   await expect(detail.getByRole("table", { name: "Actual ATM rule outcomes" }).getByText("NOT TRIGGERED")).toHaveCount(3);
 });
 
 test("PW-005: country-blocked fraud is distinct from a missing issuer response and omitted rules", async ({ page }) => {
   await mockReadOnlyBff(page);
-  await page.goto("/#atm-transactions");
+  await openSyntheticAtmHistory(page);
   const panel = page.getByRole("region", { name: "Live ATM transaction history" });
   await panel.getByLabel("Filter by RRN").fill("E2E000000002");
   await panel.getByRole("button", { name: "View details" }).click();
@@ -223,15 +246,15 @@ test("PW-005: country-blocked fraud is distinct from a missing issuer response a
   await expect(detail).toContainText("Authorization: DECLINED");
   await expect(detail).toContainText("Issuer response: Not persisted");
   await expect(detail).toContainText("Correlation ID: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
-  await expect(detail.getByText("BLOCKED", { exact: true })).toHaveClass(/blocked/);
+  await assertClassPresent(detail.getByText("BLOCKED", { exact: true }), "blocked");
   const outcomes = detail.getByRole("table", { name: "Actual ATM rule outcomes" });
-  await expect(outcomes.getByText("TRIGGERED", { exact: true })).toHaveClass(/triggered/);
+  await assertClassPresent(outcomes.getByText("TRIGGERED", { exact: true }), "triggered");
   await expect(outcomes.getByText("TIME_OF_DAY")).toHaveCount(0);
 });
 
 test("PW-006: missing historical evidence remains unavailable, not an inferred approval", async ({ page }) => {
   await mockReadOnlyBff(page);
-  await page.goto("/#atm-transactions");
+  await openSyntheticAtmHistory(page);
   const panel = page.getByRole("region", { name: "Live ATM transaction history" });
   await panel.getByLabel("Filter by RRN").fill("E2E000000003");
   await panel.getByRole("button", { name: "View details" }).click();
@@ -244,7 +267,7 @@ test("PW-006: missing historical evidence remains unavailable, not an inferred a
 
 test("PW-007: editor cannot access privileged ATM history UI", async ({ page }) => {
   await mockReadOnlyBff(page, { role: "editor" });
-  await page.goto("/");
+  if (!browserStackFixture) await page.goto("/");
   await expect(page.getByText("Good day, E2E")).toBeVisible();
   await expect(page.getByRole("link", { name: "ATM transactions (live)" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Live ATM transaction history" })).toHaveCount(0);
@@ -252,7 +275,7 @@ test("PW-007: editor cannot access privileged ATM history UI", async ({ page }) 
 
 test("PW-010: history failure is disconnected, not a fabricated empty or approved feed", async ({ page }) => {
   await mockReadOnlyBff(page, { feedStatus: 503 });
-  await page.goto("/#atm-transactions");
+  await openSyntheticAtmHistory(page);
   const panel = page.getByRole("region", { name: "Live ATM transaction history" });
   await expect(panel.getByText("Feed disconnected")).toBeVisible();
   await expect(panel.getByRole("alert")).toContainText("ATM payment history unavailable");

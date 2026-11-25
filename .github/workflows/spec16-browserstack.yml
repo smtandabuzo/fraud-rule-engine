@@ -14,7 +14,7 @@ on:
         type: choice
         required: true
         default: smoke
-        options: [smoke, safari_smoke, full]
+        options: [smoke, safari_smoke, safari_remaining, full]
 
 permissions:
   contents: read
@@ -81,6 +81,9 @@ jobs:
           set -euo pipefail
           if [[ "$SPEC16_TEST_MODE" == "smoke" || "$SPEC16_TEST_MODE" == "safari_smoke" ]]; then
             npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts --grep 'PW-003'
+          elif [[ "$SPEC16_TEST_MODE" == "safari_remaining" ]]; then
+            # Recheck only the four remaining Safari scenarios, not all 24.
+            npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts --grep 'PW-00[4567]'
           elif [[ "$SPEC16_TEST_MODE" == "full" ]]; then
             npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts
           else
@@ -105,6 +108,8 @@ jobs:
               echo "platforms=Windows Chrome only; PW-003"
             elif [[ "$SPEC16_TEST_MODE" == "safari_smoke" ]]; then
               echo "platforms=macOS Safari and iOS Safari only; PW-003"
+            elif [[ "$SPEC16_TEST_MODE" == "safari_remaining" ]]; then
+              echo "platforms=macOS Safari and iOS Safari only; PW-004/PW-005/PW-006/PW-007"
             else
               echo "platforms=Windows Chrome; OS X Safari; Android Chrome; iOS Safari"
             fi
