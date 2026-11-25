@@ -22,3 +22,15 @@ Generic REST client, ATM client and outbox glyphs are locally drawn placeholders
 See each upstream project's licensing and trademark guidance: [Devicon licence](https://github.com/devicons/devicon/blob/master/LICENSE), [Simple Icons licence](https://github.com/simple-icons/simple-icons/blob/master/LICENSE.md). Brand names and logos remain the property of their respective owners.
 
 **Boundary:** this diagram shows the current local/application composition. Amazon API Gateway is a *proposed* production entry point and is not represented as an already running gateway. The [AWS production architecture](aws-production-reference.md#21-gateway-modernization-gap--current-vs-proposed) explains the planned migration.
+
+## Focused README flow illustrations
+
+The three following illustrations also embed their technology icons as local SVG vectors, without external images, scripts, or fonts:
+
+- [Current vs proposed gateway](gateway-current-vs-aws.svg) — Spring (current Spring Cloud Gateway and fraud service) and the Amazon API Gateway / Elastic Load Balancing service icons for the **proposed** AWS transition.
+- [Core evaluation flow](core-fraud-evaluation-flow.svg) — Spring, PostgreSQL, Kafka, React, and Express.
+- [Synthetic ATM transaction flow](synthetic-atm-transaction-flow.svg) — Java, Spring, PostgreSQL, Express, and React.
+
+The **Amazon API Gateway** and **Elastic Load Balancing** icons were sourced from the [AWS architecture icons collection](https://github.com/icacho-dev/aws-architecture-icons), which mirrors AWS's [Architecture Center icon set](https://aws.amazon.com/architecture/icons/). The icons are used only for the **proposed** AWS environment and not to imply existing deployment. Product branding is not an endorsement by AWS. Generic REST clients, ISO ATM endpoints, VPC Link and outbox/consumer concepts use purpose-drawn symbols instead of misattributed product logos.
+
+For the AWS design and explicit Spring Gateway migration boundaries, see [Gateway modernization](aws-production-reference.md#21-gateway-modernization-gap--current-vs-proposed).
