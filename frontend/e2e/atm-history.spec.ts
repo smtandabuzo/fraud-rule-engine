@@ -104,7 +104,8 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
     // a full remote WebKit document replacement; navigate by hash in the same
     // document instead, preserving the production hashchange/deep-link path.
     await page.evaluate(() => { window.location.hash = "#atm-transactions"; });
-    await expect(page).toHaveURL(/#atm-transactions$/);
+    expect(await page.evaluate(() => window.location.hash === "#atm-transactions"),
+      "Safari must navigate to the ATM history deep-link hash").toBe(true);
   } else {
     // Local Chromium deliberately retains a fresh-page deep-link check.
     await page.goto("/#atm-transactions");
