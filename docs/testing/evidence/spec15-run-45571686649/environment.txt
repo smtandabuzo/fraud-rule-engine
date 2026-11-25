@@ -1,0 +1,7 @@
+repo_sha=33727d2d63b3ac1e87e48634f20d6990a74f876c
+runner=ubuntu-24.04 (fresh hosted runner)
+logical_cpu=2
+locust_version=locust 2.47.0 from /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/locust (Python 3.12.16)
+workload=ATM V2 fraud preflight ONLY; not ISO 8583 transaction TPS
+policy=ATM-V1, static synthetic account and terminal, 80/20 approved/blocked
+docker_compose_project=spec15-atm-45571686649

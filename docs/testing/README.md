@@ -38,7 +38,7 @@ Last independently reported full matrix (24 Nov 2026): **13/24 passed** (Windows
 
 ## Performance
 
-The [Spec 15 manual-only benchmark workflow](../../.github/workflows/spec15-atm-benchmark.yml) uses a **fresh disposable runner**, not retained workstation volumes. It measures `POST /api/v2/atm/assessments` (synthetic fraud preflight), **not** ISO ATM transaction throughput. The acceptance gate remains p95 <=750 ms, p99 <=1500 ms, >=5 responses/s, <=1% failed requests, >=200 completed requests, plus required resource evidence. Latest recorded diagnostic run [#45403872519](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45403872519) failed p95 1800 ms and p99 2300 ms, with 8.44 RPS and zero failures. Optimizations must be separately merged, exercised, and measured against unchanged gates.
+The [Spec 15 manual-only benchmark workflow](../../.github/workflows/spec15-atm-benchmark.yml) uses a **fresh disposable runner**, not retained workstation volumes. It measures `POST /api/v2/atm/assessments` (synthetic fraud preflight), **not** ISO ATM transaction throughput. The acceptance gate remains p95 <=750 ms, p99 <=1500 ms, >=5 responses/s, <=1% failed requests, >=200 completed requests, plus required resource evidence. **Latest accepted run:** [#45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649) PASSED the 10-user steady gate at tested SHA `33727d2d`: 1,180 requests, 9.91 RPS, 0% failures, p95 110ms and p99 130ms, with resource monitoring PASS. Older run #45403872519 failed before the merged optimizations and remains historical evidence; this is synthetic HTTP preflight, not ISO transaction throughput.
 
 ## Security and retention
 
