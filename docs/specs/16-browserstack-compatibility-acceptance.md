@@ -1,6 +1,12 @@
 # Spec 16 — BrowserStack ATM UI compatibility acceptance
 
-**Workstream:** 6/7. **Status (25 November 2026):** latest full four-platform BrowserStack matrix **18/24 PASS** at SHA `ac98068fc5e8bd86a7ab3359f80ae713065c3511` (Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 3/6, iOS Safari 3/6). Separately, the focused Safari PW-003 smoke **2/2 PASS** at SHA `42847d0e5087c8aecd02033a74f3c5bfde364381`. Full compatibility remains **NOT ACCEPTED**. These are synthetic browser-contract results, not live Keycloak/ISO acceptance; Spec 15's accepted synthetic HTTP preflight benchmark is separately documented.
+**Workstream:** 6/7. **Status (25 November 2026):** latest full BrowserStack run **21/24 PASS** at SHA `9c4057ed87816c38dd54232f0f15d4a256cae4f7` (Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 6/6, iOS Safari 3/6). All three iOS failures occurred during `browser.newContext`, before functional assertions. **Full compatibility remains NOT ACCEPTED.** These synthetic browser-contract results are separate from live Keycloak/ISO and the previously accepted Spec 15 benchmark.
+
+## Full matrix #45650225525 — 21/24 PASS, iOS context errors (25 November 2026)
+
+[GitHub Actions #45650225525](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45650225525), SHA `9c4057ed87816c38dd54232f0f15d4a256cae4f7`: **21 passed, 3 failed**; [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/b3e8e4e4603377de6669abf9510e74295b7e7ce7). Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 6/6, iOS Safari 3/6. iOS PW-004, PW-006 and PW-010 failed at `browser.newContext` with `Only one browser context is allowed`, before functional assertions ran.
+
+**Proposed remediation:** change only the manual `full` workflow: first run all 18 non-iOS cases together, then run each of six iOS scenarios in a distinct BrowserStack SDK process and remote session, with no automatic retries. The resulting acceptance gate is one composite **GitHub Actions run aggregating seven separate BrowserStack executions**, **not one BrowserStack Automate build with 24 results**. Preserve each build link for assessor evidence. This remains unverified until the composite workflow has actually passed. Earlier failed matrices remain historical failures. Separate isolated iOS PW-004/PW-006 passes were reported but their run IDs were not verified here.
 
 ## Focused Safari remaining #45645105128 — 6/8 PASS (25 November 2026)
 
