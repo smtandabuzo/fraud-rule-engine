@@ -64,6 +64,61 @@ public final class SyntheticReversalOutcomeEvidence {
         }
     }
 
+    /** Independently signed v2 receipt; never converted to a locally signed HMAC. */
+    public record AuthorityReceipt(UUID operationId, UUID paymentId, String digest,
+            String source, Instant observedAt, String signature, Outcome outcome) {}
+
+    public static final class AuthorityVerifier {
+        private final java.security.PublicKey key;
+        public AuthorityVerifier(java.security.PublicKey key) { this.key=Objects.requireNonNull(key); }
+        public Verified verify(JdbcPaymentReversalAttemptRepository.Attempt attempt,
+                SyntheticPaymentCommand command, AuthorityReceipt receipt) {
+            Objects.requireNonNull(attempt); Objects.requireNonNull(command);
+            try {
+                if (!attempt.paymentId().equals(command.paymentId())
+                        || !attempt.fingerprint().equals(command.requestFingerprint())
+                        || !attempt.token().equals(receipt.operationId())
+                        || !attempt.paymentId().equals(receipt.paymentId())
+                        || !commandDigest(attempt,command).equals(receipt.digest())
+                        || receipt.outcome()==null || receipt.observedAt()==null
+                        || !receipt.source().matches("[A-Za-z0-9_-]{8,64}"))
+                    throw new InvalidEvidenceException();
+                byte[] payload=canonical("spec09:compensation-receipt:v2",
+                        receipt.operationId().toString(),receipt.paymentId().toString(),
+                        receipt.digest(),receipt.source(),receipt.outcome().name(),receipt.observedAt().toString());
+                byte[] signature=java.util.Base64.getDecoder().decode(receipt.signature());
+                var verifier=java.security.Signature.getInstance("Ed25519");
+                verifier.initVerify(key); verifier.update(payload);
+                if(!verifier.verify(signature))throw new InvalidEvidenceException();
+                // Existing evidence column stores a 64-hex digest. Domain-separate v2 proof.
+                var hash=MessageDigest.getInstance("SHA-256");
+                hash.update(canonical("spec09:verified-authority:v2"));
+                hash.update(payload); hash.update(signature);
+                var observation=new Observation(attempt.paymentId(),attempt.token(),attempt.fingerprint(),
+                        attempt.originalDe90(),receipt.source().toUpperCase(java.util.Locale.ROOT),
+                        receipt.outcome(),receipt.observedAt(),new byte[32]);
+                return new Verified(observation,HexFormat.of().formatHex(hash.digest()));
+            } catch (GeneralSecurityException | IllegalArgumentException | NullPointerException e) {
+                throw new InvalidEvidenceException();
+            }
+        }
+    }
+
+    static String commandDigest(JdbcPaymentReversalAttemptRepository.Attempt a,SyntheticPaymentCommand c) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical(
+                    "spec09:compensation-command:v2",a.token().toString(),a.paymentId().toString(),
+                    a.fingerprint(),a.originalDe90(),Long.toString(c.amountMinorUnits()),c.currency())));
+        } catch(GeneralSecurityException e){throw new IllegalStateException(e);}
+    }
+    static byte[] canonical(String... fields) {
+        var bytes=new java.io.ByteArrayOutputStream();
+        try(var out=new java.io.DataOutputStream(bytes)){
+            for(var field:fields){byte[] b=field.getBytes(StandardCharsets.US_ASCII);out.writeInt(b.length);out.write(b);}
+        } catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+        return bytes.toByteArray();
+    }
+
     /** Proof issued only after configured-key verification. */
     public static final class Verified {
         private final Observation observation;

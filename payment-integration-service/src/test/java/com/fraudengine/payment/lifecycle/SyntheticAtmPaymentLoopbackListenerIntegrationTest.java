@@ -56,6 +56,12 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             SyntheticAtmFraudGate.Verdict fraudVerdict, long fundsMinor,
             AtomicInteger fraudCalls, AtomicInteger issuerCalls,
             boolean missingTerminal) {
+        return listener(ds,fraudVerdict,fundsMinor,fraudCalls,issuerCalls,missingTerminal,null);
+    }
+    private static SyntheticAtmPaymentLoopbackListener listener(DataSource ds,
+            SyntheticAtmFraudGate.Verdict fraudVerdict,long fundsMinor,
+            AtomicInteger fraudCalls,AtomicInteger issuerCalls,boolean missingTerminal,
+            SyntheticAuthorityReconciliation authority) {
         var payments=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
         var fraud=new SyntheticPaymentFraudAssessmentService(payments,(assessment,deadline)->{
             fraudCalls.incrementAndGet();
@@ -79,7 +85,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                 new JdbcPaymentReversalAttemptRepository(ds),
                 terminal -> "ATM00001".equals(terminal)
                         ? new AtmSimulationReversalFactory.SyntheticInstitutionIds(
-                                "00000000001", "00000000002") : null);
+                                "00000000001", "00000000002") : null,authority);
     }
 
     private static HeadlessAtmTcpClient.Result roundtrip(
@@ -366,6 +372,80 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                     () -> attempts.markUnknown(command.paymentId(),attempt.token()));
             assertEquals(confirmed,attempts.find(command.paymentId()).orElseThrow());
             assertEquals(confirmedPayment,lifecycle.find(command.paymentId()).orElseThrow());
+        }
+    }
+
+    @Test void b1VerifiedAuthorityAndFailClosedWireResponses() throws Exception {
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")){
+            pg.start();schema(pg);var ds=source(pg);
+            var keys=java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+            var mode=new java.util.concurrent.atomic.AtomicReference<>("missing");
+            var submits=new AtomicInteger();var inquiries=new AtomicInteger();
+            var authority=com.sun.net.httpserver.HttpServer.create(
+                    new java.net.InetSocketAddress("127.0.0.1",0),4);
+            var saved=new java.util.concurrent.atomic.AtomicReference<String>();
+            authority.createContext("/authority",exchange->{
+                try {
+                    if(!"Bearer fixture-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))){
+                        exchange.sendResponseHeaders(401,-1);return;
+                    }
+                    if("POST".equals(exchange.getRequestMethod())){
+                        submits.incrementAndGet();
+                        var f=new String(exchange.getRequestBody().readAllBytes(),java.nio.charset.StandardCharsets.US_ASCII).split("\\n");
+                        var digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(
+                                SyntheticReversalOutcomeEvidence.canonical("spec09:compensation-command:v2",f[0],f[1],f[2],f[3],f[4],f[5])));
+                        var source="SYN-"+f[0];var time="2026-11-25T12:00:00Z";
+                        var signer=java.security.Signature.getInstance("Ed25519");
+                        signer.initSign(keys.getPrivate());signer.update(SyntheticReversalOutcomeEvidence.canonical(
+                                "spec09:compensation-receipt:v2",f[0],f[1],digest,source,"CONFIRMED",time));
+                        saved.set(String.join("\n",f[0],f[1],digest,source,time,
+                                java.util.Base64.getEncoder().encodeToString(signer.sign()),"CONFIRMED"));
+                    }else inquiries.incrementAndGet();
+                    if("missing".equals(mode.get())){exchange.sendResponseHeaders(404,-1);return;}
+                    var body=saved.get();
+                    if("tampered".equals(mode.get()))body=body.replace("CONFIRMED","FAILED");
+                    var bytes=body.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                    exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);
+                }catch(java.security.GeneralSecurityException e){throw new java.io.IOException(e);}
+                finally{exchange.close();}
+            });
+            authority.start();
+            try {
+                var attempts=new JdbcPaymentReversalAttemptRepository(ds);
+                var integration=new SyntheticAuthorityReconciliation(attempts,
+                        new SyntheticAuthorityClient(java.net.URI.create("http://127.0.0.1:"+authority.getAddress().getPort()+"/authority"),"fixture-token"),
+                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(keys.getPublic()));
+                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,new AtomicInteger(),new AtomicInteger(),false,integration);
+                assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,roundtrip(adapter).status());
+                var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,"1116123000",10000,"710","010000");
+                var lifecycle=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+                var approved=lifecycle.find(command.paymentId()).orElseThrow();
+                var dispensing=lifecycle.beginDispense(command.paymentId(),approved.version());
+                var failed=lifecycle.resolveDispense(command.paymentId(),dispensing.version(),SyntheticPaymentLifecycle.Dispense.FAILED);
+                lifecycle.beginReversal(command.paymentId(),failed.version());
+                var advice=AtmSimulationReversalFactory.reversalAdvice(AtmSimulationRequestFactory.withdrawal(scenario()),
+                        new AtmSimulationReversalFactory.SyntheticInstitutionIds("00000000001","00000000002"));
+                for(var state:java.util.List.of("missing","tampered","valid","valid")){
+                    mode.set(state);
+                    try(var socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
+                        var executor=Executors.newVirtualThreadPerTaskExecutor()){
+                        var future=executor.submit(()->{adapter.handleNext(socket);return true;});
+                        try(var peer=new Socket("127.0.0.1",socket.getLocalPort())){
+                            peer.setSoTimeout(5000);AtmProfileFraming.write(peer.getOutputStream(),advice);
+                            var response=AtmProfileFraming.read(peer.getInputStream());
+                            assertEquals("0430",response.mti());
+                            assertEquals("valid".equals(state)?"00":"91",response.fields().get(39));
+                            assertTrue(AtmSimulationReversalFactory.isCorrelatedAcknowledgement(advice,response));
+                        }
+                        assertTrue(future.get(5,TimeUnit.SECONDS));
+                    }
+                    assertEquals("valid".equals(state)?"CONFIRMED":"UNKNOWN",attempts.find(command.paymentId()).orElseThrow().status());
+                    try(var c=ds.getConnection();var q=c.prepareStatement("SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?")){
+                        q.setObject(1,command.paymentId());try(var rows=q.executeQuery()){rows.next();assertEquals("valid".equals(state)?1:0,rows.getInt(1));}
+                    }
+                }
+                assertEquals(1,submits.get());assertEquals(3,inquiries.get());
+            }finally{authority.stop(0);}
         }
     }
 

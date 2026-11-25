@@ -43,6 +43,7 @@ public final class SyntheticAtmPaymentLoopbackListener {
     private final JdbcPaymentReversalAttemptRepository reversalAttempts;
     private final java.util.function.Function<String, SyntheticInstitutionIds> reversalInstitutions;
     private final int readTimeoutMillis;
+    private final SyntheticAuthorityReconciliation authority;
 
     public SyntheticAtmPaymentLoopbackListener(
             SyntheticPaymentAuthorizationOrchestrator authorization,
@@ -64,6 +65,19 @@ public final class SyntheticAtmPaymentLoopbackListener {
             Duration readTimeout,
             JdbcPaymentReversalAttemptRepository reversalAttempts,
             java.util.function.Function<String, SyntheticInstitutionIds> reversalInstitutions) {
+        this(authorization,routes,terminals,readTimeout,reversalAttempts,reversalInstitutions,null);
+    }
+
+    public SyntheticAtmPaymentLoopbackListener(
+            SyntheticPaymentAuthorizationOrchestrator authorization,
+            JdbcOriginalPaymentRoutingRepository routes,
+            TrustedTerminalResolver terminals, Duration readTimeout,
+            JdbcPaymentReversalAttemptRepository reversalAttempts,
+            java.util.function.Function<String,SyntheticInstitutionIds> reversalInstitutions,
+            SyntheticAuthorityReconciliation authority) {
+        this.authority=authority;
+        if(authority!=null && reversalAttempts==null)
+            throw new IllegalArgumentException("Authority requires reversal configuration");
         this.authorization = Objects.requireNonNull(authorization);
         this.routes = Objects.requireNonNull(routes);
         this.terminals = Objects.requireNonNull(terminals);
@@ -92,8 +106,7 @@ public final class SyntheticAtmPaymentLoopbackListener {
             var request = AtmProfileFraming.read(peer.getInputStream());
             if (request == null) return;
             if (!"0200".equals(request.mti()) && !"0420".equals(request.mti())) return;
-            // A registered intent is not compensation: all 0420 advice remains
-            // unresolved (0430/91), never a fabricated successful reversal.
+            // Default remains unresolved; explicit authority wiring requires durable verified evidence.
             String responseCode = "0420".equals(request.mti())
                     ? inspectReversalSafely(request) : authorizeSafely(request);
             Map<Integer, String> responseFields = new HashMap<>(request.fields());
@@ -135,6 +148,9 @@ public final class SyntheticAtmPaymentLoopbackListener {
             if (institutions == null) return "91";
             // Atomic insert-or-read; requires previously persisted FAILED/PENDING.
             // No new payment, compensation, or confirmation is produced.
+            if(authority!=null) {
+                return "CONFIRMED".equals(authority.submitOrInquire(command,de90,institutions).status()) ? "00" : "91";
+            }
             reversalAttempts.register(command, de90, institutions);
             return "91";
         } catch (SQLException | RuntimeException invalidOrUnavailable) {
