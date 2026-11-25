@@ -1,6 +1,16 @@
 # Spec 16 — BrowserStack ATM UI compatibility acceptance
 
-**Workstream:** 6/7. **Status:** WINDOWS CHROME SINGLE-SCENARIO SMOKE PASSED (GitHub CI); FULL FOUR-PLATFORM MATRIX NOT RUN. This is intentionally independent of Spec 15's open latency failure.
+**Workstream:** 6/7. **Status (25 November 2026):** latest focused Safari smoke **1/2 PASS** (iOS PW-003 PASS, macOS PW-003 FAIL); full four-platform matrix **13/24 PASS** at its earlier tested SHA. Browser-contract results are not live Keycloak/ISO acceptance. Spec 15's later accepted 10-user performance run is separately documented in the testing guide.
+
+## Safari smoke #45625870141 — iOS PW-003 PASSED, macOS transient feed-status assertion (25 November 2026)
+
+[GitHub Actions #45625870141](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45625870141), SHA `1b3a8fabe7976a206d0f257d50b81559514fb9e8`, manual `safari_smoke`: **1/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/37aed153d1266618b686342dd5a7595e6ecfde15).
+
+- iOS Safari **PW-003 PASS**: session bootstrap, ATM History heading, live-feed display, expected fixture row, navigation and portable viewport-intersection assertion.
+- macOS Safari **PW-003 FAIL**: heading rendered but exact `Live feed connected` text was not visible within 20 seconds. Since the failure preceded the payment-row check, the synthetic row-response diagnostic did **not** execute; payment-history rendering remains unverified on macOS.
+- Source inspection shows the 3-second polling loop sets `atmFeedLoading` on every request, temporarily changing the visible feed status to `Checking for new transactions…` while retaining the `connected` CSS class if history exists. The exact-text assertion can therefore race polling. The root cause of the macOS failure has not yet been conclusively established.
+- **Focused test-only correction:** assert the stable DOM `connected` status class, then independently require synthetic RRN `E2E000000001` and preserve existing failure diagnostics. Do not increase timeouts, bypass row verification, change production polling or reduce acceptance criteria.
+- **Retest:** relevant PR CI first, then focused manual `safari_smoke` from the merged SHA. Keep macOS unaccepted until actual PASS; only then consider full four-platform matrix.
 
 ## Safari smoke #45623043283 — transport recovered; UI verification still failing (25 November 2026)
 

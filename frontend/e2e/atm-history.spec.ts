@@ -64,7 +64,11 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
   await page.goto("/#atm-transactions");
   const panel = page.getByRole("region", { name: "Live ATM transaction history" });
   await expect(panel.getByRole("heading", { name: "ATM Transactions — Live" })).toBeVisible();
-  await expect(panel.getByText("Live feed connected")).toBeVisible();
+  // The live poll runs every 3 seconds: while refreshing, React temporarily
+  // replaces "Live feed connected" with "Checking for new transactions…".
+  // Check the stable connected state instead of racing that transient label.
+  // The next assertion still requires the actual synthetic payment row.
+  await expect(panel.getByRole("status")).toHaveClass(/\bconnected\b/);
   try {
     await expect(panel.getByText("E2E000000001")).toBeVisible();
   } catch (error) {
