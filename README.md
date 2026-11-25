@@ -63,11 +63,87 @@ The payment-history API is **read-only** and is attached to the BFF only when th
 
 [View full-size technology architecture SVG](docs/architecture/fraud-rule-engine-technology-architecture.svg) · [Icon sources and attribution](docs/architecture/architecture-icon-sources.md)
 
-**Gateway architecture:** The implemented entry point is **Spring Cloud Gateway** (Spring WebFlux, Redis rate limiting and Resilience4j). For a future AWS deployment, **Amazon API Gateway** is the proposed managed public API edge. The initial migration design is **Amazon API Gateway → VPC Link → internal ALB → Spring Cloud Gateway → private fraud services**. Retaining the Spring gateway initially preserves application-specific routing, circuit-breaker policies and authentication behaviour until those responsibilities have been verified elsewhere. See the [gateway modernization decision](docs/architecture/aws-production-reference.md#21-gateway-modernization-gap--current-vs-proposed) for HTTP API versus REST API trade-offs. Neither Amazon API Gateway nor the production AWS stack is deployed as part of this local diagram.
+### Gateway architecture — current and proposed
 
-**Core evaluation path:** REST/Kafka input → rule evaluation → durable core evaluation and outbox → Kafka publication → authenticated retrieval.
+The running local application uses **Spring Cloud Gateway** with Spring WebFlux, Redis-backed rate limiting and Resilience4j circuit-breaker protection. **Amazon API Gateway is a proposed production edge**, not an installed replacement.
 
-**ATM path:** synthetic ISO `0200` → payment listener → authenticated `POST /api/v2/atm/assessments` → policy decision → synthetic ISO `0210` + durable payment/evidence rows → payment-history API → BFF → React ATM Transactions.
+```mermaid
+flowchart LR
+  subgraph LOCAL["CURRENT · Local Docker Compose"]
+    direction LR
+    LC["REST client"] --> LG["Spring Cloud Gateway"]
+    LG --> LF["Fraud service"]
+  end
+
+  subgraph TARGET["PROPOSED · AWS production transition"]
+    direction LR
+    AC["API client"] --> AG["Amazon API Gateway"]
+    AG --> VP["VPC Link"]
+    VP --> AL["Internal ALB"]
+    AL --> SG["Spring Cloud Gateway<br/>retained initially"]
+    SG --> AF["Private fraud service"]
+  end
+
+  classDef existing fill:#dcf5e9,stroke:#248765,color:#163f30,stroke-width:2px
+  classDef proposed fill:#eaf1ff,stroke:#4f76bd,color:#1d3b6a,stroke-width:2px
+  class LC,LG,LF existing
+  class AC,AG,VP,AL,SG,AF proposed
+  style LOCAL fill:#f5fcf8,stroke:#6eb697,stroke-width:2px
+  style TARGET fill:#f5f8ff,stroke:#8aabdd,stroke-width:2px
+```
+
+The transitional design keeps existing Spring gateway routing, authentication integration, circuit breakers and rate limiting until equivalent responsibilities have been tested elsewhere. The [gateway modernization decision](docs/architecture/aws-production-reference.md#21-gateway-modernization-gap--current-vs-proposed) compares AWS HTTP API and REST API features. The production diagram is a **target design, not a deployed AWS environment**.
+
+### Core evaluation path — from decision to event
+
+```mermaid
+flowchart LR
+  R["REST assessment"] --> G["Spring Cloud Gateway"]
+  G --> F["Fraud service<br/>Rules + decision"]
+  F -->|Atomic commit| DB[("Core PostgreSQL<br/>Evaluation + outbox record")]
+  DB --> OP["Outbox publisher"]
+  OP -->|At-least-once| K[("Apache Kafka")]
+  K --> C["Idempotent consumers"]
+
+  UI["React Evaluations"] --> BF["Authenticated BFF"]
+  BF -->|Retrieve by evaluation UUID| G
+  G -->|Authorized read| F
+
+  classDef compute fill:#e7f7f2,stroke:#289677,color:#164534,stroke-width:1.8px
+  classDef state fill:#efeaff,stroke:#7c62b3,color:#352465,stroke-width:1.8px
+  classDef surface fill:#eaf2ff,stroke:#4e85c5,color:#213f6f,stroke-width:1.8px
+  class F,G,OP,C compute
+  class DB,K state
+  class R,UI,BF surface
+```
+
+A core assessment returns an explainable fraud decision. PostgreSQL stores the evaluation and outbox record in the same transaction; the publisher later sends events to Kafka. The **React Evaluations** view retrieves the persisted evaluation through the authenticated BFF and gateway using the evaluation UUID. Kafka delivery is at least once, so consumers own downstream deduplication.
+
+### ATM transaction path — ISO request to live React history
+
+```mermaid
+flowchart LR
+  ATM["Synthetic ATM<br/>ISO 0200"] --> ISO["Java loopback<br/>ISO listener"]
+  ISO -->|Authenticated HTTP preflight| G["Spring Cloud Gateway"]
+  G --> F["ATM-V1 fraud rules"]
+  F -->|Decision + rule evidence| ISO
+  ISO -->|Persist| DB[("Payment PostgreSQL<br/>Lifecycle + fraud evidence")]
+  ISO -->|ISO 0210 response| ATM
+  DB --> H["Read-only<br/>Payment-history API"]
+  H --> B["Authenticated<br/>Express BFF"]
+  B --> UI["React<br/>ATM Transactions"]
+
+  classDef synthetic fill:#fff1dd,stroke:#bd873d,color:#6c4218,stroke-width:1.8px
+  classDef service fill:#e7f7f2,stroke:#289677,color:#164534,stroke-width:1.8px
+  classDef storage fill:#efeaff,stroke:#7c62b3,color:#352465,stroke-width:1.8px
+  classDef front fill:#eaf2ff,stroke:#4e85c5,color:#213f6f,stroke-width:1.8px
+  class ATM,ISO synthetic
+  class G,F,H service
+  class DB storage
+  class B,UI front
+```
+
+A synthetic ISO `0200` request invokes `POST /api/v2/atm/assessments` through the real gateway, producing an ATM-V1 decision before the Java payment listener returns a simulated `0210`. The payment lifecycle and separately linked fraud evidence are persisted in the **payment-demo** PostgreSQL database. The read-only history API exposes them to **React ATM Transactions** through the authenticated BFF. This is a synthetic payment workflow—not cash dispensing, settlement or issuer-network connectivity.
 
 The gateway, fraud service and UI run in the primary Compose stack. The payment-demo database and private history API use a **separate Compose project and network**; `docker-compose.atm-live-ui.yml` connects the frontend to that network. A deterministic payment-fixture smoke test exists too, but **it injects a verdict rather than calling the live fraud service** and must not be confused with the end-to-end ATM path.
 
