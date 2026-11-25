@@ -2,7 +2,7 @@
 
 **Status: PROPOSED TARGET ONLY.** No AWS account resources, EKS cluster, financial network or production traffic have been deployed or verified for this design. This architecture describes what a production deployment *would require*; it does not upgrade the synthetic ATM lab to an actual payment switch.
 
-**Version:** 25 November 2026. **Related:** [Current deployment lab](../DEPLOYMENT.md), [system design](../DESIGN.md), [ADR-006 hybrid demonstration-hosting decision](../ADR-006-hybrid-low-cost-hosting.md), [Spec 17 existing IaC readiness audit](../specs/17-aws-kubernetes-readiness-audit.md).
+**Version:** 25 November 2026. **Related:** [Current deployment lab](../DEPLOYMENT.md), [system design](../DESIGN.md), [ADR-006 hybrid demonstration-hosting decision](../ADR-006-hybrid-low-cost-hosting.md), [Spec 17 existing IaC readiness audit](../https://github.com/smtandabuzo/fraud-rule-engine/pull/69/files).
 
 ## 1. Scope and quality attributes
 
