@@ -28,7 +28,7 @@ Never infer a PASS from a title, CSV field, or a BrowserStack imported record. E
 mvn verify -B --no-transfer-progress
 ```
 
-This requires the configured Maven/Java toolchain and Docker/Testcontainers availability. Focused integration tests may additionally require the documented isolated Compose dependencies. For the core fraud REST smoke use the [clean environment bootstrap](../../README.md#quick-start--clean-isolated-environment). For synthetic ATM ISO/DB/UI checks use [deployment guide](../DEPLOYMENT.md).
+This requires the configured Maven/Java toolchain and Docker/Testcontainers availability. Focused integration tests may additionally require the documented isolated Compose dependencies. For the core fraud REST smoke use the [clean environment bootstrap](../../README.md#getting-started). For synthetic ATM ISO/DB/UI checks use [deployment guide](../DEPLOYMENT.md).
 
 ## Remote browser execution
 
