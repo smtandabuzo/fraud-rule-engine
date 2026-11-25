@@ -37,6 +37,10 @@ Use the [Assessor Quick Start — Functional ATM + Spec 15 Performance](10-asses
 
 **ATM extension:** restricted synthetic ISO 8583 `0200` → trusted ATM terminal/account context → SYSTEM-authenticated `/api/v2/atm/assessments` → amount/time/country mandatory `ATM-V1` any-trigger-blocks policy → separate simulated issuer/payment persistence → synthetic ISO `0210`. No production Postilion/NCR SDK, actual funds, hardware dispensing or settled reversal. [ATM assessor guide](../../ATM-FRAUD-DETECTION-ASSESSOR-GUIDE.md).
 
+## Authentic Spec 16 screenshots - separate assessor attachment
+
+The original BrowserStack PW-003 2/2 PASS screenshot and historical GitHub workflow-dispatch failure screenshot have been assembled into a **three-page PDF and ZIP** for direct assessor distribution. See the [authentic screenshot and checksum manifest](12-browserstack-authentic-screenshot-manifest.md). The binary PDF/PNG/ZIP files are **not in this Git repository**; include the supplied attachment in the assessor's submission package. The final Spec 16 outcome remains the distinct [24/24 composite GitHub Actions acceptance](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573).
+
 ## Release discipline
 
 - **Selected submission ref: PENDING.** PR #29 aggregates work originally in PRs #19/#26/#28; those branches are not separately submitted. Record the **merged SHA** and optional tag `assessment-2026-11-20` only after review and explicit release acceptance.
