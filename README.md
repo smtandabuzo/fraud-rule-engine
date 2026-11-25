@@ -2,87 +2,329 @@
 
 [![Java CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml)
 
-A Java/Spring Boot fraud decisioning service with persisted evaluations, a transactional Kafka outbox, configurable rules and authenticated retrieval APIs. An integrated **synthetic ATM engineering lab** models ISO 8583 authorization scenarios, ATM-specific fraud preflight, payment lifecycle evidence, and a React operations interface. It is a development and verification system—not a certified ATM switch or production banking deployment.
+A Java and Spring Boot fraud-decisioning platform that evaluates transaction risk, persists explainable decisions, publishes events reliably, and exposes authenticated APIs. It also includes a **synthetic ATM/ISO 8583 integration lab** and a **React operations application** for exploring payment history, fraud evidence, policy configuration, approval workflows, and audit records.
 
-## Capabilities and boundaries
+The project is designed for developers, testers, architects and operators who want to run a complete transaction-to-decision workflow and inspect its result. Everything in the ATM lab uses synthetic data: **no physical ATM, card network, external issuer, cash dispensing or financial settlement** is involved.
 
-| Area | Implemented use | Boundary |
-| --- | --- | --- |
-| Core fraud engine | Categorized transaction assessment; weighted rule results, durable PostgreSQL evaluations and authenticated retrieval | Core evaluation records are separate from synthetic ATM payment history |
-| Transactional outbox | Database transaction coupled to an event record and Kafka publication/recovery | At-least-once publication; consumers own downstream deduplication |
-| ATM/ISO lab | Synthetic ISO `0200/0210` messages, preflight `ATM-V1` policy, approval/decline and payment lifecycle | No physical dispensing, live issuer connectivity or financial settlement |
-| Operations UI | React payment history, fraud evidence, policy review, maker–checker governance and audit views | Local identity integration and scenario acceptance are not equivalent to production security certification |
-| Observability | Actuator/Micrometer, OpenTelemetry traces, metrics, Grafana and JSON logs | Environment-specific verification is documented separately |
+## Contents
 
-## Quick start — clean, isolated environment
+- [What the application does](#what-the-application-does)
+- [Architecture](#architecture)
+- [Technology stack](#technology-stack)
+- [Repository structure](#repository-structure)
+- [Getting started](#getting-started)
+- [End-to-end testing](#end-to-end-testing)
+- [Automated testing and test management](#automated-testing-and-test-management)
+- [Operations and observability](#operations-and-observability)
+- [Security and deployment considerations](#security-and-deployment-considerations)
+- [Further documentation](#further-documentation)
 
-Prerequisites: Git, Python 3, Docker Engine with Compose v2 and access to the container/image registries. Java 25 and Maven are required for host-side Maven builds, but not for the Docker-based bootstrap.
+## What the application does
 
-The following command creates new development credentials and a **new** isolated Compose environment. Do **not** run it against an existing project or retained database.
+### Fraud evaluation
+
+The core service accepts categorized transaction assessments over REST and consumes event-driven transaction inputs. It evaluates configured rules, produces a decision and per-rule outcomes, persists the assessment in PostgreSQL, and exposes authenticated retrieval and reporting endpoints. Configurable weights and rule parameters support risk-oriented decisions; transaction and evaluation IDs allow traceability.
+
+The **transactional outbox** commits a fraud evaluation and its pending event in one database transaction. A publisher delivers outbox records to Kafka with recovery and replay protection. Publication is **at least once**: downstream consumers remain responsible for deduplication and idempotent processing.
+
+### Synthetic ATM payments
+
+The ATM extension models a separate payment flow using synthetic ISO 8583 messages. A headless client submits a framed `0200` request to a loopback-only Java listener; the payment integration calls the live authenticated **ATM-V1 fraud-preflight API** through the gateway, produces a synthetic `0210` response, and persists the payment lifecycle and associated fraud evaluation in a **separate payment-demo database**.
+
+ATM-V1 currently evaluates:
+
+| ATM fraud rule | Purpose |
+| --- | --- |
+| `AMOUNT_THRESHOLD` | Check the configured amount threshold |
+| `TIME_OF_DAY` | Apply configured time-of-day restrictions |
+| `COUNTRY_BLOCKLIST` | Block configured terminal countries (the synthetic NG fixture exercises this rule) |
+
+An approved policy assessment can proceed through the simulated authorization flow; a blocked assessment results in a synthetic decline. Missing required policy or unavailable fraud dependencies do **not** silently become approvals. Transaction identity conflicts, replay behaviour and selected dispense/reversal recovery states can be exercised separately.
+
+**Important data distinction:** the core fraud engine writes `fraud_evaluations`; the ATM payment integration writes `payment_demo.payment_lifecycle` and related `payment_atm_fraud_evidence`. These are different domain records and different UI views.
+
+### Fraud operations interface
+
+The React application is served behind an Express **backend-for-frontend (BFF)**. Development authentication uses Keycloak (OIDC) with role-based permissions and Redis-backed sessions. The UI includes:
+
+- **Core evaluations:** find a newly created fraud assessment by evaluation UUID and inspect its decision and evaluated rules.
+- **ATM transactions (live):** filter payment history by RRN, open a payment, and inspect its persisted authorization, issuer-response field, fraud verdict, correlation ID and actual rule outcomes.
+- **ATM fraud controls:** inspect effective policy configuration and proposed changes.
+- **Maker–checker approvals:** separate proposal and approval privileges; rejected, stale or unauthorized proposals must not change the effective policy.
+- **Audit and monitoring views:** trace supported administrative, access and policy activity to retained evidence.
+
+The payment-history API is **read-only** and is attached to the BFF only when the opt-in ATM history Compose overlay is used.
+
+## Architecture
+
+### Major components and data flow
+
+```mermaid
+flowchart LR
+  C["REST / event client"] --> GW["API Gateway"]
+  GW --> F["Fraud Service<br/>Spring Boot rules"]
+  F --> P[("Core PostgreSQL<br/>evaluations + outbox")]
+  P --> O["Outbox publisher"]
+  O --> K[("Kafka + Schema Registry")]
+  K --> EC["Event consumers"]
+  F <--> R[("Redis<br/>rule cache / rate limits")]
+
+  U["React operations UI"] <--> B["Express BFF"]
+  B <--> KC["Keycloak / OIDC"]
+  B --> GW
+
+  ATM["Synthetic ATM ISO client"] --> S["Loopback ISO listener<br/>Payment Integration"]
+  S --> GW
+  S --> PD[("Payment-demo PostgreSQL<br/>lifecycle + fraud evidence")]
+  PD --> H["Read-only payment-history API"]
+  H --> B
+
+  GW -. traces .-> OT["OpenTelemetry / Jaeger"]
+  F -. metrics + traces .-> OT
+  F -. metrics .-> PM["Prometheus / Grafana"]
+```
+
+**Core evaluation path:** REST/Kafka input → rule evaluation → durable core evaluation and outbox → Kafka publication → authenticated retrieval.
+
+**ATM path:** synthetic ISO `0200` → payment listener → authenticated `POST /api/v2/atm/assessments` → policy decision → synthetic ISO `0210` + durable payment/evidence rows → payment-history API → BFF → React ATM Transactions.
+
+The gateway, fraud service and UI run in the primary Compose stack. The payment-demo database and private history API use a **separate Compose project and network**; `docker-compose.atm-live-ui.yml` connects the frontend to that network. A deterministic payment-fixture smoke test exists too, but **it injects a verdict rather than calling the live fraud service** and must not be confused with the end-to-end ATM path.
+
+For design details, security decisions, event contracts and the proposed AWS production deployment, see [System Design](docs/DESIGN.md) and [AWS Production Reference Architecture](docs/architecture/aws-production-reference.md).
+
+## Technology stack
+
+| Area | Technologies |
+| --- | --- |
+| Backend | Java 25, Spring Boot, Spring Security, JPA/Hibernate, Maven |
+| APIs and payments | REST/JSON, API Gateway, synthetic ISO 8583 `0200/0210`, TCP framing |
+| Messaging | Apache Kafka (KRaft), Schema Registry, Avro, transactional outbox |
+| Persistence and cache | PostgreSQL 16, Redis 7 |
+| Frontend / BFF | React 19, TypeScript, Vite, Node.js, Express |
+| Identity and authorization | Keycloak OIDC, API keys, role-based access, maker–checker rules |
+| Observability | Spring Actuator, Micrometer, Prometheus, Grafana, OpenTelemetry, Jaeger, structured logs |
+| Testing | JUnit, Mockito, Testcontainers, Vitest, Playwright, BrowserStack, Locust |
+| Delivery / infrastructure | Docker, Docker Compose, GitHub Actions; Terraform and Kubernetes/EKS reference assets |
+
+## Repository structure
+
+| Path | Responsibility |
+| --- | --- |
+| `fraud-service/` | Fraud rules, ATM preflight, authentication, persistence and outbox |
+| `api-gateway/` | External routing, resilience and rate limiting |
+| `payment-integration-service/` | Synthetic ISO listener/client, payment lifecycle and read-only history API |
+| `transaction-service/` | Event-driven transaction producer/integration components |
+| `fraud-common/`, `schemas/` | Shared contracts, event/schema definitions |
+| `frontend/` | React application, Express BFF, Keycloak fixtures and browser tests |
+| `docker/`, `docker-compose*.yml` | Local dependencies, telemetry and opt-in runtime overlays |
+| `load-tests/` | Isolated ATM fraud-preflight performance workload and evaluation |
+| `scripts/` | Credential-safe local bootstrapping, ATM transaction runners and smoke tests |
+| `docs/` | Architecture, specifications, operations, security, tests and reference designs |
+
+## Getting started
+
+### Prerequisites
+
+- **Git**, **Python 3**, **Bash**, Docker Engine / compatible container runtime with **Docker Compose v2**.
+- **Java 25** and **Maven** for host-side payment integration and full Java test runs.
+- Enough local resources to run PostgreSQL, Redis, Kafka, Schema Registry, Keycloak, Java services and optional observability containers.
+- Ports **8080** (gateway), **5173** (UI), **8180** (Keycloak), **5434** (payment-demo DB) and **19090** (temporary ATM listener) available when their components are used.
+
+The examples assume a **fresh, isolated development checkout** with empty databases and no competing Compose stack. The primary Compose file uses a fixed development subnet and several published ports; do not run a second instance against existing containers or volumes.
+
+### 1. Start the core fraud engine
 
 ```bash
 git clone https://github.com/smtandabuzo/fraud-rule-engine.git
 cd fraud-rule-engine
+
+# Fresh checkout only; refuses to replace an existing .env.
 test ! -e .env
 python3 scripts/assessor-bootstrap.py
+
 docker compose -f docker-compose.yml config --quiet
 docker compose -f docker-compose.yml up -d --build --wait fraud-service api-gateway
+
 curl -fsS http://127.0.0.1:8080/actuator/health
+```
+
+The bootstrap creates a private, gitignored `.env` containing development-only database, Kafka and core API credentials. Its legacy filename is retained for compatibility. **Do not re-run it on an initialized database.**
+
+### 2. Verify core fraud assessment and retrieval
+
+```bash
 set -a
-. ./.env
+source .env
 set +a
 python3 scripts/submission-fraud-smoke.py
 ```
 
-The two legacy script names remain unchanged for compatibility; they perform development bootstrap and a synthetic REST smoke test respectively. The smoke submits a categorized fraud evaluation, checks its persisted retrieval and negative-path responses, and exits nonzero on failure. The generated `.env` is gitignored and must not be printed, committed or shared.
+The smoke script checks the actual running fraud API: categorized assessment, durable retrieval and listing, and negative paths for missing authentication, duplicate transactions and malformed input. It prints safe synthetic IDs including `ASSESSOR_EVALUATION_ID=<UUID>` (a legacy output name); **keep the evaluation UUID** for the UI check below.
 
-**Existing local environment:** Do not regenerate credentials or run `docker compose down -v`. Follow the [deployment and retained-data guide](docs/DEPLOYMENT.md), which distinguishes first-time setup from starting previously provisioned services.
+Expected successful outcome: a created evaluation can be retrieved with its decision and rule outcomes. This is a **core fraud transaction**, not an ISO ATM payment.
 
-## Synthetic ATM transaction verification
-
-The ATM integration uses a dedicated payment-demo PostgreSQL database and a loopback listener on port 19090. It calls the real ATM-specific fraud-preflight endpoint; this is distinct from the isolated Compose fixture that injects synthetic verdicts.
-
-On an existing correctly provisioned development environment:
+### 3. Start the operations UI
 
 ```bash
+docker compose -f docker-compose.yml up -d --build --wait keycloak frontend
+curl -fsS http://127.0.0.1:5173/healthz
+```
+
+Open **http://localhost:5173**. The local Keycloak realm is `fraud-local`, imported from `frontend/keycloak/`. Use an authorized **development-only** account from the seeded realm (for example, `local-admin`; credentials are for the isolated lab only).
+
+Navigate to **Evaluations**, choose **Refresh core results**, then **Find evaluation by ID** using the `ASSESSOR_EVALUATION_ID` from the smoke test. Compare the UUID, transaction ID, decision and rule results with the API response. Searching an ATM RRN in this view will not find an ISO payment.
+
+### 4. Enable the separate synthetic ATM/payment-history environment
+
+The following is an **additional setup for a new lab**, not a restart procedure for an existing retained database. The ATM adapter requires a dedicated SYSTEM API key registered at initial fraud-service seeding and its own payment-demo PostgreSQL credential. If the fraud-service database is already populated, **do not introduce a new environment key and assume it rotates the persisted registration**. Follow the [local credentials and adoption procedure](docs/release/2026-11-17-local-atm-credentials.md) for an existing installation.
+
+For a brand-new full-stack setup, it is simplest to provision the ATM SYSTEM key **before the initial fraud-service startup**, then proceed with steps 1–3 and the payment services. The dedicated credential bootstrap is interactive, deliberately avoids printing secrets, and requires explicit confirmation that the fraud database is empty:
+
+```bash
+# Run in a fresh environment BEFORE the first fraud-service database seed:
+python3 scripts/local-secrets.py bootstrap --fresh-system-key
+# Confirm FRESH only when the fraud API-key database is EMPTY.
+# Supply a new payment-demo database password when prompted.
+```
+
+The resulting protected file is `.local/atm-secrets.env` (mode `0600`). Supply its `API_KEY_PAYMENT_GATEWAY` value in the **root `.env` before the very first fraud-service start**, so the application can seed the SYSTEM credential. Retain the same payment-demo password on subsequent starts. Do not commit, display or paste these values into issue threads or CI logs.
+
+The BFF/history integration also needs private `SESSION_SECRET` and `PAYMENT_HISTORY_API_TOKEN` values in the root `.env`. Generate strong random values with a local secret generator; the provided `python3 scripts/setup-atm-live-history.py` safely adds the history token if absent. Do not use Compose's development default session secret for environments shared beyond the lab.
+
+With credentials provisioned and both Compose files available:
+
+```bash
+# Shell-local variables only; do not print protected secrets.
+set -a
+source .env
+source .local/atm-secrets.env
+set +a
+
+# The payment Compose file creates the external network referenced by the UI overlay.
+docker compose -f docker-compose.payment-demo.yml up -d --wait payment-demo-db
+docker compose -f docker-compose.payment-demo.yml up -d --build --wait payment-history-api
+
+# The frontend now joins both its root network and payment-history network.
+docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml \
+  up -d --build --wait fraud-service api-gateway keycloak frontend
+
+# Compile the local host-JVM payment integration.
+mvn -pl payment-integration-service -am install -DskipTests -B --no-transfer-progress
+
+curl -fsS http://127.0.0.1:5173/healthz
 bash scripts/local-atm.sh verify
-# Every transaction must use a NEW, unused 12-character synthetic RRN:
-bash scripts/local-atm.sh run <UNUSED_12_CHAR_RRN> 00
-bash scripts/local-atm.sh run-blocked <ANOTHER_UNUSED_RRN>
+bash scripts/local-atm.sh verify-blocked
 ```
 
-Open the React **ATM Transactions** view at `http://localhost:5173/#atm-transactions` when the UI is running, filter by RRN, and inspect persisted payment and separate fraud-evaluation evidence. Review [deployment prerequisites](docs/DEPLOYMENT.md) and [the local payment smoke procedure](docs/release/2026-11-20-local-smoke-runbook.md) first; do not assume a freshly bootstrapped core fraud service also provisions the complete ATM/UI lab.
+The `verify` checks call the **real ATM-V1 fraud endpoint** with the registered SYSTEM identity. If they return 401 or report missing credentials, consult the [credential guide](docs/release/2026-11-17-local-atm-credentials.md); do **not** reset a persisted database or regenerate credentials to bypass registration.
 
-## Build, tests and evidence
+**Existing development environment:** Start only missing services, retain `.env` and `.local/atm-secrets.env`, and follow the non-destructive [Deployment Guide](docs/DEPLOYMENT.md). Never use `docker compose down -v` on retained data.
+
+## End-to-end testing
+
+The two primary user journeys below use **real running services and durable records**, not mocked React fixtures.
+
+### Journey A — REST fraud assessment → database → React
+
+1. Run `python3 scripts/submission-fraud-smoke.py` with the provisioned core API key loaded as shown above.
+2. Record its printed `ASSESSOR_EVALUATION_ID`.
+3. Sign in to the UI, open **Evaluations**, refresh core results and search that exact UUID.
+4. Confirm the decision, transaction identity, risk/rule details and authenticated retrieval match the smoke output.
+
+**Success condition:** the result returned by the API is the same core persisted evaluation displayed in React.
+
+### Journey B — synthetic ISO ATM transaction → fraud policy → PostgreSQL → React
+
+Use the **live ATM history overlay** from Getting started step 4. Every `run` command requires a **new, never-used 12-character alphanumeric RRN**. Reusing an existing identity intentionally exercises replay/idempotency rather than creating a fresh assessment.
 
 ```bash
-# Requires local Java/Maven and configured test infrastructure (including Docker/Testcontainers):
-mvn verify -B --no-transfer-progress
+# First verify the actual provisioned SYSTEM key and expected policy.
+bash scripts/local-atm.sh verify
+bash scripts/local-atm.sh verify-blocked
+
+# Example RRNs are synthetic; replace them if previously used in this DB.
+bash scripts/local-atm.sh run DEMO00000001 00
+bash scripts/local-atm.sh run-blocked DEMO00000002
 ```
 
-The [test strategy and catalogue ownership](docs/testing/README.md) separates **BrowserStack Test Management** cases from executable Java/Playwright suites and GitHub Actions evidence. BrowserStack Test Management project: [Fraud Rule Engine — synthetic ATM](https://test-management.browserstack.com/projects/4364577). Case presence is not proof of an executed or passing test.
+The one-shot script starts and stops only its own loopback payment listener. In the UI, open **ATM transactions (live)** at **http://localhost:5173/#atm-transactions**, filter by each RRN and choose **View details**.
 
-Synthetic ATM-preflight Locust benchmarks are only available in a dedicated, manually triggered **disposable GitHub Actions environment**. Do not direct load tests to retained local data. See [Spec 15 performance acceptance](docs/specs/15-atm-locust-performance-acceptance.md) and [recorded measurements](docs/submission/2026-11-20/10-spec15-recorded-performance-evidence.md).
+| Check | Approved transaction | Country-blocked transaction |
+| --- | --- | --- |
+| Synthetic ISO reply | `0210/00` | `0210/05` |
+| Persisted authorization | `APPROVED` | `DECLINED` |
+| Persisted issuer-response field | `00` | May be absent because issuer processing was not reached |
+| Fraud evaluation | `ATM-V1 APPROVED` | `ATM-V1 BLOCKED` |
+| Rule evidence | Only rules actually evaluated; expected nontriggered values | `COUNTRY_BLOCKLIST` triggered; no invented outcomes for skipped rules |
+| Cross-system match | RRN, payment UUID and fraud correlation ID | Distinct RRN, payment UUID and correlation ID |
 
-## Engineering documentation
+The ISO response code, persisted issuer-response value and fraud decision are **different fields**. The blocked case's `0210/05` does **not** mean an issuer `05` was necessarily persisted.
 
-- [Documentation index](docs/README.md) — role-based navigation, canonical sources and historical evidence.
-- [Runtime architecture and design](docs/DESIGN.md) — design evolution and component contracts. Historical sections are explicitly superseded by newer specifications where noted.
-- [Deployment and local operation](docs/DEPLOYMENT.md) — environments, credentials, ISO integration, troubleshooting and safe recovery.
-- [Test management and CI](docs/testing/README.md) — BrowserStack case IDs, executable suites, acceptance evidence and coverage limits.
-- [AWS target architecture](docs/architecture/aws-production-reference.md) — **proposed** production design, security/resilience boundaries and gap assessment.
-- [Architecture decision: cost-conscious hybrid](docs/ADR-006-hybrid-low-cost-hosting.md) — a different **proposed** demonstration-hosting direction, not an AWS deployment.
-- [Historical engineering milestone evidence](docs/submission/2026-11-20/README.md) — point-in-time records kept for provenance; not current operating instructions.
+For stronger verification, cross-check the read-only payment/evidence join and the fraud-service log with the **same correlation UUID** using [Deployment Guide](docs/DEPLOYMENT.md) and the [local acceptance procedure](docs/submission/2026-11-20/09-operator-acceptance-2026-11-23-atm-history.md). Do not paste unredacted logs or connection credentials.
 
-## Status and production suitability
+### Optional negative and recovery scenarios
 
-**Implemented does not mean production-ready.** The current repository is a runnable synthetic demonstration and engineering reference. Its tests establish only the scenarios and environments in which they executed.
+| Scenario | Entry point | Main assertion |
+| --- | --- | --- |
+| Conflicting transaction identity | `bash scripts/local-atm.sh run-conflict <NEW_RRN>` | Different amount against same transaction identity does not overwrite the original record |
+| Simulated dispense failure | `bash scripts/local-atm.sh run-dispense-recovery <NEW_RRN>` | Durable failed-dispense and pending reversal intent; **does not issue an actual financial reversal** |
+| Fraud-service unavailable | `run-unavailable`, **only with explicit isolated-environment opt-in** | Fail-closed / unavailable rather than fabricated approval |
+| Historical payment without fraud evidence | Browser and integration acceptance fixtures | UI displays `UNAVAILABLE`, not an inferred approval |
+| Policy changes and maker–checker controls | Authenticated UI and isolated integration tests | Independent identities, authorization, audit and stale-proposal rejection |
 
-- **Performance:** The defined isolated **10-user synthetic ATM fraud-preflight HTTP benchmark PASSED** on [GitHub run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649) (1,180 requests, 9.91 RPS, p95 110ms, p99 130ms, zero failures, monitoring PASS). This does **not** certify full ISO ATM transaction TPS or production capacity.
-- **Browser compatibility:** Chrome platforms have recorded passing scenarios, while the last evidenced macOS/iOS Safari matrix failed. An unverified code correction is not a compatibility PASS.
-- **Payment boundaries:** Synthetic messaging, simulated issuer decisions and incomplete dispense/reversal reconciliation must not be represented as production payment switching.
-- **Cloud deployment:** Terraform/Kubernetes files exist; an AWS production deployment has **not** been verified. Security, data durability, secret management, recovery, scale and cost are outstanding implementation gates.
+Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [Spec 11 browser checks](docs/specs/11-playwright-browser-functional-acceptance.md) and [Spec 12 maker–checker acceptance](docs/specs/12-maker-checker-iso-policy-acceptance.md) for exact preconditions. **Do not run outage, policy-mutation or database-reset scenarios against retained environments.**
 
-See the [test strategy](docs/testing/README.md), [Spec 15](docs/specs/15-atm-locust-performance-acceptance.md), [Spec 16](docs/specs/16-browserstack-compatibility-acceptance.md) and [production target](docs/architecture/aws-production-reference.md) for versioned evidence and scope.
+## Automated testing and test management
 
-This README is a current navigation and usage guide. Assessment-era commentary has been preserved in [the historical README archive](docs/archive/README-assessment-era-2026-11-25.md), not deleted.
+| Suite | How to run / locate | What it verifies |
+| --- | --- | --- |
+| Java unit and integration | `mvn verify -B --no-transfer-progress` (Java 25; Docker/Testcontainers when required) | Rules, security, outbox, payment contracts, database behaviour |
+| Frontend unit/BFF | `cd frontend && npm ci && npm test && npm run build` | React, TypeScript and BFF behaviour |
+| Local isolated browser contract | [Playwright workflow](.github/workflows/playwright-browser.yml) | React with deterministic synthetic BFF responses; **not** real Keycloak/DB |
+| Full isolated browser E2E | [Playwright real-services workflow](.github/workflows/playwright-real-integration.yml) | Real Keycloak + BFF + fraud service + PostgreSQL + fresh synthetic ATM transactions |
+| Cross-browser compatibility | [BrowserStack workflow](.github/workflows/spec16-browserstack.yml) | Remote browser/platform contract checks; inspect each run's own outcome |
+| Fraud-preflight load | [Spec 15 Locust workflow](.github/workflows/spec15-atm-benchmark.yml) | Manually dispatched, disposable HTTP `POST /api/v2/atm/assessments` benchmark; **not** ISO transaction TPS |
+
+**Test-case management:** [BrowserStack Test Management — Fraud Rule Engine](https://test-management.browserstack.com/projects/4364577) is the searchable functional test catalogue. Executable Java/Playwright tests remain in the repository, and GitHub Actions/BrowserStack runs provide execution evidence. Importing a case never implies that it passed. See the [testing guide](docs/testing/README.md) for source-ID mapping and reconciliation.
+
+The accepted isolated ten-user HTTP fraud-preflight benchmark is documented in [Spec 15 measured evidence](docs/testing/spec15-performance-disposition-2026-11-25.md) (p95 110 ms, p99 130 ms, 0% errors at its tested revision). It does not establish production payment throughput or AWS capacity.
+
+## Operations and observability
+
+After starting the relevant services, these local interfaces are available:
+
+| Interface | Address |
+| --- | --- |
+| React operations application | http://localhost:5173 |
+| API Gateway health | http://localhost:8080/actuator/health |
+| Keycloak development identity | http://localhost:8180 |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3000 |
+| Jaeger trace UI | http://localhost:16686 |
+
+Start optional observability containers through the primary Compose stack:
+
+```bash
+docker compose -f docker-compose.yml up -d prometheus grafana jaeger
+docker compose -f docker-compose.yml ps
+```
+
+Follow matching evaluation/payment identifiers across HTTP responses, persistent records, structured fraud-service logs and available OpenTelemetry traces. Use Prometheus/Grafana for fraud verdict counts, request latency, JVM metrics and service health. See [Spec 13 metrics](docs/specs/13-atm-prometheus-grafana-acceptance.md) and [Spec 14 tracing/logging](docs/specs/14-opentelemetry-structured-logging-acceptance.md). Default development dashboards and passwords must not be used as a production security baseline.
+
+## Security and deployment considerations
+
+- Authentication and authorization are enforced through separate API-key and OIDC/BFF paths. Maker–checker changes require authorized, independent actors; audit records and current policy must be checked independently of browser presentation.
+- Fraud, payment and audit evidence should never include real card data, PINs, secrets or unmasked customer identifiers. Use only synthetic fixture values for this lab.
+- Preserve existing volumes and registered credentials on restarts. Do not assume that replacing an environment variable rotates a persisted API-key hash; never delete database rows to make a test pass.
+- The local Compose setup uses development defaults, a fixed subnet and non-production identity settings. The [AWS production reference](docs/architecture/aws-production-reference.md) describes a **proposed** multi-AZ architecture, while [Spec 17](docs/specs/17-aws-kubernetes-readiness-audit.md) identifies controls needed before a production deployment.
+- The synthetic ATM simulator is intentionally **not** a certified financial switch. Real issuers, device protocols, settlement, cash dispense and authoritative reversal reconciliation require separate implementation, certification and testing.
+
+## Further documentation
+
+- [Documentation index](docs/README.md) — role-based navigation.
+- [System design](docs/DESIGN.md) — service responsibilities, schemas and decisions.
+- [Deployment and verification](docs/DEPLOYMENT.md) — safe local operation, credentials, payment database and troubleshooting.
+- [Testing guide](docs/testing/README.md) — test catalogue, CI evidence, browser and load testing.
+- [Specifications](docs/specs/) — contracts and acceptance requirements.
+- [AWS production reference architecture](docs/architecture/aws-production-reference.md) — target components, security and resilience.
+- [Architecture decisions](docs/adr/) and [cost-conscious hosting ADR](docs/ADR-006-hybrid-low-cost-hosting.md) — design trade-offs.
