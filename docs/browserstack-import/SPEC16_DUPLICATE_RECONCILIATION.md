@@ -36,3 +36,28 @@ Active case totals *after such a reviewed archive* would be 247 unique logical c
 These are **test catalogue IDs**, not a claim that six browser scenarios pass on all remote browsers. Windows/Android prior runs were green for these cases; macOS/iOS Safari remain FAILED. The standalone Spec 15 Locust p95 <=750 ms and p99 <=1500 ms remain FAILED and unaffected.
 
 Documentation: https://www.browserstack.com/docs/test-management/api-reference/test-cases (GET history and archive/unarchive behavior).
+
+## Verified 12-case metadata/content audit — 25 November 2026
+
+**Evidence:** manually dispatched, read-only [GitHub Actions run #45432404448](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45432404448), artifact `browserstack-duplicate-reconciliation-45432404448` (short retention). The artifact was downloaded and inspected on 25 November; every pair was retrieved successfully by the Test Management API.
+
+| Logical case | Canonical automated case | Imported copy | Content comparison and preserved acceptance nuance |
+| --- | --- | --- | --- |
+| PW-003 | TC-99 | TC-591 | Canonical automated title additionally requires persisted read-model rows, not only navigation. |
+| PW-004 | TC-100 | TC-592 | Both require actual three non-triggered rules and separately displayed `00` authorization. |
+| PW-005 | TC-101 | TC-593 | Both require country-block decision, missing persisted issuer and no fabricated unevaluated rules. |
+| PW-006 | TC-102 | TC-594 | Both require `UNAVAILABLE` rather than a fabricated approved fraud evaluation. |
+| PW-007 | TC-104 | TC-595 | Imported copy explicitly states **mocked UI only; independent BFF HTTP 403 verification remains a separate gate**. Keep this limitation in Spec 11. |
+| PW-010 | TC-103 | TC-598 | Imported copy explicitly states **mocked Chromium browser contract; real upstream dependency failure is a separate test**. |
+
+**Original automated records:** `automation_status=automated`, `template=test_case_text`, folder `62766082`; API reported one case-history entry each, empty description and no step array. Their executable assertions are in [`frontend/e2e/atm-history.spec.ts`](../../frontend/e2e/atm-history.spec.ts), not the BrowserStack case detail.
+
+**Imported reference records:** `automation_status=not_automated`, `template=test_case_steps`, folder `62772197`, `status=Active`; API reported one history entry each. Their steps are **generic references to the GitHub catalogue**, not fuller procedural acceptance steps. Their unique scope notes for PW-007/PW-010 are already recorded in [Spec 11](../specs/11-playwright-browser-functional-acceptance.md), and the other descriptions duplicate or abbreviate the existing executable tests/specification.
+
+**Implication:** The imported copies contain no additional execution evidence or detailed steps that would justify supplanting the six original automated records. The existing `TC-99…104` identifiers should remain authoritative.
+
+**Not yet proven:** `history_count=1` is a version-history count, **not** a count of executed test runs or proof of run association. The read-only detail API did not supply complete test-run linkage; do not archive until linked automated execution history has been verified in the BrowserStack UI or by a separate authenticated read-only Test Runs inquiry.
+
+**Proposed disposition, not executed:** once run association is verified, use BrowserStack's reversible **Archive** action on imported reference IDs `TC-591`, `TC-592`, `TC-593`, `TC-594`, `TC-595`, `TC-598`; retain original automated IDs. Do not delete records. After archiving, run the separate [inventory workflow](../../.github/workflows/browserstack-testmanagement-inventory.yml) and require exactly **247 active unique cases** and **zero active duplicate source IDs** before declaring finished. Until a fresh inventory confirms archival, the last verified count remains **253 active, six duplicate logical IDs**.
+
+The API comparison made **no writes** to BrowserStack.
