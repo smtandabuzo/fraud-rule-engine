@@ -78,7 +78,7 @@ Synthetic ATM-preflight Locust benchmarks are only available in a dedicated, man
 
 **Implemented does not mean production-ready.** The current repository is a runnable synthetic demonstration and engineering reference. Its tests establish only the scenarios and environments in which they executed.
 
-- **Performance:** The isolated 10-user ATM fraud-preflight benchmark failed its p95/p99 latency gate on the latest fully examined run; no throughput or production capacity PASS is claimed.
+- **Performance:** The defined isolated **10-user synthetic ATM fraud-preflight HTTP benchmark PASSED** on [GitHub run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649) (1,180 requests, 9.91 RPS, p95 110ms, p99 130ms, zero failures, monitoring PASS). This does **not** certify full ISO ATM transaction TPS or production capacity.
 - **Browser compatibility:** Chrome platforms have recorded passing scenarios, while the last evidenced macOS/iOS Safari matrix failed. An unverified code correction is not a compatibility PASS.
 - **Payment boundaries:** Synthetic messaging, simulated issuer decisions and incomplete dispense/reversal reconciliation must not be represented as production payment switching.
 - **Cloud deployment:** Terraform/Kubernetes files exist; an AWS production deployment has **not** been verified. Security, data durability, secret management, recovery, scale and cost are outstanding implementation gates.
