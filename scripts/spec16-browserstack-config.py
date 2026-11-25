@@ -13,7 +13,7 @@ from pathlib import Path
 def render(username: str, access_key: str, mode: str = "smoke") -> str:
     if not username or not access_key:
         raise ValueError("BrowserStack secrets are required")
-    if mode not in ("smoke", "full", "safari_smoke", "safari_remaining"):
+    if mode not in ("smoke", "full", "safari_smoke", "safari_remaining", "ios_pw004", "ios_pw006"):
         raise ValueError("Unsupported BrowserStack test mode")
     # JSON string literals are also valid YAML scalars. Escape all secret values
     # rather than interpolating them as raw YAML; no secret ever enters stdout.
@@ -24,7 +24,7 @@ def render(username: str, access_key: str, mode: str = "smoke") -> str:
     playwrightConfigOptions:
       name: windows-chrome
 """
-    if mode in ("safari_smoke", "safari_remaining"):
+    if mode in ("safari_smoke", "safari_remaining", "ios_pw004", "ios_pw006"):
         platforms = ""
     if mode in ("full", "safari_smoke", "safari_remaining"):
         platforms += """  - os: OS X
@@ -42,7 +42,7 @@ def render(username: str, access_key: str, mode: str = "smoke") -> str:
     playwrightConfigOptions:
       name: android-chrome
 """
-    if mode in ("full", "safari_smoke", "safari_remaining"):
+    if mode in ("full", "safari_smoke", "safari_remaining", "ios_pw004", "ios_pw006"):
         platforms += """  - deviceName: iPhone 15
     osVersion: '17'
     browserName: safari
@@ -69,7 +69,7 @@ platforms:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--mode", choices=("smoke", "safari_smoke", "safari_remaining", "full"), default="smoke")
+    parser.add_argument("--mode", choices=("smoke", "safari_smoke", "safari_remaining", "ios_pw004", "ios_pw006", "full"), default="smoke")
     args = parser.parse_args()
     if os.getenv("CI") != "true" or os.getenv("GITHUB_ACTIONS") != "true":
         raise SystemExit("Refusing to generate BrowserStack credential file outside hosted CI")

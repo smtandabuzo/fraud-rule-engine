@@ -2,6 +2,21 @@
 
 **Workstream:** 6/7. **Status (25 November 2026):** latest full four-platform BrowserStack matrix **18/24 PASS** at SHA `ac98068fc5e8bd86a7ab3359f80ae713065c3511` (Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 3/6, iOS Safari 3/6). Separately, the focused Safari PW-003 smoke **2/2 PASS** at SHA `42847d0e5087c8aecd02033a74f3c5bfde364381`. Full compatibility remains **NOT ACCEPTED**. These are synthetic browser-contract results, not live Keycloak/ISO acceptance; Spec 15's accepted synthetic HTTP preflight benchmark is separately documented.
 
+## Focused Safari remaining #45645105128 — 6/8 PASS (25 November 2026)
+
+[GitHub Actions #45645105128](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45645105128), merged PR #106 SHA `bb679610aed4f82ee6574b660884cee58f71982a`, opt-in `safari_remaining`: **6/8 PASS, 2 FAIL**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/cfae77f8c60a3f9c65b1d511e2bba474b41fe9c3).
+
+| Platform | PW-004 | PW-005 | PW-006 | PW-007 |
+| --- | --- | --- | --- | --- |
+| macOS Safari | PASS | PASS | PASS | PASS |
+| iOS Safari | **FAIL** | PASS | **FAIL** | PASS |
+
+- **iOS PW-004:** test reached the 60-second timeout; teardown reported `browserContext.close: expect.toBeVisible: Target page, context or browser has been closed`. The precise stalled UI assertion is not identified by this log. It must remain **unaccepted**, not classified as a proven React defect.
+- **iOS PW-006:** `browser.newContext` failed with an invalid browser-context response object in the BrowserStack SDK. This is a remote context/session failure before a functional result can be established.
+- Other six cases passed, demonstrating the revised hash navigation and DOM class-token checks on macOS and iOS. These PASS results do not retroactively change the earlier full matrix's 18/24 outcome.
+
+**Controlled next step:** CI workflow now supports manual `ios_pw004` and `ios_pw006` modes. Each runs exactly one scenario on iOS Safari with its own new GitHub Actions/BrowserStack execution, to determine whether successive remote `newContext` calls caused the earlier failure. Run them separately only after ordinary PR CI passes. No retries, assertion removals, new browser permissions, timeouts increases or production changes. A clean isolated PASS would establish the named individual scenario only; the original full 24-case run remains failed and requires another full run for comprehensive acceptance. Preserve assessor-facing evidence of both outcomes.
+
 ## Full compatibility matrix #45642118528 — 18/24 PASS, six Safari cases remain (25 November 2026)
 
 [GitHub Actions #45642118528](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45642118528), main SHA `ac98068fc5e8bd86a7ab3359f80ae713065c3511`, manually dispatched `full` matrix: **18/24 PASS, 6 FAIL**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/0bfe8f47d06111c2613f2316c4b81634643be8c4).

@@ -14,7 +14,7 @@ on:
         type: choice
         required: true
         default: smoke
-        options: [smoke, safari_smoke, safari_remaining, full]
+        options: [smoke, safari_smoke, safari_remaining, ios_pw004, ios_pw006, full]
 
 permissions:
   contents: read
@@ -84,6 +84,14 @@ jobs:
           elif [[ "$SPEC16_TEST_MODE" == "safari_remaining" ]]; then
             # Recheck only the four remaining Safari scenarios, not all 24.
             npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts --grep 'PW-00[4567]'
+          elif [[ "$SPEC16_TEST_MODE" == "ios_pw004" || "$SPEC16_TEST_MODE" == "ios_pw006" ]]; then
+            # A single iOS test per independent SDK process and fresh remote
+            # session. Avoid reusing a context across multiple Safari cases.
+            scenario="PW-004"
+            if [[ "$SPEC16_TEST_MODE" == "ios_pw006" ]]; then
+              scenario="PW-006"
+            fi
+            npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts --grep "$scenario"
           elif [[ "$SPEC16_TEST_MODE" == "full" ]]; then
             npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts
           else
@@ -110,6 +118,10 @@ jobs:
               echo "platforms=macOS Safari and iOS Safari only; PW-003"
             elif [[ "$SPEC16_TEST_MODE" == "safari_remaining" ]]; then
               echo "platforms=macOS Safari and iOS Safari only; PW-004/PW-005/PW-006/PW-007"
+            elif [[ "$SPEC16_TEST_MODE" == "ios_pw004" ]]; then
+              echo "platforms=iOS Safari only; PW-004; independent remote session"
+            elif [[ "$SPEC16_TEST_MODE" == "ios_pw006" ]]; then
+              echo "platforms=iOS Safari only; PW-006; independent remote session"
             else
               echo "platforms=Windows Chrome; OS X Safari; Android Chrome; iOS Safari"
             fi
