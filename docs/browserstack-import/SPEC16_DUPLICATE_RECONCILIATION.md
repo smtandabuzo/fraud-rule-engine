@@ -61,3 +61,11 @@ Documentation: https://www.browserstack.com/docs/test-management/api-reference/t
 **Proposed disposition, not executed:** once run association is verified, use BrowserStack's reversible **Archive** action on imported reference IDs `TC-591`, `TC-592`, `TC-593`, `TC-594`, `TC-595`, `TC-598`; retain original automated IDs. Do not delete records. After archiving, run the separate [inventory workflow](../../.github/workflows/browserstack-testmanagement-inventory.yml) and require exactly **247 active unique cases** and **zero active duplicate source IDs** before declaring finished. Until a fresh inventory confirms archival, the last verified count remains **253 active, six duplicate logical IDs**.
 
 The API comparison made **no writes** to BrowserStack.
+
+## Read-only Test Results linkage follow-up
+
+BrowserStack's official Test Management API provides `GET /api/v2/projects/{project_id}/test-cases/{test-case-identifier}/results` for **actual test results across test runs**; these are independent of the case version-history count. The [manual comparison workflow](../../.github/workflows/browserstack-reconcile-duplicates.yml) now queries this additional GET-only endpoint for all twelve records and returns a short-lived private artifact with result counts, `TR-...` identifiers, statuses and timestamps (no secrets or raw response bodies).
+
+**Execution gate:** Run the updated workflow on `main` after this change is merged, then inspect its artifact. Do not infer links from old historical counts. Imported duplicates should remain active until actual Test Results associations have been examined and archival is explicitly reviewed. No BrowserStack mutation is included in this workflow.
+
+Reference: https://www.browserstack.com/docs/test-management/api-reference/test-results
