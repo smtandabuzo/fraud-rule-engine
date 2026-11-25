@@ -1,6 +1,6 @@
 # Spec 15 — ATM fraud-preflight load testing: audit, workload and acceptance
 
-**Workstream:** 5 of 7. **Status:** initial harness **IMPLEMENTED / CONTRACT CI PASSED** (run #45368287137); full disposable runtime benchmark **NOT YET EXECUTED**. Updated 24 November 2026. **No ATM performance capacity has yet been measured by this new harness.**
+**Workstream:** Spec 15. **Current status (25 November 2026): FAIL / OPEN.** The disposable benchmark harness is implemented and has executed on a GitHub-hosted runner; the latest verified 10-user baseline [#45403872519](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45403872519) failed latency thresholds (p95 1,800ms >750ms; p99 2,300ms >1,500ms) despite 0% HTTP failures and 8.44 RPS. [PR #67](https://github.com/smtandabuzo/fraud-rule-engine/pull/67) (request-scoped policy snapshot) and [PR #79](https://github.com/smtandabuzo/fraud-rule-engine/pull/79) (revocation-aware BCrypt fast path) are merged into `main`, with exact-head Java CI [#45569381143](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45569381143) PASS. **A new combined-optimization benchmark has NOT yet run.** See [current measured disposition and next experiment](../testing/spec15-performance-disposition-2026-11-25.md). Older sections below retain their historical planning and measured context; do not interpret past NOT_RUN statements as the current status.
 
 ## 1. Existing evidence audit (do not mix benchmark populations)
 
