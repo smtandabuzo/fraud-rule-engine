@@ -77,7 +77,7 @@ async function assertClassPresent(locator: ReturnType<Page["locator"]>, classNam
   // BrowserStack's remote iOS driver does not implement expect.toHaveClass().
   // Check the same class token in the browser DOM; never accept missing nodes.
   await expect.poll(
-    () => locator.evaluate((element) => element.classList.contains(className)),
+    () => locator.evaluate((element, expectedClass) => element.classList.contains(expectedClass), className),
     { message: `Expected visible outcome to have CSS class ${className}` }
   ).toBe(true);
 }
