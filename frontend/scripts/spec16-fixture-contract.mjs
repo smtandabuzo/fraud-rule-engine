@@ -35,6 +35,13 @@ try {
     await delay(500);
   }
   assert.ok(ready, "Synthetic Vite server never started");
+  // BrowserStack forwards the Safari-compatible host header through its tunnel.
+  // Reject a Vite host allowlist regression before consuming remote minutes.
+  const forwardedHost = await fetch(base + "/__spec16/fixture?case=admin", {
+    headers: { Host: "bs-local.com:5173" }, redirect: "manual",
+    signal: AbortSignal.timeout(4000),
+  });
+  assert.equal(forwardedHost.status, 302, "BrowserStack host must reach the fixture bootstrap");
   // Validate the actual browser-compatible session establishment mechanism.
   // Redirect handling is disabled to inspect the Set-Cookie response without
   // using BrowserStack minutes, credentials or real session material.
