@@ -1,6 +1,21 @@
 # Spec 16 — BrowserStack ATM UI compatibility acceptance
 
-**Workstream:** 6/7. **Status (25 November 2026):** latest focused Safari smoke **1/2 PASS** (iOS PW-003 PASS, macOS PW-003 FAIL); full four-platform matrix **13/24 PASS** at its earlier tested SHA. Browser-contract results are not live Keycloak/ISO acceptance. Spec 15's later accepted 10-user performance run is separately documented in the testing guide.
+**Workstream:** 6/7. **Status (25 November 2026):** latest focused Safari smoke **2/2 PASS** (macOS and iOS Safari PW-003) at SHA `42847d0e5087c8aecd02033a74f3c5bfde364381`. The last **full** four-platform matrix remains **13/24 PASS** at its earlier tested SHA and has not been rerun after the fix. Browser-contract tests are synthetic-only and are not live Keycloak/ISO acceptance. Spec 15's separately accepted 10-user performance run is recorded in the testing guide.
+
+## Accepted focused Safari smoke #45640319158 — 2/2 PASS (25 November 2026)
+
+[GitHub Actions #45640319158](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45640319158), PR #104 merged SHA `42847d0e5087c8aecd02033a74f3c5bfde364381`, manual `safari_smoke`: **2/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/7cd9ac9214c315377df3c258d07cf5515a1a811a).
+
+| Platform | Scenario | Result | Reported duration |
+| --- | --- | --- | --- |
+| macOS Safari | PW-003 | **PASS** | 5.1 s |
+| iOS Safari | PW-003 | **PASS** | 7.1 s |
+
+- Both remote Safari platforms exercised CI-only synthetic BFF sessions, the ATM-history connected state, expected fixture RRN `E2E000000001`, active navigation and viewport-intersection assertions.
+- PR #104 avoids a second full-document navigation on the remote Safari fixture path: the initial fixture bootstrap loads `/`, then the test changes `window.location.hash` in the same document. This verifies **in-document hash navigation**, **not cold-start deep-link navigation** on remote Safari. Local Chromium retains the separate fresh-page direct-link test.
+- Previous failed Safari runs below remain unchanged as **historical execution evidence**. This passing smoke **supersedes their current PW-003 status only**; it does not convert the old 24-case full-matrix failure to PASS.
+- The full four-platform, six-scenario-per-platform matrix remains **NOT REVERIFIED after PR #104**. A new opt-in `full` execution is required before claiming comprehensive browser compatibility, and its actual case-level results must be recorded separately.
+- This scope is synthetic React/BFF browser compatibility. It does **not** independently validate real Keycloak identities, PostgreSQL evidence persistence, ISO 8583 transaction handling or the production AWS reference architecture.
 
 ## Safari smoke #45633489590 — repeated macOS document loss (25 November 2026)
 
