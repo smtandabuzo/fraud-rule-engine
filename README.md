@@ -323,7 +323,21 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 | Cross-browser compatibility | [BrowserStack workflow](.github/workflows/spec16-browserstack.yml) | Remote browser/platform contract checks; inspect each run's own outcome |
 | Fraud-preflight load | [Spec 15 Locust workflow](.github/workflows/spec15-atm-benchmark.yml) | Manually dispatched, disposable HTTP `POST /api/v2/atm/assessments` benchmark; **not** ISO transaction TPS |
 
-**Test-case management:** [BrowserStack Test Management — Fraud Rule Engine](https://test-management.browserstack.com/projects/4364577) is the searchable functional test catalogue. Executable Java/Playwright tests remain in the repository, and GitHub Actions/BrowserStack runs provide execution evidence. Importing a case never implies that it passed. See the [testing guide](docs/testing/README.md) for source-ID mapping and reconciliation.
+### Test-case catalogue evidence (viewable without BrowserStack access)
+
+The functional test cases are maintained in BrowserStack Test Management, but that workspace is private. The illustrations below are **export-based catalogue snapshots**, created from the repository's [226 backend-case CSV](docs/browserstack-import/backend-github-testcases.csv), [21 browser/maker–checker-case CSV](docs/browserstack-import/browser-github-testcases.csv), and authenticated read-only inventory evidence. **They are not screenshots of the BrowserStack interface, and case presence is not a PASS result.**
+
+![Export-derived BrowserStack test-case catalogue overview: category counts and representative case IDs, not a live BrowserStack UI screenshot](docs/testing/evidence/test-management-catalogue-overview.svg)
+
+[Open the full-size catalogue overview](docs/testing/evidence/test-management-catalogue-overview.svg)
+
+![Export-derived browser and maker-checker catalogue showing the 21 imported case IDs and their scenario titles](docs/testing/evidence/test-management-browser-maker-checker-cases.svg)
+
+[Open the full-size browser and maker–checker case register](docs/testing/evidence/test-management-browser-maker-checker-cases.svg)
+
+The last independently verified inventory counted **253 active records** (226 backend, 21 newly imported and six prior automated browser records), including **six duplicated logical PW IDs** awaiting archive confirmation. The [read-only inventory](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45430693414) and [test-run association reconciliation](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45587958484) provide independent evidence of those counts and the original cases' execution history. **These are historical snapshots; do not infer the current active count without a fresh inventory.**
+
+Executable Java/Playwright suites remain in the repository, and GitHub Actions supplies execution results. For detailed mapping and how to inspect the original case records without BrowserStack credentials, see the [testing guide](docs/testing/README.md).
 
 The accepted isolated ten-user HTTP fraud-preflight benchmark is documented in [Spec 15 measured evidence](docs/testing/spec15-performance-disposition-2026-11-25.md) (p95 110 ms, p99 130 ms, 0% errors at its tested revision). It does not establish production payment throughput or AWS capacity.
 
