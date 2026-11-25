@@ -2,6 +2,17 @@
 
 **Workstream:** 6/7. **Status (25 November 2026):** latest focused Safari smoke **1/2 PASS** (iOS PW-003 PASS, macOS PW-003 FAIL); full four-platform matrix **13/24 PASS** at its earlier tested SHA. Browser-contract results are not live Keycloak/ISO acceptance. Spec 15's later accepted 10-user performance run is separately documented in the testing guide.
 
+## Safari smoke #45629507179 — macOS application state not established (25 November 2026)
+
+[GitHub Actions #45629507179](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45629507179), merged PR #101 SHA `6fc439580f1a724c6ef55dcfa3ff933d7a8b2650`, manual `safari_smoke`: **1/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/807f674134e904f345cc3b2f5e35ea759fbeea67).
+
+- **iOS Safari PW-003 PASS**: the portable DOM assertion and original synthetic payment-row/navigation/viewport assertions completed.
+- **macOS Safari PW-003 FAIL**: timed out waiting for the `connected` DOM state. Test-only diagnostic: `{"httpStatus":200,"rowCount":3,"expectedFixturePresent":true,"uiState":{"visibilityState":"visible","hidden":false,"hash":true,"statusClass":null,"statusText":null,"historyPanelFound":false}}`.
+- The direct fetch only establishes that the fixture is reachable; it does **not** prove the React application received payment history. Visibility gating is not supported as an explanation in this run (`hidden=false`).
+- Application source review: initial `App` rendering depends on `getSession()`, `getDashboard()`, and `Promise.all([getProposals(), getRuleConfigs(), getSystemAuditEvents()])`. If these fail or stall, payment-history polling may never mount. The failure diagnostic found no `.atm-feed-status`, but the reason remains unproven.
+- **Next focused test-only diagnostic:** capture status codes and known route names for the browser application's own synthetic BFF responses, count main-frame navigations, and record only booleans for app-shell/loading/login/error-overlay presence. Do not log request bodies, cookies, headers, query parameters, email addresses, transaction details or other secrets. Retain every current assertion and CI security gate.
+- **Acceptance boundary:** macOS remains FAIL; no new production fix is justified until app bootstrap or polling evidence identifies the failure. After relevant PR CI and review, use a focused manual `safari_smoke` (not a paid full matrix).
+
 ## Safari smoke #45627750763 — fixture data available; macOS UI remains open (25 November 2026)
 
 [GitHub Actions #45627750763](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45627750763), SHA `0035e9b2a121675a2a705f151cfa78a373b46489`, manual `safari_smoke`: **0/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/0069b5ff0d2aaf1dd162084c715e07fdcae3e8da).
