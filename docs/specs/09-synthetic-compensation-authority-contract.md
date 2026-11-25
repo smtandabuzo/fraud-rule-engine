@@ -57,3 +57,20 @@ Test-source-only JDBC authority fixture and four mandatory Docker/PostgreSQL tes
 ## Increment A finalization checkpoint
 
 PR #114 merged at fe24d853; CI #45666114225 job 139388693808 verified 4/4 process tests and 4/4 foundation tests, payment 130/130. Finalization adds fixture-only terminal rejection for currency 999, signed outcome and generated zero effect count for FAILED; immutable outcome row is not a compensation effect. The loopback receipt adds a seventh outcome field. Signing identity is retained in a POSIX 0600 file in a disposable fixture directory, created by the authority and reused after forced JVM restart. This is same-OS-user test isolation, not production secret isolation or key rotation. New combined rejection/restart test is NOT RUN pending CI. Increment A remains open; REV-05–07 and payment-side ISO integration remain deferred.
+
+
+## Increment A — authority-side acceptance CLOSED / PASS (25 November 2026)
+
+[PR #115](https://github.com/smtandabuzo/fraud-rule-engine/pull/115) merged at `136c521655d8e1631b6f0c0a99dd08843243b591`. [CI #1187 / run 45668977950, job 139398851669](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45668977950/job/139398851669) SUCCESS at tested head `a80c3fedd0a5d0d0e3c5ed85d5e18545af81966b`. SyntheticCompensationAuthorityIntegrationTest 4/4; AuthorityProcessIntegrationTest 5/5; payment module 131/131, zero failures/errors/skips; Maven BUILD SUCCESS. Selectively skipped unrelated jobs are not passes. Prior checkpoint NOT RUN statements are superseded for authority-side tests only.
+
+| Case | Disposition |
+| --- | --- |
+| REV-01 | PASS — committed synthetic outcome and receipt verification |
+| REV-02 | PASS — concurrent/sequential replay, one effect |
+| REV-03 | PASS — conflicting identities/payload rejected |
+| REV-04 authority boundary | PASS — missing/tampered/wrong-key evidence, DB unavailability, authenticated loopback, role restrictions, timeout and inquiry after delayed response |
+| Finalization | PASS — durable FAILED row with zero effect, altered outcome rejected, replay/conflict, forced authority JVM restart retaining pinned signing identity and both receipts |
+| REV-04 payment boundary | NOT RUN — payment-side unresolved state and 0430/91 reserved for Increment B |
+| REV-05–07 | NOT RUN — payment JVM crash after authority commit, guarded local reconciliation and framed terminal confirmation |
+
+Decision: close Increment A **only as the isolated synthetic authority fixture increment**. Full REV-04 end-to-end and TC-09-013 remain PARTIAL; no production runtime wiring, real issuer compensation, production key isolation or key rotation claimed. TC-09-014 unchanged; TC-09-015 operator PASS retained. No new tests were run for this documentation reconciliation. Spec 15/16 remain closed. Final submission release signoff remains separate.
