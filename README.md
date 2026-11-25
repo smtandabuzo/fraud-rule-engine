@@ -141,7 +141,11 @@ cd fraud-rule-engine
 # Fresh checkout only; refuses to replace an existing .env.
 test ! -e .env
 python3 scripts/assessor-bootstrap.py
+```
 
+**Choose your path before starting containers:** For a **core fraud-only evaluation**, proceed with the commands below. For the **full ATM-to-UI journey**, first perform the fresh SYSTEM/payment credential preparation in [step 4](#4-enable-the-separate-synthetic-atmpayment-history-environment), then return here to start the services. The SYSTEM key must be available on the **first** fraud-service database initialization.
+
+```bash
 docker compose -f docker-compose.yml config --quiet
 docker compose -f docker-compose.yml up -d --build --wait fraud-service api-gateway
 
@@ -178,18 +182,51 @@ Navigate to **Evaluations**, choose **Refresh core results**, then **Find evalua
 
 The following is an **additional setup for a new lab**, not a restart procedure for an existing retained database. The ATM adapter requires a dedicated SYSTEM API key registered at initial fraud-service seeding and its own payment-demo PostgreSQL credential. If the fraud-service database is already populated, **do not introduce a new environment key and assume it rotates the persisted registration**. Follow the [local credentials and adoption procedure](docs/release/2026-11-17-local-atm-credentials.md) for an existing installation.
 
-For a brand-new full-stack setup, it is simplest to provision the ATM SYSTEM key **before the initial fraud-service startup**, then proceed with steps 1–3 and the payment services. The dedicated credential bootstrap is interactive, deliberately avoids printing secrets, and requires explicit confirmation that the fraud database is empty:
+For a **brand-new full-stack setup**, perform the following **after creating `.env` in step 1, but before running the first `docker compose up`**. Use only if both the core fraud database and payment-demo database are empty. This is a one-time interactive operation:
 
 ```bash
-# Run in a fresh environment BEFORE the first fraud-service database seed:
+# Confirm FRESH only when the fraud API-key database is truly EMPTY.
 python3 scripts/local-secrets.py bootstrap --fresh-system-key
-# Confirm FRESH only when the fraud API-key database is EMPTY.
-# Supply a new payment-demo database password when prompted.
+# Supply a new payment-demo PostgreSQL password when prompted.
+
+# Copy the freshly generated SYSTEM key into the existing private .env
+# WITHOUT displaying it; create an independent private BFF session secret.
+python3 - <<'PY'
+from pathlib import Path
+import os
+import secrets
+import shlex
+import stat
+
+env = Path(".env")
+store = Path(".local/atm-secrets.env")
+assert env.is_file() and store.is_file()
+assert not env.is_symlink() and not store.is_symlink()
+assert stat.S_IMODE(env.stat().st_mode) == 0o600
+assert stat.S_IMODE(store.stat().st_mode) == 0o600
+
+lines = store.read_text().splitlines()
+matches = [shlex.split(line.partition("=")[2])[0]
+           for line in lines if line.startswith("API_KEY_PAYMENT_GATEWAY=")]
+assert len(matches) == 1
+existing = env.read_text()
+assert not any(line.startswith(("API_KEY_PAYMENT_GATEWAY=", "SESSION_SECRET="))
+               for line in existing.splitlines())
+
+with env.open("a") as out:
+    out.write("API_KEY_PAYMENT_GATEWAY=" + matches[0] + "\\n")
+    out.write("SESSION_SECRET=" + secrets.token_urlsafe(48) + "\\n")
+os.chmod(env, 0o600)
+print("Private development API and session secrets configured; no values displayed.")
+PY
+
+# Provision a separate secret used by the read-only payment history adapter.
+python3 scripts/setup-atm-live-history.py
 ```
 
-The resulting protected file is `.local/atm-secrets.env` (mode `0600`). Supply its `API_KEY_PAYMENT_GATEWAY` value in the **root `.env` before the very first fraud-service start**, so the application can seed the SYSTEM credential. Retain the same payment-demo password on subsequent starts. Do not commit, display or paste these values into issue threads or CI logs.
+Now return to **step 1** and start `fraud-service` and `api-gateway`. The first database initialization can seed the registered SYSTEM key. Then continue with the payment and UI services below. **Never run this fresh-credential sequence on an existing initialized database**; use the [existing-key adoption guide](docs/release/2026-11-17-local-atm-credentials.md) instead.
 
-The BFF/history integration also needs private `SESSION_SECRET` and `PAYMENT_HISTORY_API_TOKEN` values in the root `.env`. Generate strong random values with a local secret generator; the provided `python3 scripts/setup-atm-live-history.py` safely adds the history token if absent. Do not use Compose's development default session secret for environments shared beyond the lab.
+The BFF/history integration requires the private `SESSION_SECRET` and `PAYMENT_HISTORY_API_TOKEN` values created above. The `setup-atm-live-history.py` helper refuses to replace an existing history token. Do not use Compose's development default session secret for environments shared beyond the lab.
 
 With credentials provisioned and both Compose files available:
 
