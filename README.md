@@ -214,8 +214,8 @@ assert not any(line.startswith(("API_KEY_PAYMENT_GATEWAY=", "SESSION_SECRET="))
                for line in existing.splitlines())
 
 with env.open("a") as out:
-    out.write("API_KEY_PAYMENT_GATEWAY=" + matches[0] + "\\n")
-    out.write("SESSION_SECRET=" + secrets.token_urlsafe(48) + "\\n")
+    out.write("API_KEY_PAYMENT_GATEWAY=" + matches[0] + "\n")
+    out.write("SESSION_SECRET=" + secrets.token_urlsafe(48) + "\n")
 os.chmod(env, 0o600)
 print("Private development API and session secrets configured; no values displayed.")
 PY
