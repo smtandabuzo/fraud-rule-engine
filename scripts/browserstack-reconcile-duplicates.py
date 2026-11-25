@@ -28,6 +28,38 @@ def safe_text(value, limit=2500):
     text = re.sub(r"\s+", " ", str(value or "")).strip()
     return text[:limit]
 
+def linked_result_summary(get, username, key, case_id):
+    """Enumerate actual test results across test runs, not case-edit history."""
+    offset = 1
+    visited = set()
+    links = []
+    while offset:
+        if offset in visited or len(visited) >= 30:
+            raise RuntimeError("Test Results pagination loop or excessive pages")
+        visited.add(offset)
+        path = f"{base}/{case_id}/results?{urlencode({'p': offset, 'page_size': 100})}"
+        payload = get(path, username, key)
+        items = payload.get("test-results")
+        if not isinstance(items, list):
+            raise RuntimeError("Test Results API response missing test-results array")
+        for item in items:
+            run_id = str(item.get("test_run_id") or "")
+            if not re.fullmatch(r"TR-[0-9]+", run_id):
+                raise RuntimeError("Unexpected test-run ID in BrowserStack Test Results")
+            status = item.get("result_status") or {}
+            links.append({
+                "test_run_id": run_id,
+                "status": safe_text(status.get("field_value") if isinstance(status, dict) else "", 80),
+                "created_at_utc": safe_text(item.get("created_at"), 48),
+            })
+        info = payload.get("info") or {}
+        if not isinstance(info, dict):
+            raise RuntimeError("Unexpected Test Results pagination info")
+        nxt = info.get("next")
+        offset = int(nxt) if nxt not in (None, "", False) else 0
+    return {"result_count": len(links), "runs": links}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, type=Path)
@@ -55,6 +87,7 @@ def main():
         for kind, identifier in (("canonical_automated", canonical), ("imported_reference", imported)):
             case = found[identifier]
             history = get(f"{base}/{identifier}/history", username, key)
+            result_links = linked_result_summary(get, username, key, identifier)
             steps = case.get("steps") or []
             rows.append({
                 "logical_id": logical_id,
@@ -73,13 +106,14 @@ def main():
                     for x in steps if isinstance(x, dict)
                 ],
                 "history_count": history.get("info", {}).get("count"),
+                "linked_test_results": result_links,
                 "has_attachments": bool(case.get("attachments")),
             })
     result = {
         "project": PROJECT,
-        "scope": "read-only six-pair duplicate content/history reconciliation",
+        "scope": "read-only six-pair duplicate content, version history and actual test-run results",
         "cases": rows,
-        "note": "History count does not prove test-run association; no changes made."
+        "note": "Actual Test Results API links are distinct from case version history; no changes made."
     }
     old = os.umask(0o077)
     try:
@@ -88,7 +122,7 @@ def main():
         args.output.chmod(0o600)
     finally:
         os.umask(old)
-    print("PASS: read-only case content/history inspected for six logical IDs and 12 BrowserStack cases.")
+    print("PASS: read-only case content, version history and Test Results inspected for 12 BrowserStack cases.")
     print("No archive, update, delete, or automated test execution performed.")
 
 if __name__ == "__main__":
