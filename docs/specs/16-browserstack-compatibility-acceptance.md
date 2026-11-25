@@ -2,6 +2,16 @@
 
 **Workstream:** 6/7. **Status (25 November 2026):** latest focused Safari smoke **1/2 PASS** (iOS PW-003 PASS, macOS PW-003 FAIL); full four-platform matrix **13/24 PASS** at its earlier tested SHA. Browser-contract results are not live Keycloak/ISO acceptance. Spec 15's later accepted 10-user performance run is separately documented in the testing guide.
 
+## Safari smoke #45633489590 — repeated macOS document loss (25 November 2026)
+
+[GitHub Actions #45633489590](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45633489590), PR #103 merged SHA `46e821f14f4543e2711f6e84ced408dd4e803057`, `safari_smoke`: **1/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/0069b5ff0d2aaf1dd162084c715e07fdcae3e8da).
+
+- **iOS Safari PW-003 PASS**, **macOS Safari PW-003 FAIL**. The previous DOM/viewport diagnostics were retained.
+- macOS recorded all application bootstrap and payment BFF responses as `200`, and the separate direct synthetic BFF probe confirmed three fixtures including the expected RRN. Yet the failure-time DOM and Playwright locators both reported **zero root elements and an empty document body**; `document.readyState=complete` and `document.hidden=false`.
+- Main-frame navigation events recorded `/ (no hash)`, `/ (#atm-transactions)`, `/ (#atm-transactions)`. Neither those events nor the empty document prove which component caused the replacement. The original test bootstraps the fixture cookie at `/__spec16/fixture` (HTTP redirect to `/`), then issues a second `page.goto('/#atm-transactions')`.
+- **Next controlled hypothesis:** on the CI-only remote browser fixture path for **PW-003**, keep the already loaded application document and set `window.location.hash` directly, then verify the hash and existing connected-state / RRN / navigation / viewport assertions. This avoids a second explicit full-document `page.goto` while exercising the application's real `hashchange` handler. Local Chromium still tests a fresh-page deep link. This is **not equivalent evidence for cold-start deep linking on remote Safari**; retain that distinction.
+- **Retest gate:** first run ordinary PR CI. If merged, run a focused `safari_smoke` only when justified by this code-path change. Do not alter production state, fixture data, security gates or the assessor database, and do not claim macOS accepted until an actual remote PASS.
+
 ## Safari smoke #45631181251 — app BFF requests passed, macOS DOM absent (25 November 2026)
 
 [GitHub Actions #45631181251](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45631181251), SHA `8f73600f3b12012f3f0c9f98b61d4e3ad784308f`, `safari_smoke`: **1/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/17fe27da2ba0983316a66cc4c4d68bce138f7d7a).
