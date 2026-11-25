@@ -34,11 +34,11 @@
 
 A three-AZ VPC with NAT gateways, managed EKS, Multi-AZ RDS, ALB/WAF, and cluster-local Kafka/monitoring is a relatively expensive baseline for a portfolio demonstration. **Do not provision it merely to establish readiness.** Retain the target architecture as a reference, compare smaller non-production and fully managed alternatives, and keep any cost estimates region- and date-specific. Provisioning remains a separately approved action.
 
-## BrowserStack / performance boundaries
+## BrowserStack / performance boundaries (reconciled 25 November 2026)
 
-- **BrowserStack Spec 16:** proposed manual-only remote synthetic React browser matrix in PR #68; remote sessions are **NOT_RUN** until configured and measured. It does not validate AWS.
-- **Locust Spec 15:** retains **p95 <=750 ms, p99 <=1500 ms, HTTP failure <=1%, >=5 HTTP RPS and >=200 requests**, with resource evidence. The last measured run #45403872519 is **FAIL**, not waived or superseded by a static deployment audit.
-- **This audit:** evidence is from repository manifests and scripts only. No Terraform plan, EKS cluster, BrowserStack device or external security control has been tested as part of this document.
+- **BrowserStack Spec 16:** prior full four-platform matrix [#45414354117](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45414354117) **FAILED** (13/24 passed): Windows and Android Chrome 6/6 each; macOS Safari 1/6, iOS Safari 0/6. Later Safari smoke still failed; no full-browser PASS. Separate read-only Test Management inventory [#45430693414](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45430693414) recorded **253 active cases** with six overlapping imported PW IDs; BrowserStack case presence does not imply successful execution. See [six-pair reconciliation](../browserstack-import/SPEC16_DUPLICATE_RECONCILIATION.md).
+- **Locust Spec 15:** isolated run [#45403872519](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45403872519) **FAILED** (10 users, 1,002 requests, 8.44 RPS, zero HTTP failures, p95 1800ms >750ms, p99 2300ms >1500ms). Optimizations require fresh exact-SHA benchmark. Existing **p95 <=750ms, p99 <=1500ms, HTTP failure <=1%, >=5 RPS, >=200 requests** and resource gates remain unchanged. See [25 November performance disposition](../testing/spec15-performance-disposition-2026-11-25.md).
+- **This audit:** static infrastructure review only. No Terraform apply, EKS cluster, external security control, database recovery, or financial switch integration has been verified. The [AWS production reference design](../architecture/aws-production-reference.md) is a **proposed architecture**, not a deployed state.
 
 ## Closure criteria
 
