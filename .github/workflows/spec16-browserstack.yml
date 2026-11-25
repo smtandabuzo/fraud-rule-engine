@@ -72,7 +72,13 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          python3 ../scripts/spec16-browserstack-config.py --output browserstack.yml --mode "$SPEC16_TEST_MODE"
+          profile="$SPEC16_TEST_MODE"
+          # A full acceptance run is composite: desktop/Android followed by
+          # six fresh, one-case iOS BrowserStack sessions.
+          if [[ "$profile" == "full" ]]; then
+            profile="full_non_ios"
+          fi
+          python3 ../scripts/spec16-browserstack-config.py --output browserstack.yml --mode "$profile"
           test "$(stat -c %a browserstack.yml)" = 600
           echo "PASS: private BrowserStack configuration generated; credentials are never printed"
       - name: Run selected synthetic ATM UI compatibility contract on remote browsers
@@ -93,7 +99,18 @@ jobs:
             fi
             npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts --grep "$scenario"
           elif [[ "$SPEC16_TEST_MODE" == "full" ]]; then
+            # First run all six cases on each non-iOS platform (18 checks).
+            # This browserstack.yml contains Windows, macOS and Android only.
             npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts
+            # iOS BrowserStack forbids multiple browser contexts in one session.
+            # Give each of the six unchanged PW tests its own SDK process,
+            # tunnel lifecycle and iPhone session. No retries and fail closed.
+            python3 ../scripts/spec16-browserstack-config.py --output browserstack.yml --mode ios_single
+            test "$(stat -c %a browserstack.yml)" = 600
+            for case_id in PW-003 PW-004 PW-005 PW-006 PW-007 PW-010; do
+              echo "Running isolated iOS Safari scenario: $case_id"
+              npx browserstack-node-sdk playwright test --config=playwright.browserstack.config.ts --grep "$case_id"
+            done
           else
             echo "::error::Invalid BrowserStack coverage mode"
             exit 1
@@ -123,7 +140,9 @@ jobs:
             elif [[ "$SPEC16_TEST_MODE" == "ios_pw006" ]]; then
               echo "platforms=iOS Safari only; PW-006; independent remote session"
             else
-              echo "platforms=Windows Chrome; OS X Safari; Android Chrome; iOS Safari"
+              echo "platforms=Windows Chrome; OS X Safari; Android Chrome (18 cases), then iOS Safari (6 separately launched single-case sessions)"
+              echo "aggregation=one GitHub Actions gate across seven distinct BrowserStack SDK executions"
+              echo "note=no single BrowserStack Automate build represents all 24 test cases"
             fi
             echo "evidence=BrowserStack Automate dashboard and GitHub Actions run status"
           } > ../docs/spec16-runtime/environment.txt
