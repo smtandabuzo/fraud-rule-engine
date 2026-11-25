@@ -1,5 +1,8 @@
 # Software Engineer III submission — fixed assessment scope and productionization
 
+> **25 November reconciliation:** [Current acceptance matrix](submission/2026-11-20/11-current-acceptance-matrix.md) supersedes dated security and verification status statements below. Historical results remain unchanged; owner signoff and final selected SHA are pending.
+
+
 **Selected assessment:** Backend Project 2 — **Fraud Rule Engine Service**.  
 **Target role:** Capitec Bank, Software Engineer: Back-End III, Cash Devices (Stellenbosch).  
 **Submission requirement:** Production-grade engineering, a runnable Dockerfile and a README showing build, run and test.

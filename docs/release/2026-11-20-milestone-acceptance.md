@@ -1,5 +1,8 @@
 # 20 November 2026 — local synthetic ATM demonstration acceptance record
 
+> **25 November reconciliation:** [Current acceptance matrix](../submission/2026-11-20/11-current-acceptance-matrix.md) supersedes dated security and verification status statements below. Historical results remain unchanged; owner signoff and final selected SHA are pending.
+
+
 **Prepared:** 18 November 2026 (SAST). **Decision:** **CONDITIONAL GO for the already demonstrated local synthetic ATM slice**, subject only to final owner acceptance of the documented scope, limitations and presentation evidence. **NO GO for full Spec 09 closure, shared staging, AWS staging or production deployment.**
 
 This is a consolidation of **existing evidence**, not a claim of fresh live operator execution, external security approval, or new test execution on this documentation branch. Do not use this record as evidence of actual financial settlement, physical ATM dispensing, or an issuer/acquirer integration.
