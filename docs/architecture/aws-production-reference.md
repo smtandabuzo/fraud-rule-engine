@@ -2,7 +2,7 @@
 
 **Status: PROPOSED TARGET ONLY.** No AWS account resources, EKS cluster, financial network or production traffic have been deployed or verified for this design. This architecture describes what a production deployment *would require*; it does not upgrade the synthetic ATM lab to an actual payment switch.
 
-**Version:** 25 November 2026. **Related:** [Current deployment lab](../DEPLOYMENT.md), [system design](../DESIGN.md), [ADR-006 hybrid demonstration-hosting decision](../ADR-006-hybrid-low-cost-hosting.md), [Spec 17 existing IaC readiness audit](../../specs/17-aws-kubernetes-readiness-audit.md).
+**Version:** 25 November 2026. **Related:** [Current deployment lab](../DEPLOYMENT.md), [system design](../DESIGN.md), [ADR-006 hybrid demonstration-hosting decision](../ADR-006-hybrid-low-cost-hosting.md), [Spec 17 existing IaC readiness audit](../specs/17-aws-kubernetes-readiness-audit.md).
 
 ## 1. Scope and quality attributes
 
@@ -14,28 +14,31 @@ The product provides rule-based fraud decisions, durable evidence, Kafka event p
 
 ```mermaid
 flowchart TD
-  U["Operations browser / trusted API client"] --> EDGE["Route 53 / TLS / WAF + ALB"]
-  EDGE --> IN["Ingress / EKS API Gateway and authenticated BFF"]
-  IN --> F["Fraud service / policy evaluator — EKS private pods"]
-  IN --> UI["React static site — separate origin/control plane as justified"]
-  ATM["Synthetic ATM adapter only — isolated lab"] --> IN
-  F --> DB[("RDS PostgreSQL Multi-AZ")]
-  F --> CACHE[("ElastiCache Redis compatible / secured")]
-  F --> EVENTS["Transactional outbox publisher"]
-  EVENTS --> MSK[("Amazon MSK — private brokers")]
-  MSK --> CONSUMERS["Idempotent event consumers"]
-  IN -. "OTLP" .-> OBS["Collector / CloudWatch / metrics, traces and alerts"]
-  F -. "OTLP" .-> OBS
-  CONSUMERS -. "OTLP" .-> OBS
-  SECRETS["Secrets Manager + IAM workload identity"] -. "scoped secrets" .-> F
-  SECRETS -. "scoped secrets" .-> IN
-  CICD["GitHub CI → ECR digest → reviewed GitOps rollout"] --> IN
-  CICD --> F
+  CLIENT["Trusted API clients"] --> EDGE["Amazon API Gateway<br/>PROPOSED public API edge"]
+  BROWSER["Operations browser"] --> WEB["CloudFront / secured React origin<br/>WAF where supported"]
+  BROWSER --> EDGE
+  ALB --> BFF["Authenticated BFF<br/>EKS private service"]
+  BFF --> SPRING
+  EDGE --> LINK["API Gateway VPC Link"]
+  LINK --> ALB["Internal Application Load Balancer"]
+  ALB --> SPRING["Spring Cloud Gateway<br/>Existing component — transitional"]
+  SPRING --> FRAUD["Fraud service + ATM-V1<br/>EKS private workloads"]
+  FRAUD --> RDS[("RDS PostgreSQL<br/>Multi-AZ")]
+  FRAUD --> CACHE[("ElastiCache / Redis")]
+  FRAUD --> OUTBOX["Transactional outbox publisher"]
+  OUTBOX --> MSK[("Amazon MSK private brokers")]
+  MSK --> CONSUMERS["Idempotent consumers"]
+  FRAUD -. "OTLP / metrics" .-> OBS["OTel collector / CloudWatch<br/>Metrics, logs, tracing"]
+  SPRING -. "Telemetry" .-> OBS
+  SECRETS["Secrets Manager + workload IAM"] -. "Scoped access" .-> FRAUD
+  SECRETS -. "Scoped access" .-> BFF
+  CICD["GitHub CI → ECR digests<br/>Reviewed GitOps rollout"] --> FRAUD
+  CICD --> SPRING
 ```
 
-**Networking:** Separate AWS accounts/environments; VPC segmented into public ALB and private application/data subnets spanning at least two Availability Zones, with tight security groups, restricted outbound traffic and VPC endpoints where practical. No public RDS/Redis/MSK listeners. Use a managed certificate and an agreed TLS termination and internal encryption strategy. Prefer no NAT dependency for services reachable via private endpoints where supported; calculate actual NAT/egress costs.
+**Networking:** Separate AWS accounts/environments; managed API Gateway terminates the external API edge; a VPC Link connects to an **internal ALB** and private application/data subnets spanning at least two Availability Zones, with tight security groups, restricted outbound traffic and VPC endpoints where practical. No public RDS/Redis/MSK listeners. Use a managed certificate and an agreed TLS termination and internal encryption strategy. Prefer no NAT dependency for services reachable via private endpoints where supported; calculate actual NAT/egress costs.
 
-**Ingress:** AWS WAF and ALB provide edge protections and TLS routing; the internal gateway enforces API authentication, authorization, bounded timeouts, request validation and rate-limiting. The React site and BFF should be deployed with explicit origin/cookie/CSRF controls; cloud CDN/static hosting may serve React assets separately. Do not expose a synthetic TCP 19090 listener externally.
+**Ingress:** Amazon API Gateway is the **proposed** internet-facing API entry point, with an HTTP API + VPC Link to an internal ALB as a starting design. A REST API may instead be required for native AWS WAF association, API-key usage plans, per-client throttling or richer request validation. The internal **Spring Cloud Gateway** remains in the initial migration path until its routing and resilience policies have been safely reassigned. React static assets may use a distinct CloudFront origin protected by AWS WAF; OIDC browser sessions terminate at the authenticated BFF and must not be mistaken for bearer JWTs. Do not expose synthetic TCP port 19090 or direct fraud-service ports externally.
 
 **Identity:** Human operators authenticate with a production-grade OIDC provider and independent maker/checker identities; machine clients use revocable and scoped credentials. Prefer EKS Pod Identity or IRSA for AWS calls; Secrets Manager for long-lived non-IAM secrets. Never use Vault dev mode, fixed root tokens, static Redis passwords or plaintext environment files in the production path.
 
@@ -44,6 +47,23 @@ flowchart TD
 **Event delivery:** Transactional outbox preserves DB atomicity, publishes at least once to MSK and requires per-consumer deduplication. Define partition key ordering for transactions/reversals, schema registry and compatibility checks, producer retries and bounded backoff, consumer lag/DLQ strategy, replay and poison-message handling. Exactly-once end-to-end payment processing is **not** implied by Kafka.
 
 **Observability:** OpenTelemetry propagation for gateway→service→outbox/consumer traceability, low-cardinality Prometheus/Micrometer measurements, structured masked logs, dashboards and alarms for p95/p99, errors, CPU, JVM/GC, connection pools, Redis latency, Kafka lag, outbox age and circuit-breaker states. Prevent raw card/customer/credential values in telemetry.
+
+## 2.1 Gateway modernization gap — current vs proposed
+
+| Concern | Current local implementation | Proposed AWS production responsibility |
+| --- | --- | --- |
+| Public API entry | **Spring Cloud Gateway** (Java, WebFlux, Resilience4j) in Docker Compose on localhost port 8080 | **Amazon API Gateway** manages the public API surface, custom domains, TLS, route authorization and stage-level throttling |
+| Private service integration | Spring Gateway routes to fraud-service on the Compose network | API Gateway **HTTP API → VPC Link → internal ALB → private EKS workloads**; route first to Spring Gateway during transition |
+| Authentication and authorization | API-key validation, service-side role and policy checks; separate OIDC BFF/Keycloak sessions | API Gateway JWT/Lambda authorizer **where applicable**, with downstream role, scope, maker–checker and service credential checks preserved |
+| Routing, retry and fault isolation | Spring Gateway route definitions, Redis rate limiter and Resilience4j circuit breaker | Consolidate external route mapping and rate limits at API Gateway; **do not assume** its managed integration substitutes for Spring Resilience4j circuit breakers or application-level retry/idempotency |
+| API management, perimeter controls | Development entry point and local telemetry; no managed AWS API perimeter | Managed stages, metrics, access logs and policies; choose **REST API** if native WAF association, usage plans, API keys or advanced validation are required; for HTTP API place AWS WAF on supported adjacent entry points and design an equivalent protection boundary |
+| Cost and latency | Java gateway consumes compute and operational support | API Gateway request/VPC Link charges and managed-service limits vs one less Java hop if Spring Gateway is eventually retired; measure both designs |
+
+**Decision:** adopt Amazon API Gateway for the **proposed AWS public API edge**, but do **not** assume immediate replacement of Spring Cloud Gateway. In **Phase A**, retain Spring Gateway privately behind VPC Link and an internal ALB to preserve proven Redis-backed rate limiting, route-level policies, circuit-breaker state and security behaviour. In **Phase B**, migrate and regression-test each concern; only remove Spring Gateway when authorization, resilience, error/status mapping, trace propagation, client identity, latency and test coverage are demonstrably equivalent. Preserve the BFF's session/CSRF/OIDC controls and the fraud service's final authorization rules in both phases.
+
+**Architecture decision still required:** choose API Gateway **HTTP API** for leaner private integration, or **REST API** if native AWS WAF integration, usage plans/API keys and advanced policy features are essential. This is not a claim that AWS API Gateway is provisioned. It is also **not** a claim that a standard HTTP API can accept raw ISO 8583 TCP traffic; physical ATM/switch integration is a separate regulated boundary.
+
+AWS references: [HTTP private integrations via VPC Link](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-private.html), [HTTP vs REST API features](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html) and [HTTP API JWT authorizers](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html).
 
 ## 3. Resilience and safe operations
 
