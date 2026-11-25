@@ -71,7 +71,11 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
     page.on("response", (response) => {
       try {
         const url = new URL(response.url());
-        if (url.pathname.startsWith("/bff/") && bffResponses.length < 30) {
+        const knownSyntheticPaths = new Set([
+          "/bff/session", "/bff/dashboard", "/bff/rule-configs",
+          "/bff/proposals", "/bff/audit-events", "/bff/atm/payments",
+        ]);
+        if (knownSyntheticPaths.has(url.pathname) && bffResponses.length < 30) {
           bffResponses.push({ path: url.pathname, status: response.status() });
         }
       } catch { /* A non-HTTP or invalid URL is not diagnostic evidence. */ }
