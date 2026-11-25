@@ -68,8 +68,17 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
   // replaces "Live feed connected" with "Checking for new transactions…".
   // Check the stable connected state instead of racing that transient label.
   // The next assertion still requires the actual synthetic payment row.
-  await expect(panel.getByRole("status")).toHaveClass(/\bconnected\b/);
+  // Assert application state using DOM classList rather than BrowserStack's
+  // unsupported remote matcher "toHaveClass". The requirement remains that
+  // payment history was loaded, not merely that a temporary label appeared.
+  // page.bringToFront() requests foreground visibility, without mocking the
+  // browser visibility API or modifying production polling behaviour.
+  if (browserStackFixture) await page.bringToFront();
   try {
+    await expect.poll(
+      () => panel.getByRole("status").evaluate((element) => element.classList.contains("connected")),
+      { message: "ATM history must enter the connected state", timeout: 20_000 }
+    ).toBe(true);
     await expect(panel.getByText("E2E000000001")).toBeVisible();
   } catch (error) {
     if (browserStackFixture) {
@@ -86,7 +95,19 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
           return { httpStatus: 0, rowCount: 0, expectedFixturePresent: false };
         }
       });
-      console.log("SPEC16 synthetic history diagnostic:", JSON.stringify(diagnostic));
+      const uiState = await page.evaluate(() => {
+        const status = document.querySelector(".atm-feed-status");
+        const history = document.querySelector('[aria-label="Live ATM transaction history"]');
+        return {
+          visibilityState: document.visibilityState,
+          hidden: document.hidden,
+          hash: window.location.hash === "#atm-transactions",
+          statusClass: status?.className ?? null,
+          statusText: status?.textContent?.trim() ?? null,
+          historyPanelFound: Boolean(history),
+        };
+      }).catch(() => ({ browserStateUnavailable: true }));
+      console.log("SPEC16 synthetic history diagnostic:", JSON.stringify({ ...diagnostic, uiState }));
     }
     throw error;
   }
