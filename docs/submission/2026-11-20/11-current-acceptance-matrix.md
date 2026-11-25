@@ -1,0 +1,24 @@
+# Current submission acceptance — 25 November 2026
+
+**Decision: CONDITIONAL GO recommendation for the isolated synthetic assessment only; owner signoff and selected submission SHA pending.** This is a reconciliation of existing evidence, not a fresh execution or production approval. Historical reports remain evidence of their dated revisions.
+
+| Requirement | Current disposition | Evidence and boundary |
+| --- | --- | --- |
+| Core categorized input, rules, persistence and retrieval | PASS in recorded scope | [Java #800](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44285185767), SHA 69b22129da17a91ebc2756ff3da450eab832288c; 18/18 fraud integration tests; [operator smoke](../../SOFTWARE-ENGINEER-III-SUBMISSION-READINESS.md). REST smoke is not live Kafka acceptance. |
+| Docker reproducibility and README | PASS with qualification | [Fresh bootstrap #2](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44296944796), [#3](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44296969809); earlier first POST 503 retained. Final checkout walkthrough pending. |
+| ATM approval/decline, payment evidence and UI | PASS in recorded scope | [23 Nov operator record](09-operator-acceptance-2026-11-23-atm-history.md), terminal/SQL/log/React correlation; exact operator checkout SHA not supplied. |
+| Independent maker/checker, signed actor rejection, fresh ISO under approved policy, unchanged earlier payment, audit | PASS in recorded automated scope | [Unified real-service run #45615782554](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45615782554), sequence documented in [testing guide](../../testing/README.md). Not a claim of human non-repudiation or production identity. |
+| Frontend audit | Latest recorded audit PASS | [#45012257077](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45012257077) at 0f074290: zero vulnerabilities; [Spec 16 #45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573) also passed audit. Historical five HIGH findings retained; no waiver. |
+| Spec 15 HTTP fraud preflight | PASS | [#45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649), SHA 33727d2d, 1180 requests, 9.91 RPS, zero failures, p95 110ms, p99 130ms, resource gate PASS. Not ISO TPS or payment recovery load. |
+| Spec 16 synthetic browser contracts | CLOSED / PASS | [#45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573), SHA efe9e8a12ce4dedbdb82c9c12d43f530495ef6f3, 24/24 across seven SDK invocations; [Spec 16](../../specs/16-browserstack-compatibility-acceptance.md). Not live identity or ISO. |
+| TC-09-013/014/015 | PARTIAL / review required | [Milestone record](../../release/2026-11-20-milestone-acceptance.md); unresolved 0430/91, independent reversal authority and payment operational acceptance require case-level review. No real financial reversal claimed. |
+| Assessor evidence and release | OPEN | Authentic BrowserStack screenshots, PDF upload verification, final checkout provenance and owner release decision pending. |
+
+## Next actions
+
+1. Review Spec 09 case ledger and implementation before proposing code changes.
+2. Confirm assessor walkthrough and evidence links at selected submission revision; preserve existing databases.
+3. Attach authentic screenshots and verify binary evidence availability; distinguish catalogue exports from actual screenshots.
+4. Obtain explicit owner release decision for the bounded local demo. Production and full Spec 09 closure remain NO GO/not established.
+
+No new test execution, issue closure, security waiver or production certification is implied by this document. Evidence is revision-specific; selective skipped jobs are not passes.
