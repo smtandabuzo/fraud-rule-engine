@@ -12,7 +12,7 @@ This index routes different readers to the **current procedures** and separates 
 | ATM integration tester | [Deployment and verification](DEPLOYMENT.md) | [Payment smoke runbook](release/2026-11-20-local-smoke-runbook.md), [ATM simulator](specs/08-headless-atm-simulator.md) |
 | Operations / SRE | [Deployment and safety](DEPLOYMENT.md) | [Outbox runbook](specs/05-outbox-operations-runbook.md), [monitoring Spec 13](specs/13-atm-prometheus-grafana-acceptance.md), [tracing Spec 14](specs/14-opentelemetry-structured-logging-acceptance.md) |
 | Security reviewer | [Sensitive data protections](specs/10-sensitive-data-protection-and-obfuscation.md) | [Maker–checker](specs/12-maker-checker-iso-policy-acceptance.md), [AWS target security](architecture/aws-production-reference.md) |
-| Architect / platform engineer | [AWS production reference](architecture/aws-production-reference.md) | [Existing deployment blockers](https://github.com/smtandabuzo/fraud-rule-engine/pull/69/files), [cost-conscious hybrid ADR-006](ADR-006-hybrid-low-cost-hosting.md) |
+| Architect / platform engineer | [AWS production reference](architecture/aws-production-reference.md) | [Existing deployment blockers](specs/17-aws-kubernetes-readiness-audit.md), [cost-conscious hybrid ADR-006](ADR-006-hybrid-low-cost-hosting.md) |
 | Historical milestone / provenance reviewer | [November milestone archive](submission/2026-11-20/README.md) | [Older planning checkpoints](planning/), [release snapshots](release/) |
 
 ## Ownership of documentation and evidence
