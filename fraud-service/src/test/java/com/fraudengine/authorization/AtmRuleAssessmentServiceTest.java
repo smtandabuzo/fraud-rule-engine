@@ -4,6 +4,8 @@ import com.fraudengine.api.dto.response.RuleConfigResponse;
 import com.fraudengine.domain.model.RuleResult;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
+import com.fraudengine.domain.service.RuleConfigCache;
+import com.fraudengine.persistence.repository.RuleConfigRepository;
 import com.fraudengine.engine.FraudRule;
 import com.fraudengine.engine.rules.AmountThresholdRule;
 import com.fraudengine.engine.rules.TimeOfDayRule;
@@ -123,6 +125,22 @@ class AtmRuleAssessmentServiceTest {
         assertThrows(IllegalArgumentException.class, () ->
                 new AtmRuleAssessmentService.Request(
                         "ATM00001","account","customer","XX1",100,Instant.now()));
+    }
+
+    @Test void actualAtmRulesReuseOneConfigurationFetchPerAssessment() {
+        var cache = mock(RuleConfigCache.class);
+        var repository = mock(RuleConfigRepository.class);
+        var config = new RuleConfigService(repository, cache);
+        var snapshot = mandatoryConfigs(true);
+        when(cache.loadAll()).thenReturn(snapshot);
+        var service = new AtmRuleAssessmentService(List.of(
+                new AmountThresholdRule(new BigDecimal("50000"), config, ObservationRegistry.NOOP),
+                new TimeOfDayRule(config, ObservationRegistry.NOOP),
+                new CountryBlocklistRule("NG,KP,IR", config, ObservationRegistry.NOOP)), config);
+        assertEquals(AtmRuleAssessmentService.Verdict.APPROVED, service.assess(request()).verdict());
+        verify(cache, times(1)).loadAll();
+        assertEquals(AtmRuleAssessmentService.Verdict.APPROVED, service.assess(request()).verdict());
+        verify(cache, times(2)).loadAll();
     }
 
     @Test void atmRealAmountRuleBlocksAboveConfiguredThresholdButNotAtThreshold() {

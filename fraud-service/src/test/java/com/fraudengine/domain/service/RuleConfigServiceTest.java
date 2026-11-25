@@ -17,6 +17,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -35,6 +37,38 @@ class RuleConfigServiceTest {
         RuleConfigEntity e = new RuleConfigEntity(name, weight, enabled, params);
         ReflectionTestUtils.setField(e, "updatedAt", Instant.now());
         return e;
+    }
+
+    @Test
+    void assessmentScopeReusesValidatedSnapshotAndRestoresFreshCacheAfterClose() {
+        var initial = Map.of("AMOUNT_THRESHOLD",
+                response("AMOUNT_THRESHOLD", 30, true, Map.of("threshold", "300")));
+        var updated = Map.of("AMOUNT_THRESHOLD",
+                response("AMOUNT_THRESHOLD", 70, true, Map.of("threshold", "700")));
+        when(ruleConfigCache.loadAll()).thenReturn(initial, updated);
+        assertThat(service.loadAll()).isEqualTo(initial);
+        try (var ignored = service.useAssessmentSnapshot(initial)) {
+            assertThat(service.loadAll()).isEqualTo(initial);
+            assertThat(service.getWeight("AMOUNT_THRESHOLD")).isEqualTo(30);
+            assertThat(service.getParameter("AMOUNT_THRESHOLD", "threshold")).contains("300");
+            assertThat(service.isEnabled("AMOUNT_THRESHOLD")).isTrue();
+        }
+        assertThat(service.loadAll()).isEqualTo(updated);
+        verify(ruleConfigCache, times(2)).loadAll();
+    }
+
+    @Test
+    void assessmentScopeRejectsNestedScopesAndNeverLeaksAcrossRequests() {
+        var policy = Map.of("AMOUNT_THRESHOLD",
+                response("AMOUNT_THRESHOLD", 30, true, Map.of()));
+        try (var ignored = service.useAssessmentSnapshot(policy)) {
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> service.useAssessmentSnapshot(policy));
+            assertThat(service.getWeight("AMOUNT_THRESHOLD")).isEqualTo(30);
+        }
+        when(ruleConfigCache.loadAll()).thenReturn(Map.of());
+        assertThat(service.getWeight("AMOUNT_THRESHOLD")).isZero();
+        verify(ruleConfigCache).loadAll();
     }
 
     @Test

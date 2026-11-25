@@ -80,20 +80,26 @@ public final class AtmRuleAssessmentService {
                     }))
                 return new Response("ATM-V1", Verdict.UNAVAILABLE, null, null, evaluated);
 
-            // No merchant identifier/category/IP is invented for the ATM channel.
-            var transaction = new Transaction(
-                    "ATM-POLICY-EPHEMERAL", "ATM-POLICY-EPHEMERAL",
-                    request.customerId(), request.accountId(), null, null,
-                    BigDecimal.valueOf(request.amountMinor(), 2), "ZAR",
-                    request.terminalCountryCode(), null, request.occurredAt());
-            for (var rule : selected) {
-                var result = rule.evaluate(transaction);
-                if (result == null || !rule.name().equals(result.ruleName()))
-                    return new Response("ATM-V1", Verdict.UNAVAILABLE, null, null, evaluated);
-                evaluated.add(new RuleOutcome(result.ruleName(), result.triggered()));
-                if (result.triggered()) return new Response("ATM-V1", Verdict.BLOCKED, null, null, evaluated);
+            // Evaluate all rules against the same verified policy snapshot.
+            // Each rule's weight and parameter reads previously triggered
+            // redundant Redis deserializations under concurrent load.
+            // The scope is request-thread-local and removed even on failures.
+            try (var ignored = configs.useAssessmentSnapshot(configured)) {
+                // No merchant identifier/category/IP is invented for the ATM channel.
+                var transaction = new Transaction(
+                        "ATM-POLICY-EPHEMERAL", "ATM-POLICY-EPHEMERAL",
+                        request.customerId(), request.accountId(), null, null,
+                        BigDecimal.valueOf(request.amountMinor(), 2), "ZAR",
+                        request.terminalCountryCode(), null, request.occurredAt());
+                for (var rule : selected) {
+                    var result = rule.evaluate(transaction);
+                    if (result == null || !rule.name().equals(result.ruleName()))
+                        return new Response("ATM-V1", Verdict.UNAVAILABLE, null, null, evaluated);
+                    evaluated.add(new RuleOutcome(result.ruleName(), result.triggered()));
+                    if (result.triggered()) return new Response("ATM-V1", Verdict.BLOCKED, null, null, evaluated);
+                }
+                return new Response("ATM-V1", Verdict.APPROVED, null, null, evaluated);
             }
-            return new Response("ATM-V1", Verdict.APPROVED, null, null, evaluated);
         } catch (RuntimeException invalidPolicyOrDependency) {
             // Never expose raw customer/transaction context or dependency errors.
             return new Response("ATM-V1", Verdict.UNAVAILABLE, null, null, evaluated);
