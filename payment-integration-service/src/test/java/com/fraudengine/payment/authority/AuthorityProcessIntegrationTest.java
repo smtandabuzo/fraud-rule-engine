@@ -18,7 +18,8 @@ class AuthorityProcessIntegrationTest {
     static PostgreSQLContainer<?> pg;
     static Process process;
     static PGSimpleDataSource admin, writer, payment;
-    static String token, endpoint;
+    static String token, endpoint, writerPassword;
+    @org.junit.jupiter.api.io.TempDir static java.nio.file.Path identityDir;
     static PublicKey key;
     static HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
     static PGSimpleDataSource ds(String user,String password) {
@@ -39,11 +40,15 @@ class AuthorityProcessIntegrationTest {
         }
         writer=ds("authority_writer",wp); payment=ds("payment_fixture",pp);
         token=UUID.randomUUID().toString()+UUID.randomUUID();
+        writerPassword=wp;
+        launch();
+    }
+    static void launch() throws Exception {
         process=new ProcessBuilder(System.getProperty("java.home")+"/bin/java",
                 "-cp",System.getProperty("java.class.path"),AuthorityProcess.class.getName())
                 .redirectError(ProcessBuilder.Redirect.INHERIT).start();
         try(var out=new PrintWriter(process.getOutputStream(),true,StandardCharsets.UTF_8)){
-            out.println(pg.getJdbcUrl());out.println("authority_writer");out.println(wp);out.println(token);
+            out.println(pg.getJdbcUrl());out.println("authority_writer");out.println(writerPassword);out.println(token);out.println(identityDir.resolve("identity.key"));
         }
         var reader=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8));
         var executor=Executors.newSingleThreadExecutor();
@@ -78,8 +83,8 @@ class AuthorityProcessIntegrationTest {
     }
     static SyntheticCompensationAuthority.Receipt receipt(HttpResponse<String> response){
         assertEquals(200,response.statusCode());
-        var f=response.body().split("\\n",-1);assertEquals(6,f.length);
-        return new SyntheticCompensationAuthority.Receipt(UUID.fromString(f[0]),UUID.fromString(f[1]),f[2],f[3],Instant.parse(f[4]),f[5]);
+        var f=response.body().split("\\n",-1);assertEquals(7,f.length);
+        return new SyntheticCompensationAuthority.Receipt(UUID.fromString(f[0]),UUID.fromString(f[1]),f[2],f[3],Instant.parse(f[4]),f[5],f[6]);
     }
     static int count(UUID id)throws Exception{
         try(var c=admin.getConnection();var s=c.prepareStatement("SELECT count(*) FROM synthetic_compensation WHERE operation_id=?")){
@@ -106,7 +111,7 @@ class AuthorityProcessIntegrationTest {
                 assertEquals("42501",assertThrows(java.sql.SQLException.class,()->s.execute(sql)).getSQLState());
             }
         }
-        for(String sql:List.of("SELECT * FROM synthetic_compensation","INSERT INTO synthetic_compensation(operation_id,payment_id,command_digest,source_ref) VALUES (gen_random_uuid(),gen_random_uuid(),repeat('a',64),'bad')")){
+        for(String sql:List.of("SELECT * FROM synthetic_compensation","INSERT INTO synthetic_compensation(operation_id,payment_id,command_digest,source_ref,outcome) VALUES (gen_random_uuid(),gen_random_uuid(),repeat('a',64),'bad','CONFIRMED')")){
             try(var conn=payment.getConnection();var s=conn.createStatement()){
                 assertEquals("42501",assertThrows(java.sql.SQLException.class,()->s.execute(sql)).getSQLState());
             }
@@ -119,6 +124,41 @@ class AuthorityProcessIntegrationTest {
         assertTrue(Duration.ofNanos(System.nanoTime()-start).compareTo(Duration.ofSeconds(3))<0);
         assertEquals(1,count(c.operationId()));
         assertTrue(SyntheticCompensationAuthority.verify(c,receipt(send(inquiry(c.operationId(),token))),key));
+        assertEquals(1,count(c.operationId()));
+    }
+    @Test void durableFailedOutcomeAndPersistentIdentity() throws Exception {
+        var original=command();
+        var confirmed=receipt(send(submit(original,token,false)));
+        var c=new SyntheticCompensationAuthority.Command(UUID.randomUUID(),UUID.randomUUID(),
+                original.fingerprint(),original.de90(),original.amount(),"999");
+        var failed=receipt(send(submit(c,token,false)));
+        assertEquals("FAILED",failed.outcome());
+        assertTrue(SyntheticCompensationAuthority.verify(c,failed,key));
+        assertFalse(SyntheticCompensationAuthority.verify(c,new SyntheticCompensationAuthority.Receipt(
+                failed.operationId(),failed.paymentId(),failed.digest(),failed.source(),failed.observedAt(),
+                failed.signature(),"CONFIRMED"),key));
+        assertEquals(failed,receipt(send(submit(c,token,false))));
+        var conflict=new SyntheticCompensationAuthority.Command(c.operationId(),c.paymentId(),
+                c.fingerprint(),c.de90(),c.amount(),"710");
+        assertEquals(409,send(submit(conflict,token,false)).statusCode());
+        var pinned=key;
+        process.destroyForcibly();
+        assertTrue(process.waitFor(10,TimeUnit.SECONDS));
+        launch();
+        assertArrayEquals(pinned.getEncoded(),key.getEncoded());
+        assertEquals(failed,receipt(send(inquiry(c.operationId(),token))));
+        assertEquals(confirmed,receipt(send(inquiry(original.operationId(),token))));
+        assertTrue(SyntheticCompensationAuthority.verify(c,failed,pinned));
+        assertTrue(SyntheticCompensationAuthority.verify(original,confirmed,pinned));
+        assertEquals(failed,receipt(send(submit(c,token,false))));
+        try(var conn=admin.getConnection();var stmt=conn.prepareStatement(
+                "SELECT outcome,effect_count FROM synthetic_compensation WHERE operation_id=?")){
+            stmt.setObject(1,c.operationId());
+            try(var rows=stmt.executeQuery()){
+                assertTrue(rows.next());assertEquals("FAILED",rows.getString(1));
+                assertEquals(0,rows.getInt(2));assertFalse(rows.next());
+            }
+        }
         assertEquals(1,count(c.operationId()));
     }
     @Test void unavailableTransportDoesNotProduceReceipt()throws Exception{
