@@ -61,27 +61,85 @@ The payment-history API is **read-only** and is attached to the BFF only when th
 
 ```mermaid
 flowchart LR
-  C["REST / event client"] --> GW["API Gateway"]
-  GW --> F["Fraud Service<br/>Spring Boot rules"]
-  F --> P[("Core PostgreSQL<br/>evaluations + outbox")]
-  P --> O["Outbox publisher"]
-  O --> K[("Kafka + Schema Registry")]
-  K --> EC["Event consumers"]
-  F <--> R[("Redis<br/>rule cache / rate limits")]
+  %% Logical component view — local runtime boundaries, not an AWS deployment.
+  subgraph USERS["01 · CLIENTS"]
+    direction TB
+    WEB["Operations UI<br/>React · TypeScript"]
+    API["REST clients"]
+    ATM["Synthetic ATM client<br/>ISO 8583 · 0200 / 0210"]
+  end
 
-  U["React operations UI"] <--> B["Express BFF"]
-  B <--> KC["Keycloak / OIDC"]
-  B --> GW
+  subgraph APP["02 · APPLICATION SERVICES  |  Primary Compose stack"]
+    direction TB
+    BFF["Express BFF<br/>Sessions · RBAC · audit"]
+    GATE["API Gateway<br/>Routing · rate limits · resilience"]
+    FRAUD["Fraud service<br/>Core rules · ATM-V1 preflight"]
+    IDP["Keycloak<br/>OIDC identity"]
+  end
 
-  ATM["Synthetic ATM ISO client"] --> S["Loopback ISO listener<br/>Payment Integration"]
-  S --> GW
-  S --> PD[("Payment-demo PostgreSQL<br/>lifecycle + fraud evidence")]
-  PD --> H["Read-only payment-history API"]
-  H --> B
+  subgraph PAY["03 · SYNTHETIC ATM INTEGRATION  |  Separate payment Compose stack"]
+    direction TB
+    ISO["Java ATM listener<br/>Loopback TCP · payment lifecycle"]
+    HISTORY["Payment-history API<br/>Read-only projection"]
+  end
 
-  GW -. traces .-> OT["OpenTelemetry / Jaeger"]
-  F -. metrics + traces .-> OT
-  F -. metrics .-> PM["Prometheus / Grafana"]
+  subgraph STATE["04 · DATA & EVENTING"]
+    direction TB
+    CORE[("PostgreSQL<br/>Core evaluations · outbox")]
+    PAYMENT[("PostgreSQL<br/>Payment lifecycle · fraud evidence")]
+    REDIS[("Redis<br/>Rule cache · gateway state")]
+    OUTBOX["Outbox publisher"]
+    KAFKA[("Kafka + Schema Registry")]
+    CONSUMERS["Event consumers"]
+  end
+
+  subgraph TELEMETRY["05 · OBSERVABILITY"]
+    direction TB
+    TRACES["OpenTelemetry → Jaeger"]
+    METRICS["Micrometer → Prometheus → Grafana"]
+  end
+
+  WEB --> BFF
+  BFF <-->|OIDC login| IDP
+  BFF -->|Core evaluations / rule management| GATE
+  BFF -->|ATM history| HISTORY
+  API -->|REST| GATE
+  GATE --> FRAUD
+  ATM -->|0200 request / 0210 reply| ISO
+  ISO -->|Authenticated ATM preflight| GATE
+
+  FRAUD -->|Decisions + pending events| CORE
+  FRAUD <--> REDIS
+  GATE <--> REDIS
+  CORE --> OUTBOX
+  OUTBOX -->|At-least-once publish| KAFKA
+  KAFKA --> CONSUMERS
+  ISO -->|Persist lifecycle + linked evidence| PAYMENT
+  PAYMENT --> HISTORY
+
+  GATE -.-> TRACES
+  FRAUD -.-> TRACES
+  FRAUD -.-> METRICS
+
+  classDef user fill:#e8f1ff,stroke:#4479b8,stroke-width:1.5px,color:#12375a
+  classDef service fill:#e8f7f5,stroke:#178575,stroke-width:1.5px,color:#12483f
+  classDef payment fill:#fff2e1,stroke:#d18a30,stroke-width:1.5px,color:#72440f
+  classDef storage fill:#f0eafe,stroke:#8057b6,stroke-width:1.5px,color:#402560
+  classDef stream fill:#edf1fa,stroke:#6678aa,stroke-width:1.5px,color:#2d395d
+  classDef telemetry fill:#f2f4f6,stroke:#7d8998,stroke-width:1.5px,color:#2c3743
+
+  class WEB,API,ATM user
+  class BFF,GATE,FRAUD,IDP service
+  class ISO,HISTORY payment
+  class CORE,PAYMENT,REDIS,KAFKA storage
+  class OUTBOX,CONSUMERS stream
+  class TRACES,METRICS telemetry
+
+  style USERS fill:#f7faff,stroke:#b2c8e8,stroke-width:1px
+  style APP fill:#f4fbfa,stroke:#a2d6cb,stroke-width:1px
+  style PAY fill:#fffaf2,stroke:#e8c99d,stroke-width:1px
+  style STATE fill:#faf7ff,stroke:#d1beec,stroke-width:1px
+  style TELEMETRY fill:#f8fafb,stroke:#d6dde5,stroke-width:1px
 ```
 
 **Core evaluation path:** REST/Kafka input → rule evaluation → durable core evaluation and outbox → Kafka publication → authenticated retrieval.
