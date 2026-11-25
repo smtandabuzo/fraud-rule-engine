@@ -60,6 +60,26 @@ async function mockReadOnlyBff(page: Page, options: {
 }
 
 test("PW-003: deep link navigates to live ATM history and displays persisted read-model rows", async ({ page }) => {
+  // Test-only, synthetic-path metadata. Observe the application's own BFF
+  // traffic before navigating; the late manual /bff/atm/payments probe cannot
+  // establish whether React requested, received, or rendered that response.
+  // Never record URLs with query strings, headers, cookies, request/response
+  // bodies, console messages or authentic application data.
+  const bffResponses: Array<{ path: string; status: number }> = [];
+  let mainFrameNavigations = 0;
+  if (browserStackFixture) {
+    page.on("response", (response) => {
+      try {
+        const url = new URL(response.url());
+        if (url.pathname.startsWith("/bff/") && bffResponses.length < 30) {
+          bffResponses.push({ path: url.pathname, status: response.status() });
+        }
+      } catch { /* A non-HTTP or invalid URL is not diagnostic evidence. */ }
+    });
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) mainFrameNavigations += 1;
+    });
+  }
   await mockReadOnlyBff(page);
   await page.goto("/#atm-transactions");
   const panel = page.getByRole("region", { name: "Live ATM transaction history" });
@@ -105,9 +125,19 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
           statusClass: status?.className ?? null,
           statusText: status?.textContent?.trim() ?? null,
           historyPanelFound: Boolean(history),
+          appShellPresent: Boolean(document.querySelector(".app-shell")),
+          loadingScreenPresent: Boolean(document.querySelector(".screen-state")),
+          loginScreenPresent: Boolean(document.querySelector(".login-screen")),
+          rootPresent: Boolean(document.getElementById("root")),
+          viteErrorOverlayPresent: Boolean(document.querySelector("vite-error-overlay")),
         };
       }).catch(() => ({ browserStateUnavailable: true }));
-      console.log("SPEC16 synthetic history diagnostic:", JSON.stringify({ ...diagnostic, uiState }));
+      console.log("SPEC16 synthetic history diagnostic:", JSON.stringify({
+        ...diagnostic,
+        uiState,
+        appBffResponses: bffResponses,
+        mainFrameNavigations,
+      }));
     }
     throw error;
   }
