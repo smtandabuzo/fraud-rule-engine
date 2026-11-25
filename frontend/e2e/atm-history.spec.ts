@@ -68,7 +68,7 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
   // replaces "Live feed connected" with "Checking for new transactions…".
   // Check the stable connected state instead of racing that transient label.
   // The next assertion still requires the actual synthetic payment row.
-  await expect(panel.getByRole("status")).toHaveClass(/\\bconnected\\b/);
+  await expect(panel.getByRole("status")).toHaveClass(/\bconnected\b/);
   try {
     await expect(panel.getByText("E2E000000001")).toBeVisible();
   } catch (error) {
