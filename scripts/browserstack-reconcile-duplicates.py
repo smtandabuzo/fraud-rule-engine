@@ -35,17 +35,17 @@ def linked_result_summary(get, username, key, case_id):
     links = []
     while offset:
         if offset in visited or len(visited) >= 30:
-            raise RuntimeError("Test Results pagination loop or excessive pages")
+            raise RuntimeError("TEST_RESULTS_PAGINATION_LOOP")
         visited.add(offset)
         path = f"{base}/{case_id}/results?{urlencode({'p': offset, 'page_size': 100})}"
         payload = get(path, username, key)
         items = payload.get("test-results")
         if not isinstance(items, list):
-            raise RuntimeError("Test Results API response missing test-results array")
+            raise RuntimeError("TEST_RESULTS_ARRAY_MISSING")
         for item in items:
             run_id = str(item.get("test_run_id") or "")
             if not re.fullmatch(r"TR-[0-9]+", run_id):
-                raise RuntimeError("Unexpected test-run ID in BrowserStack Test Results")
+                raise RuntimeError("TEST_RESULT_RUN_ID_MISSING_OR_INVALID")
             status = item.get("result_status") or {}
             links.append({
                 "test_run_id": run_id,
@@ -54,7 +54,7 @@ def linked_result_summary(get, username, key, case_id):
             })
         info = payload.get("info") or {}
         if not isinstance(info, dict):
-            raise RuntimeError("Unexpected Test Results pagination info")
+            raise RuntimeError("TEST_RESULTS_PAGE_INFO_INVALID")
         nxt = info.get("next")
         offset = int(nxt) if nxt not in (None, "", False) else 0
     return {"result_count": len(links), "runs": links}
@@ -80,14 +80,18 @@ def main():
     payload = get(f"{base}?{query}", username, key)
     found = {str(c.get("identifier")): c for c in payload.get("test_cases", [])}
     if len(found) != len(identifiers):
-        raise RuntimeError("Incomplete case detail response; no reconciliation asserted")
+        raise RuntimeError("CASE_DETAIL_INCOMPLETE")
 
     rows = []
     for logical_id, (canonical, imported) in PAIRS.items():
         for kind, identifier in (("canonical_automated", canonical), ("imported_reference", imported)):
             case = found[identifier]
             history = get(f"{base}/{identifier}/history", username, key)
-            result_links = linked_result_summary(get, username, key, identifier)
+            try:
+                result_links = linked_result_summary(get, username, key, identifier)
+            except RuntimeError as exc:
+                # Only our fixed, non-sensitive failure codes are printed; never API response bodies.
+                raise RuntimeError(f"{exc} (case={identifier})") from None
             steps = case.get("steps") or []
             rows.append({
                 "logical_id": logical_id,
@@ -130,5 +134,5 @@ if __name__ == "__main__":
         main()
     except Exception as error:
         # Never print API URLs, credentials or raw response data.
-        print(f"::error::Duplicate reconciliation read failed ({type(error).__name__})", file=sys.stderr)
+        print(f"::error::Duplicate reconciliation read failed ({str(error) if type(error) is RuntimeError else type(error).__name__})", file=sys.stderr)
         raise SystemExit(1)
