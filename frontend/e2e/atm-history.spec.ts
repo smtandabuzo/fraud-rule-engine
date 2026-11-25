@@ -98,7 +98,17 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
     });
   }
   await mockReadOnlyBff(page);
-  await page.goto("/#atm-transactions");
+  if (browserStackFixture) {
+    // The CI-only fixture bootstrap has already navigated to the application
+    // origin and set its same-origin cookie. A second page.goto() can trigger
+    // a full remote WebKit document replacement; navigate by hash in the same
+    // document instead, preserving the production hashchange/deep-link path.
+    await page.evaluate(() => { window.location.hash = "#atm-transactions"; });
+    await expect(page).toHaveURL(/#atm-transactions$/);
+  } else {
+    // Local Chromium deliberately retains a fresh-page deep-link check.
+    await page.goto("/#atm-transactions");
+  }
   const panel = page.getByRole("region", { name: "Live ATM transaction history" });
   await expect(panel.getByRole("heading", { name: "ATM Transactions — Live" })).toBeVisible();
   // The live poll runs every 3 seconds: while refreshing, React temporarily
