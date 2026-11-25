@@ -1,5 +1,8 @@
 # Requirements-to-implementation traceability
 
+> **Current disposition (25 November 2026):** See [current acceptance matrix](11-current-acceptance-matrix.md), which supersedes older OPEN/RED statements for verified maker–checker, signed actor rejection, fresh ISO policy application, frontend audit, Spec 15 and Spec 16. The dated evidence below is retained for provenance; it is not the current release decision.
+
+
 **Source of requirements:** selected Software Engineer III Backend Project 2 — Fraud Rule Engine Service as recorded in [submission readiness](../../SOFTWARE-ENGINEER-III-SUBMISSION-READINESS.md). This table does not add assessment requirements that were not in the selected project.
 
 | Requirement / role-relevant feature | Implementation and demonstration | Evidence | Status |
