@@ -78,7 +78,7 @@ The repository already includes `terraform/main.tf`, EKS manifests under `k8s/`,
 3. Mutable local `:latest` deployment images instead of ECR digest-pinned release artifacts.
 4. Destructive/side-effectful deployment bootstrap for ESO/webhooks/Kafka; no safe audited production rollout.
 5. HPA, probes, network policy, least-privilege identity, storage and restore claims need real isolated-cluster tests.
-6. Spec 15 ATM-preflight latency acceptance remains **FAILED** (latest measured 10-user p95 1,800 ms >750; p99 2,300 ms >1,500). RPS is HTTP preflight, **not ISO ATM TPS**.
+6. Spec 15's isolated **10-user synthetic HTTP fraud-preflight gate PASSED** on [#45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649) (p95 110ms, p99 130ms, 0% failures); this does **not** validate AWS production capacity, high availability or end-to-end ISO ATM TPS. Prior #45403872519 failure remains historical.
 7. Safely completing ISO reversal/dispense and authoritative outcome reconciliation requires additional implementation and verification; the synthetic demonstration must not be treated as a production bank interface.
 
 Prioritize remediation and evidence, rather than deploying the current development bootstrap verbatim.
