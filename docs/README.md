@@ -6,7 +6,7 @@ This index routes different readers to the **current procedures** and separates 
 
 | Reader / task | Current entry point | Further detail |
 | --- | --- | --- |
-| Developer: build and run core service | [Quick start](../README.md#quick-start--clean-isolated-environment) | [Architecture](DESIGN.md), [API/BFF contracts](specs/00-api-and-bff-contracts.md) |
+| Developer: build and run core service | [Quick start](../README.md#getting-started) | [Architecture](DESIGN.md), [API/BFF contracts](specs/00-api-and-bff-contracts.md) |
 | Developer: work on fraud rules and outbox | [Rule specification](specs/00-fraud-rules-and-scoring.md) | [Transactional outbox](specs/05-transactional-outbox.md), [event contracts](specs/00-avro-and-events.md) |
 | QA: plan and execute tests | [Test strategy](testing/README.md) | [BrowserStack Test Management](https://test-management.browserstack.com/projects/4364577), [Spec 15](specs/15-atm-locust-performance-acceptance.md), [Spec 16](specs/16-browserstack-compatibility-acceptance.md) |
 | ATM integration tester | [Deployment and verification](DEPLOYMENT.md) | [Payment smoke runbook](release/2026-11-20-local-smoke-runbook.md), [ATM simulator](specs/08-headless-atm-simulator.md) |
