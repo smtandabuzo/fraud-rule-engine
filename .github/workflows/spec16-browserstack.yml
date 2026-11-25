@@ -61,6 +61,8 @@ jobs:
         run: npm run build
       - name: Verify synthetic BFF is isolated and responds across browser routes
         run: node scripts/spec16-fixture-contract.mjs
+      - name: Verify BrowserStack platform profiles before paid sessions
+        run: python3 -m unittest discover -s ../scripts -p 'test_spec16_browserstack_config.py'
       - name: Install isolated BrowserStack SDK and pinned Playwright runner
         run: |
           set -euo pipefail
