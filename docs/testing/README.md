@@ -60,7 +60,7 @@ The repository uses a smaller set of **specialized workflows**, rather than sepa
 
 The [Spec 16 GitHub Actions workflow](../../.github/workflows/spec16-browserstack.yml) is manually dispatched for BrowserStack Automate, with separate smoke/Safari/full modes. It requires correctly scoped BrowserStack Actions secrets and an isolated synthetic fixture server; it does **not** validate production banking identity.
 
-Last independently reported full matrix (24 Nov 2026): **13/24 passed** (Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 1/6, iOS Safari 0/6). Later Safari smoke failed. The unproven `localhost`/BrowserStack Local transport correction should be retested before a compatibility PASS is recorded.
+Last independently reported **full matrix** (24 Nov 2026): **13/24 passed** (Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 1/6, iOS Safari 0/6). **Latest focused Safari PW-003 smoke (25 Nov 2026): 2/2 PASSED** (macOS and iOS Safari), [run #45640319158](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45640319158), [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/7cd9ac9214c315377df3c258d07cf5515a1a811a), SHA `42847d0e5087c8aecd02033a74f3c5bfde364381`. This remote smoke uses **in-document hash navigation after synthetic fixture bootstrap**, not an independently verified cold-start deep link; local Chromium covers fresh-page deep linking. The 24-case full matrix must be rerun to claim broader compatibility. Earlier Safari failures remain recorded as historical results in [Spec 16](../specs/16-browserstack-compatibility-acceptance.md).
 
 ## Performance
 
