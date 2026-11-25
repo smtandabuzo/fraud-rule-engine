@@ -16,12 +16,13 @@ The product provides rule-based fraud decisions, durable evidence, Kafka event p
 flowchart TD
   CLIENT["Trusted API clients"] --> EDGE["Amazon API Gateway<br/>PROPOSED public API edge"]
   BROWSER["Operations browser"] --> WEB["CloudFront / secured React origin<br/>WAF where supported"]
-  WEB --> BFF["Authenticated BFF<br/>EKS private service"]
+  BROWSER --> EDGE
+  ALB --> BFF["Authenticated BFF<br/>EKS private service"]
+  BFF --> SPRING
   EDGE --> LINK["API Gateway VPC Link"]
   LINK --> ALB["Internal Application Load Balancer"]
   ALB --> SPRING["Spring Cloud Gateway<br/>Existing component — transitional"]
   SPRING --> FRAUD["Fraud service + ATM-V1<br/>EKS private workloads"]
-  BFF --> ALB
   FRAUD --> RDS[("RDS PostgreSQL<br/>Multi-AZ")]
   FRAUD --> CACHE[("ElastiCache / Redis")]
   FRAUD --> OUTBOX["Transactional outbox publisher"]
