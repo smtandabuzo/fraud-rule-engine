@@ -16,6 +16,12 @@ public final class SyntheticAuthorityReconciliation {
     }
     public JdbcPaymentReversalAttemptRepository.Attempt submitOrInquire(SyntheticPaymentCommand command,
             String de90,SyntheticInstitutionIds institutions)throws SQLException{
+        if(de90==null || !de90.matches("[0-9]{42}") || !de90.startsWith("0200")
+                || !de90.substring(4,10).equals("%06d".formatted(command.stan()))
+                || !de90.substring(10,20).equals(command.de7())
+                || !de90.substring(20,31).equals(institutions.acquiringId())
+                || !de90.substring(31,42).equals(institutions.forwardingId()))
+            throw new JdbcPaymentReversalAttemptRepository.ReversalMismatchException();
         var existing=repository.find(command.paymentId());
         if(existing.isPresent()){
             var a=existing.orElseThrow();
