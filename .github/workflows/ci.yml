@@ -2,19 +2,17 @@ name: CI
 
 # Selective CI:
 # - Every push checks only files changed by that push (not the whole open PR).
-# - Opening/reopening a PR or marking it ready runs against the PR's complete diff.
+# - PR creation AND every synchronize commit run against the PR's complete diff.
 # - Documentation-only pushes start no run, avoiding cancellation of code verification.
-# - Manual workflow_dispatch verifies all three jobs.
+# - Manual workflow_dispatch verifies all jobs, including lightweight contracts.
 on:
   push:
-    # Pure documentation commits must not cancel a still-running Java CI run.
-    # Workflow files and application sources always remain eligible for CI.
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
+    # PR branches are tested by pull_request synchronize; avoid two expensive
+    # runs for each feature-branch commit. Protect the mainline after merges.
+    branches: [main]
   pull_request:
     branches: [main]
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -37,6 +35,10 @@ jobs:
       java: ${{ steps.filter.outputs.java }}
       frontend: ${{ steps.filter.outputs.frontend }}
       terraform: ${{ steps.filter.outputs.terraform }}
+      credentials: ${{ steps.filter.outputs.credentials }}
+      spec14: ${{ steps.filter.outputs.spec14 }}
+      spec15_contract: ${{ steps.filter.outputs.spec15_contract }}
+      architecture: ${{ steps.filter.outputs.architecture }}
     steps:
       - name: Checkout for push comparison
         uses: actions/checkout@v4
@@ -73,6 +75,28 @@ jobs:
               - '.github/workflows/ci.yml'
             terraform:
               - 'terraform/**'
+              - '.github/workflows/ci.yml'
+            credentials:
+              - 'scripts/local-secrets.py'
+              - 'scripts/local-atm.sh'
+              - 'scripts/local-atm-unavailable.sh'
+              - 'scripts/test_local_secrets.py'
+              - 'scripts/submission-fraud-smoke.py'
+              - '.gitattributes'
+              - '.github/workflows/ci.yml'
+            spec14:
+              - 'scripts/spec14-live-log-privacy.py'
+              - 'scripts/test_spec14_live_log_privacy.py'
+              - '.github/workflows/ci.yml'
+            spec15_contract:
+              - 'load-tests/atm_*.py'
+              - 'load-tests/spec15_*.py'
+              - 'load-tests/test_spec15.py'
+              - '.github/workflows/spec15-atm-benchmark.yml'
+              - '.github/workflows/ci.yml'
+            architecture:
+              - 'README.md'
+              - 'docs/architecture/**/*.svg'
               - '.github/workflows/ci.yml'
 
 
