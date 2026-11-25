@@ -65,7 +65,7 @@ flowchart LR
   subgraph USERS["01 · CLIENTS"]
     direction TB
     WEB["Operations UI<br/>React · TypeScript"]
-    API["REST / event producers"]
+    API["REST clients"]
     ATM["Synthetic ATM client<br/>ISO 8583 · 0200 / 0210"]
   end
 
