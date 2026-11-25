@@ -173,14 +173,18 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
   }
   await expect(page.getByRole("link", { name: "ATM transactions (live)" })).toHaveAttribute("aria-current", "location");
   // BrowserStack's iOS driver does not implement expect.toBeInViewport().
-  // Assert the same viewport intersection using native DOM geometry.
-  const intersectsViewport = await panel.evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0 &&
-      rect.bottom > 0 && rect.right > 0 &&
-      rect.top < window.innerHeight && rect.left < window.innerWidth;
-  });
-  expect(intersectsViewport, "ATM history must intersect the visible viewport").toBe(true);
+  // The application scrolls to this hash target smoothly after dashboard
+  // initialization. Retry the *same* viewport-intersection predicate while
+  // that scroll settles, rather than accepting an offscreen panel.
+  await expect.poll(
+    () => panel.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 &&
+        rect.bottom > 0 && rect.right > 0 &&
+        rect.top < window.innerHeight && rect.left < window.innerWidth;
+    }),
+    { message: "ATM history must intersect the visible viewport", timeout: 10_000 }
+  ).toBe(true);
 });
 
 test("PW-004: approved payment displays all three real fixture rule outcomes separately from issuer authorization", async ({ page }) => {
