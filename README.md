@@ -174,7 +174,7 @@ docker compose -f docker-compose.yml up -d --build --wait keycloak frontend
 curl -fsS http://127.0.0.1:5173/healthz
 ```
 
-Open **http://localhost:5173**. The local Keycloak realm is `fraud-local`, imported from `frontend/keycloak/`. Use an authorized **development-only** account from the seeded realm (for example, `local-admin`; credentials are for the isolated lab only).
+Open **http://localhost:5173**. The local Keycloak realm is `fraud-local`, imported from `frontend/keycloak/`. For the isolated development realm, sign in as `local-admin` with the seeded password `local-only-password` (as configured in the local Keycloak Compose service). These are **development-only fixture credentials**; never use them in a shared or production deployment.
 
 Navigate to **Evaluations**, choose **Refresh core results**, then **Find evaluation by ID** using the `ASSESSOR_EVALUATION_ID` from the smoke test. Compare the UUID, transaction ID, decision and rule results with the API response. Searching an ATM RRN in this view will not find an ISO payment.
 
