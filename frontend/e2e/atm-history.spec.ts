@@ -67,6 +67,8 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
   // bodies, console messages or authentic application data.
   const bffResponses: Array<{ path: string; status: number }> = [];
   let mainFrameNavigations = 0;
+  // Sanitized main-frame navigation metadata, never full URLs or query strings.
+  const mainFrameLocations: Array<{ path: string; hash: boolean }> = [];
   if (browserStackFixture) {
     page.on("response", (response) => {
       try {
@@ -81,7 +83,18 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
       } catch { /* A non-HTTP or invalid URL is not diagnostic evidence. */ }
     });
     page.on("framenavigated", (frame) => {
-      if (frame === page.mainFrame()) mainFrameNavigations += 1;
+      if (frame !== page.mainFrame()) return;
+      mainFrameNavigations += 1;
+      if (mainFrameLocations.length >= 10) return;
+      try {
+        const url = new URL(frame.url());
+        mainFrameLocations.push({
+          path: url.origin === "http://bs-local.com:5173" ? url.pathname : "<other-origin>",
+          hash: url.hash === "#atm-transactions",
+        });
+      } catch {
+        mainFrameLocations.push({ path: "<non-http>", hash: false });
+      }
     });
   }
   await mockReadOnlyBff(page);
@@ -134,27 +147,44 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
           loginScreenPresent: Boolean(document.querySelector(".login-screen")),
           rootPresent: Boolean(document.getElementById("root")),
           viteErrorOverlayPresent: Boolean(document.querySelector("vite-error-overlay")),
+          domReadyState: document.readyState,
+          bodyPresent: Boolean(document.body),
+          rootCount: document.querySelectorAll("#root").length,
+          statusCount: document.querySelectorAll(".atm-feed-status").length,
+          historySectionCount: document.querySelectorAll("#atm-transactions").length,
+          // Avoid logging page content, raw URLs, cookies or payment details.
+          bodyTextLength: document.body?.textContent?.length ?? 0,
         };
       }).catch(() => ({ browserStateUnavailable: true }));
+      const locatorState = {
+        rootCount: await page.locator("#root").count().catch(() => -1),
+        historyRegionCount: await panel.count().catch(() => -1),
+      };
       console.log("SPEC16 synthetic history diagnostic:", JSON.stringify({
         ...diagnostic,
         uiState,
+        locatorState,
         appBffResponses: bffResponses,
         mainFrameNavigations,
+        mainFrameLocations,
       }));
     }
     throw error;
   }
   await expect(page.getByRole("link", { name: "ATM transactions (live)" })).toHaveAttribute("aria-current", "location");
   // BrowserStack's iOS driver does not implement expect.toBeInViewport().
-  // Assert the same viewport intersection using native DOM geometry.
-  const intersectsViewport = await panel.evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0 &&
-      rect.bottom > 0 && rect.right > 0 &&
-      rect.top < window.innerHeight && rect.left < window.innerWidth;
-  });
-  expect(intersectsViewport, "ATM history must intersect the visible viewport").toBe(true);
+  // The application scrolls to this hash target smoothly after dashboard
+  // initialization. Retry the *same* viewport-intersection predicate while
+  // that scroll settles, rather than accepting an offscreen panel.
+  await expect.poll(
+    () => panel.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 &&
+        rect.bottom > 0 && rect.right > 0 &&
+        rect.top < window.innerHeight && rect.left < window.innerWidth;
+    }),
+    { message: "ATM history must intersect the visible viewport", timeout: 10_000 }
+  ).toBe(true);
 });
 
 test("PW-004: approved payment displays all three real fixture rule outcomes separately from issuer authorization", async ({ page }) => {

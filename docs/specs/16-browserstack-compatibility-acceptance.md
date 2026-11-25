@@ -2,6 +2,16 @@
 
 **Workstream:** 6/7. **Status (25 November 2026):** latest focused Safari smoke **1/2 PASS** (iOS PW-003 PASS, macOS PW-003 FAIL); full four-platform matrix **13/24 PASS** at its earlier tested SHA. Browser-contract results are not live Keycloak/ISO acceptance. Spec 15's later accepted 10-user performance run is separately documented in the testing guide.
 
+## Safari smoke #45631181251 — app BFF requests passed, macOS DOM absent (25 November 2026)
+
+[GitHub Actions #45631181251](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45631181251), SHA `8f73600f3b12012f3f0c9f98b61d4e3ad784308f`, `safari_smoke`: **1/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/17fe27da2ba0983316a66cc4c4d68bce138f7d7a).
+
+- **iOS Safari PW-003 PASS**. macOS Safari **PW-003 FAIL** at the 20-second application-connected-state assertion.
+- The macOS browser's observed application requests returned `200` for `/bff/session`, `/bff/dashboard`, `/bff/proposals`, `/bff/rule-configs`, `/bff/audit-events`, and `/bff/atm/payments` (twice); an independent BFF probe also returned three synthetic payments with the expected fixture RRN.
+- A failure-time browser DOM probe returned `rootPresent=false`, `appShellPresent=false`, `loadingScreenPresent=false`, `loginScreenPresent=false`, and `historyPanelFound=false`, despite `document.hidden=false` and the expected hash. Observed main-frame navigation count was `3`. This contradicts earlier successful heading observation and suggests a frame/document transition or remote-driver context difference; cause **not established**.
+- **Diagnostic follow-up only:** on failed PW-003, capture sanitized main-frame navigation paths and hashes (never full URLs), document readiness, DOM root/section counts from both browser JS and Playwright locators. Preserve current assertions and avoid changing production React behavior, browser transport, timeout limits or assessor data.
+- **Next gate:** verify PR CI, then run focused Safari smoke from the merged SHA only if further paid remote execution is justified; do not claim macOS or full-matrix compatibility from this run.
+
 ## Safari smoke #45629507179 — macOS application state not established (25 November 2026)
 
 [GitHub Actions #45629507179](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45629507179), merged PR #101 SHA `6fc439580f1a724c6ef55dcfa3ff933d7a8b2650`, manual `safari_smoke`: **1/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/807f674134e904f345cc3b2f5e35ea759fbeea67).
