@@ -2,6 +2,17 @@
 
 **Workstream:** 6/7. **Status:** WINDOWS CHROME SINGLE-SCENARIO SMOKE PASSED (GitHub CI); FULL FOUR-PLATFORM MATRIX NOT RUN. This is intentionally independent of Spec 15's open latency failure.
 
+## Safari smoke #45620960885 — transport failure confirmed (25 November 2026)
+
+[GitHub Actions #45620960885](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45620960885), SHA `d06236461698da6a3ebfd28f1895bbe589b16af6`, `safari_smoke`: **0/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/ee1261675c99b186826ace1c041b131a33cb7cc4).
+
+- macOS Safari: `page.goto: Could not connect to the server` for `http://localhost:5173/__spec16/fixture?case=admin`.
+- iOS Safari: synthetic `/bff/session` probe returned network-error sentinel `0` instead of HTTP `200`.
+- CI credentials, audit, build, local synthetic BFF contract, SDK setup, cleanup, and artifact upload all succeeded.
+- **Cause not yet proven:** BrowserStack Local remote routing vs host handling. The previous localhost change did not fix Safari.
+- **Focused candidate (this PR):** remote browser origin `http://bs-local.com:5173`, explicit Vite `allowedHosts: ["bs-local.com"]`, and local host-header bootstrap validation. BrowserStack documents `bs-local.com` for iOS Safari Local Testing. The CI-only Vite process continues to bind `127.0.0.1` and the fixture remains fail-closed.
+- **Acceptance:** first verify replacement local fixture contract in CI, then manually dispatch `safari_smoke` at the merged SHA. Keep both Safari platforms **FAIL/UNVERIFIED** until a genuine remote 2/2 PASS; do not run the paid full matrix or weaken the existing assertions.
+
 ## Safari retry #45420276873 — BrowserStack Local transport failure (24 November 2026)
 
 [GitHub Actions #45420276873](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45420276873), main SHA `8c75eb6b05d60a969ac1641aaad975a6a147b32e`, **0/2 tests passed**; [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/46db2a8d4964a431c64536685113bbc22824fc42).
