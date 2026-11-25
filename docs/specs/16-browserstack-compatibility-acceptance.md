@@ -2,6 +2,16 @@
 
 **Workstream:** 6/7. **Status:** WINDOWS CHROME SINGLE-SCENARIO SMOKE PASSED (GitHub CI); FULL FOUR-PLATFORM MATRIX NOT RUN. This is intentionally independent of Spec 15's open latency failure.
 
+## Safari smoke #45623043283 — transport recovered; UI verification still failing (25 November 2026)
+
+[GitHub Actions #45623043283](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45623043283), merged PR #98 SHA `e708cacf3e778da99028ea929e57795acc9abda7`, manual `safari_smoke`: **0/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/fa6f3002b27dddc3b2ecc3161ec6d547d072aa60).
+
+- Both remote platforms passed the synthetic session bootstrap and progressed to the React UI assertions after the `bs-local.com` change, supporting a transport improvement.
+- macOS Safari displayed the ATM History heading and connected-feed status but did not show expected synthetic RRN `E2E000000001` within 20 seconds. Whether the browser received the payment data was **not proven** in this run.
+- iOS Safari reached the final assertion, where BrowserStack rejected Playwright's `toBeInViewport()` as unsupported; preceding heading, feed, row and navigation assertions succeeded.
+- **Follow-up:** preserve the RRN check and print only a synthetic HTTP status, row count and expected-fixture-presence boolean if it fails. Replace the unsupported iOS matcher with a native browser DOM-rectangle viewport-intersection assertion. This is a portability correction, not acceptance, and does not skip either assertion.
+- **Retest gate:** run cheap CI first, then a focused manual 2-platform `safari_smoke` from the merged SHA. No full matrix until this passes. Keep Safari **FAIL/UNVERIFIED**.
+
 ## Safari smoke #45620960885 — transport failure confirmed (25 November 2026)
 
 [GitHub Actions #45620960885](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45620960885), SHA `d06236461698da6a3ebfd28f1895bbe589b16af6`, `safari_smoke`: **0/2 PASS**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/ee1261675c99b186826ace1c041b131a33cb7cc4).
