@@ -2,6 +2,29 @@
 
 **Project:** Fraud Rule Engine - ATM UI synthetic contract (`PR-2`). **Status:** SIX OVERLAPPING SOURCE IDs IDENTIFIED; NO DELETION OR ARCHIVE PERFORMED. Source: read-only BrowserStack inventory GitHub Actions [#45430693414](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45430693414), artifact `browserstack-testmanagement-inventory-45430693414`, observed 24 November 2026.
 
+## Current verification — run #45587958484 (25 November 2026)
+
+**PASS — authenticated read-only verification of all twelve cases, including actual linked test results.** Workflow [#45587958484](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45587958484), tested revision `60b34348db9157165ae99019d2f68ac8e87dc870`, uploaded short-lived artifact `browserstack-duplicate-reconciliation-45587958484` (ID `15010075720`). All comparisons below are from this artifact, not inferred from case-version history.
+
+| Logical ID | Keep automated primary | Linked result records | Imported duplicate to archive | Linked results |
+| --- | --- | ---: | --- | ---: |
+| PW-003 | TC-99 | 9 | TC-591 | 0 |
+| PW-004 | TC-100 | 4 | TC-592 | 0 |
+| PW-005 | TC-101 | 4 | TC-593 | 0 |
+| PW-006 | TC-102 | 4 | TC-594 | 0 |
+| PW-007 | TC-104 | 4 | TC-595 | 0 |
+| PW-010 | TC-103 | 4 | TC-598 | 0 |
+| **Total** | **6 automated** | **29** | **6 nonautomated** | **0** |
+
+- The six original automated cases have historical **Passed and Failed** results associated with test runs `TR-16`, `TR-17`, `TR-18`, and `TR-19`; a result count is not a count of distinct runs and does not certify current Safari compatibility.
+- The six imported reference records are marked `not_automated`, have **zero** linked Test Results, and contain generic source-reference steps. Unique scope qualifications for PW-007 and PW-010 remain recorded in the executable/spec documentation.
+- **Disposition approved by evidence:** retain the original six automated IDs and recommend **reversible archiving** of the six imported duplicates; do not delete or migrate execution records. **Archival has NOT been performed**; the latest independently verified project inventory remains **253 active cases** and six duplicate logical IDs.
+- After archiving, rerun [the read-only project inventory workflow](../../.github/workflows/browserstack-testmanagement-inventory.yml) to verify **247 active cases** and no active duplicate logical IDs. Archive behavior may affect active-case count; do not claim it succeeded before verifying.
+- CI run SUCCESS confirms the reconciliation script completed and stored evidence, **not** that the historical browser tests are passing today.
+
+**Supersession:** sections below describe earlier evidence checkpoints before actual Test Results links were retrieved. Statements saying associations are 'not yet proven' refer to those historical checkpoints, not this completed read-only comparison.
+
+
 ## Canonical case mapping and preservation decision
 
 The pre-import project had 232 active cases (226 imported backend cases plus six existing automatically generated Playwright cases). After importing the separate 21-case GitHub browser/maker-checker CSV, the project had 253 cases: all 21 imported, **six duplicate logical PW IDs** and no missing stable PW/MC identifiers. GitHub test case title prefixes, not BrowserStack-assigned IDs, define logical identity.
