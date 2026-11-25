@@ -65,9 +65,37 @@ test("PW-003: deep link navigates to live ATM history and displays persisted rea
   const panel = page.getByRole("region", { name: "Live ATM transaction history" });
   await expect(panel.getByRole("heading", { name: "ATM Transactions — Live" })).toBeVisible();
   await expect(panel.getByText("Live feed connected")).toBeVisible();
-  await expect(panel.getByText("E2E000000001")).toBeVisible();
+  try {
+    await expect(panel.getByText("E2E000000001")).toBeVisible();
+  } catch (error) {
+    if (browserStackFixture) {
+      // Diagnostic only: preserve the failed assertion and inspect synthetic
+      // response shape without exposing cookies, tokens or payment details.
+      const diagnostic = await page.evaluate(async () => {
+        try {
+          const response = await fetch("/bff/atm/payments", { credentials: "same-origin" });
+          const body = response.ok ? await response.json() : null;
+          const rows = Array.isArray(body?.payments) ? body.payments : [];
+          return { httpStatus: response.status, rowCount: rows.length,
+            expectedFixturePresent: rows.some((row: { rrn?: string }) => row.rrn === "E2E000000001") };
+        } catch {
+          return { httpStatus: 0, rowCount: 0, expectedFixturePresent: false };
+        }
+      });
+      console.log("SPEC16 synthetic history diagnostic:", JSON.stringify(diagnostic));
+    }
+    throw error;
+  }
   await expect(page.getByRole("link", { name: "ATM transactions (live)" })).toHaveAttribute("aria-current", "location");
-  await expect(panel).toBeInViewport();
+  // BrowserStack's iOS driver does not implement expect.toBeInViewport().
+  // Assert the same viewport intersection using native DOM geometry.
+  const intersectsViewport = await panel.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 &&
+      rect.bottom > 0 && rect.right > 0 &&
+      rect.top < window.innerHeight && rect.left < window.innerWidth;
+  });
+  expect(intersectsViewport, "ATM history must intersect the visible viewport").toBe(true);
 });
 
 test("PW-004: approved payment displays all three real fixture rule outcomes separately from issuer authorization", async ({ page }) => {
