@@ -11,7 +11,9 @@
 | Frontend audit | Latest recorded audit PASS | [#45012257077](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45012257077) at 0f074290: zero vulnerabilities; [Spec 16 #45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573) also passed audit. Historical five HIGH findings retained; no waiver. |
 | Spec 15 HTTP fraud preflight | PASS | [#45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649), SHA 33727d2d, 1180 requests, 9.91 RPS, zero failures, p95 110ms, p99 130ms, resource gate PASS. Not ISO TPS or payment recovery load. |
 | Spec 16 synthetic browser contracts | CLOSED / PASS | [#45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573), SHA efe9e8a12ce4dedbdb82c9c12d43f530495ef6f3, 24/24 across seven SDK invocations; [Spec 16](../../specs/16-browserstack-compatibility-acceptance.md). Not live identity or ISO. |
-| TC-09-013/014/015 | PARTIAL / review required | [Milestone record](../../release/2026-11-20-milestone-acceptance.md); unresolved 0430/91, independent reversal authority and payment operational acceptance require case-level review. No real financial reversal claimed. |
+| TC-09-013 | PARTIAL — Increment A authority fixture PASS | Increment B payment integration and ISO recovery pending; see checkpoint below. |
+| TC-09-014 | OPEN / deferred | Payment operational acceptance remains separate. |
+| TC-09-015 | OPERATOR PASS | Credential/bootstrap and lifecycle smoke only. |
 | Assessor evidence and release | OPEN | [Screenshot bundle prepared separately](12-browserstack-authentic-screenshot-manifest.md) (PDF and original PNGs, not repository-hosted); verify assessor actually receives it. Final checkout provenance and owner release decision pending. |
 
 ## Next actions
@@ -32,3 +34,20 @@ No new test execution, issue closure, security waiver or production certificatio
 ## Increment A verification checkpoint - 25 November 2026
 
 [PR #112](https://github.com/smtandabuzo/fraud-rule-engine/pull/112), source SHA `b00d76d4468cb5bea844a541fa148986fde68495`: [CI #45660032028 attempt 2](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45660032028/job/139373686942) **SUCCESS**, isolated `SyntheticCompensationAuthorityIntegrationTest` **4/4 PASS**, payment module **126/126 PASS**. The first attempt failed in an unrelated Kafka Testcontainers startup (`/tmp/testcontainers_start.sh: Text file busy`) and was rerun without weakening any tests. REV-01–03 and the limited REV-04 test-only foundation have verified CI evidence on the PR branch; **Increment A is not fully accepted** until independent authenticated process, least-privilege database role, timeout and failure-boundary scenarios are implemented and tested. REV-05–07 remain NOT RUN; TC-09-013 remains PARTIAL. This checkpoint is more recent than the historical 'REV-01–07 NOT RUN' paragraph above and supersedes it only for the four foundation tests.
+
+
+## Increment A — authority-side acceptance CLOSED / PASS (25 November 2026)
+
+[PR #115](https://github.com/smtandabuzo/fraud-rule-engine/pull/115) merged at `136c521655d8e1631b6f0c0a99dd08843243b591`. [CI #1187 / run 45668977950, job 139398851669](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45668977950/job/139398851669) SUCCESS at tested head `a80c3fedd0a5d0d0e3c5ed85d5e18545af81966b`. SyntheticCompensationAuthorityIntegrationTest 4/4; AuthorityProcessIntegrationTest 5/5; payment module 131/131, zero failures/errors/skips; Maven BUILD SUCCESS. Selectively skipped unrelated jobs are not passes. Prior checkpoint NOT RUN statements are superseded for authority-side tests only.
+
+| Case | Disposition |
+| --- | --- |
+| REV-01 | PASS — committed synthetic outcome and receipt verification |
+| REV-02 | PASS — concurrent/sequential replay, one effect |
+| REV-03 | PASS — conflicting identities/payload rejected |
+| REV-04 authority boundary | PASS — missing/tampered/wrong-key evidence, DB unavailability, authenticated loopback, role restrictions, timeout and inquiry after delayed response |
+| Finalization | PASS — durable FAILED row with zero effect, altered outcome rejected, replay/conflict, forced authority JVM restart retaining pinned signing identity and both receipts |
+| REV-04 payment boundary | NOT RUN — payment-side unresolved state and 0430/91 reserved for Increment B |
+| REV-05–07 | NOT RUN — payment JVM crash after authority commit, guarded local reconciliation and framed terminal confirmation |
+
+Decision: close Increment A **only as the isolated synthetic authority fixture increment**. Full REV-04 end-to-end and TC-09-013 remain PARTIAL; no production runtime wiring, real issuer compensation, production key isolation or key rotation claimed. TC-09-014 unchanged; TC-09-015 operator PASS retained. No new tests were run for this documentation reconciliation. Spec 15/16 remain closed. Final submission release signoff remains separate.
