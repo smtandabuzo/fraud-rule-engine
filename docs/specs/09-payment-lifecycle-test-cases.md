@@ -47,3 +47,8 @@
 | ATM-V2-CONTROLLER | **PASS — Java CI #755** | Six dedicated MockMvc controller tests for 401/403/200/400, invalid correlation sanitization and valid UUID preservation at tested application SHA `352469ca7da0b97901837e0b6e31615296fc5cc6`. |
 
 **Release interpretation:** a synthetic portfolio demonstration may be conditionally accepted with TC-09-013 and TC-09-014 explicitly *not* closed; **complete Spec 09 signoff remains pending**. Require an owner-reviewed final branch SHA and explicit release approval; draft PR #6 must not be merged automatically.
+
+
+## 25 November — focused Spec 09 gap assessment
+
+[Bounded synthetic compensation authority contract](09-synthetic-compensation-authority-contract.md) records proposed REV-01–07 (NOT RUN). TC-09-013 remains PARTIAL; TC-09-014 remains OPEN/deferred; TC-09-015 retains its operator PASS for credential/bootstrap and lifecycle smoke, not overall release signoff. No implementation or new execution; owner review required.

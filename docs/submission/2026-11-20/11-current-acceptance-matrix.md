@@ -22,3 +22,8 @@
 4. Obtain explicit owner release decision for the bounded local demo. Production and full Spec 09 closure remain NO GO/not established.
 
 No new test execution, issue closure, security waiver or production certification is implied by this document. Evidence is revision-specific; selective skipped jobs are not passes.
+
+
+## 25 November — focused Spec 09 gap assessment
+
+[Bounded synthetic compensation authority contract](../../specs/09-synthetic-compensation-authority-contract.md) records proposed REV-01–07 (NOT RUN). TC-09-013 remains PARTIAL; TC-09-014 remains OPEN/deferred; TC-09-015 retains its operator PASS for credential/bootstrap and lifecycle smoke, not overall release signoff. No implementation or new execution; owner review required.
