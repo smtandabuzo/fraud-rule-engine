@@ -1,6 +1,23 @@
 # Spec 16 — BrowserStack ATM UI compatibility acceptance
 
-**Workstream:** 6/7. **Status (25 November 2026):** latest focused Safari smoke **2/2 PASS** (macOS and iOS Safari PW-003) at SHA `42847d0e5087c8aecd02033a74f3c5bfde364381`. The last **full** four-platform matrix remains **13/24 PASS** at its earlier tested SHA and has not been rerun after the fix. Browser-contract tests are synthetic-only and are not live Keycloak/ISO acceptance. Spec 15's separately accepted 10-user performance run is recorded in the testing guide.
+**Workstream:** 6/7. **Status (25 November 2026):** latest full four-platform BrowserStack matrix **18/24 PASS** at SHA `ac98068fc5e8bd86a7ab3359f80ae713065c3511` (Windows Chrome 6/6, Android Chrome 6/6, macOS Safari 3/6, iOS Safari 3/6). Separately, the focused Safari PW-003 smoke **2/2 PASS** at SHA `42847d0e5087c8aecd02033a74f3c5bfde364381`. Full compatibility remains **NOT ACCEPTED**. These are synthetic browser-contract results, not live Keycloak/ISO acceptance; Spec 15's accepted synthetic HTTP preflight benchmark is separately documented.
+
+## Full compatibility matrix #45642118528 — 18/24 PASS, six Safari cases remain (25 November 2026)
+
+[GitHub Actions #45642118528](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45642118528), main SHA `ac98068fc5e8bd86a7ab3359f80ae713065c3511`, manually dispatched `full` matrix: **18/24 PASS, 6 FAIL**. [BrowserStack build](https://automate.browserstack.com/dashboard/v2/builds/0bfe8f47d06111c2613f2316c4b81634643be8c4).
+
+| Platform | PASS | FAIL | Failing cases |
+| --- | ---: | ---: | --- |
+| Windows Chrome | 6 | 0 | None |
+| Android Chrome | 6 | 0 | None |
+| macOS Safari | 3 | 3 | PW-004 (detached View details click / 60s timeout), PW-005 and PW-006 (RRN filter fill / 60s timeout) |
+| iOS Safari | 3 | 3 | PW-004 (only one browser context allowed), PW-005 (unsupported `toHaveClass()`), PW-007 (BrowserStack frame/loadstate error during `newContext`) |
+
+All four platforms passed **PW-003** in this full run. The Safari PW-004/005/006 cases still issued a second full-document `page.goto` after the synthetic fixture redirect; macOS click/fill logs show navigation in progress or a detached control. The Safari-specific safe same-document hash routing accepted in PW-003 had not yet been propagated to those cases.
+
+**Focused follow-up (proposed test/runner correction, not acceptance):** reuse the initial fixture document for PW-004/005/006/010 and keep the editor role's already-loaded root in PW-007; replace three Safari-unsupported class matchers with browser DOM class-token assertions, preserving the same evaluation status requirements. A new manual `safari_remaining` option runs only PW-004, PW-005, PW-006, PW-007 on macOS and iOS Safari (8 scoped executions), rather than consuming the full 24-case matrix again. Local Chromium continues to exercise cold-start navigation. **iOS browser-context/session initialization errors are still unexplained** and must be separately classified if they recur; the navigation and matcher changes do not prove a fix for those driver errors.
+
+**Acceptance boundary:** retain the full run's actual FAIL outcome. Review and pass PR-local CI before any paid retest. No production React, BFF, auth, payment/ISO, assessor database or performance threshold changes. A passing subset does not retroactively convert the earlier 18/24 build into a 24/24 PASS.
 
 ## Accepted focused Safari smoke #45640319158 — 2/2 PASS (25 November 2026)
 
