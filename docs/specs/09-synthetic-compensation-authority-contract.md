@@ -1,0 +1,51 @@
+# Spec 09 — Functional gap assessment and bounded synthetic compensation authority
+
+**25 November 2026 | Proposed design, owner review required | No implementation or new execution.**
+
+## Evidence baseline and scope
+
+Sources: [original requirements](09-payment-lifecycle-reversals-recovery.md), [test catalogue](09-payment-lifecycle-test-cases.md), [execution ledger](09-payment-lifecycle-test-evidence.md), [current submission matrix](../submission/2026-11-20/11-current-acceptance-matrix.md).
+
+| Case | Disposition |
+| --- | --- |
+| TC-09-001–012 | Retain recorded automated/operator acceptance and qualifications; no repeat requested. |
+| TC-09-013 | PARTIAL: durable intent, correlated 0420/0430/91, concurrent registration, token-fenced UNKNOWN, signed fixture reconciliation and forced child JVM restart after committed intent are evidenced. Local payment suite reached 117/117; exact local checkout SHA not supplied. Independent compensation effect and recovery after that effect remain unproven. |
+| TC-09-014 | OPEN/deferred for submission. LIFE-09-08 applies where payment events are introduced; no new event consumer proposed. LIFE-09-11 payment metrics require inventory; Spec 15 HTTP preflight is not payment lifecycle load evidence. |
+| TC-09-015 | Operator PASS for protected credential bootstrap, SYSTEM HTTP 200, ISO 00, durable record and listener cleanup; retain script CI qualification. Not overall Spec 09 signoff. |
+
+Spec 15 and 16 remain closed in their accepted scopes. No physical dispense, real issuer, clearing, settlement, production PCI or Postilion integration is proposed.
+
+## Decision proposed
+
+Add a narrowly scoped synthetic compensation authority with its own durable store and transaction boundary, separate from the payment lifecycle database and credentials. It may run as a test-only local process with a private authenticated interface; no new cloud deployment, Kafka topic, UI or production dependency. Its simulated effect is one immutable committed compensation record, not money movement. A receipt signer must read the committed authority record, never sign a caller-supplied outcome. Payment service cannot write authority records or access the signing key. Use disposable stores in tests. Existing assessor database is not migrated or reset.
+
+## Contract
+
+- Payment service validates existing original transaction/routing/DE90 checks and registers the existing durable reversal attempt before any authority call. Stable operation ID is the persisted attempt UUID, never regenerated on retry; bind payment UUID, original request fingerprint, DE90, amount minor units and currency to the canonical command. Authority enforces unique operation ID AND unique original payment identity, atomically rejecting conflicts. No raw card fields.
+- Logical operations: submit(command) and inquire(operationId). Submit commits the simulated effect and immutable outcome atomically in the authority store; identical replay returns the same receipt; mismatched identity/payload returns conflict without mutation. Inquiry is read-only and returns committed outcome or NOT_FOUND. NOT_FOUND is not proof of compensation or failure. Concurrent requests must converge on one record.
+- Outcome contract: CONFIRMED (committed synthetic effect), FAILED (durably recorded terminal rejection with no effect), UNKNOWN (transport/unavailable/ambiguous, not a terminal receipt). Receipt binds operation and payment IDs, fingerprint, DE90, amount/currency through canonical command digest, outcome, stable source reference and observation time; use existing SyntheticReversalOutcomeEvidence verifier/repository where compatible. If additional signed fields require a new version, define it explicitly and retain existing verification semantics. No untrusted ISO field may assert outcome.
+- Separate authority signing credential from payment service; prefer asymmetric signature with pinned verification key for actual signer separation, or explicitly document shared HMAC trust limitation in existing fixture verifier. Authenticate requests; reject altered, uncorrelated or unauthorized receipts. Never log credentials or raw payment identifiers. No claim of real issuer authenticity.
+- Proposed bounded demo defaults (review before implementation): 1 s connect, 2 s response, 3 s overall authority-call budget within existing listener deadline (use smaller remaining budget); no inline automatic retry; explicit recovery inquiry only, bounded batch <= 20, no unbounded polling. Preserve existing lease/token and transaction safety; do not hold local DB transaction across remote call. Reuse existing recovery controls where applicable, do not assume authorization leases cover reversal work.
+- Timeout, unavailable, NOT_FOUND or unverifiable receipt leaves PENDING/UNKNOWN and correlated 0430/91. Recovery queries same operation identity; never blindly reissues effect. If NOT_FOUND remains, flag for review; any later resubmission requires explicit policy and same identity. Persist verified receipt and lifecycle/attempt terminal status atomically through guarded reconciliation. Only after durable CONFIRMED may the synthetic profile return correlated 0430/00; replay reads durable outcome. FAILED remains fail-closed 91 in this bounded profile. No generic lifecycle transition may bypass evidence. No change to existing default 0430/91 behavior until opt-in path is accepted.
+- Crash window: authority commits, payment process dies before local reconciliation; fresh JVM inquires with persisted attempt ID, validates receipt, commits once, then terminal replay returns confirmed outcome. Authority record count and local evidence count each equal one. A second crash after local commit but before response must also replay safely.
+
+## New acceptance cases (all NOT RUN)
+
+| ID | Scenario and required evidence |
+| --- | --- |
+| REV-01 | Independent authority commits exactly one synthetic effect; inspect authority store and receipt provenance. |
+| REV-02 | Identical sequential/concurrent submits return same operation and receipt; one effect row. |
+| REV-03 | Changed payload or second operation ID for same payment rejected; original authority and payment records unchanged. |
+| REV-04 | Unavailable/timeout/NOT_FOUND/invalid receipt leaves unresolved state and 0430/91; no invented confirmation. |
+| REV-05 | Force-kill payment JVM after independent authority commit but before local confirmation; verify committed authority row and unresolved local row before restart. |
+| REV-06 | Fresh JVM performs read-only inquiry and guarded reconciliation; exactly one authority effect and local evidence receipt; stale/duplicate/conflicting observations cannot mutate outcome. |
+| REV-07 | Real framed synthetic 0420/0430 exchange returns 00 only after durable verified confirmation; replay after lost response returns same correlated outcome, no extra effect. |
+
+## Implementation gates and stop conditions
+
+1. Owner approves contract and trust/timeout decisions. Inspect existing listener, receipt verifier, schema and recovery wiring for compatibility before code changes.
+2. First implementation PR: isolated authority contract/store and REV-01–04 tests only. Second PR: opt-in integration and REV-05–07. No changes to accepted fraud, authorization, UI, performance or browser assertions. Run targeted disposable PostgreSQL tests and required CI, not paid BrowserStack or unrelated manual scenarios.
+3. Record exact SHA, executed test counts, job links, authority/local row counts and crash markers in evidence ledger; no PASS from source alone. Update catalogue and current matrix only after observed results. Keep full TC-09-013 PARTIAL until new gates pass and owner reviews remaining limitations.
+4. TC-09-014 remains separate: inspect existing payment telemetry before proposing metrics; defer payment outbox absent concrete event consumer. No new load/soak scope in this increment.
+
+This is a design proposal, not a release approval or proof of financial compensation.
