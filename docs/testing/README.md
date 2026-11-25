@@ -20,7 +20,7 @@ This repository separates **test definitions**, **executable checks**, and **exe
 
 **Evidence provenance:** [Backend CSV — 226 source cases](../browserstack-import/backend-github-testcases.csv) · [Browser/MC CSV — 21 source cases](../browserstack-import/browser-github-testcases.csv) · [Authenticated inventory run #45430693414](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45430693414) · [Actual test-result reconciliation run #45587958484](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45587958484). The images show case identifiers/titles and dated category totals; they do not establish a successful test execution, current BrowserStack account state or post-archive count. The import files may contain older source-reported statuses; consult actual CI/BrowserStack execution evidence for any PASS claim.
 
-Read-only verification run [#45430693414](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45430693414) counted **253 active cases** with six overlapping logical PW identifiers. Original automated cases `TC-99, TC-100, TC-101, TC-102, TC-104, TC-103` should remain canonical until their linked run histories are inspected; imported `TC-591, TC-592, TC-593, TC-594, TC-595, TC-598` require [pair-by-pair reconciliation](../browserstack-import/SPEC16_DUPLICATE_RECONCILIATION.md). **Do not delete these cases or claim they have been archived.** Expected unique logical IDs after a reviewed six-case archive: 247 active; actual last verified active total: **253**.
+Read-only verification run [#45430693414](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45430693414) counted **253 active cases** with six overlapping logical PW identifiers. Original automated cases `TC-99, TC-100, TC-101, TC-102, TC-104, TC-103` **remain canonical**: [read-only run #45587958484](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45587958484) verified 29 linked historical test-result records on the originals versus zero on imported copies `TC-591, TC-592, TC-593, TC-594, TC-595, TC-598`. The duplicates are documented in the [case reconciliation register](../browserstack-import/SPEC16_DUPLICATE_RECONCILIATION.md). **Do not delete these cases or claim they have been archived.** Expected unique logical IDs after a reviewed six-case archive: 247 active; actual last verified active total: **253**.
 
 Never infer a PASS from a title, CSV field, or a BrowserStack imported record. Executable evidence must identify the tested Git SHA, environment/browser, result, and test name. Existing test cases may map to different evidence streams; backend tests cannot all execute in BrowserStack Automate.
 
@@ -31,6 +31,30 @@ mvn verify -B --no-transfer-progress
 ```
 
 This requires the configured Maven/Java toolchain and Docker/Testcontainers availability. Focused integration tests may additionally require the documented isolated Compose dependencies. For the core fraud REST smoke use the [clean environment bootstrap](../../README.md#getting-started). For synthetic ATM ISO/DB/UI checks use [deployment guide](../DEPLOYMENT.md).
+
+## CI and end-to-end workflow ownership
+
+The repository uses a smaller set of **specialized workflows**, rather than separate YAML files for every lightweight script check:
+
+| Check | Current workflow | When it executes |
+| --- | --- | --- |
+| Java unit/integration, coverage, Pact, frontend build/audit, Terraform | [`ci.yml`](../../.github/workflows/ci.yml) | Relevant `main` pushes, PR creation/updates (`synchronize`), or manual |
+| Local credential bootstrap and shell safety | [`ci.yml`](../../.github/workflows/ci.yml), `local-credential-check` job | Relevant script changes or manual full CI |
+| Spec 14 live-log privacy verifier | [`ci.yml`](../../.github/workflows/ci.yml), `python-verifier` job | Relevant verifier changes or manual full CI |
+| Spec 15 Locust **harness/threshold unit contract** | [`ci.yml`](../../.github/workflows/ci.yml), `validate-harness` job | Relevant load-test harness changes or manual full CI |
+| README and architecture SVG integrity | [`ci.yml`](../../.github/workflows/ci.yml), `svg-xml-and-readme-references` job | Relevant README/SVG changes or manual full CI |
+| Isolated Chromium UI contracts | [`playwright-browser.yml`](../../.github/workflows/playwright-browser.yml) | Relevant UI changes or manual |
+| **Real Keycloak + BFF + ISO ATM + maker–checker E2E** | [`playwright-real-integration.yml`](../../.github/workflows/playwright-real-integration.yml) | Relevant UI/integration/Compose changes or manual |
+| Payment PostgreSQL/ISO smoke | [`payment-demo-smoke.yml`](../../.github/workflows/payment-demo-smoke.yml) | Relevant payment changes or manual |
+| Operational Prometheus/Grafana acceptance | [`spec13-operational-monitoring.yml`](../../.github/workflows/spec13-operational-monitoring.yml) | Relevant monitoring changes or manual |
+| Synthetic ATM preflight Locust load | [`spec15-atm-benchmark.yml`](../../.github/workflows/spec15-atm-benchmark.yml) | **Manual, disposable CI only** |
+| BrowserStack browser compatibility | [`spec16-browserstack.yml`](../../.github/workflows/spec16-browserstack.yml) | **Manual**; prior one-time push trigger also exists |
+| Test Management read-only inventory and case reconciliation | [`browserstack-testmanagement-inventory.yml`](../../.github/workflows/browserstack-testmanagement-inventory.yml) and [`browserstack-reconcile-duplicates.yml`](../../.github/workflows/browserstack-reconcile-duplicates.yml) | **Manual**, authenticated, read-only |
+| PIT mutation coverage | [`pit-mutation.yml`](../../.github/workflows/pit-mutation.yml) | Manual |
+
+**Unified real-service sequence:** one fresh GitHub-hosted runner provisions local-only credentials and the same isolated Compose services once, proves authenticated real core/ATM evaluations, checks approved and blocked payment evidence, executes the full Playwright integration suite, validates unsigned/forged actor rejection (`403`), runs `MC-PRE` independent maker–checker approvals/negative paths, submits a fresh ISO withdrawal governed by the approved policy, verifies its distinct SQL evidence and unchanged earlier payment, then executes `MC-POST` React assertions. The old separate maker–checker **workflow file** was retired only after the unified complete sequence [passed run #45615782554](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45615782554); all executable specifications and their assertions remain.
+
+**Verification discipline:** Conditional CI jobs can be intentionally **skipped**, so a green parent workflow does not prove that every suite ran. For merge evidence, inspect the relevant job's conclusion at the exact commit SHA and do not mistake `success` from an unrelated check for acceptance. The four lightweight replacement jobs were directly verified in [run #45615649351](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45615649351).
 
 ## Remote browser execution
 
