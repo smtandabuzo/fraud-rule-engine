@@ -1,0 +1,51 @@
+name: Architecture SVG validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'README.md'
+      - 'docs/architecture/**/*.svg'
+      - '.github/workflows/architecture-svg-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  svg-xml-and-readme-references:
+    name: Parse embedded technology SVGs and README image links
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate all architecture SVG files as XML
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          import re
+
+          svg_files = sorted(Path("docs/architecture").glob("*.svg"))
+          assert svg_files, "No architecture SVG files found"
+
+          for svg in svg_files:
+              root = ET.parse(svg).getroot()
+              assert root.tag == "{http://www.w3.org/2000/svg}svg", f"{svg}: invalid SVG root"
+              assert root.attrib.get("viewBox"), f"{svg}: missing viewBox"
+              print(f"PASS SVG XML: {svg}")
+
+          readme = Path("README.md").read_text(encoding="utf-8")
+          images = re.findall(r"!\[[^\]]*\]\((docs/architecture/[^)]+\.svg)\)", readme)
+          assert images, "README has no architecture SVG images"
+          for target in images:
+              assert Path(target).is_file(), f"Missing README image: {target}"
+              print(f"PASS README illustration: {target}")
+
+          expected = {
+              "docs/architecture/gateway-current-vs-aws.svg",
+              "docs/architecture/core-fraud-evaluation-flow.svg",
+              "docs/architecture/synthetic-atm-transaction-flow.svg",
+          }
+          assert expected.issubset(set(images)), "Missing focused README flow illustration"
+          PY
