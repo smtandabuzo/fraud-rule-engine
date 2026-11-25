@@ -2,19 +2,17 @@ name: CI
 
 # Selective CI:
 # - Every push checks only files changed by that push (not the whole open PR).
-# - Opening/reopening a PR or marking it ready runs against the PR's complete diff.
+# - PR creation AND every synchronize commit run against the PR's complete diff.
 # - Documentation-only pushes start no run, avoiding cancellation of code verification.
-# - Manual workflow_dispatch verifies all three jobs.
+# - Manual workflow_dispatch verifies all jobs, including lightweight contracts.
 on:
   push:
-    # Pure documentation commits must not cancel a still-running Java CI run.
-    # Workflow files and application sources always remain eligible for CI.
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
+    # PR branches are tested by pull_request synchronize; avoid two expensive
+    # runs for each feature-branch commit. Protect the mainline after merges.
+    branches: [main]
   pull_request:
     branches: [main]
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -37,6 +35,10 @@ jobs:
       java: ${{ steps.filter.outputs.java }}
       frontend: ${{ steps.filter.outputs.frontend }}
       terraform: ${{ steps.filter.outputs.terraform }}
+      credentials: ${{ steps.filter.outputs.credentials }}
+      spec14: ${{ steps.filter.outputs.spec14 }}
+      spec15_contract: ${{ steps.filter.outputs.spec15_contract }}
+      architecture: ${{ steps.filter.outputs.architecture }}
     steps:
       - name: Checkout for push comparison
         uses: actions/checkout@v4
@@ -73,6 +75,28 @@ jobs:
               - '.github/workflows/ci.yml'
             terraform:
               - 'terraform/**'
+              - '.github/workflows/ci.yml'
+            credentials:
+              - 'scripts/local-secrets.py'
+              - 'scripts/local-atm.sh'
+              - 'scripts/local-atm-unavailable.sh'
+              - 'scripts/test_local_secrets.py'
+              - 'scripts/submission-fraud-smoke.py'
+              - '.gitattributes'
+              - '.github/workflows/ci.yml'
+            spec14:
+              - 'scripts/spec14-live-log-privacy.py'
+              - 'scripts/test_spec14_live_log_privacy.py'
+              - '.github/workflows/ci.yml'
+            spec15_contract:
+              - 'load-tests/atm_*.py'
+              - 'load-tests/spec15_*.py'
+              - 'load-tests/test_spec15.py'
+              - '.github/workflows/spec15-atm-benchmark.yml'
+              - '.github/workflows/ci.yml'
+            architecture:
+              - 'README.md'
+              - 'docs/architecture/**/*.svg'
               - '.github/workflows/ci.yml'
 
 
@@ -283,3 +307,138 @@ jobs:
             --broker-base-url="${{ env.PACT_BROKER_BASE_URL }}" \
             --broker-token="${{ env.PACT_BROKER_TOKEN }}"
 
+  # Consolidated from local-credential-check.yml; keep original workflow until CI verifies this job.
+  local-credential-check:
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.credentials == 'true' }}
+    name: Credential scripts lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax-check local shell and Python
+        run: |
+          python3 -c "from pathlib import Path; p=Path('scripts/local-atm.sh'); assert b'\\r' not in p.read_bytes(), 'CRLF in local-atm.sh'"
+          bash -n scripts/local-atm.sh
+          grep -q 'run-conflict)' scripts/local-atm.sh
+          bash -n scripts/local-atm-unavailable.sh
+          python3 -c "from pathlib import Path; p=Path('scripts/local-atm-unavailable.sh'); assert bytes([13]) not in p.read_bytes(), 'CRLF in outage script'"
+          python3 -m py_compile scripts/local-secrets.py scripts/test_local_secrets.py scripts/submission-fraud-smoke.py
+      - name: Verify credential bootstrap failure and permissions logic
+        run: python3 -m unittest discover -s scripts -p 'test_local_secrets.py' -v
+
+  # Consolidated from spec14-python.yml; keep original workflow until CI verifies this job.
+  python-verifier:
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.spec14 == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile and exercise synthetic verifier (no Docker or external services)
+        run: |
+          python -m py_compile scripts/spec14-live-log-privacy.py scripts/test_spec14_live_log_privacy.py
+          python -m unittest discover -s scripts -p 'test_spec14_live_log_privacy.py' -v
+
+  # Consolidated from spec15-locust-contract.yml; keep original workflow until CI verifies this job.
+  validate-harness:
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.spec15_contract == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install compatible Locust
+        run: python -m pip install 'locust>=2.32,<3' 'pyyaml>=6,<7'
+      - name: Compile test files and run isolated unit checks (no HTTP calls)
+        run: |
+          python -m py_compile load-tests/atm_locustfile.py load-tests/atm_safety.py load-tests/spec15_evaluate.py load-tests/spec15_metrics.py load-tests/spec15_resource_check.py load-tests/spec15_gateway_diagnostics.py load-tests/spec15_live_comparison.py load-tests/spec15_latency_samples.py load-tests/spec15_latency_report.py load-tests/test_spec15.py
+          python -m unittest discover -s load-tests -p 'test_spec15.py' -v
+      - name: Validate benchmark workflow and required resource gate
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+          path = Path('.github/workflows/spec15-atm-benchmark.yml')
+          content = path.read_text()
+          workflow = yaml.safe_load(content)
+          assert 'benchmark' in workflow['jobs']
+          assert 'docker stats' not in content, 'Hosted CI must not run Docker stats'
+          assert 'docker compose ps --format json |' not in content, 'Do not print an unconditional PASS from a failing Compose pipe'
+          assert 'python3 scripts/local-secrets.py verify' in content
+          assert 'python3 scripts/local-secrets.py verify-blocked' in content
+          assert 'curl -fsS http://127.0.0.1:8080/actuator/health' in content
+          steps = workflow['jobs']['benchmark']['steps']
+          executed = '\\n'.join(str(step.get('run', '')) for step in steps)
+          assert 'spec15_metrics.py' in executed
+          assert 'spec15_resource_check.py' in executed
+          assert 'spec15_evaluate.py' in executed
+          assert 'spec15_gateway_diagnostics.py' in executed, 'Missing diagnostic on failed steady run'
+          assert 'spec15_live_comparison.py' in executed, 'Missing in-flight breaker/paired-probe diagnostics'
+          assert 'spec15_latency_samples.py' in executed, 'Missing gateway/fraud latency samples'
+          assert 'spec15_latency_report.py' in executed, 'Missing attribution summary'
+          assert 'latency-attribution.json' in executed
+          assert 'latency_pid' in executed, 'Latency sampler must be managed'
+          assert 'docker-compose.spec15-diagnostics.yml' in executed, 'Direct service must be CI-only'
+          assert 'comparison_pid' in executed, 'Sampler must be tracked and terminated'
+          assert 'load-tests/results/spec15' in executed
+          assert 'steady-run-status.txt' in executed, 'Failed Locust exit must remain in evidence'
+          assert 'exploratory-skipped.txt' in executed, 'Do not escalate after failing steady load'
+          assert 'spec15_resource_check.py' in executed, 'Mandatory resource gate must remain'
+          assert '--max-failure-percent 1' in executed, 'Strict failure gate must remain'
+          assert '--max-p95-ms 750' in executed and '--max-p99-ms 1500' in executed
+          # No exploratory load unless ALL strict steady-state metric gates
+          # were evaluated successfully; a zero Locust exit is insufficient.
+          assert 'steady_gate_exit=0' in executed
+          assert 'steady_gate_exit=$?' in executed
+          assert 'steady_exit" -eq 0 && "$steady_gate_exit" -eq 0' in executed
+          assert 'exploratory-run-status.txt' in executed
+          assert 'exploratory-skipped.txt' in executed
+          assert 'resource-verdict.txt' in executed
+          print('PASS: no Docker stats; Prometheus evidence and performance gates retained')
+          PY
+      - name: Log tool version
+        run: locust --version
+
+  # Consolidated from architecture-svg-validation.yml; keep original workflow until CI verifies this job.
+  svg-xml-and-readme-references:
+    needs: detect-changes
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs.architecture == 'true' }}
+    name: Parse embedded technology SVGs and README image links
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate all architecture SVG files as XML
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          import re
+
+          svg_files = sorted(Path("docs/architecture").glob("*.svg"))
+          assert svg_files, "No architecture SVG files found"
+
+          for svg in svg_files:
+              root = ET.parse(svg).getroot()
+              assert root.tag == "{http://www.w3.org/2000/svg}svg", f"{svg}: invalid SVG root"
+              assert root.attrib.get("viewBox"), f"{svg}: missing viewBox"
+              print(f"PASS SVG XML: {svg}")
+
+          readme = Path("README.md").read_text(encoding="utf-8")
+          images = re.findall(r"!\[[^\]]*\]\((docs/architecture/[^)]+\.svg)\)", readme)
+          assert images, "README has no architecture SVG images"
+          for target in images:
+              assert Path(target).is_file(), f"Missing README image: {target}"
+              print(f"PASS README illustration: {target}")
+
+          expected = {
+              "docs/architecture/gateway-current-vs-aws.svg",
+              "docs/architecture/core-fraud-evaluation-flow.svg",
+              "docs/architecture/synthetic-atm-transaction-flow.svg",
+          }
+          assert expected.issubset(set(images)), "Missing focused README flow illustration"
+          PY
