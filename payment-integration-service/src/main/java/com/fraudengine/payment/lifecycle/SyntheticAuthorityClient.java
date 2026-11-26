@@ -21,6 +21,26 @@ public final class SyntheticAuthorityClient {
                 || token==null || token.isBlank())throw new IllegalArgumentException("Invalid synthetic authority configuration");
         this.endpoint=endpoint;this.token=token;
     }
+    private static final class BoundedReceiptSubscriber implements HttpResponse.BodySubscriber<byte[]> {
+        private final CompletableFuture<byte[]> result=new CompletableFuture<>();
+        private final ByteArrayOutputStream bytes=new ByteArrayOutputStream(2048);
+        private Flow.Subscription subscription;
+        public CompletionStage<byte[]> getBody(){return result;}
+        public void onSubscribe(Flow.Subscription s){subscription=s;s.request(1);}
+        public void onNext(List<java.nio.ByteBuffer> buffers){
+            for(var buffer:buffers){
+                if(buffer.remaining()>2048-bytes.size()){
+                    subscription.cancel();
+                    result.completeExceptionally(new IOException("Synthetic authority receipt exceeds limit"));
+                    return;
+                }
+                byte[] chunk=new byte[buffer.remaining()];buffer.get(chunk);bytes.writeBytes(chunk);
+            }
+            subscription.request(1);
+        }
+        public void onError(Throwable error){result.completeExceptionally(error);}
+        public void onComplete(){result.complete(bytes.toByteArray());}
+    }
     public Optional<SyntheticReversalOutcomeEvidence.AuthorityReceipt> observe(
             JdbcPaymentReversalAttemptRepository.Attempt a,SyntheticPaymentCommand c,boolean submit) {
         var b=HttpRequest.newBuilder(URI.create(endpoint+(submit?"/submit":"/inquire/"+a.token())))
@@ -28,7 +48,7 @@ public final class SyntheticAuthorityClient {
         if(submit)b.POST(HttpRequest.BodyPublishers.ofString(String.join("\n",a.token().toString(),
                 a.paymentId().toString(),a.fingerprint(),a.originalDe90(),Long.toString(c.amountMinorUnits()),c.currency())));
         else b.GET();
-        var future=http.sendAsync(b.build(),HttpResponse.BodyHandlers.ofByteArray());
+        var future=http.sendAsync(b.build(),info -> new BoundedReceiptSubscriber());
         try {
             var response=future.get(2,TimeUnit.SECONDS);
             if(response.statusCode()!=200 || response.body().length>2048)return Optional.empty();
