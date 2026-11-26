@@ -574,3 +574,8 @@ Evidence: [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/ru
 Fixture regression: failed run 45801234166; operator reproduced existing B2 alone 1/1 PASS, combined gate alone 1/1 PASS, both together 1/2 PASS with identical missing-receipt exception. Shared deterministic payment identity conflicted with independent reversal tokens and authority payment uniqueness. HTTP 409 is inferred from source, not captured. Corrective commit changed three test RRN references to isolate the new scenario (SYN000000002 versus SYN000000001); operator then reported 7/7 PASS and corrected CI passed. No timeout, security, schema or acceptance assertion relaxation.
 
 Scope exclusions: real issuer compensation/settlement, physical dispense, production signing key management, retained assessor database migration and production switch certification. TC-09-014 remains OPEN/deferred; TC-09-015 operator-only PASS unchanged. Overall Spec 09 and release signoff remain separate. This reconciliation is documentation-only; no new runtime test or assessor database mutation performed.
+
+
+## OA-01B operational instrumentation checkpoint
+
+[OA-01B evidence ledger](../testing/oa01b-authority-lifecycle-metrics.md): initial PR #129 CI #1229 passed 141/141 payment tests at head `30dfdd3d907e472ca729c1c6744cb8f6a5f26b1d`. Additional negative-path assertions and diagrams pending CI. TC-09-013 closure unchanged; TC-09-014 OPEN. No retained database changes.

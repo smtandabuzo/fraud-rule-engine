@@ -535,15 +535,17 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                 finally{exchange.close();}
             });
             authority.start();
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            var metrics=new PaymentIsoMetrics(registry);
             try {
-                var attempts=new JdbcPaymentReversalAttemptRepository(ds);
+                var attempts=new JdbcPaymentReversalAttemptRepository(ds,metrics);
                 var integration=new SyntheticAuthorityReconciliation(attempts,
-                        new SyntheticAuthorityClient(java.net.URI.create("http://127.0.0.1:"+authority.getAddress().getPort()+"/authority"),"fixture-token"),
-                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(keys.getPublic()));
-                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,new AtomicInteger(),new AtomicInteger(),false,integration);
+                        new SyntheticAuthorityClient(java.net.URI.create("http://127.0.0.1:"+authority.getAddress().getPort()+"/authority"),"fixture-token",metrics),
+                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(keys.getPublic()),metrics);
+                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,new AtomicInteger(),new AtomicInteger(),false,integration,metrics);
                 assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,roundtrip(adapter).status());
                 var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,"1116123000",10000,"710","010000");
-                var lifecycle=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+                var lifecycle=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds,metrics));
                 var approved=lifecycle.find(command.paymentId()).orElseThrow();
                 var dispensing=lifecycle.beginDispense(command.paymentId(),approved.version());
                 var failed=lifecycle.resolveDispense(command.paymentId(),dispensing.version(),SyntheticPaymentLifecycle.Dispense.FAILED);
@@ -579,11 +581,28 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         }
                     }
                     assertEquals("valid".equals(state)?terminal:"UNKNOWN",attempts.find(command.paymentId()).orElseThrow().status());
+                    assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","REVERSAL","outcome","UNKNOWN").counter().count());
+                    var terminalCounter=registry.find("payment.lifecycle.transitions").tags("phase","REVERSAL","outcome",terminal).counter();
+                    assertEquals("valid".equals(state)?1.0:0.0,terminalCounter==null?0.0:terminalCounter.count());
+                    if("rollback".equals(state)) assertEquals(1.0,registry.get("payment.reconciliation").tag("outcome","DATABASE").counter().count());
                     try(var c=ds.getConnection();var q=c.prepareStatement("SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?")){
                         q.setObject(1,command.paymentId());try(var rows=q.executeQuery()){rows.next();assertEquals("valid".equals(state)?1:0,rows.getInt(1));}
                     }
                 }
                 assertEquals(1,submits.get());assertEquals(7,inquiries.get());
+                assertEquals(1,registry.get("payment.authority.duration").tag("operation","SUBMIT").timer().count());
+                assertEquals(7,registry.get("payment.authority.duration").tag("operation","INQUIRE").timer().count());
+                assertEquals(2.0,registry.get("payment.reconciliation").tag("outcome","INVALID_EVIDENCE").counter().count());
+                assertEquals(5.0,registry.get("payment.reconciliation").tag("outcome","UNRESOLVED").counter().count());
+                assertEquals(2.0,registry.get("payment.reconciliation").tag("outcome",terminal).counter().count());
+                assertEquals(4.0,registry.get("payment.replays").tags("phase","REVERSAL","outcome","UNKNOWN").counter().count());
+                assertEquals(1.0,registry.get("payment.replays").tags("phase","REVERSAL","outcome",terminal).counter().count());
+                assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","DISPENSE","outcome","PENDING").counter().count());
+                assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","DISPENSE","outcome","FAILED").counter().count());
+                assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","REVERSAL","outcome","PENDING").counter().count());
+                assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    ()->integration.submitOrInquire(command,"invalid",new AtmSimulationReversalFactory.SyntheticInstitutionIds("00000000001","00000000002")));
+                assertEquals(1.0,registry.get("payment.reconciliation").tag("outcome","CONFLICT").counter().count());
                 var durable=attempts.find(command.paymentId()).orElseThrow();
                 assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
                         ()->attempts.markUnknown(command.paymentId(),durable.token()));
@@ -599,7 +618,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         assertFalse(rows.next());
                     }
                 }
-            }finally{authority.stop(0);}
+            }finally{authority.stop(0);registry.close();}
         }
     }
 
