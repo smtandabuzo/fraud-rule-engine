@@ -587,6 +587,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         "00000000001","00000000002");
                 var advice=AtmSimulationReversalFactory.reversalAdvice(
                         AtmSimulationRequestFactory.withdrawal(scenario()),institutions);
+                long terminalVersion=-1;
                 for(int exchangeIndex=0;exchangeIndex<(loseFirstAcknowledgement?3:1);exchangeIndex++){
                     final boolean dropResponse=loseFirstAcknowledgement && exchangeIndex==0;
                     try(var server=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
@@ -604,6 +605,21 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                             peer.setSoTimeout(5000);
                             if(dropResponse)peer.setSoLinger(true,0); // simulate lost response
                             AtmProfileFraming.write(peer.getOutputStream(),advice);
+                            if(dropResponse){
+                                // Synchronize on the durable commit BEFORE deliberately
+                                // discarding the acknowledgement. Closing immediately
+                                // could otherwise drop the request rather than the reply.
+                                long until=System.nanoTime()+Duration.ofSeconds(5).toNanos();
+                                boolean committed=false;
+                                while(System.nanoTime()<until){
+                                    var row=attempts.find(command.paymentId());
+                                    if(row.isPresent() && "CONFIRMED".equals(row.orElseThrow().status())){
+                                        committed=true;break;
+                                    }
+                                    Thread.sleep(20);
+                                }
+                                assertTrue(committed,"Independent authority reconciliation must commit before acknowledgement loss");
+                            }
                             if(!dropResponse){
                                 var response=AtmProfileFraming.read(peer.getInputStream());
                                 assertEquals("0430",response.mti());
@@ -620,6 +636,10 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                     if(dropResponse){
                         assertEquals("CONFIRMED",attempts.find(command.paymentId())
                                 .orElseThrow().status(),"Lost acknowledgement must not undo commit");
+                        terminalVersion=lifecycle.find(command.paymentId()).orElseThrow().version();
+                    }else if(loseFirstAcknowledgement){
+                        assertEquals(terminalVersion,lifecycle.find(command.paymentId())
+                                .orElseThrow().version(),"Terminal ISO replay must not mutate lifecycle version");
                     }
                 }
                 var attempt=attempts.find(command.paymentId()).orElseThrow();
