@@ -10,6 +10,10 @@ final class PaymentIsoMetrics {
     enum Response { APPROVED, FRAUD_DECLINED, ISSUER_DECLINED, UNRESOLVED }
     enum Stage { READ, VALIDATE, AUTHORIZATION, REVERSAL, WRITE }
     enum Failure { TIMEOUT, IO, INVALID_REQUEST, DATABASE, UNCLASSIFIED, UNRESOLVED }
+    enum Operation { SUBMIT, INQUIRE }
+    enum AuthorityOutcome { RECEIPT, HTTP_REJECTED, MALFORMED, TIMEOUT, TRANSPORT, INTERRUPTED }
+    enum Phase { AUTHORIZATION, DISPENSE, REVERSAL }
+    enum Reconciliation { CONFIRMED, FAILED, UNRESOLVED, INVALID_EVIDENCE, CONFLICT, DATABASE }
     private final MeterRegistry registry;
 
     PaymentIsoMetrics(MeterRegistry registry) { this.registry = Objects.requireNonNull(registry); }
@@ -23,6 +27,24 @@ final class PaymentIsoMetrics {
     }
     private static String mti(Message message) {
         return message == Message.AUTHORIZATION ? "0200" : "0420";
+    }
+    void authority(Operation operation, AuthorityOutcome outcome, long nanos) {
+        safely(() -> registry.counter("payment.authority.operations", "operation", operation.name(),
+                "outcome", outcome.name()).increment());
+        safely(() -> io.micrometer.core.instrument.Timer.builder("payment.authority.duration")
+                .tag("operation", operation.name()).publishPercentileHistogram()
+                .register(registry).record(nanos, TimeUnit.NANOSECONDS));
+    }
+    void reconciliation(Reconciliation outcome) {
+        safely(() -> registry.counter("payment.reconciliation", "outcome", outcome.name()).increment());
+    }
+    void transition(Phase phase, Enum<?> outcome) {
+        safely(() -> registry.counter("payment.lifecycle.transitions", "phase", phase.name(),
+                "outcome", outcome.name()).increment());
+    }
+    void replay(Phase phase, Enum<?> outcome) {
+        safely(() -> registry.counter("payment.replays", "phase", phase.name(),
+                "outcome", outcome.name()).increment());
     }
     void request(Message message) {
         safely(() -> registry.counter("payment.iso.requests", "mti", mti(message)).increment());

@@ -9,7 +9,12 @@ import java.util.UUID;
 /** Durable synthetic state only; no money movement, fraud calls, or physical dispense. */
 public final class JdbcPaymentLifecycleRepository {
     private final DataSource dataSource;
+    private final PaymentIsoMetrics metrics;
     public JdbcPaymentLifecycleRepository(DataSource dataSource) {
+        this(dataSource,PaymentIsoMetrics.disabled());
+    }
+    JdbcPaymentLifecycleRepository(DataSource dataSource,PaymentIsoMetrics metrics) {
+        this.metrics=Objects.requireNonNull(metrics);
         this.dataSource = Objects.requireNonNull(dataSource);
     }
 
@@ -113,6 +118,7 @@ public final class JdbcPaymentLifecycleRepository {
             ps.setString(14, before.dispense().name());
             ps.setString(15, before.reversal().name());
             if (ps.executeUpdate()!=1) throw new StalePaymentVersionException();
+            metrics.transition(PaymentIsoMetrics.Phase.AUTHORIZATION,after.authorization());
             return new RecordedAuthorization(after, decision.responseCode());
         }
     }
@@ -178,6 +184,7 @@ public final class JdbcPaymentLifecycleRepository {
                     if(ps.executeUpdate()!=1) throw new StaleProcessingClaimException();
                 }
                 c.commit();
+                metrics.transition(PaymentIsoMetrics.Phase.AUTHORIZATION,after.authorization());
                 return after;
             } catch(SQLException | RuntimeException ex) {
                 c.rollback();
@@ -262,6 +269,7 @@ public final class JdbcPaymentLifecycleRepository {
                     if (release.executeUpdate()!=1) throw new StaleProcessingClaimException();
                 }
                 c.commit();
+                metrics.transition(PaymentIsoMetrics.Phase.AUTHORIZATION,after.authorization());
                 return new RecordedAuthorization(after, decision.responseCode());
             } catch (SQLException | RuntimeException ex) {
                 c.rollback();
@@ -334,6 +342,7 @@ public final class JdbcPaymentLifecycleRepository {
                     }
                 }
                 c.commit();
+                metrics.transition(PaymentIsoMetrics.Phase.AUTHORIZATION,changed.authorization());
                 return changed;
             } catch (SQLException | RuntimeException ex) {
                 c.rollback();
@@ -400,6 +409,7 @@ public final class JdbcPaymentLifecycleRepository {
                         || !prior.get().payment().paymentId().equals(pending.paymentId()))
                     throw new ConflictingRequestException();
                 connection.commit();
+                metrics.replay(PaymentIsoMetrics.Phase.AUTHORIZATION,prior.get().payment().authorization());
                 return new CreateResult(CreateStatus.REPLAYED,prior.get().payment());
             } catch(SQLException | RuntimeException ex) {
                 connection.rollback();
@@ -463,6 +473,9 @@ public final class JdbcPaymentLifecycleRepository {
             ps.setString(19,before.reversal().name());
             ps.setString(20,after.reversal().name());
             if(ps.executeUpdate()!=1) throw new StalePaymentVersionException();
+            if(before.authorization()!=after.authorization()) metrics.transition(PaymentIsoMetrics.Phase.AUTHORIZATION,after.authorization());
+            else if(before.dispense()!=after.dispense()) metrics.transition(PaymentIsoMetrics.Phase.DISPENSE,after.dispense());
+            else metrics.transition(PaymentIsoMetrics.Phase.REVERSAL,after.reversal());
             return after;
         }
     }

@@ -69,7 +69,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             SyntheticAtmFraudGate.Verdict fraudVerdict,long fundsMinor,
             AtomicInteger fraudCalls,AtomicInteger issuerCalls,boolean missingTerminal,
             SyntheticAuthorityReconciliation authority, PaymentIsoMetrics metrics) {
-        var payments=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+        var payments=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds,metrics));
         var fraud=new SyntheticPaymentFraudAssessmentService(payments,(assessment,deadline)->{
             fraudCalls.incrementAndGet();
             return fraudVerdict;
@@ -139,6 +139,8 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             assertEquals(2.0,registry.get("payment.iso.requests").tag("mti","0200").counter().count());
             assertEquals(2.0,registry.get("payment.iso.responses").tags("mti","0200","response_code","00").counter().count());
             assertEquals(2,registry.get("payment.iso.processing").tag("mti","0200").timer().count());
+            assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","AUTHORIZATION","outcome","APPROVED").counter().count());
+            assertEquals(1.0,registry.get("payment.replays").tags("phase","AUTHORIZATION","outcome","APPROVED").counter().count());
             } finally {
                 registry.close();
             }
@@ -668,11 +670,12 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         new java.security.spec.X509EncodedKeySpec(
                                 java.util.Base64.getDecoder().decode(readyParts[1])));
                 assertNotEquals(ProcessHandle.current().pid(),process.pid());
-                var attempts=new JdbcPaymentReversalAttemptRepository(paymentDs);
+                var metrics=new PaymentIsoMetrics(registry);
+                var attempts=new JdbcPaymentReversalAttemptRepository(paymentDs,metrics);
                 var integration=new SyntheticAuthorityReconciliation(attempts,
                         new SyntheticAuthorityClient(java.net.URI.create(
-                                "http://127.0.0.1:"+Integer.parseInt(readyParts[0])+"/authority"),token),
-                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(publicKey));
+                                "http://127.0.0.1:"+Integer.parseInt(readyParts[0])+"/authority"),token,metrics),
+                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(publicKey),metrics);
                 var adapter=listener(paymentDs,SyntheticAtmFraudGate.Verdict.APPROVED,
                         10000,new AtomicInteger(),new AtomicInteger(),false,integration,
                         new PaymentIsoMetrics(registry));
@@ -768,6 +771,13 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                     assertEquals("CONFIRMED",left.get(6,TimeUnit.SECONDS).status());
                     assertEquals("CONFIRMED",right.get(6,TimeUnit.SECONDS).status());
                 }
+                assertEquals(1.0,registry.get("payment.authority.operations").tags("operation","SUBMIT","outcome","RECEIPT").counter().count());
+                int inquiries=loseFirstAcknowledgement?4:2;
+                assertEquals((double)inquiries,registry.get("payment.authority.operations").tags("operation","INQUIRE","outcome","RECEIPT").counter().count());
+                assertEquals(inquiries,registry.get("payment.authority.duration").tag("operation","INQUIRE").timer().count());
+                assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","REVERSAL","outcome","CONFIRMED").counter().count());
+                assertEquals((double)inquiries,registry.get("payment.replays").tags("phase","REVERSAL","outcome","CONFIRMED").counter().count());
+                assertEquals(1.0+inquiries,registry.get("payment.reconciliation").tag("outcome","CONFIRMED").counter().count());
                 assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
                         ()->attempts.markUnknown(command.paymentId(),attempt.token()));
                 try(var c=DriverManager.getConnection(authorityPg.getJdbcUrl(),

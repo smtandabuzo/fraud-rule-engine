@@ -53,8 +53,11 @@ public final class SyntheticAtmLocalServerMain {
                             "ACQUIRER1","FORWARDER1","SYN_NODE_A","0100"));
         }
         final var verifiedTerminal = trusted;
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        try {
+        var metrics=new PaymentIsoMetrics(registry);
         var payments = new SyntheticPaymentCommandService(
-                new JdbcPaymentLifecycleRepository(ds));
+                new JdbcPaymentLifecycleRepository(ds,metrics));
         // Live V2 assessments must be linked to payment_id before issuer authorization.
         // Missing forward-only evidence migration prevents server startup.
         if (configured) {
@@ -78,22 +81,20 @@ public final class SyntheticAtmLocalServerMain {
                                 "local-demo-v1", 100_000L) : null,
                 Duration.ZERO, Duration.ofMillis(25),
                 new JdbcPaymentRecoveryRepository(ds), Duration.ofSeconds(10));
-        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
-        try {
         var adapter = new SyntheticAtmPaymentLoopbackListener(
                 authorization,
                 new JdbcOriginalPaymentRoutingRepository(ds),
                 terminal -> configured && "ATM00001".equals(terminal)
                         ? verifiedTerminal : null,
                 Duration.ofSeconds(3),
-                new JdbcPaymentReversalAttemptRepository(ds),
+                new JdbcPaymentReversalAttemptRepository(ds,metrics),
                 terminal -> configured && "ATM00001".equals(terminal)
                         ? new SyntheticInstitutionIds(
                                 System.getenv().getOrDefault(
                                         "SYNTHETIC_ATM_ACQUIRING_ID", "00000000001"),
                                 System.getenv().getOrDefault(
                                         "SYNTHETIC_ATM_FORWARDING_ID", "00000000002"))
-                        : null, null, () -> {}, new PaymentIsoMetrics(registry));
+                        : null, null, () -> {}, metrics);
         int port = Integer.parseInt(
                 System.getenv().getOrDefault("SYNTHETIC_ATM_LOCAL_PORT", "19090"));
         if (port < 1 || port > 65535)
