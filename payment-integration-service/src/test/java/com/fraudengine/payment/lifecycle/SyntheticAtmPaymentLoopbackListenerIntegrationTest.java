@@ -499,6 +499,144 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
         }
     }
 
+    @Test void b1IndependentAuthorityJvmReconcilesOneEffectAndConcurrentReadOnlyInquiries()
+            throws Exception {
+        // Two separate disposable PostgreSQL instances: payment-side and
+        // independently authenticated compensation authority process.
+        try(var paymentPg=new PostgreSQLContainer<>("postgres:16-alpine");
+            var authorityPg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            paymentPg.start();authorityPg.start();schema(paymentPg);
+            var paymentDs=source(paymentPg);
+            var writerPassword=java.util.UUID.randomUUID().toString();
+            try(var c=DriverManager.getConnection(authorityPg.getJdbcUrl(),
+                    authorityPg.getUsername(),authorityPg.getPassword());
+                var st=c.createStatement()) {
+                st.execute("""
+                    CREATE TABLE synthetic_compensation (
+                      operation_id uuid PRIMARY KEY, payment_id uuid NOT NULL UNIQUE,
+                      command_digest char(64) NOT NULL, source_ref text NOT NULL UNIQUE,
+                      observed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+                      outcome text NOT NULL CHECK (outcome IN ('CONFIRMED','FAILED')),
+                      effect_count integer GENERATED ALWAYS AS
+                        (CASE WHEN outcome='CONFIRMED' THEN 1 ELSE 0 END) STORED
+                    )
+                    """);
+                st.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC");
+                st.execute("CREATE ROLE b1_authority_writer LOGIN PASSWORD '"+writerPassword+"'");
+                st.execute("REVOKE ALL ON synthetic_compensation FROM PUBLIC");
+                st.execute("GRANT SELECT, INSERT ON synthetic_compensation TO b1_authority_writer");
+            }
+            var identityDir=Files.createTempDirectory("b1-process-identity-");
+            var identityFile=identityDir.resolve("authority.key");
+            var token=java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID();
+            Process process=null;
+            try {
+                process=new ProcessBuilder(System.getProperty("java.home")+"/bin/java",
+                        "-cp",System.getProperty("java.class.path"),
+                        "com.fraudengine.payment.authority.AuthorityProcess")
+                        .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+                try(var input=new java.io.PrintWriter(process.getOutputStream(),true,
+                        java.nio.charset.StandardCharsets.UTF_8)){
+                    input.println(authorityPg.getJdbcUrl());
+                    input.println("b1_authority_writer");
+                    input.println(writerPassword);
+                    input.println(token);
+                    input.println(identityFile);
+                }
+                var readyReader=new java.io.BufferedReader(new java.io.InputStreamReader(
+                        process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8));
+                String ready;
+                try(var executor=Executors.newVirtualThreadPerTaskExecutor()){
+                    ready=executor.submit(readyReader::readLine).get(20,TimeUnit.SECONDS);
+                }
+                assertNotNull(ready,"Independent authority process did not become ready");
+                var readyParts=ready.split(" ");
+                assertEquals(2,readyParts.length);
+                var publicKey=java.security.KeyFactory.getInstance("Ed25519").generatePublic(
+                        new java.security.spec.X509EncodedKeySpec(
+                                java.util.Base64.getDecoder().decode(readyParts[1])));
+                assertNotEquals(ProcessHandle.current().pid(),process.pid());
+                var attempts=new JdbcPaymentReversalAttemptRepository(paymentDs);
+                var integration=new SyntheticAuthorityReconciliation(attempts,
+                        new SyntheticAuthorityClient(java.net.URI.create(
+                                "http://127.0.0.1:"+Integer.parseInt(readyParts[0])+"/authority"),token),
+                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(publicKey));
+                var adapter=listener(paymentDs,SyntheticAtmFraudGate.Verdict.APPROVED,
+                        10000,new AtomicInteger(),new AtomicInteger(),false,integration);
+                assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
+                        roundtrip(adapter).status());
+                var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",
+                        123456,"1116123000",10000,"710","010000");
+                var lifecycle=new SyntheticPaymentCommandService(
+                        new JdbcPaymentLifecycleRepository(paymentDs));
+                var approved=lifecycle.find(command.paymentId()).orElseThrow();
+                var dispensing=lifecycle.beginDispense(command.paymentId(),approved.version());
+                var failed=lifecycle.resolveDispense(command.paymentId(),dispensing.version(),
+                        SyntheticPaymentLifecycle.Dispense.FAILED);
+                lifecycle.beginReversal(command.paymentId(),failed.version());
+                var institutions=new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                        "00000000001","00000000002");
+                var advice=AtmSimulationReversalFactory.reversalAdvice(
+                        AtmSimulationRequestFactory.withdrawal(scenario()),institutions);
+                try(var server=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
+                    var executor=Executors.newVirtualThreadPerTaskExecutor()){
+                    var future=executor.submit(()->{adapter.handleNext(server);return true;});
+                    try(var peer=new Socket("127.0.0.1",server.getLocalPort())){
+                        peer.setSoTimeout(5000);
+                        AtmProfileFraming.write(peer.getOutputStream(),advice);
+                        var response=AtmProfileFraming.read(peer.getInputStream());
+                        assertEquals("0430",response.mti());
+                        assertEquals("00",response.fields().get(39));
+                        assertTrue(AtmSimulationReversalFactory.isCorrelatedAcknowledgement(
+                                advice,response));
+                    }
+                    assertTrue(future.get(5,TimeUnit.SECONDS));
+                }
+                var attempt=attempts.find(command.paymentId()).orElseThrow();
+                assertEquals("CONFIRMED",attempt.status());
+                // Exercise two competing inquiries, both replaying the same
+                // signed receipt. No second submission or terminal write is allowed.
+                try(var executor=Executors.newVirtualThreadPerTaskExecutor()){
+                    var left=executor.submit(()->integration.submitOrInquire(
+                            command,attempt.originalDe90(),institutions));
+                    var right=executor.submit(()->integration.submitOrInquire(
+                            command,attempt.originalDe90(),institutions));
+                    assertEquals("CONFIRMED",left.get(6,TimeUnit.SECONDS).status());
+                    assertEquals("CONFIRMED",right.get(6,TimeUnit.SECONDS).status());
+                }
+                assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                        ()->attempts.markUnknown(command.paymentId(),attempt.token()));
+                try(var c=DriverManager.getConnection(authorityPg.getJdbcUrl(),
+                        authorityPg.getUsername(),authorityPg.getPassword());
+                    var q=c.prepareStatement("""
+                        SELECT count(*),COALESCE(sum(effect_count),0)
+                        FROM synthetic_compensation WHERE operation_id=?
+                        """)){
+                    q.setObject(1,attempt.token());
+                    try(var rows=q.executeQuery()){
+                        assertTrue(rows.next());assertEquals(1,rows.getInt(1));
+                        assertEquals(1,rows.getInt(2));
+                    }
+                }
+                try(var c=paymentDs.getConnection();
+                    var q=c.prepareStatement("""
+                        SELECT (SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?),
+                               (SELECT count(*) FROM payment_reversal_authority_receipt WHERE payment_id=?)
+                        """)){
+                    q.setObject(1,command.paymentId());q.setObject(2,command.paymentId());
+                    try(var rows=q.executeQuery()){
+                        assertTrue(rows.next());assertEquals(1,rows.getInt(1));
+                        assertEquals(1,rows.getInt(2));
+                    }
+                }
+            }finally{
+                if(process!=null){process.destroyForcibly();process.waitFor(10,TimeUnit.SECONDS);}
+                Files.deleteIfExists(identityFile);
+                Files.deleteIfExists(identityDir);
+            }
+        }
+    }
+
     @Test void releaseSchemaReadinessRejectsMissingReversalTablesAndAcceptsCompleteSchema()
             throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
