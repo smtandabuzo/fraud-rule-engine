@@ -501,6 +501,15 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
 
     @Test void b1IndependentAuthorityJvmReconcilesOneEffectAndConcurrentReadOnlyInquiries()
             throws Exception {
+        exerciseIndependentAuthority(false);
+    }
+
+    @Test void rev07Lost0430AcknowledgementReplaysCorrelatedTerminalOutcomeWithoutResubmission()
+            throws Exception {
+        exerciseIndependentAuthority(true);
+    }
+
+    private void exerciseIndependentAuthority(boolean loseFirstAcknowledgement) throws Exception {
         // Two separate disposable PostgreSQL instances: payment-side and
         // independently authenticated compensation authority process.
         try(var paymentPg=new PostgreSQLContainer<>("postgres:16-alpine");
@@ -578,19 +587,60 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         "00000000001","00000000002");
                 var advice=AtmSimulationReversalFactory.reversalAdvice(
                         AtmSimulationRequestFactory.withdrawal(scenario()),institutions);
-                try(var server=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
-                    var executor=Executors.newVirtualThreadPerTaskExecutor()){
-                    var future=executor.submit(()->{adapter.handleNext(server);return true;});
-                    try(var peer=new Socket("127.0.0.1",server.getLocalPort())){
-                        peer.setSoTimeout(5000);
-                        AtmProfileFraming.write(peer.getOutputStream(),advice);
-                        var response=AtmProfileFraming.read(peer.getInputStream());
-                        assertEquals("0430",response.mti());
-                        assertEquals("00",response.fields().get(39));
-                        assertTrue(AtmSimulationReversalFactory.isCorrelatedAcknowledgement(
-                                advice,response));
+                long terminalVersion=-1;
+                for(int exchangeIndex=0;exchangeIndex<(loseFirstAcknowledgement?3:1);exchangeIndex++){
+                    final boolean dropResponse=loseFirstAcknowledgement && exchangeIndex==0;
+                    try(var server=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
+                        var executor=Executors.newVirtualThreadPerTaskExecutor()){
+                        var future=executor.submit(()->{
+                            try{adapter.handleNext(server);return true;}
+                            catch(java.io.IOException ex){
+                                if(!dropResponse)throw ex;
+                                // A closed client socket may reject the already computed
+                                // 0430; the independently committed outcome must survive.
+                                return true;
+                            }
+                        });
+                        try(var peer=new Socket("127.0.0.1",server.getLocalPort())){
+                            peer.setSoTimeout(5000);
+                            if(dropResponse)peer.setSoLinger(true,0); // simulate lost response
+                            AtmProfileFraming.write(peer.getOutputStream(),advice);
+                            if(dropResponse){
+                                // Synchronize on the durable commit BEFORE deliberately
+                                // discarding the acknowledgement. Closing immediately
+                                // could otherwise drop the request rather than the reply.
+                                long until=System.nanoTime()+Duration.ofSeconds(5).toNanos();
+                                boolean committed=false;
+                                while(System.nanoTime()<until){
+                                    var row=attempts.find(command.paymentId());
+                                    if(row.isPresent() && "CONFIRMED".equals(row.orElseThrow().status())){
+                                        committed=true;break;
+                                    }
+                                    Thread.sleep(20);
+                                }
+                                assertTrue(committed,"Independent authority reconciliation must commit before acknowledgement loss");
+                            }
+                            if(!dropResponse){
+                                var response=AtmProfileFraming.read(peer.getInputStream());
+                                assertEquals("0430",response.mti());
+                                assertEquals("00",response.fields().get(39));
+                                assertTrue(AtmSimulationReversalFactory.isCorrelatedAcknowledgement(
+                                        advice,response));
+                                assertEquals(advice.fields().get(90),response.fields().get(90));
+                                assertEquals(advice.fields().get(37),response.fields().get(37));
+                                assertEquals(advice.fields().get(11),response.fields().get(11));
+                            }
+                        }
+                        assertTrue(future.get(5,TimeUnit.SECONDS));
                     }
-                    assertTrue(future.get(5,TimeUnit.SECONDS));
+                    if(dropResponse){
+                        assertEquals("CONFIRMED",attempts.find(command.paymentId())
+                                .orElseThrow().status(),"Lost acknowledgement must not undo commit");
+                        terminalVersion=lifecycle.find(command.paymentId()).orElseThrow().version();
+                    }else if(loseFirstAcknowledgement){
+                        assertEquals(terminalVersion,lifecycle.find(command.paymentId())
+                                .orElseThrow().version(),"Terminal ISO replay must not mutate lifecycle version");
+                    }
                 }
                 var attempt=attempts.find(command.paymentId()).orElseThrow();
                 assertEquals("CONFIRMED",attempt.status());
