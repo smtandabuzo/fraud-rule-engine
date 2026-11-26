@@ -45,6 +45,7 @@ public final class SyntheticAtmPaymentLoopbackListener {
     private final int readTimeoutMillis;
     private final SyntheticAuthorityReconciliation authority;
     private final Runnable beforeReversalResponseWrite;
+    private final PaymentIsoMetrics metrics;
 
     public SyntheticAtmPaymentLoopbackListener(
             SyntheticPaymentAuthorizationOrchestrator authorization,
@@ -87,6 +88,19 @@ public final class SyntheticAtmPaymentLoopbackListener {
             JdbcPaymentReversalAttemptRepository reversalAttempts,
             java.util.function.Function<String,SyntheticInstitutionIds> reversalInstitutions,
             SyntheticAuthorityReconciliation authority, Runnable beforeReversalResponseWrite) {
+        this(authorization,routes,terminals,readTimeout,reversalAttempts,reversalInstitutions,
+                authority,beforeReversalResponseWrite,PaymentIsoMetrics.disabled());
+    }
+
+    SyntheticAtmPaymentLoopbackListener(
+            SyntheticPaymentAuthorizationOrchestrator authorization,
+            JdbcOriginalPaymentRoutingRepository routes,
+            TrustedTerminalResolver terminals, Duration readTimeout,
+            JdbcPaymentReversalAttemptRepository reversalAttempts,
+            java.util.function.Function<String,SyntheticInstitutionIds> reversalInstitutions,
+            SyntheticAuthorityReconciliation authority, Runnable beforeReversalResponseWrite,
+            PaymentIsoMetrics metrics) {
+        this.metrics=Objects.requireNonNull(metrics);
         this.beforeReversalResponseWrite=Objects.requireNonNull(beforeReversalResponseWrite);
         this.authority=authority;
         if(authority!=null && reversalAttempts==null)
@@ -116,12 +130,33 @@ public final class SyntheticAtmPaymentLoopbackListener {
             throw new IllegalArgumentException("Synthetic payment listener must bind loopback");
         try (Socket peer = listener.accept()) {
             peer.setSoTimeout(readTimeoutMillis);
-            var request = AtmProfileFraming.read(peer.getInputStream());
+            AtmProfileCodec.Message request;
+            try {
+                request = AtmProfileFraming.read(peer.getInputStream());
+            } catch (java.net.SocketTimeoutException timeout) {
+                metrics.failure(PaymentIsoMetrics.Stage.READ, PaymentIsoMetrics.Failure.TIMEOUT);
+                throw timeout;
+            } catch (IOException failure) {
+                metrics.failure(PaymentIsoMetrics.Stage.READ, PaymentIsoMetrics.Failure.IO);
+                throw failure;
+            }
             if (request == null) return;
-            if (!"0200".equals(request.mti()) && !"0420".equals(request.mti())) return;
+            if (!"0200".equals(request.mti()) && !"0420".equals(request.mti())) {
+                metrics.failure(PaymentIsoMetrics.Stage.VALIDATE, PaymentIsoMetrics.Failure.INVALID_REQUEST);
+                return;
+            }
+            var message = "0420".equals(request.mti())
+                    ? PaymentIsoMetrics.Message.REVERSAL : PaymentIsoMetrics.Message.AUTHORIZATION;
+            long started = System.nanoTime();
+            metrics.request(message);
+            try {
             // Default remains unresolved; explicit authority wiring requires durable verified evidence.
             String responseCode = "0420".equals(request.mti())
                     ? inspectReversalSafely(request) : authorizeSafely(request);
+            if ("91".equals(responseCode))
+                metrics.failure(message == PaymentIsoMetrics.Message.REVERSAL
+                        ? PaymentIsoMetrics.Stage.REVERSAL : PaymentIsoMetrics.Stage.AUTHORIZATION,
+                        PaymentIsoMetrics.Failure.UNRESOLVED);
             Map<Integer, String> responseFields = new HashMap<>(request.fields());
             responseFields.remove(12);
             responseFields.remove(13);
@@ -129,8 +164,17 @@ public final class SyntheticAtmPaymentLoopbackListener {
             // A no-op in all normal constructors. Test-only child JVM can block
             // here after the durable reversal transition, before writing 0430.
             if ("0420".equals(request.mti())) beforeReversalResponseWrite.run();
-            AtmProfileFraming.write(peer.getOutputStream(),
-                    new AtmProfileCodec.Message("0420".equals(request.mti()) ? "0430" : "0210", responseFields));
+            try {
+                AtmProfileFraming.write(peer.getOutputStream(),
+                        new AtmProfileCodec.Message("0420".equals(request.mti()) ? "0430" : "0210", responseFields));
+                metrics.response(message, responseCode);
+            } catch (IOException failure) {
+                metrics.failure(PaymentIsoMetrics.Stage.WRITE, PaymentIsoMetrics.Failure.IO);
+                throw failure;
+            }
+            } finally {
+                metrics.duration(message, System.nanoTime() - started);
+            }
         }
     }
 
@@ -169,7 +213,11 @@ public final class SyntheticAtmPaymentLoopbackListener {
             }
             reversalAttempts.register(command, de90, institutions);
             return "91";
-        } catch (SQLException | RuntimeException invalidOrUnavailable) {
+        } catch (SQLException failure) {
+            metrics.failure(PaymentIsoMetrics.Stage.REVERSAL, PaymentIsoMetrics.Failure.DATABASE);
+            return "91";
+        } catch (RuntimeException failure) {
+            metrics.failure(PaymentIsoMetrics.Stage.REVERSAL, PaymentIsoMetrics.Failure.UNCLASSIFIED);
             return "91";
         }
     }
@@ -195,9 +243,11 @@ public final class SyntheticAtmPaymentLoopbackListener {
             if (outcome.payment().authorization() == SyntheticPaymentLifecycle.Authorization.DECLINED
                     && "51".equals(outcome.simulatedIssuerResponseCode())) return "51";
             return "91";
-        } catch (SQLException | RuntimeException invalidOrUnavailable) {
-            // No raw ISO data, exception text or synthetic customer identifiers in
-            // response/log. Database/transport uncertainty is NOT approval.
+        } catch (SQLException failure) {
+            metrics.failure(PaymentIsoMetrics.Stage.AUTHORIZATION, PaymentIsoMetrics.Failure.DATABASE);
+            return "91";
+        } catch (RuntimeException failure) {
+            metrics.failure(PaymentIsoMetrics.Stage.AUTHORIZATION, PaymentIsoMetrics.Failure.UNCLASSIFIED);
             return "91";
         }
     }

@@ -11,6 +11,10 @@
     <artifactId>payment-integration-service</artifactId>
     <description>Spec 09 synthetic payment lifecycle integration boundary</description>
     <dependencies>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-core</artifactId>
+        </dependency>
         <!-- Reuse the checked synthetic ISO 8583 codec and TCP framing; no second parser. -->
         <dependency>
             <groupId>com.fraudengine</groupId>
