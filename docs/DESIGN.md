@@ -4,13 +4,11 @@
 
 ## How to read this design
 
-The system has a reusable **fraud evaluation core** and two distinct callers: merchant transaction screening over REST/Kafka, and synthetic payment authorization through the Spec 06 API. The draft Spec 07 ATM profile provides a separate ISO-inspired financial-message boundary and can invoke authorization as a subordinate decision. Specs 08–09 remain planned.
+**26 November orientation:** historical design checkpoints below are not current acceptance. See the [assessor walkthrough](testing/assessor-system-walkthrough.md) and [acceptance matrix](submission/2026-11-20/11-current-acceptance-matrix.md).
 
-**Flow A — merchant screening:** merchant/event client → gateway or Kafka → fraud-service rule evaluation → PostgreSQL evaluation + transactional outbox → Kafka publication (at least once; downstream deduplication).
-
-**Flow B — synthetic authorization:** trusted internal client → Spec 06 `0100` JSON authorization request → fraud rules and synthetic funds decision → PostgreSQL replay identity and outbox → `0110` authorization response.
-
-**Flow C — ATM financial profile (draft):** future ATM simulator → Spec 07 `0200` codec/framing in transaction-service → typed financial intent and trusted synthetic context → **separate** Spec 06 authorization call → decision. Financial lifecycle, `0210` processing semantics, reversal effects and cash dispense are **not** implemented.
+- Core screening: REST/Kafka → rules → PostgreSQL evaluation and outbox → at-least-once Kafka publication.
+- Spec 06: internal synthetic JSON 0100/0110 authorization, distinct from ATM policy.
+- ATM: framed 0200 → loopback listener → authenticated ATM-V1 gateway preflight → synthetic authorization and separate payment database → 0210; read-only history via BFF to React. Independent authority reconciliation and 0420/0430 replay are verified in disposable fixtures. See [recovery architecture](testing/spec09-synthetic-reversal-recovery-walkthrough.md). TC-09-013 closed for bounded synthetic scope; TC-09-014 open. No real issuer, physical dispense or settlement.
 
 ## Design navigation
 

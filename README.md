@@ -6,7 +6,13 @@ A Java and Spring Boot fraud-decisioning platform that evaluates transaction ris
 
 The project is designed for developers, testers, architects and operators who want to run a complete transaction-to-decision workflow and inspect its result. Everything in the ATM lab uses synthetic data: **no physical ATM, card network, external issuer, cash dispensing or financial settlement** is involved.
 
+## Assessor start here
+
+Follow the [illustrated assessor walkthrough](docs/testing/assessor-system-walkthrough.md) from core fraud assessment to synthetic ATM, policy governance, recovery and recorded quality evidence. See the [current acceptance matrix](docs/submission/2026-11-20/11-current-acceptance-matrix.md) for revision-specific results. TC-09-013 is closed for bounded synthetic recovery; TC-09-014 and final release approval remain open. AWS is proposed, not deployed.
+
 ## Contents
+
+- [Assessor start here](#assessor-start-here)
 
 - [What the application does](#what-the-application-does)
 - [Architecture](#architecture)
@@ -301,6 +307,8 @@ The ISO response code, persisted issuer-response value and fraud decision are **
 For stronger verification, cross-check the read-only payment/evidence join and the fraud-service log with the **same correlation UUID** using [Deployment Guide](docs/DEPLOYMENT.md) and the [local acceptance procedure](docs/submission/2026-11-20/09-operator-acceptance-2026-11-23-atm-history.md). Do not paste unredacted logs or connection credentials.
 
 ### Optional negative and recovery scenarios
+
+For independent authority and forced JVM recovery, use the [illustrated recovery walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) with disposable fixtures, not the ordinary local listener.
 
 | Scenario | Entry point | Main assertion |
 | --- | --- | --- |

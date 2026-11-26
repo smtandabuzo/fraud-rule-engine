@@ -1,0 +1,60 @@
+# Illustrated assessor system walkthrough
+
+Start at the [root README](../../README.md). The core fraud engine is the primary deliverable; the synthetic ATM extension demonstrates payment engineering. This guide links existing procedures rather than duplicating commands.
+
+## 1. Architecture and startup
+
+![Technology architecture](../architecture/fraud-rule-engine-technology-architecture.svg)
+
+Follow [startup](../../README.md#getting-started) and [deployment safety](../DEPLOYMENT.md). Java 25, Maven and Docker are required. Preserve existing credentials and volumes. AWS is proposed; see [gateway comparison](../../README.md#gateway-architecture--current-and-proposed).
+
+## 2. Core fraud decision
+
+![Core fraud and outbox](../architecture/core-fraud-evaluation-flow.svg)
+
+Follow [Journey A](../../README.md#journey-a--rest-fraud-assessment--database--react). Match evaluation UUID, decision and rule outcomes in React. The evaluation and outbox commit atomically; Kafka delivery is at least once. REST smoke does not prove Kafka delivery. [Outbox contract](../specs/05-transactional-outbox.md) · [recorded core CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44285185767).
+
+## 3. Synthetic ATM to React
+
+![ISO transaction to history](../architecture/synthetic-atm-transaction-flow.svg)
+
+Follow [Journey B](../../README.md#journey-b--synthetic-iso-atm-transaction--fraud-policy--postgresql--react). Use fresh RRNs, compare 0210/00 and 0210/05 in terminal, read-only SQL and React. ISO response, issuer field and fraud verdict are distinct. [Operator evidence](../submission/2026-11-20/09-operator-acceptance-2026-11-23-atm-history.md) lacks exact checkout SHA. Injected-verdict Compose smoke is not live gateway integration.
+
+## 4. Maker–checker and audit
+
+```mermaid
+sequenceDiagram
+    participant M as Maker
+    participant B as Authenticated BFF
+    participant F as Fraud service
+    participant C as Independent checker
+    M->>B: Propose threshold
+    B->>F: Signed actor assertion
+    F-->>B: Pending proposal
+    C->>B: Approve
+    B->>F: Signed checker assertion
+    F->>F: Validate independence and policy version
+    Note over F: Fresh ATM preflight uses approved policy
+    Note over F: Earlier payment evidence remains unchanged
+```
+
+Run mutations only in disposable CI. [Spec 12 test matrix](../specs/12-maker-checker-iso-policy-acceptance.md) · [Executable Playwright test](../../frontend/e2e/integration/maker-checker.spec.ts) · [Unified real-service CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45615782554). Inspect independent actors, forbidden/self approval, rejected/stale proposals, fresh ISO decline and audit. Diagram abstracts gateway routing.
+
+## 5. Recovery and reversal
+
+Use the [five illustrated recovery diagrams and commands](spec09-synthetic-reversal-recovery-walkthrough.md), [executable process tests](../../payment-integration-service/src/test/java/com/fraudengine/payment/lifecycle/AuthorityProcessIntegrationTest.java) and [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069): seven authority tests and 138 payment tests at tested revision. Ordinary local startup does not configure independent authority. Use disposable fixtures; TC-09-013 closed only for bounded synthetic scope.
+
+## 6. Operations and quality evidence
+
+| Topic | Evidence | Boundary |
+| --- | --- | --- |
+| Monitoring | [Spec 13](../specs/13-atm-prometheus-grafana-acceptance.md) | Fraud preflight, not payment lifecycle |
+| Tracing | [Spec 14](../specs/14-opentelemetry-structured-logging-acceptance.md) | Recorded scope |
+| Performance | [Spec 15 report](spec15-performance-disposition-2026-11-25.md), [CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649) | 1180 HTTP requests, p95 110 ms, p99 130 ms; not ISO TPS |
+| Browser | [Spec 16](../specs/16-browserstack-compatibility-acceptance.md), [24/24 CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573) | Synthetic browser contracts |
+| Catalogue | [Testing guide](README.md) | Case presence is not PASS |
+| Screenshots | [Manifest](../submission/2026-11-20/12-browserstack-authentic-screenshot-manifest.md) | Binary delivery separate |
+
+## 7. Acceptance and limitations
+
+[Current acceptance matrix](../submission/2026-11-20/11-current-acceptance-matrix.md). TC-09-014 remains open. Final checkout and release approval pending. No real issuer, physical ATM, settlement, production signing keys or deployed AWS stack. Record actual checkout SHA and observed results; historical evidence is not a fresh execution.
