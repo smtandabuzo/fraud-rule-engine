@@ -78,6 +78,8 @@ public final class SyntheticAtmLocalServerMain {
                                 "local-demo-v1", 100_000L) : null,
                 Duration.ZERO, Duration.ofMillis(25),
                 new JdbcPaymentRecoveryRepository(ds), Duration.ofSeconds(10));
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        try {
         var adapter = new SyntheticAtmPaymentLoopbackListener(
                 authorization,
                 new JdbcOriginalPaymentRoutingRepository(ds),
@@ -91,7 +93,7 @@ public final class SyntheticAtmLocalServerMain {
                                         "SYNTHETIC_ATM_ACQUIRING_ID", "00000000001"),
                                 System.getenv().getOrDefault(
                                         "SYNTHETIC_ATM_FORWARDING_ID", "00000000002"))
-                        : null);
+                        : null, null, () -> {}, new PaymentIsoMetrics(registry));
         int port = Integer.parseInt(
                 System.getenv().getOrDefault("SYNTHETIC_ATM_LOCAL_PORT", "19090"));
         if (port < 1 || port > 65535)
@@ -107,6 +109,9 @@ public final class SyntheticAtmLocalServerMain {
                     + " startup=LOOPBACK_ONLY port=" + server.localPort()
                     + " paymentReadiness=NOT_PRODUCTION");
             done.await();
+        }
+        } finally {
+            registry.close();
         }
     }
 }
