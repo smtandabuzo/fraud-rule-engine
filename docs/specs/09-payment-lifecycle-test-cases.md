@@ -87,3 +87,18 @@ Following merged [PR #119](https://github.com/smtandabuzo/fraud-rule-engine/pull
 - **Stale-worker fencing:** reject UNKNOWN downgrades after terminal confirmation, retaining the established state.
 
 These scenarios are **NOT YET CI-VERIFIED**. The existing Increment A evidence remains accepted; TC-09-013 and B1 remain PARTIAL until verified results are recorded. This is synthetic compensation, not issuer settlement. No retained assessor database migration, physical dispense, B2 crash/restart, or production key management is claimed.
+
+## 26 November — B1 PR #120 verified execution (supersedes PENDING CI checkpoint above)
+
+[PR #120](https://github.com/smtandabuzo/fraud-rule-engine/pull/120) tested head `a8976f0035fd01da5469012ec157a94de31ccb61` — [CI #45787317033, Build/Test job 139797345734](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45787317033/job/139797345734): **SUCCESS**. Payment module **135/135**, zero failures/errors/skips. `SyntheticAtmPaymentLoopbackListenerIntegrationTest` **11/11 PASS**; coverage gate met, Maven BUILD SUCCESS.
+
+| Test evidence | Verified result | Limits |
+| --- | --- | --- |
+| Delayed authority response | PASS — timed-out receipt yields correlated `0430/91`, durable UNKNOWN and no local terminal evidence; only original submit is counted | Framed test-double timeout, not forced independent process crash |
+| Receipt persistence SQL failure | PASS — disposable v2 receipt table made unavailable, previous evidence write rolled back; subsequent valid inquiry succeeds after fixture schema restoration | This is fault injection via table rename, not a production migration |
+| Independent authority process | PASS — separate JVM and PostgreSQL authority database, authenticated loopback, pinned Ed25519 public key, correlated `0430/00` for CONFIRMED | Synthetic fixture process, not real issuer or settlement |
+| Authority effect and payment evidence | PASS — one authority operation/effect and one local evidence digest plus full signed receipt | Checks row counts; no physical cash effect |
+| Concurrent inquiries | PASS — two simultaneous read-only authority inquiries yield CONFIRMED, with no duplicate effect/evidence | Concurrent terminal replay; simultaneous competing *new* submissions are not asserted |
+| Stale-terminal protection | PASS — UNKNOWN downgrade rejected after terminal reconciliation | Additional stale-worker crash/restart fencing remains B2 |
+
+**B1 decision:** requested remaining B1 scenarios have passing CI at the identified test SHA. B1 implementation evidence is **PASS for this bounded synthetic test scope**; final B1 closure still requires owner review and PR merge confirmation. TC-09-013 remains **PARTIAL** because REV-05–07 payment-process crash/restart recovery is reserved for B2. TC-09-014 OPEN/deferred; TC-09-015 unchanged. This documentation-only update creates a new head that must also pass repository checks before merge. No retained assessor database was changed.
