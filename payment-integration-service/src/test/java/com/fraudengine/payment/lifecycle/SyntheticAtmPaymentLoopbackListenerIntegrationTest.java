@@ -422,6 +422,9 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         body=String.join("\n",fields);
                     }
                     if("unavailable".equals(mode.get())){exchange.sendResponseHeaders(503,-1);return;}
+                    if("timeout".equals(mode.get())){
+                        try{Thread.sleep(2700);}catch(InterruptedException e){Thread.currentThread().interrupt();}
+                    }
                     var bytes=body.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
                     exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);
                 }catch(java.security.GeneralSecurityException e){throw new java.io.IOException(e);}
@@ -443,8 +446,15 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                 lifecycle.beginReversal(command.paymentId(),failed.version());
                 var advice=AtmSimulationReversalFactory.reversalAdvice(AtmSimulationRequestFactory.withdrawal(scenario()),
                         new AtmSimulationReversalFactory.SyntheticInstitutionIds("00000000001","00000000002"));
-                for(var state:java.util.List.of("missing","tampered","wrong-key","unavailable","valid","valid")){
+                for(var state:java.util.List.of("missing","tampered","wrong-key","unavailable","timeout","rollback","valid","valid")){
                     mode.set(state);
+                    if("rollback".equals(state)){
+                        // Intentionally break ONLY this disposable fixture's receipt insert.
+                        // No CASCADE or mutation of a retained assessor database.
+                        try(var c=ds.getConnection();var st=c.createStatement()){
+                            st.execute("ALTER TABLE payment_reversal_authority_receipt RENAME TO receipt_temporarily_unavailable");
+                        }
+                    }
                     try(var socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
                         var executor=Executors.newVirtualThreadPerTaskExecutor()){
                         var future=executor.submit(()->{adapter.handleNext(socket);return true;});
@@ -457,12 +467,19 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         }
                         assertTrue(future.get(5,TimeUnit.SECONDS));
                     }
+                    if("rollback".equals(state)){
+                        // Failed receipt INSERT must roll back the earlier evidence INSERT;
+                        // restore the fixture schema before the next valid inquiry.
+                        try(var c=ds.getConnection();var st=c.createStatement()){
+                            st.execute("ALTER TABLE receipt_temporarily_unavailable RENAME TO payment_reversal_authority_receipt");
+                        }
+                    }
                     assertEquals("valid".equals(state)?terminal:"UNKNOWN",attempts.find(command.paymentId()).orElseThrow().status());
                     try(var c=ds.getConnection();var q=c.prepareStatement("SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?")){
                         q.setObject(1,command.paymentId());try(var rows=q.executeQuery()){rows.next();assertEquals("valid".equals(state)?1:0,rows.getInt(1));}
                     }
                 }
-                assertEquals(1,submits.get());assertEquals(5,inquiries.get());
+                assertEquals(1,submits.get());assertEquals(7,inquiries.get());
                 var durable=attempts.find(command.paymentId()).orElseThrow();
                 assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
                         ()->attempts.markUnknown(command.paymentId(),durable.token()));
