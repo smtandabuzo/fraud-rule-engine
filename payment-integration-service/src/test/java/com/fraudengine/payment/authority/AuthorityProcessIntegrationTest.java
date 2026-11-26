@@ -161,6 +161,116 @@ class AuthorityProcessIntegrationTest {
         }
         assertEquals(1,count(c.operationId()));
     }
+    @Test void b2PaymentJvmDiesAfterAuthorityCommitThenFreshJvmInquiresWithoutResubmit()
+            throws Exception {
+        try(var paymentPg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            paymentPg.start();
+            try(var c=java.sql.DriverManager.getConnection(paymentPg.getJdbcUrl(),
+                    paymentPg.getUsername(),paymentPg.getPassword());
+                var stmt=c.createStatement()){
+                stmt.execute(java.nio.file.Files.readString(
+                        java.nio.file.Path.of("../docs/sql/09-payment-lifecycle-postgresql.sql")));
+            }
+            var folder=java.nio.file.Files.createTempDirectory("b2-crash-window-");
+            var committed=folder.resolve("authority-committed.marker");
+            var recovered=folder.resolve("reconciled.marker");
+            Process paymentChild=null;
+            try {
+                paymentChild=b2Start(paymentPg,"crash",committed,folder.resolve("payment-crash.log"));
+                long until=System.nanoTime()+Duration.ofSeconds(25).toNanos();
+                while(!java.nio.file.Files.exists(committed) && System.nanoTime()<until){
+                    if(!paymentChild.isAlive())fail("Payment crash probe exited before signed authority commit: "+
+                            java.nio.file.Files.readString(folder.resolve("payment-crash.log")));
+                    Thread.sleep(50);
+                }
+                assertTrue(java.nio.file.Files.exists(committed),"Authority commit marker missing");
+                assertEquals("AUTHORITY_COMMITTED_LOCAL_PENDING",
+                        java.nio.file.Files.readString(committed));
+                var paymentCommand=new com.fraudengine.payment.lifecycle.SyntheticPaymentCommand(
+                        "ATM00001","SYN000000001",123456,"1116123000",10000,"710","010000");
+                var paymentDs=new PGSimpleDataSource();
+                paymentDs.setURL(paymentPg.getJdbcUrl());paymentDs.setUser(paymentPg.getUsername());
+                paymentDs.setPassword(paymentPg.getPassword());
+                var paymentId=paymentCommand.paymentId();
+                var attempts=new com.fraudengine.payment.lifecycle.JdbcPaymentReversalAttemptRepository(paymentDs);
+                var before=attempts.find(paymentId).orElseThrow();
+                assertEquals("PENDING",before.status());
+                assertEquals(1,count(before.token()),"Independent authority commit must precede process kill");
+                try(var conn=paymentDs.getConnection();var q=conn.prepareStatement("""
+                        SELECT (SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?),
+                               (SELECT count(*) FROM payment_reversal_authority_receipt WHERE payment_id=?)
+                        """)){
+                    q.setObject(1,paymentId);q.setObject(2,paymentId);
+                    try(var rows=q.executeQuery()){
+                        assertTrue(rows.next());assertEquals(0,rows.getInt(1));assertEquals(0,rows.getInt(2));
+                    }
+                }
+                paymentChild.destroyForcibly();
+                assertTrue(paymentChild.waitFor(10,TimeUnit.SECONDS));
+                assertFalse(paymentChild.isAlive());
+                paymentChild=null;
+
+                var firstRecovery=b2Start(paymentPg,"recover",recovered,folder.resolve("recovery.log"));
+                try{
+                    assertTrue(firstRecovery.waitFor(20,TimeUnit.SECONDS),"Fresh payment JVM timed out");
+                    assertEquals(0,firstRecovery.exitValue(),
+                            "B2 recovery failed; inspect payment recovery child log");
+                    assertEquals("READ_ONLY_INQUIRY_RECONCILED",
+                            java.nio.file.Files.readString(recovered));
+                }finally{
+                    if(firstRecovery.isAlive())firstRecovery.destroyForcibly();
+                }
+                var after=attempts.find(paymentId).orElseThrow();
+                assertEquals(before.token(),after.token());
+                assertEquals("CONFIRMED",after.status());
+                assertEquals(1,count(before.token()));
+                try(var conn=paymentDs.getConnection();var q=conn.prepareStatement("""
+                        SELECT (SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?),
+                               (SELECT count(*) FROM payment_reversal_authority_receipt WHERE payment_id=?)
+                        """)){
+                    q.setObject(1,paymentId);q.setObject(2,paymentId);
+                    try(var rows=q.executeQuery()){
+                        assertTrue(rows.next());assertEquals(1,rows.getInt(1));assertEquals(1,rows.getInt(2));
+                    }
+                }
+                var secondRecovery=b2Start(paymentPg,"recover",folder.resolve("replayed.marker"),
+                        folder.resolve("replay.log"));
+                try{
+                    assertTrue(secondRecovery.waitFor(20,TimeUnit.SECONDS));
+                    assertEquals(0,secondRecovery.exitValue(),
+                            "B2 replay failed; inspect payment replay child log");
+                }finally{
+                    if(secondRecovery.isAlive())secondRecovery.destroyForcibly();
+                }
+                assertEquals(after,attempts.find(paymentId).orElseThrow());
+                assertEquals(1,count(before.token()));
+            }finally{
+                if(paymentChild!=null && paymentChild.isAlive()){
+                    paymentChild.destroyForcibly();paymentChild.waitFor(10,TimeUnit.SECONDS);
+                }
+            }
+        }
+    }
+
+    private static Process b2Start(PostgreSQLContainer<?> paymentPg,String mode,
+            java.nio.file.Path marker,java.nio.file.Path log) throws Exception{
+        var cp=System.getProperty("surefire.test.class.path",
+                System.getProperty("java.class.path"));
+        var child=new ProcessBuilder(System.getProperty("java.home")+"/bin/java","-cp",cp,
+                "com.fraudengine.payment.lifecycle.B2AuthorityCommitCrashProbeMain",mode)
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try(var out=new java.io.PrintWriter(child.getOutputStream(),true,StandardCharsets.UTF_8)){
+            out.println(paymentPg.getJdbcUrl());
+            out.println(paymentPg.getUsername());
+            out.println(paymentPg.getPassword());
+            out.println(endpoint);
+            out.println(token);
+            out.println(Base64.getEncoder().encodeToString(key.getEncoded()));
+            out.println(marker);
+        }
+        return child;
+    }
+
     @Test void unavailableTransportDoesNotProduceReceipt()throws Exception{
         try(var socket=new ServerSocket(0,1,InetAddress.getLoopbackAddress())){
             var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+socket.getLocalPort()+"/authority/inquire/"+UUID.randomUUID()))
