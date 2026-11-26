@@ -271,6 +271,185 @@ class AuthorityProcessIntegrationTest {
         return child;
     }
 
+    @Test void tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay()
+            throws Exception {
+        // This closes the distinct post-local-commit / pre-ISO-write crash window.
+        // The existing authority is a separate authenticated JVM and database.
+        try(var paymentPg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            paymentPg.start();
+            try(var c=java.sql.DriverManager.getConnection(paymentPg.getJdbcUrl(),
+                    paymentPg.getUsername(),paymentPg.getPassword());
+                var statement=c.createStatement()){
+                statement.execute(java.nio.file.Files.readString(
+                        java.nio.file.Path.of("../docs/sql/09-payment-lifecycle-postgresql.sql")));
+            }
+            var ds=dsForB2Payment(paymentPg);
+            var command=new com.fraudengine.payment.lifecycle.SyntheticPaymentCommand(
+                    "ATM00001","SYN000000002",123456,"1116123000",10000,"710","010000");
+            var payment=new com.fraudengine.payment.lifecycle.SyntheticPaymentCommandService(
+                    new com.fraudengine.payment.lifecycle.JdbcPaymentLifecycleRepository(ds));
+            assertEquals(com.fraudengine.payment.lifecycle.JdbcPaymentLifecycleRepository.CreateStatus.CREATED,
+                    payment.submit(command).status());
+            var routes=new com.fraudengine.payment.lifecycle.JdbcOriginalPaymentRoutingRepository(ds);
+            assertEquals(com.fraudengine.payment.lifecycle.JdbcOriginalPaymentRoutingRepository.Registration.CREATED,
+                    routes.captureBeforeProcessing(command.paymentId(),
+                            new com.fraudengine.payment.lifecycle.SyntheticIso8583CorrelationVerifier.RoutingContext(
+                                    "ACQUIRER1","FORWARDER1","SYN_NODE_A","0100")));
+            var approved=payment.saveIssuerDecision(command.paymentId(),0,
+                    new com.fraudengine.payment.lifecycle.SyntheticIssuerAuthorization.Decision(
+                            com.fraudengine.payment.lifecycle.SyntheticPaymentLifecycle.Authorization.APPROVED,"00"));
+            var dispensing=payment.beginDispense(command.paymentId(),approved.payment().version());
+            var failed=payment.resolveDispense(command.paymentId(),dispensing.version(),
+                    com.fraudengine.payment.lifecycle.SyntheticPaymentLifecycle.Dispense.FAILED);
+            payment.beginReversal(command.paymentId(),failed.version());
+            var original=new com.fraudengine.transaction.iso8583.AtmSimulationRequestFactory.Scenario(
+                    "ATM00001","SYN000000002",123456,10000,
+                    java.time.LocalDateTime.of(2026,11,16,12,30));
+            var advice=com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory.reversalAdvice(
+                    com.fraudengine.transaction.iso8583.AtmSimulationRequestFactory.withdrawal(original),
+                    new com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                            "00000000001","00000000002"));
+            var attempts=new com.fraudengine.payment.lifecycle.JdbcPaymentReversalAttemptRepository(ds);
+            var registered=attempts.register(command,advice.fields().get(90),
+                    new com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                            "00000000001","00000000002"));
+            assertTrue(registered.created());
+            var before=registered.attempt();
+            var authorityCommand=new SyntheticCompensationAuthority.Command(before.token(),
+                    before.paymentId(),before.fingerprint(),before.originalDe90(),
+                    command.amountMinorUnits(),command.currency());
+            var authoritative=receipt(send(submit(authorityCommand,token,false)));
+            assertTrue(SyntheticCompensationAuthority.verify(authorityCommand,authoritative,key));
+            assertEquals(1,count(before.token()));
+            assertEquals("PENDING",before.status());
+
+            var dir=java.nio.file.Files.createTempDirectory("tc09-013-post-commit-crash-");
+            var crashMarker=dir.resolve("before-0430.marker");
+            var replayMarker=dir.resolve("replay.marker");
+            Process first=null,second=null;
+            try {
+                first=startB2IsoChild(paymentPg,"crash",crashMarker,dir.resolve("crash.log"));
+                var crashPort=awaitB2Port(crashMarker,first);
+                try(var clientSocket=new java.net.Socket("127.0.0.1",crashPort)){
+                    clientSocket.setSoTimeout(3000);
+                    com.fraudengine.transaction.iso8583.AtmProfileFraming.write(
+                            clientSocket.getOutputStream(),advice);
+                    awaitB2Marker(crashMarker,first);
+                    assertEquals("PAYMENT_COMMITTED_0430_NOT_SENT",
+                            java.nio.file.Files.readString(crashMarker));
+                    // Check the terminal commit before killing the actual reply-owning JVM.
+                    assertEquals("CONFIRMED",attempts.find(command.paymentId())
+                            .orElseThrow().status());
+                    long terminalVersion=payment.find(command.paymentId()).orElseThrow().version();
+                    assertB2LocalEvidenceCount(ds,command.paymentId(),1);
+                    assertEquals(1,count(before.token()));
+
+                    first.destroyForcibly();
+                    assertTrue(first.waitFor(10,TimeUnit.SECONDS));
+                    assertFalse(first.isAlive());
+                    first=null;
+                    // The child was killed before writing the ISO frame.
+                    try {
+                        assertEquals(-1,clientSocket.getInputStream().read(),
+                                "No acknowledgement may be emitted before the forced crash");
+                    }catch(java.net.SocketException expectedReset){
+                        // Connection reset is also an acceptable missing acknowledgement.
+                    }
+
+                    second=startB2IsoChild(paymentPg,"replay",replayMarker,
+                            dir.resolve("replay.log"));
+                    int replayPort=awaitB2Port(replayMarker,second);
+                    for(int i=0;i<2;i++){
+                        try(var replay=new java.net.Socket("127.0.0.1",replayPort)){
+                            replay.setSoTimeout(5000);
+                            com.fraudengine.transaction.iso8583.AtmProfileFraming.write(
+                                    replay.getOutputStream(),advice);
+                            var ack=com.fraudengine.transaction.iso8583.AtmProfileFraming.read(
+                                    replay.getInputStream());
+                            assertNotNull(ack);
+                            assertEquals("0430",ack.mti());
+                            assertEquals("00",ack.fields().get(39));
+                            assertTrue(com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory
+                                    .isCorrelatedAcknowledgement(advice,ack));
+                            for(int field:java.util.List.of(90,37,11))
+                                assertEquals(advice.fields().get(field),ack.fields().get(field));
+                        }
+                        assertEquals(terminalVersion,payment.find(command.paymentId())
+                                .orElseThrow().version(),"Replay must not alter terminal version");
+                        var replayed=attempts.find(command.paymentId()).orElseThrow();
+                        assertEquals("CONFIRMED",replayed.status());
+                        assertEquals(before.fingerprint(),replayed.fingerprint());
+                        assertEquals(before.originalDe90(),replayed.originalDe90());
+                        assertEquals(before.token(),attempts.find(command.paymentId())
+                                .orElseThrow().token());
+                        assertB2LocalEvidenceCount(ds,command.paymentId(),1);
+                        assertEquals(1,count(before.token()));
+                    }
+                }
+                assertTrue(second.waitFor(10,TimeUnit.SECONDS));
+                assertEquals(0,second.exitValue(),"Fresh payment listener JVM must exit normally");
+                second=null;
+            }finally{
+                if(first!=null&&first.isAlive()){first.destroyForcibly();first.waitFor(10,TimeUnit.SECONDS);}
+                if(second!=null&&second.isAlive()){second.destroyForcibly();second.waitFor(10,TimeUnit.SECONDS);}
+            }
+        }
+    }
+
+    private static PGSimpleDataSource dsForB2Payment(PostgreSQLContainer<?> pg){
+        var ds=new PGSimpleDataSource();
+        ds.setURL(pg.getJdbcUrl());ds.setUser(pg.getUsername());ds.setPassword(pg.getPassword());
+        return ds;
+    }
+    private static void assertB2LocalEvidenceCount(PGSimpleDataSource ds,java.util.UUID id,int expected)
+            throws Exception {
+        try(var c=ds.getConnection();var q=c.prepareStatement("""
+                SELECT (SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?),
+                       (SELECT count(*) FROM payment_reversal_authority_receipt WHERE payment_id=?)
+                """)){
+            q.setObject(1,id);q.setObject(2,id);
+            try(var rows=q.executeQuery()){
+                assertTrue(rows.next());assertEquals(expected,rows.getInt(1));
+                assertEquals(expected,rows.getInt(2));
+            }
+        }
+    }
+    private static Process startB2IsoChild(PostgreSQLContainer<?> pg,String mode,
+            java.nio.file.Path marker,java.nio.file.Path log) throws Exception{
+        var cp=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
+        var child=new ProcessBuilder(System.getProperty("java.home")+"/bin/java","-cp",cp,
+                "com.fraudengine.payment.lifecycle.B2IsoPostCommitCrashProbeMain",mode)
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try(var out=new java.io.PrintWriter(child.getOutputStream(),true,StandardCharsets.UTF_8)){
+            out.println(pg.getJdbcUrl());out.println(pg.getUsername());out.println(pg.getPassword());
+            out.println(endpoint);out.println(token);
+            out.println(Base64.getEncoder().encodeToString(key.getEncoded()));
+            out.println(marker);
+        }
+        return child;
+    }
+    private static int awaitB2Port(java.nio.file.Path marker,Process child)throws Exception{
+        var ready=java.nio.file.Path.of(marker.toString()+".ready");
+        var until=System.nanoTime()+Duration.ofSeconds(20).toNanos();
+        while(System.nanoTime()<until){
+            if(java.nio.file.Files.exists(ready))
+                return Integer.parseInt(java.nio.file.Files.readString(ready).trim());
+            if(!child.isAlive())fail("Payment JVM exited before listener was ready");
+            Thread.sleep(50);
+        }
+        fail("Payment listener readiness timeout");
+        return -1;
+    }
+    private static void awaitB2Marker(java.nio.file.Path marker,Process child)throws Exception{
+        var until=System.nanoTime()+Duration.ofSeconds(10).toNanos();
+        while(System.nanoTime()<until){
+            if(java.nio.file.Files.exists(marker))return;
+            if(!child.isAlive())fail("Payment JVM exited before post-commit checkpoint");
+            Thread.sleep(25);
+        }
+        fail("Payment JVM never reached pre-0430 checkpoint");
+    }
+
     @Test void unavailableTransportDoesNotProduceReceipt()throws Exception{
         try(var socket=new ServerSocket(0,1,InetAddress.getLoopbackAddress())){
             var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+socket.getLocalPort()+"/authority/inquire/"+UUID.randomUUID()))

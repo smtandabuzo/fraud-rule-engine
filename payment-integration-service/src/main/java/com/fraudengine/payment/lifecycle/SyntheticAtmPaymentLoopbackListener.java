@@ -44,6 +44,7 @@ public final class SyntheticAtmPaymentLoopbackListener {
     private final java.util.function.Function<String, SyntheticInstitutionIds> reversalInstitutions;
     private final int readTimeoutMillis;
     private final SyntheticAuthorityReconciliation authority;
+    private final Runnable beforeReversalResponseWrite;
 
     public SyntheticAtmPaymentLoopbackListener(
             SyntheticPaymentAuthorizationOrchestrator authorization,
@@ -75,6 +76,18 @@ public final class SyntheticAtmPaymentLoopbackListener {
             JdbcPaymentReversalAttemptRepository reversalAttempts,
             java.util.function.Function<String,SyntheticInstitutionIds> reversalInstitutions,
             SyntheticAuthorityReconciliation authority) {
+        this(authorization,routes,terminals,readTimeout,reversalAttempts,reversalInstitutions,authority,()->{});
+    }
+
+    /** Package-private deterministic crash checkpoint for isolated Spec 09 tests only. */
+    SyntheticAtmPaymentLoopbackListener(
+            SyntheticPaymentAuthorizationOrchestrator authorization,
+            JdbcOriginalPaymentRoutingRepository routes,
+            TrustedTerminalResolver terminals, Duration readTimeout,
+            JdbcPaymentReversalAttemptRepository reversalAttempts,
+            java.util.function.Function<String,SyntheticInstitutionIds> reversalInstitutions,
+            SyntheticAuthorityReconciliation authority, Runnable beforeReversalResponseWrite) {
+        this.beforeReversalResponseWrite=Objects.requireNonNull(beforeReversalResponseWrite);
         this.authority=authority;
         if(authority!=null && reversalAttempts==null)
             throw new IllegalArgumentException("Authority requires reversal configuration");
@@ -113,6 +126,9 @@ public final class SyntheticAtmPaymentLoopbackListener {
             responseFields.remove(12);
             responseFields.remove(13);
             responseFields.put(39, responseCode);
+            // A no-op in all normal constructors. Test-only child JVM can block
+            // here after the durable reversal transition, before writing 0430.
+            if ("0420".equals(request.mti())) beforeReversalResponseWrite.run();
             AtmProfileFraming.write(peer.getOutputStream(),
                     new AtmProfileCodec.Message("0420".equals(request.mti()) ? "0430" : "0210", responseFields));
         }
