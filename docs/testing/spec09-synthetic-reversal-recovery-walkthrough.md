@@ -68,7 +68,65 @@ flowchart TD
   X --> E
 ```
 
-Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) dropping a client response while the payment JVM remains running, and (c) **force-killing** the response-owning JVM **after local commit and before the response write**. Separate tests establish (a) and (b). The focused PR #124 tests (c), pending exact-head passing CI. The crash marker is test-only, placed at a default-no-op hook immediately before `0430` serialization. It cannot be interpreted as a production kill switch.
+Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) dropping a client response while the payment JVM remains running, and (c) **force-killing** the response-owning JVM **after local commit and before the response write**. Separate tests establish (a) and (b). The focused PR #124 tests (c), verified by CI #1212 and merged. The crash marker is test-only, placed at a default-no-op hook immediately before `0430` serialization. It cannot be interpreted as a production kill switch.
+
+### Window A — authority committed, payment still pending (REV-05/06)
+
+```mermaid
+sequenceDiagram
+    participant T as JUnit parent
+    participant P as Payment child JVM
+    participant DB as Payment PostgreSQL
+    participant A as Independent authority JVM
+    participant AD as Authority PostgreSQL
+    P->>DB: Persist reversal attempt and token
+    P->>A: Authenticated submit
+    A->>AD: Commit one synthetic effect
+    A-->>P: Signed receipt
+    P-->>T: AUTHORITY_COMMITTED_LOCAL_PENDING
+    T->>DB: Assert PENDING and zero evidence rows
+    T->>AD: Assert one authority record
+    T->>P: Force terminate
+    participant N as Fresh payment JVM
+    N->>DB: Read persisted attempt token
+    N->>A: Read-only inquiry
+    A-->>N: Signed committed receipt
+    N->>DB: Verify and atomically reconcile
+    N-->>T: READ_ONLY_INQUIRY_RECONCILED
+    T->>DB: Assert CONFIRMED and one evidence pair
+```
+
+The parent also launches another recovery JVM and checks the attempt remains unchanged. No second compensation is required.
+
+### Window B — payment committed, ISO acknowledgement not written (TC-09-013)
+
+```mermaid
+sequenceDiagram
+    participant T as JUnit parent and ATM client
+    participant A as Independent authority JVM
+    participant P as Payment listener JVM
+    participant DB as Payment PostgreSQL
+    T->>DB: Seed routed failed-dispense payment and attempt
+    T->>A: Submit and verify signed committed outcome
+    T->>P: Framed 0420
+    P->>A: Authenticated read-only inquiry
+    A-->>P: Signed receipt
+    P->>DB: Atomic terminal commit
+    P-->>T: PAYMENT_COMMITTED_0430_NOT_SENT marker
+    T->>DB: Assert CONFIRMED and one evidence pair
+    T->>P: Force terminate before ISO write
+    Note over T,P: EOF or reset, no 0430 received
+    participant N as Fresh listener JVM
+    loop Twice, identical advice
+        T->>N: Framed 0420
+        N->>DB: Read durable attempt and outcome
+        N-->>T: Correlated 0430 / DE39=00
+        T->>DB: Assert stable version, token and evidence counts
+    end
+    T->>A: Check authority record count via fixture database
+```
+
+The last diagram arrow represents the parent's fixture assertion, not a production API call. DE90, DE37 and DE11 must match the original advice. The parent checks authority count after each replay.
 
 ## 4. Acceptance cases and executable evidence
 
@@ -77,9 +135,9 @@ Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) d
 | REV-04 / B1 | `SyntheticAtmPaymentLoopbackListenerIntegrationTest` | Signed CONFIRMED/FAILED, corrupt/wrong-key or unavailable receipts, UNKNOWN and `0430/91`, local rollback, evidence uniqueness |
 | REV-05–06 | `AuthorityProcessIntegrationTest.b2PaymentJvmDiesAfterAuthorityCommitThenFreshJvmInquiresWithoutResubmit` | Authority row=1, local evidence=0 before kill; new JVM inquiry, preserved token, one evidence pair |
 | REV-07 | `SyntheticAtmPaymentLoopbackListenerIntegrationTest.rev07Lost0430AcknowledgementReplaysCorrelatedTerminalOutcomeWithoutResubmission` | Connection dropped after COMMIT; repeated `0420` yields correlated `0430/00`; stable lifecycle version |
-| TC-09-013 combined crash gate | `AuthorityProcessIntegrationTest.tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay` (**PR #124; pending CI**) | Marker after confirmed commit, force-killed child, no `0430` delivered; fresh listener JVM accepts two identical `0420` and returns `0430/00` with DE90/37/11; DB row count and version unchanged |
+| TC-09-013 combined crash gate | `AuthorityProcessIntegrationTest.tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay` (**PR #124; PASS**) | Marker after confirmed commit, force-killed child, no `0430` delivered; fresh listener JVM accepts two identical `0420` and returns `0430/00` with DE90/37/11; DB row count and version unchanged |
 
-**Executed evidence to date:** [PR #121, CI #45793692320](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45793692320) passed 136/136 payment tests for REV-05/06; [PR #122, CI #45796593992](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45796593992) passed 137/137 payment tests for REV-07. **PR #124 cannot be marked PASS until its job completes successfully.** The formal ledger, not this prose, is the authoritative acceptance status.
+**Executed evidence to date:** [PR #121, CI #45793692320](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45793692320) passed 136/136 payment tests for REV-05/06; [PR #122, CI #45796593992](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45796593992) passed 137/137 payment tests for REV-07. [PR #124, CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069) passed 138/138 payment tests and 7/7 authority process tests at `6553b56798afa489668941d0ba64edda793cd242`. [Surefire evidence](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069/artifacts/15111018304). Increment B2 and TC-09-013 are CLOSED/PASS for bounded synthetic scope. The formal ledger, not this prose, is the authoritative acceptance status.
 
 ## 5. Reproduce using disposable Docker and Maven
 
@@ -108,6 +166,36 @@ The test-only child writes `PAYMENT_COMMITTED_0430_NOT_SENT` **after** checking 
 
 **Do not run the crash probe directly against the existing local assessor database.** The automated JUnit tests create their own disposable PostgreSQL containers. The normal local ATM demo remains unchanged and does not enable this B2 authority path by default.
 
+### Assessor quick path: run each crash window separately
+
+Use Java 25, Maven and running Docker. No BrowserStack account, Keycloak session, existing Compose stack or retained assessor database is needed for these JUnit fixtures. From the repository root:
+
+```bash
+java -version
+mvn -version
+docker info
+mvn -pl payment-integration-service -am \\
+  '-Dtest=AuthorityProcessIntegrationTest#b2PaymentJvmDiesAfterAuthorityCommitThenFreshJvmInquiresWithoutResubmit' \\
+  -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -pl payment-integration-service -am \\
+  '-Dtest=AuthorityProcessIntegrationTest#tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay' \\
+  -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -pl payment-integration-service -am \\
+  -Dtest=AuthorityProcessIntegrationTest \\
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+Expected results: 1/1, 1/1 and 7/7 respectively, zero failures/errors/skips. These are expected on rerun, not a claim of a new execution. Inspect `payment-integration-service/target/surefire-reports/TEST-com.fraudengine.payment.authority.AuthorityProcessIntegrationTest.xml` after each command (later runs overwrite reports). The test parent checks the markers, actual child termination, database counts and ISO fields; successful runs need not print every assertion. [Executable source](../../payment-integration-service/src/test/java/com/fraudengine/payment/authority/AuthorityProcessIntegrationTest.java).
+
+| Checkpoint | Authority records | Local evidence digest / receipt | Attempt |
+| --- | ---: | --- | --- |
+| Window A before kill | 1 | 0 / 0 | PENDING |
+| Window A after fresh inquiry | 1 | 1 / 1 | CONFIRMED |
+| Window B before kill | 1 | 1 / 1 | CONFIRMED |
+| Window B after each replay | 1 | 1 / 1 | CONFIRMED, same terminal version |
+
+Counts are per tested payment/operation, not totals across the shared fixture. The two crash scenarios use distinct RRNs (SYN000000001 and SYN000000002) to avoid deterministic payment identity collisions. See the [execution ledger](../specs/09-payment-lifecycle-test-evidence.md) for the reproduced failure and correction.
+
 ## 6. What closure does *not* mean
 
-A PASS in the combined test would support **TC-09-013 only within its bounded synthetic recovery contract**. TC-09-014 (payment operations, telemetry/outbox/load) remains open/deferred. No claim is made about real issuer compensation, cash dispense, production key rotation, real ATM device protocols, payment-switch certification or production database migrations.
+The verified PASS in the combined test supports **TC-09-013 only within its bounded synthetic recovery contract**. TC-09-014 (payment operations, telemetry/outbox/load) remains open/deferred. No claim is made about real issuer compensation, cash dispense, production key rotation, real ATM device protocols, payment-switch certification or production database migrations.
