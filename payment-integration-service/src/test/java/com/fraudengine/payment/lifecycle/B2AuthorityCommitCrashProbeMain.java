@@ -32,7 +32,7 @@ public final class B2AuthorityCommitCrashProbeMain {
         var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",
                 123456,"1116123000",10000,"710","010000");
         var institutions=new SyntheticInstitutionIds("00000000001","00000000002");
-        String de90="020012345611161230000000000000100000000002";
+        String de90="0200"+"123456"+"1116123000"+"00000000001"+"00000000002";
         var repository=new JdbcPaymentReversalAttemptRepository(ds);
         var client=new SyntheticAuthorityClient(URI.create(endpoint),token);
         var verifier=new SyntheticReversalOutcomeEvidence.AuthorityVerifier(
