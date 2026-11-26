@@ -376,10 +376,10 @@ class AuthorityProcessIntegrationTest {
                         }
                         assertEquals(terminalVersion,payment.find(command.paymentId())
                                 .orElseThrow().version(),"Replay must not alter terminal version");
-                        assertEquals(before, new com.fraudengine.payment.lifecycle.JdbcPaymentReversalAttemptRepository(ds)
-                                .find(command.paymentId()).orElseThrow().status().equals("CONFIRMED")
-                                        ? registered.attempt() : before,
-                                "Original registration identity must not change");
+                        var replayed=attempts.find(command.paymentId()).orElseThrow();
+                        assertEquals("CONFIRMED",replayed.status());
+                        assertEquals(before.fingerprint(),replayed.fingerprint());
+                        assertEquals(before.originalDe90(),replayed.originalDe90());
                         assertEquals(before.token(),attempts.find(command.paymentId())
                                 .orElseThrow().token());
                         assertB2LocalEvidenceCount(ds,command.paymentId(),1);
