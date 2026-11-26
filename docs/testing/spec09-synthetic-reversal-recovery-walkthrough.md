@@ -1,0 +1,113 @@
+# Spec 09 — Synthetic ATM reversal: architecture and reproducible recovery tests
+
+> **Scope:** This is a controlled **synthetic** payment-life-cycle and compensation demonstration, not real ATM cash dispensing, issuer posting, settlement or Postilion integration. The compensation authority and payment PostgreSQL stores are independent **disposable test fixtures**. Do not run database reset/schema scripts against retained assessor data.
+
+This guide explains **what executes**, **where the durable boundary lies**, **what the CI tests prove**, and **how to reproduce the cases**. See the [Spec 09 contract](../specs/09-synthetic-compensation-authority-contract.md), [test-case catalogue](../specs/09-payment-lifecycle-test-cases.md), [execution ledger](../specs/09-payment-lifecycle-test-evidence.md), and [assessor acceptance matrix](../submission/2026-11-20/11-current-acceptance-matrix.md).
+
+## 1. System responsibilities and trust boundaries
+
+```mermaid
+flowchart LR
+  ATM["Synthetic ATM client\nframed ISO 0200 / 0420"] <-->|"0210 / 0430"| P["Java payment listener\ntrusted terminal & DE90 checks"]
+  P --> L["Payment PostgreSQL\noriginal routing, attempt, lifecycle,\nevidence digest and signed receipt"]
+  P -->|"Bearer-authenticated POST submit\nGET inquire • loopback only"| A["Independent authority JVM"]
+  A --> D["Authority PostgreSQL\none immutable synthetic outcome\nper operation/payment"]
+  D --> A
+  A -->|"Ed25519 signed committed receipt"| P
+  K["Pinned public verification key"] -.-> P
+  S["Separate signing identity"] -.-> A
+```
+
+The payment side cannot write authority outcomes or hold the authority's private signing key. The **persisted reversal attempt UUID** is the authority operation identity; repeated requests must inquire using that same identifier, not submit a new compensation. A CONFIRMED result means one committed *synthetic fixture* effect, never a real transfer of funds.
+
+## 2. Normal reversal and atomic confirmation
+
+```mermaid
+sequenceDiagram
+    participant ATM as Synthetic ATM
+    participant P as Payment JVM
+    participant DB as Payment PostgreSQL
+    participant A as Independent Authority
+    participant AD as Authority PostgreSQL
+    ATM->>P: 0420 advice with original DE90 / RRN / STAN
+    P->>DB: Verify persisted original and durable attempt
+    alt First registered attempt
+       P->>A: Authenticated submit(stable attempt ID)
+       A->>AD: Commit immutable synthetic outcome
+       AD-->>A: Committed outcome
+    else Existing attempt
+       P->>A: Authenticated read-only inquiry(attempt ID)
+    end
+    A-->>P: Ed25519-signed receipt
+    P->>P: Verify key, operation, command digest and signature
+    P->>DB: Single transaction: evidence + signed receipt + statuses
+    DB-->>P: Commit durable terminal state
+    alt Confirmed
+      P-->>ATM: Correlated 0430 / DE39=00
+    else Failed or unresolved
+      P-->>ATM: Correlated 0430 / DE39=91
+    end
+```
+
+**Transaction detail:** The existing [Mermaid atomic-reconciliation diagram](../specs/09-synthetic-compensation-authority-contract.md#b1--atomic-payment-side-reconciliation-pr-119-acceptance-pending-ci) shows the ordered locks, verification, evidence writes, status updates, commit, and rollback. **No remote HTTP call occurs while the payment DB row locks are held.** Failed verification must never produce an approved `0430`.
+
+## 3. Crash windows and what the tests distinguish
+
+```mermaid
+flowchart TD
+  R["Durable attempt exists"] --> A["Authority commits signed synthetic outcome"]
+  A --> W1{"Payment JVM dies before\nlocal reconciliation?"}
+  W1 -->|"Yes • REV-05"| N["Fresh payment JVM uses read-only inquiry\nREV-06: one durable reconciliation"]
+  W1 -->|"No"| C["Local evidence and CONFIRMED committed"]
+  N --> C
+  C --> W2{"0430 acknowledgement delivered?"}
+  W2 -->|"No • REV-07"| E["Repeat same framed 0420\nreturn correlated 0430/00\nno new effect or DB version"]
+  W2 -->|"Yes"| F["Terminal success"]
+  E --> F
+  C -.-> X["Final TC-09-013 crash gate:\nforce-kill payment JVM after COMMIT\nbut before 0430 write"]
+  X --> E
+```
+
+Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) dropping a client response while the payment JVM remains running, and (c) **force-killing** the response-owning JVM **after local commit and before the response write**. Separate tests establish (a) and (b). The focused PR #124 tests (c), pending exact-head passing CI. The crash marker is test-only, placed at a default-no-op hook immediately before `0430` serialization. It cannot be interpreted as a production kill switch.
+
+## 4. Acceptance cases and executable evidence
+
+| Case | Executable entry | What to inspect |
+| --- | --- | --- |
+| REV-04 / B1 | `SyntheticAtmPaymentLoopbackListenerIntegrationTest` | Signed CONFIRMED/FAILED, corrupt/wrong-key or unavailable receipts, UNKNOWN and `0430/91`, local rollback, evidence uniqueness |
+| REV-05–06 | `AuthorityProcessIntegrationTest.b2PaymentJvmDiesAfterAuthorityCommitThenFreshJvmInquiresWithoutResubmit` | Authority row=1, local evidence=0 before kill; new JVM inquiry, preserved token, one evidence pair |
+| REV-07 | `SyntheticAtmPaymentLoopbackListenerIntegrationTest.rev07Lost0430AcknowledgementReplaysCorrelatedTerminalOutcomeWithoutResubmission` | Connection dropped after COMMIT; repeated `0420` yields correlated `0430/00`; stable lifecycle version |
+| TC-09-013 combined crash gate | `AuthorityProcessIntegrationTest.tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay` (**PR #124; pending CI**) | Marker after confirmed commit, force-killed child, no `0430` delivered; fresh listener JVM accepts two identical `0420` and returns `0430/00` with DE90/37/11; DB row count and version unchanged |
+
+**Executed evidence to date:** [PR #121, CI #45793692320](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45793692320) passed 136/136 payment tests for REV-05/06; [PR #122, CI #45796593992](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45796593992) passed 137/137 payment tests for REV-07. **PR #124 cannot be marked PASS until its job completes successfully.** The formal ledger, not this prose, is the authoritative acceptance status.
+
+## 5. Reproduce using disposable Docker and Maven
+
+From the **repository root**, with the repository Java/Maven toolchain and running Docker/Testcontainers available:
+
+```bash
+# Run the focused Spec 09 process-crash and replay integration tests.
+# -am builds required Maven reactor dependencies; other modules are not counted as
+# executing the named test. Docker launches disposable PostgreSQL containers.
+mvn -B --no-transfer-progress -pl payment-integration-service -am \
+  -Dtest=AuthorityProcessIntegrationTest,SyntheticAtmPaymentLoopbackListenerIntegrationTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+For the complete quality gate, run the project's CI workflow rather than assuming a focused test is equivalent to full Maven verification:
+
+```bash
+mvn verify -B --no-transfer-progress
+```
+
+On GitHub, open the PR's **Build, Test & Coverage** job and inspect the Surefire summary lines for the named classes, the payment module total, coverage checks, and the tested commit SHA. Conditional or skipped jobs do not establish an executed test.
+
+### Expected diagnostic checkpoints
+
+The test-only child writes `PAYMENT_COMMITTED_0430_NOT_SENT` **after** checking that the payment attempt has terminal status CONFIRMED and **before** emitting the `0430`. The parent must forcibly terminate that payment JVM, verify the client received no acknowledgement, then start a separate new payment JVM. That process must return two correlated framed `0430/00` responses for the same `0420`. Assert payment lifecycle version and stable reversal token, plus **one** authority operation/effect and **one** payment evidence digest and complete signed receipt. A missing marker, JVM that exits normally, wrong ISO field, duplicate effect, version change or unverifiable receipt is a failure.
+
+**Do not run the crash probe directly against the existing local assessor database.** The automated JUnit tests create their own disposable PostgreSQL containers. The normal local ATM demo remains unchanged and does not enable this B2 authority path by default.
+
+## 6. What closure does *not* mean
+
+A PASS in the combined test would support **TC-09-013 only within its bounded synthetic recovery contract**. TC-09-014 (payment operations, telemetry/outbox/load) remains open/deferred. No claim is made about real issuer compensation, cash dispense, production key rotation, real ATM device protocols, payment-switch certification or production database migrations.
