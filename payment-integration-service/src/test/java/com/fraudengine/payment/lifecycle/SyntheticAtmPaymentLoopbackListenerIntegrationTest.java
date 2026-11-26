@@ -491,9 +491,12 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             try (var connection=DriverManager.getConnection(
                     pg.getJdbcUrl(),pg.getUsername(),pg.getPassword())) {
                 assertDoesNotThrow(() -> SyntheticPaymentSchemaReadiness.verify(connection));
-                // Simulate a persistent database that predates the latest two
-                // reversal tables. Never modify the operator's actual database.
+                // Simulate a persistent database missing reversal tables. Drop
+                // dependent v2 receipt evidence first, mirroring foreign-key
+                // dependency order rather than using CASCADE and hiding drift.
+                // This disposable Testcontainers database is not assessor data.
                 try (var statement=connection.createStatement()) {
+                    statement.execute("DROP TABLE payment_reversal_authority_receipt");
                     statement.execute("DROP TABLE payment_reversal_outcome_evidence");
                     statement.execute("DROP TABLE payment_reversal_attempt");
                 }
