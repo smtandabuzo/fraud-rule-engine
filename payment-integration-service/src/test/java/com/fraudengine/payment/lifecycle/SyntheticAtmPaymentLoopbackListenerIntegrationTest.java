@@ -108,6 +108,19 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
         }
     }
 
+    private static void assertIsoMetrics(io.micrometer.core.instrument.simple.SimpleMeterRegistry registry,
+            String mti, String code, int count) {
+        assertEquals((double)count,registry.get("payment.iso.requests").tag("mti",mti).counter().count());
+        assertEquals((double)count,registry.get("payment.iso.responses").tags("mti",mti,"response_code",code).counter().count());
+        assertEquals(count,registry.get("payment.iso.processing").tag("mti",mti).timer().count());
+    }
+
+    private static void assertFailure(io.micrometer.core.instrument.simple.SimpleMeterRegistry registry,
+            String stage, String category, int count) {
+        assertEquals((double)count,registry.get("payment.failures")
+                .tags("stage",stage,"category",category).counter().count());
+    }
+
     @Test void oa01aFreshIsoResponsesAndReplayAreMeasuredWithoutChangingEffects() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
@@ -129,6 +142,50 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             } finally {
                 registry.close();
             }
+        }
+    }
+
+    @Test void oa01aIssuerDeclineAndReadFailuresAreMeasured() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            try {
+                pg.start(); schema(pg);
+                var fraudCalls=new AtomicInteger();
+                var issuerCalls=new AtomicInteger();
+                var adapter=listener(source(pg),SyntheticAtmFraudGate.Verdict.APPROVED,
+                        0,fraudCalls,issuerCalls,false,null,new PaymentIsoMetrics(registry));
+                assertEquals("51",roundtrip(adapter).responseCode());
+                assertIsoMetrics(registry,"0200","51",1);
+                assertEquals(1,fraudCalls.get());
+                assertEquals(1,issuerCalls.get());
+                for(boolean timeout:new boolean[]{false,true}) {
+                    try(var socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
+                        var executor=Executors.newVirtualThreadPerTaskExecutor()) {
+                        var future=executor.submit(()->{
+                            try { adapter.handleNext(socket); return null; }
+                            catch(java.io.IOException failure) { return failure; }
+                        });
+                        try(var peer=new Socket("127.0.0.1",socket.getLocalPort())) {
+                            if(!timeout) {
+                                peer.getOutputStream().write(new byte[]{0,1});
+                                peer.getOutputStream().flush();
+                            }
+                            var failure=future.get(5,TimeUnit.SECONDS);
+                            assertNotNull(failure);
+                            if(timeout) assertInstanceOf(java.net.SocketTimeoutException.class,failure);
+                            else assertFalse(failure instanceof java.net.SocketTimeoutException);
+                        }
+                    }
+                }
+                assertFailure(registry,"READ","IO",1);
+                assertFailure(registry,"READ","TIMEOUT",1);
+                assertEquals(1.0,registry.get("payment.timeouts").tag("dependency","ISO_SOCKET").counter().count());
+                assertIsoMetrics(registry,"0200","51",1);
+                assertEquals(1,fraudCalls.get());
+                assertEquals(1,issuerCalls.get());
+                assertEquals(1,registry.find("payment.iso.requests").counters().size());
+            } finally { registry.close(); }
         }
     }
 
@@ -201,17 +258,21 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
     @Test void tcRelease0200FraudDeclineNeverInvokesIssuer() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            try {
             pg.start();schema(pg);
             var ds=source(pg);
             var fraudCalls=new AtomicInteger();
             var issuerCalls=new AtomicInteger();
             var server=listener(ds,SyntheticAtmFraudGate.Verdict.BLOCKED,
-                    10000,fraudCalls,issuerCalls,false);
+                    10000,fraudCalls,issuerCalls,false,null,new PaymentIsoMetrics(registry));
             var result=roundtrip(server);
             assertEquals(HeadlessAtmTcpClient.Status.DECLINED,result.status());
             assertEquals("05",result.responseCode());
             assertEquals(1,fraudCalls.get());
             assertEquals(0,issuerCalls.get());
+            assertIsoMetrics(registry,"0200","05",1);
+            } finally { registry.close(); }
         }
     }
 
@@ -219,20 +280,25 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            try {
             pg.start();schema(pg);
             var ds=source(pg);
             var fraudCalls=new AtomicInteger();
             var issuerCalls=new AtomicInteger();
             var missing=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,
-                    10000,fraudCalls,issuerCalls,true);
+                    10000,fraudCalls,issuerCalls,true,null,new PaymentIsoMetrics(registry));
             assertEquals(HeadlessAtmTcpClient.Status.UNKNOWN,roundtrip(missing).status());
             assertEquals(0,fraudCalls.get());
             assertEquals(0,issuerCalls.get());
             var unavailable=listener(ds,SyntheticAtmFraudGate.Verdict.UNAVAILABLE,
-                    10000,fraudCalls,issuerCalls,false);
+                    10000,fraudCalls,issuerCalls,false,null,new PaymentIsoMetrics(registry));
             assertEquals(HeadlessAtmTcpClient.Status.UNKNOWN,roundtrip(unavailable).status());
             assertEquals(1,fraudCalls.get());
             assertEquals(0,issuerCalls.get());
+            assertIsoMetrics(registry,"0200","91",2);
+            assertFailure(registry,"AUTHORIZATION","UNRESOLVED",2);
+            } finally { registry.close(); }
         }
     }
 
@@ -240,12 +306,14 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            try {
             pg.start(); schema(pg);
             var ds=source(pg);
             var fraudCalls=new AtomicInteger();
             var issuerCalls=new AtomicInteger();
             var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,
-                    10000,fraudCalls,issuerCalls,false);
+                    10000,fraudCalls,issuerCalls,false,null,new PaymentIsoMetrics(registry));
             assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
                     roundtrip(adapter).status());
             var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,
@@ -334,6 +402,9 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                     "Unknown outcome must not reopen a second reversal attempt");
             assertEquals(1,fraudCalls.get());
             assertEquals(1,issuerCalls.get());
+            assertIsoMetrics(registry,"0420","91",2);
+            assertFailure(registry,"REVERSAL","UNRESOLVED",2);
+            } finally { registry.close(); }
         }
     }
 
@@ -467,7 +538,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                 var integration=new SyntheticAuthorityReconciliation(attempts,
                         new SyntheticAuthorityClient(java.net.URI.create("http://127.0.0.1:"+authority.getAddress().getPort()+"/authority"),"fixture-token"),
                         new SyntheticReversalOutcomeEvidence.AuthorityVerifier(keys.getPublic()));
-                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,new AtomicInteger(),new AtomicInteger(),false,integration);
+                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,new AtomicInteger(),new AtomicInteger(),false,integration,new PaymentIsoMetrics(registry));
                 assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,roundtrip(adapter).status());
                 var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,"1116123000",10000,"710","010000");
                 var lifecycle=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
@@ -570,6 +641,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             var identityFile=identityDir.resolve("authority.key");
             var token=java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID();
             Process process=null;
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
             try {
                 process=new ProcessBuilder(System.getProperty("java.home")+"/bin/java",
                         "-cp",System.getProperty("java.class.path"),
@@ -673,6 +745,16 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                                 .orElseThrow().version(),"Terminal ISO replay must not mutate lifecycle version");
                     }
                 }
+                int expectedRequests=loseFirstAcknowledgement?3:1;
+                assertEquals((double)expectedRequests,registry.get("payment.iso.requests").tag("mti","0420").counter().count());
+                assertEquals(expectedRequests,registry.get("payment.iso.processing").tag("mti","0420").timer().count());
+                double writes=registry.get("payment.iso.responses").tags("mti","0420","response_code","00").counter().count();
+                // A lost client acknowledgement can still have been written locally.
+                if(loseFirstAcknowledgement) {
+                    assertTrue(writes==2.0 || writes==3.0);
+                    var failedWrite=registry.find("payment.failures").tags("stage","WRITE","category","IO").counter();
+                    assertEquals(3.0,writes+(failedWrite==null?0.0:failedWrite.count()));
+                } else assertEquals(1.0,writes);
                 var attempt=attempts.find(command.paymentId()).orElseThrow();
                 assertEquals("CONFIRMED",attempt.status());
                 // Exercise two competing inquiries, both replaying the same
@@ -711,6 +793,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                     }
                 }
             }finally{
+                registry.close();
                 if(process!=null){process.destroyForcibly();process.waitFor(10,TimeUnit.SECONDS);}
                 Files.deleteIfExists(identityFile);
                 Files.deleteIfExists(identityDir);
