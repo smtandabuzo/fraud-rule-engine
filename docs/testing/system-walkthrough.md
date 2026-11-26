@@ -1,6 +1,6 @@
-# Illustrated assessor system walkthrough
+# Illustrated system walkthrough
 
-Start at the [root README](../../README.md). The core fraud engine is the primary deliverable; the synthetic ATM extension demonstrates payment engineering. This guide links existing procedures rather than duplicating commands.
+Start at the [root README](../../README.md). The core fraud engine provides explainable risk decisions; the synthetic ATM extension demonstrates payment integration. This guide links existing procedures rather than duplicating commands.
 
 ## 1. Architecture and startup
 

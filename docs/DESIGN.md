@@ -4,7 +4,7 @@
 
 ## How to read this design
 
-**26 November orientation:** historical design checkpoints below are not current acceptance. See the [assessor walkthrough](testing/assessor-system-walkthrough.md) and [acceptance matrix](submission/2026-11-20/11-current-acceptance-matrix.md).
+**26 November orientation:** historical design checkpoints below are not current acceptance. See the [system walkthrough](testing/system-walkthrough.md) and [acceptance matrix](submission/2026-11-20/11-current-acceptance-matrix.md).
 
 - Core screening: REST/Kafka → rules → PostgreSQL evaluation and outbox → at-least-once Kafka publication.
 - Spec 06: internal synthetic JSON 0100/0110 authorization, distinct from ATM policy.

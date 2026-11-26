@@ -2,9 +2,9 @@
 
 This repository separates **test definitions**, **executable checks**, and **execution results**. An imported test case is not an executed check. A green CI build is not evidence for a browser/platform scenario that CI did not run.
 
-## Assessor route
+## System walkthrough
 
-Use the [illustrated assessor walkthrough](assessor-system-walkthrough.md) for ordered demonstrations and evidence.
+Use the [illustrated system walkthrough](system-walkthrough.md) for ordered demonstrations and evidence.
 
 ## Where to find the truth
 
