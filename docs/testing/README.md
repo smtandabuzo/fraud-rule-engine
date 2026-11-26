@@ -24,6 +24,10 @@ Read-only verification run [#45430693414](https://github.com/smtandabuzo/fraud-r
 
 Never infer a PASS from a title, CSV field, or a BrowserStack imported record. Executable evidence must identify the tested Git SHA, environment/browser, result, and test name. Existing test cases may map to different evidence streams; backend tests cannot all execute in BrowserStack Automate.
 
+## Illustrated synthetic ATM reversal and recovery
+
+The [Spec 09 architecture and test walkthrough](spec09-synthetic-reversal-recovery-walkthrough.md) includes GitHub-rendered **Mermaid sequence, trust-boundary and crash-window diagrams**, a scenario-to-JUnit test matrix, commands for disposable Testcontainers reproduction, and expected SQL/ISO evidence. It distinguishes B1 signed reconciliation, REV-05/06 forced JVM recovery, REV-07 lost acknowledgement replay, and the final combined TC-09-013 post-commit/pre-0430 forced process-death test in PR #124 (pending CI). Do not infer PASS from diagrammed expectations.
+
 ## Developer checks
 
 ```bash
