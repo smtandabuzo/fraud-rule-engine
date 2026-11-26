@@ -579,3 +579,8 @@ Scope exclusions: real issuer compensation/settlement, physical dispense, produc
 ## OA-01B operational instrumentation checkpoint
 
 [OA-01B evidence ledger](../testing/oa01b-authority-lifecycle-metrics.md): initial PR #129 CI #1229 passed 141/141 payment tests at head `30dfdd3d907e472ca729c1c6744cb8f6a5f26b1d`. Additional negative-path assertions and diagrams pending CI. TC-09-013 closure unchanged; TC-09-014 OPEN. No retained database changes.
+
+
+### OA-01B CI #1230 reconciliation
+
+Exact head `dfe64a125a71c48ba1ded25962c194b6cd4c38f6` passed [CI #1230](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45834643707): 142/142 payment tests. Negative-path assertions passed; new authorization/replay telemetry failure injection pending CI. See [OA-01B ledger](../testing/oa01b-authority-lifecycle-metrics.md). TC-09-014 remains OPEN.

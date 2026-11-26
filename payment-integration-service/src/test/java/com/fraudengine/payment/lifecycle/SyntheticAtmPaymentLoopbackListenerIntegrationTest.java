@@ -147,6 +147,41 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
         }
     }
 
+    @Test void oa01bFailingTelemetryDoesNotChangeAuthorizationOrReplay() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            try {
+                pg.start(); schema(pg);
+                var ds=source(pg);
+                var failures=new AtomicInteger();
+                registry.config().meterFilter(new io.micrometer.core.instrument.config.MeterFilter(){
+                    @Override public io.micrometer.core.instrument.Meter.Id map(io.micrometer.core.instrument.Meter.Id id){
+                        failures.incrementAndGet();
+                        throw new IllegalStateException("synthetic telemetry failure");
+                    }
+                });
+                var fraudCalls=new AtomicInteger();
+                var issuerCalls=new AtomicInteger();
+                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,
+                        fraudCalls,issuerCalls,false,null,new PaymentIsoMetrics(registry));
+                var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,"1116123000",10000,"710","010000");
+                var repository=new JdbcPaymentLifecycleRepository(ds);
+                assertEquals("00",roundtrip(adapter).responseCode());
+                var recorded=repository.findRecordedAuthorization(command.paymentId()).orElseThrow();
+                assertEquals(SyntheticPaymentLifecycle.Authorization.APPROVED,recorded.payment().authorization());
+                assertEquals("00",recorded.issuerResponseCode());
+                int firstFailures=failures.get();
+                assertTrue(firstFailures>0,"Telemetry failure must actually be injected");
+                assertEquals("00",roundtrip(adapter).responseCode());
+                assertEquals(recorded,repository.findRecordedAuthorization(command.paymentId()).orElseThrow());
+                assertEquals(1,fraudCalls.get());
+                assertEquals(1,issuerCalls.get());
+                assertTrue(failures.get()>firstFailures,"Replay must also encounter telemetry failure");
+            } finally {registry.close();}
+        }
+    }
+
     @Test void oa01aIssuerDeclineAndReadFailuresAreMeasured() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {

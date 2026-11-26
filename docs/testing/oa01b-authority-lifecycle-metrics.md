@@ -71,3 +71,7 @@ Initial CI [1229](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/
 | 020 | exerciseAuthority: submission timer and dispense/reversal phase counters |
 
 No new production schema or protocol changes. TC-09-014 remains OPEN. Diagram rendering pending.
+
+## CI #1230 reconciliation
+
+[CI #1230](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45834643707/job/139960272251), tested head `dfe64a125a71c48ba1ded25962c194b6cd4c38f6`: 142/142 payment tests, 14/14 listener tests, 7/7 authority process tests, 2/2 metrics tests and 1/1 authority client test passed. Cases 009–018 and 020 passed their implemented assertions; 019 helper isolation passed. This supersedes the earlier pending-CI checkpoint. New `oa01bFailingTelemetryDoesNotChangeAuthorizationOrReplay` exercises framed authorization and replay, actual registry exceptions, persisted outcome/version equality and single fraud/issuer invocation. This new test is pending CI. Authority-path telemetry failure remains helper-level coverage, not a separate full-path injection. Visual rendering pending. TC-09-014 remains open.
