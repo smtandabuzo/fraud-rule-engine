@@ -200,3 +200,15 @@ CREATE TABLE IF NOT EXISTS payment_reversal_outcome_evidence (
     FOREIGN KEY (attempt_token) REFERENCES payment_reversal_attempt(attempt_token)
 );
 -- Require migration/grants and append-only privileges before any non-demo use.
+
+-- Opt-in v2 receipt extension, applied only to disposable B1 fixtures.
+-- Existing assessor databases must not be migrated automatically.
+CREATE TABLE IF NOT EXISTS payment_reversal_authority_receipt (
+    payment_id UUID PRIMARY KEY REFERENCES payment_reversal_outcome_evidence(payment_id),
+    operation_id UUID NOT NULL UNIQUE REFERENCES payment_reversal_attempt(attempt_token),
+    command_digest CHAR(64) NOT NULL CHECK (command_digest ~ '^[0-9a-f]{64}$'),
+    source_reference VARCHAR(64) NOT NULL UNIQUE CHECK (source_reference ~ '^[A-Za-z0-9_-]{8,64}$'),
+    observed_at_text TEXT NOT NULL,
+    signature_base64 VARCHAR(88) NOT NULL,
+    outcome VARCHAR(16) NOT NULL CHECK (outcome IN ('CONFIRMED','FAILED'))
+);

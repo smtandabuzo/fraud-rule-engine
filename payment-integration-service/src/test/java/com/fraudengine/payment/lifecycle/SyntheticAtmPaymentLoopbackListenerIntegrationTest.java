@@ -376,10 +376,18 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
     }
 
     @Test void b1VerifiedAuthorityAndFailClosedWireResponses() throws Exception {
+        exerciseAuthority(false);
+    }
+    @Test void b1SignedFailedAndWrongKeyRemainFailClosed() throws Exception {
+        exerciseAuthority(true);
+    }
+    private void exerciseAuthority(boolean failedOutcome) throws Exception {
         try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")){
             pg.start();schema(pg);var ds=source(pg);
             var keys=java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
             var mode=new java.util.concurrent.atomic.AtomicReference<>("missing");
+            var wrongKeys=java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+            var terminal=failedOutcome?"FAILED":"CONFIRMED";
             var submits=new AtomicInteger();var inquiries=new AtomicInteger();
             var authority=com.sun.net.httpserver.HttpServer.create(
                     new java.net.InetSocketAddress("127.0.0.1",0),4);
@@ -397,13 +405,23 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         var source="SYN-"+f[0];var time="2026-11-25T12:00:00Z";
                         var signer=java.security.Signature.getInstance("Ed25519");
                         signer.initSign(keys.getPrivate());signer.update(SyntheticReversalOutcomeEvidence.canonical(
-                                "spec09:compensation-receipt:v2",f[0],f[1],digest,source,"CONFIRMED",time));
+                                "spec09:compensation-receipt:v2",f[0],f[1],digest,source,terminal,time));
                         saved.set(String.join("\n",f[0],f[1],digest,source,time,
-                                java.util.Base64.getEncoder().encodeToString(signer.sign()),"CONFIRMED"));
+                                java.util.Base64.getEncoder().encodeToString(signer.sign()),terminal));
                     }else inquiries.incrementAndGet();
                     if("missing".equals(mode.get())){exchange.sendResponseHeaders(404,-1);return;}
                     var body=saved.get();
-                    if("tampered".equals(mode.get()))body=body.replace("CONFIRMED","FAILED");
+                    if("tampered".equals(mode.get()))body=body.replace(terminal,failedOutcome?"CONFIRMED":"FAILED");
+                    if("wrong-key".equals(mode.get())){
+                        var fields=body.split("\\n");
+                        var signer=java.security.Signature.getInstance("Ed25519");
+                        signer.initSign(wrongKeys.getPrivate());
+                        signer.update(SyntheticReversalOutcomeEvidence.canonical("spec09:compensation-receipt:v2",
+                                fields[0],fields[1],fields[2],fields[3],fields[6],fields[4]));
+                        fields[5]=java.util.Base64.getEncoder().encodeToString(signer.sign());
+                        body=String.join("\n",fields);
+                    }
+                    if("unavailable".equals(mode.get())){exchange.sendResponseHeaders(503,-1);return;}
                     var bytes=body.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
                     exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);
                 }catch(java.security.GeneralSecurityException e){throw new java.io.IOException(e);}
@@ -425,7 +443,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                 lifecycle.beginReversal(command.paymentId(),failed.version());
                 var advice=AtmSimulationReversalFactory.reversalAdvice(AtmSimulationRequestFactory.withdrawal(scenario()),
                         new AtmSimulationReversalFactory.SyntheticInstitutionIds("00000000001","00000000002"));
-                for(var state:java.util.List.of("missing","tampered","valid","valid")){
+                for(var state:java.util.List.of("missing","tampered","wrong-key","unavailable","valid","valid")){
                     mode.set(state);
                     try(var socket=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
                         var executor=Executors.newVirtualThreadPerTaskExecutor()){
@@ -434,17 +452,32 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                             peer.setSoTimeout(5000);AtmProfileFraming.write(peer.getOutputStream(),advice);
                             var response=AtmProfileFraming.read(peer.getInputStream());
                             assertEquals("0430",response.mti());
-                            assertEquals("valid".equals(state)?"00":"91",response.fields().get(39));
+                            assertEquals("valid".equals(state)&&!failedOutcome?"00":"91",response.fields().get(39));
                             assertTrue(AtmSimulationReversalFactory.isCorrelatedAcknowledgement(advice,response));
                         }
                         assertTrue(future.get(5,TimeUnit.SECONDS));
                     }
-                    assertEquals("valid".equals(state)?"CONFIRMED":"UNKNOWN",attempts.find(command.paymentId()).orElseThrow().status());
+                    assertEquals("valid".equals(state)?terminal:"UNKNOWN",attempts.find(command.paymentId()).orElseThrow().status());
                     try(var c=ds.getConnection();var q=c.prepareStatement("SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?")){
                         q.setObject(1,command.paymentId());try(var rows=q.executeQuery()){rows.next();assertEquals("valid".equals(state)?1:0,rows.getInt(1));}
                     }
                 }
-                assertEquals(1,submits.get());assertEquals(3,inquiries.get());
+                assertEquals(1,submits.get());assertEquals(5,inquiries.get());
+                var durable=attempts.find(command.paymentId()).orElseThrow();
+                assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                        ()->attempts.markUnknown(command.paymentId(),durable.token()));
+                assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                        ()->attempts.markUnknown(command.paymentId(),java.util.UUID.randomUUID()));
+                assertEquals(durable,attempts.find(command.paymentId()).orElseThrow());
+                var receipt=saved.get().split("\\n");
+                try(var c=ds.getConnection();var q=c.prepareStatement("SELECT operation_id,command_digest,source_reference,observed_at_text,signature_base64,outcome FROM payment_reversal_authority_receipt WHERE payment_id=?")){
+                    q.setObject(1,command.paymentId());
+                    try(var rows=q.executeQuery()){
+                        assertTrue(rows.next());assertEquals(receipt[0],rows.getString(1));
+                        for(int i=2;i<=6;i++)assertEquals(receipt[i],rows.getString(i));
+                        assertFalse(rows.next());
+                    }
+                }
             }finally{authority.stop(0);}
         }
     }
@@ -458,9 +491,12 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             try (var connection=DriverManager.getConnection(
                     pg.getJdbcUrl(),pg.getUsername(),pg.getPassword())) {
                 assertDoesNotThrow(() -> SyntheticPaymentSchemaReadiness.verify(connection));
-                // Simulate a persistent database that predates the latest two
-                // reversal tables. Never modify the operator's actual database.
+                // Simulate a persistent database missing reversal tables. Drop
+                // dependent v2 receipt evidence first, mirroring foreign-key
+                // dependency order rather than using CASCADE and hiding drift.
+                // This disposable Testcontainers database is not assessor data.
                 try (var statement=connection.createStatement()) {
+                    statement.execute("DROP TABLE payment_reversal_authority_receipt");
                     statement.execute("DROP TABLE payment_reversal_outcome_evidence");
                     statement.execute("DROP TABLE payment_reversal_attempt");
                 }

@@ -97,7 +97,7 @@ public final class SyntheticReversalOutcomeEvidence {
                 var observation=new Observation(attempt.paymentId(),attempt.token(),attempt.fingerprint(),
                         attempt.originalDe90(),receipt.source().toUpperCase(java.util.Locale.ROOT),
                         receipt.outcome(),receipt.observedAt(),new byte[32]);
-                return new Verified(observation,HexFormat.of().formatHex(hash.digest()));
+                return new Verified(observation,HexFormat.of().formatHex(hash.digest()),receipt);
             } catch (GeneralSecurityException | IllegalArgumentException | NullPointerException e) {
                 throw new InvalidEvidenceException();
             }
@@ -123,10 +123,14 @@ public final class SyntheticReversalOutcomeEvidence {
     public static final class Verified {
         private final Observation observation;
         private final String digest;
-        private Verified(Observation observation, String digest) {
+        private final AuthorityReceipt authorityReceipt;
+        private Verified(Observation observation, String digest) { this(observation,digest,null); }
+        private Verified(Observation observation, String digest, AuthorityReceipt receipt) {
             this.observation = observation;
             this.digest = digest;
+            this.authorityReceipt=receipt;
         }
+        public AuthorityReceipt authorityReceipt(){return authorityReceipt;}
         public Observation observation() { return observation; }
         public String digest() { return digest; }
     }
