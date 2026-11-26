@@ -9,7 +9,7 @@ Sources: [original requirements](09-payment-lifecycle-reversals-recovery.md), [t
 | Case | Disposition |
 | --- | --- |
 | TC-09-001–012 | Retain recorded automated/operator acceptance and qualifications; no repeat requested. |
-| TC-09-013 | PARTIAL: durable intent, correlated 0420/0430/91, concurrent registration, token-fenced UNKNOWN, signed fixture reconciliation and forced child JVM restart after committed intent are evidenced. Local payment suite reached 117/117; exact local checkout SHA not supplied. Independent compensation effect and recovery after that effect remain unproven. |
+| TC-09-013 | **CLOSED/PASS — explicitly bounded synthetic scope** | REV-05–07 and combined crash/replay gate verified; see final closure record below. |
 | TC-09-014 | OPEN/deferred for submission. LIFE-09-08 applies where payment events are introduced; no new event consumer proposed. LIFE-09-11 payment metrics require inventory; Spec 15 HTTP preflight is not payment lifecycle load evidence. |
 | TC-09-015 | Operator PASS for protected credential bootstrap, SYSTEM HTTP 200, ISO 00, durable record and listener cleanup; retain script CI qualification. Not overall Spec 09 signoff. |
 
@@ -110,3 +110,21 @@ flowchart TD
 Both evidence writes and both state updates share one transaction; a failure must not produce a partial terminal outcome. The v2 receipt table retains the signed source reference with its original case, command digest, operation/payment identifiers, canonical timestamp, outcome and Base64 signature. The legacy evidence digest projection is retained for compatibility. Exact terminal replay is read-only. Invalid or missing receipts are handled outside this terminal transaction by guarded UNKNOWN persistence where applicable; a terminal attempt is never downgraded. No remote call is made while the payment locks are held.
 
 This is the implemented design under review, not yet a verified rollback or concurrency acceptance result. The additive schema is for disposable fixtures; no automatic migration of the retained assessor database is authorized. Independent authority integration and B2 remain outstanding.
+
+
+## 26 November 2026 — Formal bounded synthetic acceptance closure
+
+**Current decision (supersedes earlier pending/partial checkpoints): Increment B2 CLOSED/PASS; REV-05, REV-06, REV-07 CLOSED/PASS; TC-09-013 CLOSED/PASS for the explicitly bounded synthetic scope.** Owner authorized closure after verification and merge of [PR #124](https://github.com/smtandabuzo/fraud-rule-engine/pull/124), merge `4d1e5dc3f5843cb963da9b028bc54ca6511d5a4d`.
+
+Evidence: [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069), [backend job](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069/job/139870634169), tested head `6553b56798afa489668941d0ba64edda793cd242`, [Surefire reports](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069/artifacts/15111018304). Payment integration 138/138 PASS; AuthorityProcessIntegrationTest 7/7 PASS, including both independent-process crash methods. Prior PR #121 and #122 evidence remains applicable.
+
+| Gate | Accepted evidence |
+| --- | --- |
+| REV-05 | Actual payment JVM forcibly terminated after independent signed authority commit and before local confirmation. |
+| REV-06 | Fresh JVM read-only inquiry using persisted operation identity; guarded reconciliation, one authority effect and one local evidence pair; duplicate/stale protections retained. |
+| REV-07 | Framed synthetic 0420/0430/00 correlation and replay after lost acknowledgement; stable terminal lifecycle and attempt identity. |
+| TC-09-013 combined gate | `tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay`: durable local CONFIRMED before forced JVM death, no acknowledgement received, fresh JVM replays identical 0420 twice, correlated 0430/00, stable version/token/fingerprint, exactly one authority record and one local digest/receipt pair. Counts are test assertions, not independent database exports. |
+
+Fixture regression: failed run 45801234166; operator reproduced existing B2 alone 1/1 PASS, combined gate alone 1/1 PASS, both together 1/2 PASS with identical missing-receipt exception. Shared deterministic payment identity conflicted with independent reversal tokens and authority payment uniqueness. HTTP 409 is inferred from source, not captured. Corrective commit changed three test RRN references to isolate the new scenario (SYN000000002 versus SYN000000001); operator then reported 7/7 PASS and corrected CI passed. No timeout, security, schema or acceptance assertion relaxation.
+
+Scope exclusions: real issuer compensation/settlement, physical dispense, production signing key management, retained assessor database migration and production switch certification. TC-09-014 remains OPEN/deferred; TC-09-015 operator-only PASS unchanged. Overall Spec 09 and release signoff remain separate. This reconciliation is documentation-only; no new runtime test or assessor database mutation performed.

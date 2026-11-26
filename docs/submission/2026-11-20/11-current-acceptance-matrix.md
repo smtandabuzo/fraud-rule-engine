@@ -11,7 +11,7 @@
 | Frontend audit | Latest recorded audit PASS | [#45012257077](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45012257077) at 0f074290: zero vulnerabilities; [Spec 16 #45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573) also passed audit. Historical five HIGH findings retained; no waiver. |
 | Spec 15 HTTP fraud preflight | PASS | [#45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649), SHA 33727d2d, 1180 requests, 9.91 RPS, zero failures, p95 110ms, p99 130ms, resource gate PASS. Not ISO TPS or payment recovery load. |
 | Spec 16 synthetic browser contracts | CLOSED / PASS | [#45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573), SHA efe9e8a12ce4dedbdb82c9c12d43f530495ef6f3, 24/24 across seven SDK invocations; [Spec 16](../../specs/16-browserstack-compatibility-acceptance.md). Not live identity or ISO. |
-| TC-09-013 | PARTIAL — Increment A authority fixture PASS | Increment B payment integration and ISO recovery pending; see checkpoint below. |
+| TC-09-013 | **CLOSED/PASS — explicitly bounded synthetic scope** | REV-05–07 and combined crash/replay gate verified; see final closure record below. |
 | TC-09-014 | OPEN / deferred | Payment operational acceptance remains separate. |
 | TC-09-015 | OPERATOR PASS | Credential/bootstrap and lifecycle smoke only. |
 | Assessor evidence and release | OPEN | [Screenshot bundle prepared separately](12-browserstack-authentic-screenshot-manifest.md) (PDF and original PNGs, not repository-hosted); verify assessor actually receives it. Final checkout provenance and owner release decision pending. |
@@ -111,10 +111,28 @@ The focused REV-07 addition is a second test path in `SyntheticAtmPaymentLoopbac
 
 **Status: NOT RUN / PENDING CI for new REV-07 assertion.** This test exercises a lost acknowledgement after a durable authority-confirmed payment-side terminal commit, but it is not yet a **combined forced payment-JVM crash plus lost-ack** exercise. Existing PR #121 separately covers the post-authority-commit/pre-local-commit crash and fresh-JVM recovery. Do not call full TC-09-013 closed before the scope review and successful CI, and do not infer production issuer/settlement/physical dispense or retained assessor DB migration.
 
-## 26 November — TC-09-013 final combined post-commit crash/replay gate (PENDING CI)
+## 26 November — TC-09-013 final combined post-commit crash/replay gate (historical pre-CI checkpoint)
 
 Following [PR #122](https://github.com/smtandabuzo/fraud-rule-engine/pull/122) (merge `9bb2d5d66001187a2f706b1e4820b78fd456b75f`, [CI #45796593992](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45796593992/job/139828783029): **137/137 payment tests PASS**), REV-05/06/07 are separately verified. The remaining [authority contract](../../specs/09-synthetic-compensation-authority-contract.md) gate is payment-JVM **forced death after local terminal COMMIT but before ISO `0430` is written**, followed by replay in a separate new payment JVM.
 
 New focused integration test `tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay` in `AuthorityProcessIntegrationTest` uses the existing **independent authenticated authority JVM** and separately provisioned **disposable payment PostgreSQL**. The parent records an original routed/authorized/failed-dispense payment, registers the stable reversal token, and establishes exactly one signed committed authority effect. A separate payment listener JVM receives real framed `0420`, performs authenticated read-only authority inquiry and local atomic reconciliation, then stops at a **test-only after-commit/before-response-write hook**; parent checks durable CONFIRMED and one evidence pair, forcibly kills that JVM, and confirms no acknowledgement arrived. A fresh payment listener JVM processes two identical framed `0420` requests, expected to return correlated `0430/00` with DE90/RRN/STAN preserved; verifies stable attempt token, fingerprint, original DE90, lifecycle version, single authority effect and single evidence/receipt pair. Normal constructors invoke a no-op hook and retain existing runtime behavior.
 
 **New gate status: NOT RUN / PENDING CI**. Do not mark TC-09-013 closed until the exact test source passes CI and the executed assertions are inspected. If successful, TC-09-013 may be **CLOSED/PASS for this bounded synthetic scope only**, not production issuer settlement, physical dispense, production signing keys, migration of the retained assessor database, or closure of TC-09-014 (payment operational scope).
+
+
+## 26 November 2026 — Formal bounded synthetic acceptance closure
+
+**Current decision (supersedes earlier pending/partial checkpoints): Increment B2 CLOSED/PASS; REV-05, REV-06, REV-07 CLOSED/PASS; TC-09-013 CLOSED/PASS for the explicitly bounded synthetic scope.** Owner authorized closure after verification and merge of [PR #124](https://github.com/smtandabuzo/fraud-rule-engine/pull/124), merge `4d1e5dc3f5843cb963da9b028bc54ca6511d5a4d`.
+
+Evidence: [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069), [backend job](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069/job/139870634169), tested head `6553b56798afa489668941d0ba64edda793cd242`, [Surefire reports](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069/artifacts/15111018304). Payment integration 138/138 PASS; AuthorityProcessIntegrationTest 7/7 PASS, including both independent-process crash methods. Prior PR #121 and #122 evidence remains applicable.
+
+| Gate | Accepted evidence |
+| --- | --- |
+| REV-05 | Actual payment JVM forcibly terminated after independent signed authority commit and before local confirmation. |
+| REV-06 | Fresh JVM read-only inquiry using persisted operation identity; guarded reconciliation, one authority effect and one local evidence pair; duplicate/stale protections retained. |
+| REV-07 | Framed synthetic 0420/0430/00 correlation and replay after lost acknowledgement; stable terminal lifecycle and attempt identity. |
+| TC-09-013 combined gate | `tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay`: durable local CONFIRMED before forced JVM death, no acknowledgement received, fresh JVM replays identical 0420 twice, correlated 0430/00, stable version/token/fingerprint, exactly one authority record and one local digest/receipt pair. Counts are test assertions, not independent database exports. |
+
+Fixture regression: failed run 45801234166; operator reproduced existing B2 alone 1/1 PASS, combined gate alone 1/1 PASS, both together 1/2 PASS with identical missing-receipt exception. Shared deterministic payment identity conflicted with independent reversal tokens and authority payment uniqueness. HTTP 409 is inferred from source, not captured. Corrective commit changed three test RRN references to isolate the new scenario (SYN000000002 versus SYN000000001); operator then reported 7/7 PASS and corrected CI passed. No timeout, security, schema or acceptance assertion relaxation.
+
+Scope exclusions: real issuer compensation/settlement, physical dispense, production signing key management, retained assessor database migration and production switch certification. TC-09-014 remains OPEN/deferred; TC-09-015 operator-only PASS unchanged. Overall Spec 09 and release signoff remain separate. This reconciliation is documentation-only; no new runtime test or assessor database mutation performed.
