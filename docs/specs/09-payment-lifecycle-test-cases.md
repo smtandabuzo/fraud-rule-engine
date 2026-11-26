@@ -69,3 +69,10 @@
 | REV-05–07 | NOT RUN — payment JVM crash after authority commit, guarded local reconciliation and framed terminal confirmation |
 
 Decision: close Increment A **only as the isolated synthetic authority fixture increment**. Full REV-04 end-to-end and TC-09-013 remain PARTIAL; no production runtime wiring, real issuer compensation, production key isolation or key rotation claimed. TC-09-014 unchanged; TC-09-015 operator PASS retained. No new tests were run for this documentation reconciliation. Spec 15/16 remain closed. Final submission release signoff remains separate.
+
+
+## 26 November — B1 checkpoint (PARTIAL)
+
+[PR #117](https://github.com/smtandabuzo/fraud-rule-engine/pull/117) [CI 45684391137](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45684391137/job/139453094364): 132 payment tests, zero failures/errors/skips. B1-TC-001/003/007/008/009/011/012 PASS within framed HTTP test-double scope. [PR #118](https://github.com/smtandabuzo/fraud-rule-engine/pull/118) [CI 45759345562 retry](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45759345562/job/139707284315): 133 payment tests, zero failures/errors/skips; B1-TC-005/006/013/014 transport-only PASS. Initial change detection failure cause unconfirmed; retry succeeded. Merged at 2261efca454a29f81df2331c22aa7f4f3d01cfe3.
+
+B1-TC-002/004/010 and payment-side unavailable outcome: new assertions pending CI. Exact v2 receipt storage and terminal replay checks pending CI; legacy digest/source projection retained for compatibility. No automatic migration of retained assessor database. Payment-side timeout, independent authority process integration (B1-TC-015), and B2 crash recovery remain outstanding. REV-04 payment boundary and REV-05–07 remain partial/not fully accepted; TC-09-013 remains PARTIAL. TC-09-014/015 unchanged. No production claims.
