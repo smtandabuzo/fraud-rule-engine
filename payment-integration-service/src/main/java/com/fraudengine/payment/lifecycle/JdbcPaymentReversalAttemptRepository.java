@@ -73,7 +73,8 @@ public final class JdbcPaymentReversalAttemptRepository {
                     throw new ReversalMismatchException();
                 if (terminal.equals(before.status())) {
                     if (!terminal.equals(paymentStatus)
-                            || !sameEvidence(c, verified))
+                            || !sameEvidence(c, verified)
+                            || (verified.authorityReceipt()!=null && !sameAuthorityReceipt(c,verified)))
                         throw new ReversalMismatchException();
                     c.commit();
                     return before;
@@ -97,6 +98,7 @@ public final class JdbcPaymentReversalAttemptRepository {
                             observation.observedAt(),java.time.ZoneOffset.UTC));
                     if (insert.executeUpdate()!=1) throw new ReversalMismatchException();
                 }
+                if(verified.authorityReceipt()!=null) insertAuthorityReceipt(c,verified);
                 try (var update = c.prepareStatement("""
                         UPDATE payment_lifecycle
                            SET reversal_status=?,version=version+1,updated_at=now()
@@ -127,6 +129,36 @@ public final class JdbcPaymentReversalAttemptRepository {
                 c.rollback();
                 throw ex;
             }
+        }
+    }
+
+    private static void bindAuthorityReceipt(java.sql.PreparedStatement ps,
+            SyntheticReversalOutcomeEvidence.AuthorityReceipt r) throws SQLException {
+        ps.setObject(1,r.paymentId());ps.setObject(2,r.operationId());
+        ps.setString(3,r.digest());ps.setString(4,r.source());
+        ps.setString(5,r.observedAt().toString());ps.setString(6,r.signature());
+        ps.setString(7,r.outcome().name());
+    }
+    private static void insertAuthorityReceipt(java.sql.Connection c,
+            SyntheticReversalOutcomeEvidence.Verified v) throws SQLException {
+        try(var ps=c.prepareStatement("""
+                INSERT INTO payment_reversal_authority_receipt
+                (payment_id,operation_id,command_digest,source_reference,observed_at_text,signature_base64,outcome)
+                VALUES (?,?,?,?,?,?,?)
+                """)){
+            bindAuthorityReceipt(ps,v.authorityReceipt());
+            if(ps.executeUpdate()!=1)throw new ReversalMismatchException();
+        }
+    }
+    private static boolean sameAuthorityReceipt(java.sql.Connection c,
+            SyntheticReversalOutcomeEvidence.Verified v) throws SQLException {
+        try(var ps=c.prepareStatement("""
+                SELECT 1 FROM payment_reversal_authority_receipt
+                WHERE payment_id=? AND operation_id=? AND command_digest=? AND source_reference=?
+                AND observed_at_text=? AND signature_base64=? AND outcome=?
+                """)){
+            bindAuthorityReceipt(ps,v.authorityReceipt());
+            try(var rs=ps.executeQuery()){return rs.next();}
         }
     }
 
