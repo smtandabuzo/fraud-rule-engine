@@ -50,7 +50,7 @@ public final class B2IsoPostCommitCrashProbeMain {
             if(!args[0].equals("crash"))return;
             try {
                 // Listener has already committed the verified terminal outcome.
-                var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,
+                var command=new SyntheticPaymentCommand("ATM00001","SYN000000002",123456,
                         "1116123000",10000,"710","010000");
                 if(!"CONFIRMED".equals(attempts.find(command.paymentId()).orElseThrow().status()))
                     throw new AssertionError("Pre-acknowledgement checkpoint before durable commit");

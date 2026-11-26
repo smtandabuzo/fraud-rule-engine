@@ -285,7 +285,7 @@ class AuthorityProcessIntegrationTest {
             }
             var ds=dsForB2Payment(paymentPg);
             var command=new com.fraudengine.payment.lifecycle.SyntheticPaymentCommand(
-                    "ATM00001","SYN000000001",123456,"1116123000",10000,"710","010000");
+                    "ATM00001","SYN000000002",123456,"1116123000",10000,"710","010000");
             var payment=new com.fraudengine.payment.lifecycle.SyntheticPaymentCommandService(
                     new com.fraudengine.payment.lifecycle.JdbcPaymentLifecycleRepository(ds));
             assertEquals(com.fraudengine.payment.lifecycle.JdbcPaymentLifecycleRepository.CreateStatus.CREATED,
@@ -303,7 +303,7 @@ class AuthorityProcessIntegrationTest {
                     com.fraudengine.payment.lifecycle.SyntheticPaymentLifecycle.Dispense.FAILED);
             payment.beginReversal(command.paymentId(),failed.version());
             var original=new com.fraudengine.transaction.iso8583.AtmSimulationRequestFactory.Scenario(
-                    "ATM00001","SYN000000001",123456,10000,
+                    "ATM00001","SYN000000002",123456,10000,
                     java.time.LocalDateTime.of(2026,11,16,12,30));
             var advice=com.fraudengine.transaction.iso8583.AtmSimulationReversalFactory.reversalAdvice(
                     com.fraudengine.transaction.iso8583.AtmSimulationRequestFactory.withdrawal(original),
