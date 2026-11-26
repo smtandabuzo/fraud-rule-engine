@@ -78,7 +78,8 @@ public final class SyntheticAtmLocalServerMain {
                                 "local-demo-v1", 100_000L) : null,
                 Duration.ZERO, Duration.ofMillis(25),
                 new JdbcPaymentRecoveryRepository(ds), Duration.ofSeconds(10));
-        try (var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry()) {
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        try {
         var adapter = new SyntheticAtmPaymentLoopbackListener(
                 authorization,
                 new JdbcOriginalPaymentRoutingRepository(ds),
@@ -109,6 +110,8 @@ public final class SyntheticAtmLocalServerMain {
                     + " paymentReadiness=NOT_PRODUCTION");
             done.await();
         }
+        } finally {
+            registry.close();
         }
     }
 }

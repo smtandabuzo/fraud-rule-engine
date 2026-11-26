@@ -110,8 +110,9 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
 
     @Test void oa01aFreshIsoResponsesAndReplayAreMeasuredWithoutChangingEffects() throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
-        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine");
-            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry()) {
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            try {
             pg.start(); schema(pg);
             var ds=source(pg);
             var fraudCalls=new AtomicInteger();
@@ -125,6 +126,9 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             assertEquals(2.0,registry.get("payment.iso.requests").tag("mti","0200").counter().count());
             assertEquals(2.0,registry.get("payment.iso.responses").tags("mti","0200","response_code","00").counter().count());
             assertEquals(2,registry.get("payment.iso.processing").tag("mti","0200").timer().count());
+            } finally {
+                registry.close();
+            }
         }
     }
 

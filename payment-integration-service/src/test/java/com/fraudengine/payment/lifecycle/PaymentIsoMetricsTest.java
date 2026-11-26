@@ -6,7 +6,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PaymentIsoMetricsTest {
     @Test void boundedLabelsAndHistogramObservations() {
-        try(var registry=new SimpleMeterRegistry()) {
+        var registry = new SimpleMeterRegistry();
+        try {
             var metrics=new PaymentIsoMetrics(registry);
             for(var message:PaymentIsoMetrics.Message.values()) {
                 metrics.request(message);
@@ -20,6 +21,8 @@ class PaymentIsoMetricsTest {
             assertEquals(1,registry.get("payment.iso.processing").tag("mti","0420").timer().count());
             assertTrue(registry.getMeters().stream().flatMap(m->m.getId().getTags().stream())
                     .noneMatch(t->t.getValue().contains("synthetic-secret")));
+        } finally {
+            registry.close();
         }
     }
 }
