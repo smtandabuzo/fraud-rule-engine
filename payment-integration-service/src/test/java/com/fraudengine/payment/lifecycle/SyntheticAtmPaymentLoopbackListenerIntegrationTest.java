@@ -538,7 +538,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                 var integration=new SyntheticAuthorityReconciliation(attempts,
                         new SyntheticAuthorityClient(java.net.URI.create("http://127.0.0.1:"+authority.getAddress().getPort()+"/authority"),"fixture-token"),
                         new SyntheticReversalOutcomeEvidence.AuthorityVerifier(keys.getPublic()));
-                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,new AtomicInteger(),new AtomicInteger(),false,integration,new PaymentIsoMetrics(registry));
+                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,new AtomicInteger(),new AtomicInteger(),false,integration);
                 assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,roundtrip(adapter).status());
                 var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,"1116123000",10000,"710","010000");
                 var lifecycle=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
