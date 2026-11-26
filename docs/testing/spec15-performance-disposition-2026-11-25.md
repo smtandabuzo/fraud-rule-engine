@@ -26,7 +26,7 @@ Downloaded inspected artifact ZIP on 25 November 2026: 953,100 bytes, SHA-256 `2
 
 Thresholds remain **p95 <=750 ms; p99 <=1500 ms; >=5 RPS; <=1% failures; >=200 requests; passing resource gate**. Runs #45391522130 and #45403872519 remain preserved as **historical failures prior to the merged optimizations**. Run #45571686649 supersedes them for the scoped 10-user acceptance verdict. None proves general production capacity.
 
-Latest attribution (different cohorts; not additive per-request timing): authentication DB query mean 77.84 ms, BCrypt mean 211.97 ms, total authentication mean 289.89 ms, ATM preflight mean 434.56 ms, fraud-service HTTP mean 726.67 ms. Fraud-service CPU reached 0.97 in captured samples. The gap from service-side to gateway client-facing responses remains to be measured with aligned request correlation.
+Historical pre-optimization attribution (different cohorts; not additive per-request timing): authentication DB query mean 77.84 ms, BCrypt mean 211.97 ms, total authentication mean 289.89 ms, ATM preflight mean 434.56 ms, fraud-service HTTP mean 726.67 ms. Fraud-service CPU reached 0.97 in captured samples. Aligned per-request correlation remains outstanding; these historical means are not measurements from the accepted run.
 
 ## Implemented corrections measured in the accepted benchmark
 

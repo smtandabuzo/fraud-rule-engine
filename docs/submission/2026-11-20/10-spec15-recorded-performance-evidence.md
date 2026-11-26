@@ -4,7 +4,9 @@
 
 **Reader path:** This is **Option 1 (no setup, no fork, no GitHub Actions write access)** of the [Assessor Quick Start](10-assessor-atm-locust-quickstart.md). The measured CSV results below have been preserved **verbatim in this repository**, so the core evidence remains available after GitHub's 14-day artifact retention expires. The richer HTML and diagnostic artifacts are linked to their original runs and are not claimed to be permanently archived.
 
-## Most informative completed post-fix run — #45391522130
+**Current disposition:** the later [accepted Spec 15 benchmark](../../testing/spec15-performance-disposition-2026-11-25.md) supersedes this historical failure for the scoped 10-user gate. The original results below remain unchanged.
+
+## Historical completed post-fix run — #45391522130
 
 - **Original workflow:** [GitHub Actions run #45391522130](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45391522130) — **overall FAILURE**, correctly reflecting that the workload did not meet full criteria.
 - **Commit actually measured:** `f699f971595aa7b0603c07ada513531a332744ca` (after PR #62's explicit five-second Resilience4j reactive TimeLimiter; **before** PRs #63 and #64 added stricter exploratory sequencing and latency attribution).
