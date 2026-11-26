@@ -18,7 +18,7 @@ flowchart LR
   S["Separate signing identity"] -.-> A
 ```
 
-The payment side cannot write authority outcomes or hold the authority's private signing key. The **persisted reversal attempt UUID** is the authority operation identity; repeated requests must inquire using that same identifier, not submit a new compensation. A CONFIRMED result means one committed *synthetic fixture* effect, never a real transfer of funds.
+The payment application receives no authority-store write credentials or private signing key; the fixture uses separate processes and database roles, not production OS-level key isolation. The **persisted reversal attempt UUID** is the authority operation identity; repeated requests must inquire using that same identifier, not submit a new compensation. A CONFIRMED result means one committed *synthetic fixture* effect, never a real transfer of funds.
 
 ## 2. Normal reversal and atomic confirmation
 
@@ -106,6 +106,7 @@ sequenceDiagram
     participant A as Independent authority JVM
     participant P as Payment listener JVM
     participant DB as Payment PostgreSQL
+    participant AD as Authority PostgreSQL
     T->>DB: Seed routed failed-dispense payment and attempt
     T->>A: Submit and verify signed committed outcome
     T->>P: Framed 0420
@@ -123,10 +124,10 @@ sequenceDiagram
         N-->>T: Correlated 0430 / DE39=00
         T->>DB: Assert stable version, token and evidence counts
     end
-    T->>A: Check authority record count via fixture database
+    T->>AD: Check authority record count
 ```
 
-The last diagram arrow represents the parent's fixture assertion, not a production API call. DE90, DE37 and DE11 must match the original advice. The parent checks authority count after each replay.
+The last diagram arrow represents the parent's direct fixture database assertion, not a production API call. DE90, DE37 and DE11 must match the original advice. The parent checks authority count after each replay.
 
 ## 4. Acceptance cases and executable evidence
 
@@ -174,14 +175,14 @@ Use Java 25, Maven and running Docker. No BrowserStack account, Keycloak session
 java -version
 mvn -version
 docker info
-mvn -pl payment-integration-service -am \\
-  '-Dtest=AuthorityProcessIntegrationTest#b2PaymentJvmDiesAfterAuthorityCommitThenFreshJvmInquiresWithoutResubmit' \\
+mvn -pl payment-integration-service -am \
+  '-Dtest=AuthorityProcessIntegrationTest#b2PaymentJvmDiesAfterAuthorityCommitThenFreshJvmInquiresWithoutResubmit' \
   -Dsurefire.failIfNoSpecifiedTests=false test
-mvn -pl payment-integration-service -am \\
-  '-Dtest=AuthorityProcessIntegrationTest#tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay' \\
+mvn -pl payment-integration-service -am \
+  '-Dtest=AuthorityProcessIntegrationTest#tc09013CombinedPostCommitPaymentJvmDeathBefore0430AndFreshIsoReplay' \
   -Dsurefire.failIfNoSpecifiedTests=false test
-mvn -pl payment-integration-service -am \\
-  -Dtest=AuthorityProcessIntegrationTest \\
+mvn -pl payment-integration-service -am \
+  -Dtest=AuthorityProcessIntegrationTest \
   -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
