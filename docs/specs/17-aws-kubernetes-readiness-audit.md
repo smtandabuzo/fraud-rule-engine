@@ -1,6 +1,8 @@
 # Spec 17 — AWS / Kubernetes deployment-readiness audit
 
-**Workstream:** 7/7. **Status:** BASELINE STATIC REVIEW — **NOT PRODUCTION READY**; no AWS resources provisioned, no live cluster validation performed. **Independence:** BrowserStack Workstream 6 and the unresolved Spec 15 performance acceptance may proceed separately.
+**Workstream:** 7/7. **Status:** BASELINE STATIC REVIEW — **NOT PRODUCTION READY**; no AWS resources provisioned, no live cluster validation performed. **Independence:** Spec 15 and Spec 16 have passed their bounded synthetic gates; neither establishes AWS readiness.
+
+See the [engineering evidence index](../testing/engineering-evidence.md) for the distinction between verified local controls and proposed cloud controls.
 
 ## Existing infrastructure and strengths
 

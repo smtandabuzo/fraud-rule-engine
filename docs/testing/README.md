@@ -6,6 +6,10 @@ This repository separates **test definitions**, **executable checks**, and **exe
 
 Use the [illustrated system walkthrough](system-walkthrough.md) for ordered demonstrations and evidence.
 
+## Engineering evidence map
+
+Use the [traceability and engineering evidence index](engineering-evidence.md) to connect contracts, executable checks, recorded results and security/deployment boundaries. Historical records remain authoritative for their tested revisions.
+
 ## Where to find the truth
 
 | Need | Authority |
