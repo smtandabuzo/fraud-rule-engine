@@ -213,8 +213,8 @@ class AuthorityProcessIntegrationTest {
                 var firstRecovery=b2Start(paymentPg,"recover",recovered,folder.resolve("recovery.log"));
                 try{
                     assertTrue(firstRecovery.waitFor(20,TimeUnit.SECONDS),"Fresh payment JVM timed out");
-                    assertEquals(0,firstRecovery.exitValue(),()->"B2 recovery failed: "+
-                            java.nio.file.Files.readString(folder.resolve("recovery.log")));
+                    assertEquals(0,firstRecovery.exitValue(),
+                            "B2 recovery failed; inspect payment recovery child log");
                     assertEquals("READ_ONLY_INQUIRY_RECONCILED",
                             java.nio.file.Files.readString(recovered));
                 }finally{
@@ -237,8 +237,8 @@ class AuthorityProcessIntegrationTest {
                         folder.resolve("replay.log"));
                 try{
                     assertTrue(secondRecovery.waitFor(20,TimeUnit.SECONDS));
-                    assertEquals(0,secondRecovery.exitValue(),()->"Replay recovery failed: "+
-                            java.nio.file.Files.readString(folder.resolve("replay.log")));
+                    assertEquals(0,secondRecovery.exitValue(),
+                            "B2 replay failed; inspect payment replay child log");
                 }finally{
                     if(secondRecovery.isAlive())secondRecovery.destroyForcibly();
                 }
