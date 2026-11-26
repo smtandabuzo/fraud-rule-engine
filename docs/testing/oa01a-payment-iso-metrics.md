@@ -1,6 +1,6 @@
 # OA-01A — payment ISO instrumentation
 
-Status: foundation passed CI #1218 (45819773420), 140 payment tests including seven AuthorityProcessIntegrationTest cases; additional acceptance assertions pending consolidated CI. Existing B2 acceptance remains unchanged.
+**OA-01A ACCEPTED / CLOSED for bounded synthetic ISO process-local metrics (26 November 2026).** Verified PR #126 head `b8fdbfe511b0b9c404d7ad320a9a7911b887c1be` in [CI run #45825668264](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45825668264): Build, Test & Coverage SUCCESS; payment integration 141/141 PASS; SyntheticAtmPaymentLoopbackListenerIntegrationTest 14/14, PaymentIsoMetricsTest 1/1 and AuthorityProcessIntegrationTest 7/7, all zero failures/errors/skips. Accepted after the corrected independent-authority fixture was verified against the same registry. Previous CI #1218 was a foundation-only checkpoint and is superseded for OA-01A. No B2 acceptance change.
 
 Process-local Micrometer registry records decoded supported requests (0200/0420), successful response writes (00/05/51/91), and processing duration from decoded frame to completion of response attempt. Replay counts as another request, not another effect. Socket read timeout and IO failures are counted separately; generic 91 is unresolved, not proof of a timeout. Failure categories can overlap with unresolved response classification and must not be summed as unique failed requests. No raw identifiers or exception text enter labels. Existing constructors remain no-op for instrumentation unless explicitly supplied a registry. Local main owns a SimpleMeterRegistry; no scrape endpoint or dashboard is introduced here. Prometheus histogram export and durable state gauges are subsequent work. No payment schema or authority changes.
 
@@ -10,7 +10,7 @@ mvn -pl payment-integration-service -am test -B --no-transfer-progress
 ```
 Verify PaymentIsoMetricsTest, SyntheticAtmPaymentLoopbackListenerIntegrationTest and existing AuthorityProcessIntegrationTest. No assessor database is required.
 
-## Acceptance cases (pending consolidated CI)
+## Acceptance cases (verified in consolidated CI #45825668264)
 
 | ID | Executable method in SyntheticAtmPaymentLoopbackListenerIntegrationTest | Expected evidence |
 |---|---|---|
@@ -24,3 +24,7 @@ Verify PaymentIsoMetricsTest, SyntheticAtmPaymentLoopbackListenerIntegrationTest
 | TC-OA-01A-009/010 | oa01aIssuerDeclineAndReadFailuresAreMeasured | Invalid frame length READ/IO, idle socket READ/TIMEOUT and ISO_SOCKET timeout; no additional decoded requests or issuer/fraud calls |
 
 A successful local write is not proof of client receipt. The lost-ack test intentionally permits either local write outcome for the discarded acknowledgement. All existing durable assertions are retained. These tests use disposable PostgreSQL only. The malformed-frame classification is generic READ/IO, not a dedicated parser-error metric. No new authority timeout instrumentation is claimed.
+
+## Bounded closure decision
+
+OA-01A is accepted for synthetic ISO socket ingress/egress instrumentation, low-cardinality counts, processing latency observations and classified IO/timeout failures at the verified SHA above. This does **not** close TC-09-014 or prove end-to-end client delivery, Prometheus scraping, production alerting, payment reconciliation metrics, unresolved-state gauges, payment-owned outbox delivery or ISO load p95/p99. OA-01B and subsequent operational packages retain separate acceptance gates. Existing TC-09-013 crash/replay closure remains unchanged.
