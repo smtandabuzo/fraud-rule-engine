@@ -674,7 +674,8 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                                 "http://127.0.0.1:"+Integer.parseInt(readyParts[0])+"/authority"),token),
                         new SyntheticReversalOutcomeEvidence.AuthorityVerifier(publicKey));
                 var adapter=listener(paymentDs,SyntheticAtmFraudGate.Verdict.APPROVED,
-                        10000,new AtomicInteger(),new AtomicInteger(),false,integration);
+                        10000,new AtomicInteger(),new AtomicInteger(),false,integration,
+                        new PaymentIsoMetrics(registry));
                 assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,
                         roundtrip(adapter).status());
                 var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",
