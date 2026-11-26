@@ -74,3 +74,39 @@ PR #114 merged at fe24d853; CI #45666114225 job 139388693808 verified 4/4 proces
 | REV-05–07 | NOT RUN — payment JVM crash after authority commit, guarded local reconciliation and framed terminal confirmation |
 
 Decision: close Increment A **only as the isolated synthetic authority fixture increment**. Full REV-04 end-to-end and TC-09-013 remain PARTIAL; no production runtime wiring, real issuer compensation, production key isolation or key rotation claimed. TC-09-014 unchanged; TC-09-015 operator PASS retained. No new tests were run for this documentation reconciliation. Spec 15/16 remain closed. Final submission release signoff remains separate.
+
+
+## B1 — Atomic payment-side reconciliation (PR #119; acceptance pending CI)
+
+The authority HTTP submit/inquiry and pinned Ed25519 verification occur **before** opening the local PostgreSQL transaction. The following flow describes a new terminal reconciliation, not the read-only duplicate path.
+
+```mermaid
+flowchart TD
+    V["Java: verify Ed25519 receipt and command binding"] --> B
+    subgraph TX["PostgreSQL — single local transaction"]
+      B["BEGIN TRANSACTION"] --> P["Lock original payment — FOR UPDATE"]
+      P --> A["Lock reversal attempt — FOR UPDATE"]
+      A --> C{"Validate attempt identity and state"}
+      C -->|"New terminal outcome"| D["Persist verified evidence digest"]
+      D --> E["Persist complete signed authority receipt"]
+      E --> L["Update payment lifecycle"]
+      L --> R["Update reversal attempt"]
+      R --> K["COMMIT"]
+      C -->|"Exact terminal replay"| Q["Compare persisted digest and complete receipt"]
+      Q -->|"Exact match"| K
+      C -->|"Conflict or stale identity"| X["ROLLBACK"]
+      Q -->|"Mismatch"| X
+      D -. "Persistence failure" .-> X
+      E -. "Persistence failure" .-> X
+      L -. "Update failure" .-> X
+      R -. "Update failure" .-> X
+    end
+    K --> O{"Durable outcome"}
+    O -->|"CONFIRMED"| Y["0430/00"]
+    O -->|"FAILED"| N["0430/91"]
+    X --> N
+```
+
+Both evidence writes and both state updates share one transaction; a failure must not produce a partial terminal outcome. The v2 receipt table retains the signed source reference with its original case, command digest, operation/payment identifiers, canonical timestamp, outcome and Base64 signature. The legacy evidence digest projection is retained for compatibility. Exact terminal replay is read-only. Invalid or missing receipts are handled outside this terminal transaction by guarded UNKNOWN persistence where applicable; a terminal attempt is never downgraded. No remote call is made while the payment locks are held.
+
+This is the implemented design under review, not yet a verified rollback or concurrency acceptance result. The additive schema is for disposable fixtures; no automatic migration of the retained assessor database is authorized. Independent authority integration and B2 remain outstanding.
