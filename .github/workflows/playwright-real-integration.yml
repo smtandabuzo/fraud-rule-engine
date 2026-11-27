@@ -190,7 +190,14 @@ jobs:
           if ! mvn -pl payment-integration-service -am -B --no-transfer-progress \
             '-Dtest=SyntheticAtmPaymentLoopbackListenerIntegrationTest#confirmedReversalForHostedReactDemo' \
             -Dsurefire.failIfNoSpecifiedTests=false test > reversal-demo.log 2>&1; then
-            grep -E '^\\[ERROR\\]|Tests run:|expected:|but was:|Caused by:|AssertionFailedError|Exception|BUILD FAILURE' reversal-demo.log | tail -n 45 || true
+            grep -E 'Tests run:|expected:|but was:|Caused by:|AssertionFailedError|Exception|BUILD FAILURE|\[ERROR\]' reversal-demo.log | tail -n 45 || true
+            rm -f reversal-demo.log
+            exit 1
+          fi
+          # A skipped test must never count as successful reversal acceptance.
+          if ! grep -q '^REV-UI PASS RRN=' reversal-demo.log; then
+            echo "::error::REV-UI acceptance marker missing; inspect test discovery/skips and assertion summary"
+            grep -E 'Tests run:|Tests skipped:|BUILD SUCCESS|BUILD FAILURE|Skipping|Skipped|No tests' reversal-demo.log | tail -n 25 || true
             rm -f reversal-demo.log
             exit 1
           fi

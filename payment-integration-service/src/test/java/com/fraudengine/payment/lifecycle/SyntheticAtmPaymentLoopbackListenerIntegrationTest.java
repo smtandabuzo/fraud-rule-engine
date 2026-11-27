@@ -869,7 +869,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
     @Test void confirmedReversalForHostedReactDemo() throws Exception {
         Assumptions.assumeTrue("true".equals(System.getenv("REVERSAL_UI_DEMO")));
         assertEquals("true",System.getenv("GITHUB_ACTIONS"));
-        Assumptions.assumeTrue("GitHub-hosted".equals(System.getenv("RUNNER_ENVIRONMENT")),"Dedicated hosted fixture only");
+        assertEquals("github-hosted", System.getenv("RUNNER_ENVIRONMENT"), "Dedicated hosted fixture only");
         String rrn=System.getenv("E2E_ATM_APPROVED_RRN");
         assertNotNull(rrn); assertTrue(rrn.matches("SYN[A-Z0-9]{9}"));
         var paymentDs=new PGSimpleDataSource();
