@@ -1,5 +1,7 @@
 # 20 November 2026 — Software Engineer III submission evidence
 
+> **Roundup D assessor entry (27 November 2026):** Follow the [illustrated system walkthrough](../../testing/system-walkthrough.md), [current engineering acceptance](../../testing/current-acceptance.md), [operational runbook](../../testing/operational-runbook.md), and [root startup journeys](../../../README.md#getting-started). The final merged [PR #130 CI record](../../testing/release-evidence-baseline-2026-11-27.md#8-pr-130-final-head-verification-and-post-merge-baseline-27-november-2026) supersedes earlier snapshot conclusions. The accepted [Spec 15 benchmark](../../testing/spec15-performance-disposition-2026-11-25.md) has **110 ms p95**, rather than the historical **1,200 ms p95 failure** discussed below. Confirmed synthetic reversal to React is documented in the [Spec 09 walkthrough](../../testing/spec09-synthetic-reversal-recovery-walkthrough.md). Independent recipient access and release signoff remain open.
+
 > **Current disposition (25 November 2026):** See [current acceptance matrix](11-current-acceptance-matrix.md), which supersedes older OPEN/RED statements for verified maker–checker, signed actor rejection, fresh ISO policy application, frontend audit, Spec 15 and Spec 16. The dated evidence below is retained for provenance; it is not the current release decision.
 
 
