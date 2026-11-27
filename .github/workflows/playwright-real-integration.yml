@@ -185,9 +185,15 @@ jobs:
           set +a
           export REVERSAL_UI_DEMO=true
           mkdir -p frontend/reversal-evidence
-          mvn -pl payment-integration-service -am -B --no-transfer-progress \
+          # Maven execution must not hide the actual failure behind a redirected log.
+          # Report a bounded failure summary; never upload raw Maven output.
+          if ! mvn -pl payment-integration-service -am -B --no-transfer-progress \
             '-Dtest=SyntheticAtmPaymentLoopbackListenerIntegrationTest#confirmedReversalForHostedReactDemo' \
-            -Dsurefire.failIfNoSpecifiedTests=false test > reversal-demo.log
+            -Dsurefire.failIfNoSpecifiedTests=false test > reversal-demo.log 2>&1; then
+            grep -E '^\\[ERROR\\]|Tests run:|expected:|but was:|Caused by:|AssertionFailedError|Exception|BUILD FAILURE' reversal-demo.log | tail -n 45 || true
+            rm -f reversal-demo.log
+            exit 1
+          fi
           grep '^REV-UI PASS RRN=' reversal-demo.log | tee frontend/reversal-evidence/backend.txt
           echo "checkout=$GITHUB_SHA" >> frontend/reversal-evidence/backend.txt
           rm reversal-demo.log
