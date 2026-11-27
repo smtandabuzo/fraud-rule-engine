@@ -37,8 +37,8 @@ class PaymentPrometheusScrapeIntegrationTest {
         try (var reserved = new ServerSocket(0)) {
             prometheusPort = reserved.getLocalPort();
         }
-        try (var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
-             var exporter = PaymentPrometheusEndpoint.start(registry, "127.0.0.1", 0);
+        var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        try (var exporter = PaymentPrometheusEndpoint.start(registry, "127.0.0.1", 0);
              var http = HttpClient.newHttpClient()) {
             var metrics = new PaymentIsoMetrics(registry);
             metrics.request(PaymentIsoMetrics.Message.AUTHORIZATION);
@@ -58,7 +58,7 @@ class PaymentPrometheusScrapeIntegrationTest {
             try (var prometheus = new GenericContainer<>(
                     DockerImageName.parse("prom/prometheus:v2.54.1"))
                     .withNetworkMode("host")
-                    .withCopyFileToContainer(Transferable.of(
+                    .withCopyToContainer(Transferable.of(
                             yaml.getBytes(StandardCharsets.UTF_8), 0644),
                             "/etc/prometheus/prometheus.yml")
                     .withCommand("--config.file=/etc/prometheus/prometheus.yml",
@@ -72,6 +72,8 @@ class PaymentPrometheusScrapeIntegrationTest {
                 assertEventuallyPositive(http, api,
                         "payment_reconciliation_total{job=\"payment-integration\",outcome=\"CONFIRMED\"}");
             }
+        } finally {
+            registry.close();
         }
     }
 
