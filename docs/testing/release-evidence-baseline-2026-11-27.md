@@ -1,17 +1,20 @@
 # Documentation Roundup C — Release evidence baseline
 
-**27 November 2026.** Source branch `docs/roundup-c-operational-acceptance`; reviewed source head `3a4312617c7f5f94fb12d9513ba90b5c65e87a6e`, compared with `main` at `4081ba164c7d1a796e6987f8eb92c707415f030d`. This document records evidence and **does not authorize a merge or production release**. Later documentation commits require CI re-evaluation.
+**27 November 2026.** Source branch `docs/roundup-c-operational-acceptance`; last fully CI-verified source head `e078f460fa1ac4f6bcde8734cdcb15f4ceac9719`, compared with `main` at `4081ba164c7d1a796e6987f8eb92c707415f030d`. This document records evidence and **does not authorize a merge or production release**. Later documentation commits require CI re-evaluation.
 
 ## 1. CI decision
 
-| Gate | Evidence | Disposition |
+| Gate | Evidence | Disposition at `e078f460fa1ac4f6bcde8734cdcb15f4ceac9719` |
 | --- | --- | --- |
-| Main CI | [run #45977970272](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45977970272) | PASS at reviewed head |
-| Isolated Playwright | [run #45977970005](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45977970005) | PASS at reviewed head |
-| Real Keycloak / BFF / ATM / maker–checker | [run #45977970028](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45977970028) | First attempt FAIL: MC-POST `/bff/rule-configs` yielded BFF HTTP 502 after upstream request timeout; **failed-jobs rerun requested**, outcome must be checked before clearance |
-| Reversal and real React acceptance | [run #45975479332](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332) | PASS at earlier PR head `a6d2da241b2a0545bcc2b5bd5f5efc486d8036c7`; three authentic screenshots and backend evidence inspected |
+| Main CI including backend build/coverage, frontend tests/build and SVG XML validation | [run #45983424140](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45983424140) | **PASS** |
+| Isolated Playwright browser contract | [run #45983424034](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45983424034) | **PASS** |
+| Real Keycloak / BFF / ISO ATM / maker–checker | [run #45983423816](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45983423816) | **PASS** including post-governance UI |
+| Confirmed synthetic reversal and authenticated React | [run #45983423816](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45983423816) | **PASS**: backend correlation, controlled replay and real React verification |
+| Latest synthetic reversal screenshot artifact | [#15191575567](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45983423816/artifacts/15191575567) | Upload verified; SHA-256 `65a6ea15c9413169ffd0065307d4eb255f6af6747301d5830486b087e2ffd478`. This artifact has **not** been separately opened in this review; the earlier [artifact #15187446931](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332/artifacts/15187446931) was inspected |
 
-The failing later maker–checker check did **not** invalidate the earlier recorded reversal PASS. It **does** block claiming a green end-to-end run at the latest reviewed head. Do not alter BFF timeout/circuit-breaker limits, weaken expected HTTP 200 assertions or skip the test to obtain green CI. Compare rerun outcome, dependency latencies and sanitized gateway/BFF logs if repeatable.
+**CI gate: PASS for the stated head.** An earlier attempt at head `3a431261` failed the final maker–checker UI check with HTTP `502` after a BFF upstream timeout; retain it as historical diagnostic evidence, not current-head CI status. The accepted workflow completed without changing BFF timeout, circuit breaker or test assertions.
+
+**Revision caveat:** The documentation-only commit that updates this evidence record itself requires normal final-check verification. Do not represent the above run IDs as having tested a future commit SHA.
 
 ## 2. Internal link and heading audit
 
@@ -21,7 +24,7 @@ A scoped read-only audit of the **16 active overview, architecture, deployment a
 
 Mermaid source was enumerated: **14 fenced diagrams** distributed across the root README (1), engineering evidence (1), OA-01B (3), operational runbook (1), recovery walkthrough (6), system walkthrough (1) and proposed AWS reference (1). The five original Spec 09 recovery diagrams were already shown in **seven authentic, operator-provided GitHub-preview screenshots dated 26 November**; they rendered in the operator browser. This supports those historical diagrams only, not every newly added or modified Mermaid chart.
 
-The four SVG architecture illustrations passed an earlier **structural XML/root/viewBox and README target-link check**, not an independent rendered typography/icon audit on this latest branch. Outstanding: inspect all newer Mermaid blocks and the four SVGs in GitHub at the release SHA, confirm readability, arrows and technology icon correctness, and record verified reviewer and date. **Preserve the embedded diagrams and their explanatory links.** No regenerated images should replace authentic application screenshots.
+The four SVG architecture illustrations passed **structural XML/root/viewBox and README target-link checks**, including the latest-head [CI run #45983424140](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45983424140). A source review confirms current/proposed boundaries are explicitly labelled and the synthetic ISO flow is kept separate from Kafka outbox delivery. Structural checks and source review are **not** an independent rendered typography/icon audit. Outstanding: inspect all newer Mermaid blocks and the four SVGs in GitHub at the release SHA, confirm readability, arrows and technology icon correctness, and record verified reviewer and date. **Preserve the embedded diagrams and their explanatory links.** No regenerated images should replace authentic application screenshots.
 
 ## 4. BrowserStack evidence distribution
 
@@ -31,6 +34,8 @@ The retained [authentic screenshot manifest](../submission/2026-11-20/12-browser
 - E-02: real historical GitHub workflow dispatch failure screenshot, **not** passing browser evidence.
 - PDF `Spec16_BrowserStack_Screenshot_Evidence.pdf` (three pages) is present in the user's files and was examined, but is **not a public GitHub asset or confirmed recipient-delivered attachment**. ZIP delivery and its manifest checksum remain a separate packaging gate.
 
+The existing PDF was rechecked: **three pages**, original PDF SHA-256 `58c0e2bc9916bb27b43abf2a5aaafe480ad9694bd1379584cf62932a11ab13d7` as recorded in the historical manifest. A new distribution ZIP (`Spec16_BrowserStack_Evidence_Distribution_2026-11-27.zip`, SHA-256 `18cb9f6cc671ad4637e95863ce583125acaa50ac2b7da488e6fecf5eb1f4d6fc`) was assembled from that **unchanged PDF** plus README and SHA256SUMS; archive integrity was checked. The ZIP is available in the working artifact session for owner delivery, **not attached to GitHub** or proven accessible to external recipients. Its checksum must not be confused with the historical owner-created ZIP checksum.
+
 The final [24/24 acceptance](../specs/16-browserstack-compatibility-acceptance.md) is independently established by [GitHub Actions #45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573), aggregating one 18-case execution and six isolated iOS executions. The screenshots do **not** depict all 24 cases. Export-derived case catalogue diagrams are not live BrowserStack interface captures.
 
 **Distribution acceptance remains OPEN:** attach the actual PDF or ZIP to an accessible release/evidence package with checksum and recipient-access verification; do not put a file name or private BrowserStack URL in place of the binary. Avoid publishing screenshots that expose account UI metadata without owner review.
@@ -38,6 +43,8 @@ The final [24/24 acceptance](../specs/16-browserstack-compatibility-acceptance.m
 The separate confirmed-reversal [authentic artifact #15187446931](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332/artifacts/15187446931) **is already available from GitHub Actions** and its backend and React evidence was inspected.
 
 ## 5. Clean-checkout and operator reproduction
+
+A static walkthrough of the current [README getting started](../../README.md#getting-started) confirms that the documented **fresh** credential preparation must occur before first fraud-service database initialization for the full ATM-to-React journey, while the core-only route can start directly after bootstrap. The README explicitly separates those modes, validates core and UI health, provisions independent payment history credentials, and warns against regenerating keys on retained data. Command-path/source inspection is **not** evidence that those commands ran successfully on an independent laptop.
 
 The [hosted Real Playwright workflow](../../.github/workflows/playwright-real-integration.yml) enforces a fresh Docker context, absence of existing `.env`, `.local/atm-secrets.env`, containers and volumes before provisioning, builds Java and React, starts actual Keycloak/BFF/gateway/fraud/payment-history services, and tears down its owned disposable environment. These automated preparations passed in the recorded isolated runs. This **is not equivalent** to an independent developer/laptop clean checkout or verification of all README commands.
 

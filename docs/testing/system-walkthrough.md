@@ -42,7 +42,7 @@ Run mutations only in disposable CI. [Spec 12 test matrix](../specs/12-maker-che
 
 ## 5. Recovery and reversal
 
-Use the [five illustrated recovery diagrams and commands](spec09-synthetic-reversal-recovery-walkthrough.md), [executable process tests](../../payment-integration-service/src/test/java/com/fraudengine/payment/authority/AuthorityProcessIntegrationTest.java) and [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069): seven authority tests and 138 payment tests at tested revision. Ordinary local startup does not configure independent authority. Use disposable fixtures; TC-09-013 closed only for bounded synthetic scope.
+Use the [six illustrated recovery and confirmed-reversal demonstration diagrams](spec09-synthetic-reversal-recovery-walkthrough.md), [executable process tests](../../payment-integration-service/src/test/java/com/fraudengine/payment/authority/AuthorityProcessIntegrationTest.java) and [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069): seven authority tests and 138 payment tests at tested revision. Ordinary local startup does not configure independent authority. The hosted [real-service confirmed-reversal demonstration](spec09-synthetic-reversal-recovery-walkthrough.md#confirmed-reversal-demonstration-flow) and [verified React evidence](spec09-synthetic-reversal-recovery-walkthrough.md#recorded-rev-ui-acceptance--27-november-2026) show the approved original payment moving to dispense FAILED / reversal CONFIRMED without changing its original fraud evidence. Use disposable fixtures; TC-09-013 closed only for bounded synthetic scope.
 
 ## 6. Operations and quality evidence
 
