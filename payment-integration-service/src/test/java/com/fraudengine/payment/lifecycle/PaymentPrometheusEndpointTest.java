@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class PaymentPrometheusEndpointTest {
     @Test
     void publishesActualPaymentMetricsWithSafeLabelsAndStopsCleanly() throws Exception {
-        try (var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
-             var endpoint = PaymentPrometheusEndpoint.start(registry, "127.0.0.1", 0);
+        var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        try (var endpoint = PaymentPrometheusEndpoint.start(registry, "127.0.0.1", 0);
              var client = HttpClient.newHttpClient()) {
             var metrics = new PaymentIsoMetrics(registry);
             metrics.request(PaymentIsoMetrics.Message.AUTHORIZATION);
@@ -49,17 +49,22 @@ class PaymentPrometheusEndpointTest {
             assertEquals(405, client.send(HttpRequest.newBuilder(url)
                     .POST(HttpRequest.BodyPublishers.noBody()).build(),
                     HttpResponse.BodyHandlers.discarding()).statusCode());
+        } finally {
+            registry.close();
         }
     }
 
     @Test void rejectsUnrestrictedOrPublicBind() {
-        try (var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT)) {
+        var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        try {
             assertThrows(IllegalArgumentException.class,
                     () -> PaymentPrometheusEndpoint.start(registry, "0.0.0.0", 0));
             assertThrows(IllegalArgumentException.class,
                     () -> PaymentPrometheusEndpoint.start(registry, "203.0.113.7", 0));
             assertThrows(IllegalArgumentException.class,
                     () -> PaymentPrometheusEndpoint.start(registry, "127.0.0.1", -1));
+        } finally {
+            registry.close();
         }
     }
 }
