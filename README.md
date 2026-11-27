@@ -344,7 +344,7 @@ For independent authority and forced JVM recovery, use the [illustrated recovery
 | --- | --- | --- |
 | Conflicting transaction identity | `bash scripts/local-atm.sh run-conflict <NEW_RRN>` | Different amount against same transaction identity does not overwrite the original record |
 | Simulated dispense failure | `bash scripts/local-atm.sh run-dispense-recovery <NEW_RRN>` | Durable failed-dispense and pending reversal intent; **does not issue an actual financial reversal** |
-| Confirmed synthetic reversal | [Disposable authority tests and React verification boundary](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification) | Correlated 0430/00, durable CONFIRMED, no duplicate effect; live UI verification pending |
+| Confirmed synthetic reversal | [Disposable authority tests and React verification boundary](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification) | Correlated 0430/00, durable CONFIRMED, no duplicate effect; hosted UI verification pending CI |
 | Fraud-service unavailable | `run-unavailable`, **only with explicit isolated-environment opt-in** | Fail-closed / unavailable rather than fabricated approval |
 | Historical payment without fraud evidence | Browser and integration acceptance fixtures | UI displays `UNAVAILABLE`, not an inferred approval |
 | Policy changes and maker–checker controls | Authenticated UI and isolated integration tests | Independent identities, authorization, audit and stale-proposal rejection |

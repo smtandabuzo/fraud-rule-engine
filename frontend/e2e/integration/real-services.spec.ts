@@ -62,6 +62,8 @@ test("PW-004/005-REAL: new approved and blocked ISO payments carry the real pers
   await expect(details).toContainText("Fraud decision: APPROVED");
   const approvedRules = details.getByRole("table", { name: "Actual ATM rule outcomes" });
   await expect(approvedRules.getByText("NOT TRIGGERED")).toHaveCount(3);
+  await expect(details).toContainText("Reversal: NOT_REQUIRED");
+  await details.screenshot({ path: "reversal-evidence/original-approved.png" });
 
   await panel.getByLabel("Filter by RRN").fill(blockedRrn!);
   const blockedRow = panel.getByRole("row").filter({ hasText: blockedRrn! });
@@ -83,4 +85,24 @@ test("PW-007-REAL: separately authenticated Editor is forbidden by BFF, not just
   const forbiddenConfigs = await page.request.get("/bff/rule-configs");
   expect(forbiddenConfigs.status()).toBe(403);
   // No POST or mutation is attempted in the retained-policy analogue.
+});
+
+test("REV-UI: confirmed reversal preserves original fraud evidence in real React", async ({ page }) => {
+  test.skip(process.env.REVERSAL_UI_DEMO !== "true", "Run only after hosted reversal fixture");
+  await signIn(page, "local-admin");
+  await page.goto("/#atm-transactions");
+  const panel = page.getByRole("region", { name: "Live ATM transaction history" });
+  await panel.getByLabel("Filter by RRN").fill(approvedRrn!);
+  const row = panel.getByRole("row").filter({ hasText: approvedRrn! });
+  await expect(row).toContainText("CONFIRMED");
+  await expect(row).toContainText("FAILED");
+  await row.getByRole("button", { name: "View details" }).click();
+  const details = page.getByRole("region", { name: "Selected ATM payment details" });
+  for (const value of ["Authorization: APPROVED", "Issuer response: 00", "Dispense: FAILED",
+    "Reversal: CONFIRMED", "Evidence: PERSISTED", "Policy: ATM-V1", "Fraud decision: APPROVED"]) {
+    await expect(details).toContainText(value);
+  }
+  await expect(details.getByRole("table", { name: "Actual ATM rule outcomes" }).getByText("NOT TRIGGERED")).toHaveCount(3);
+  await row.screenshot({ path: "reversal-evidence/confirmed-row.png" });
+  await details.screenshot({ path: "reversal-evidence/confirmed-details.png" });
 });
