@@ -2,9 +2,13 @@
 
 [![Java CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml)
 
-A Java and Spring Boot fraud-decisioning platform that evaluates transaction risk, persists explainable decisions, publishes events reliably, and exposes authenticated APIs. It also includes a **synthetic ATM/ISO 8583 integration lab** and a **React operations application** for exploring payment history, fraud evidence, policy configuration, approval workflows, and audit records.
+A fraud evaluation system developed using Java and Spring Boot. The application evaluates transactions against configurable fraud rules, assesses transaction risk, and records decisions together with the rules and conditions that influenced each outcome. It exposes authenticated REST APIs and supports reliable event publishing through Kafka.
 
-The project is designed for developers, testers, architects and operators who want to run a complete transaction-to-decision workflow and inspect its result. Everything in the ATM lab uses synthetic data: **no physical ATM, card network, external issuer, cash dispensing or financial settlement** is involved.
+The application includes a synthetic ATM integration using ISO 8583 messages to demonstrate fraud evaluation within a payment authorization workflow.
+
+A React web application provides an interface for configuring fraud rules, managing changes through maker–checker approval, reviewing transaction history, inspecting fraud evaluation results and viewing audit records.
+
+The ATM integration uses synthetic transactions and simulated payment processing. It does not connect to physical ATMs, card networks or external issuers, and does not perform cash dispensing or financial settlement.
 
 ## System walkthrough
 
@@ -17,6 +21,7 @@ Follow the [illustrated system walkthrough](docs/testing/system-walkthrough.md) 
 - [What the application does](#what-the-application-does)
 - [Architecture](#architecture)
 - [Technology stack](#technology-stack)
+- [Development approach](#development-approach)
 - [Repository structure](#repository-structure)
 - [Getting started](#getting-started)
 - [End-to-end testing](#end-to-end-testing)
@@ -112,6 +117,31 @@ For design details, security decisions, event contracts and the proposed AWS pro
 | Observability | Spring Actuator, Micrometer, Prometheus, Grafana, OpenTelemetry, Jaeger, structured logs |
 | Testing | JUnit, Mockito, Testcontainers, Vitest, Playwright, BrowserStack, Locust |
 | Delivery / infrastructure | Docker, Docker Compose, GitHub Actions; Terraform and Kubernetes/EKS reference assets |
+
+## Development approach
+
+Feature specifications define requirements, design constraints and acceptance criteria. Test cases are referenced in BrowserStack Test Management using stable source identifiers. Implementation and verification proceed through focused changes, automated tests and CI; unmet criteria are investigated and retested. Outstanding requirements remain recorded.
+
+```mermaid
+flowchart LR
+  R[Requirements] --> S[Specification and acceptance criteria]
+  S --> T[Test cases]
+  T --> B[BrowserStack Test Management]
+  T --> I[Implementation]
+  I --> V[Automated verification]
+  V --> G{Criteria met?}
+  G -->|No| I
+  G -->|Yes| E[Recorded evidence and merge]
+```
+
+| Example | Requirement and verification |
+| --- | --- |
+| [Spec 05](docs/specs/05-transactional-outbox.md) | Reliable fraud event publication; persistence and delivery tests |
+| [Spec 09](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) | Payment integrity and recovery; independent JVM and PostgreSQL tests |
+| [Spec 12](docs/specs/12-maker-checker-iso-policy-acceptance.md) | Independent approval; authenticated browser and fresh ISO tests |
+| [Spec 15](docs/testing/spec15-performance-disposition-2026-11-25.md) | Fraud preflight performance; Locust and resource gates |
+
+See [quality gates](docs/specs/04-spec-driven-development-quality-gates.md), [engineering evidence](docs/testing/engineering-evidence.md) and [technology coverage](docs/testing/technology-coverage.md).
 
 ## Repository structure
 
@@ -314,6 +344,7 @@ For independent authority and forced JVM recovery, use the [illustrated recovery
 | --- | --- | --- |
 | Conflicting transaction identity | `bash scripts/local-atm.sh run-conflict <NEW_RRN>` | Different amount against same transaction identity does not overwrite the original record |
 | Simulated dispense failure | `bash scripts/local-atm.sh run-dispense-recovery <NEW_RRN>` | Durable failed-dispense and pending reversal intent; **does not issue an actual financial reversal** |
+| Confirmed synthetic reversal | [Disposable authority tests and React verification boundary](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification) | Correlated 0430/00, durable CONFIRMED, no duplicate effect; live UI verification pending |
 | Fraud-service unavailable | `run-unavailable`, **only with explicit isolated-environment opt-in** | Fail-closed / unavailable rather than fabricated approval |
 | Historical payment without fraud evidence | Browser and integration acceptance fixtures | UI displays `UNAVAILABLE`, not an inferred approval |
 | Policy changes and maker–checker controls | Authenticated UI and isolated integration tests | Independent identities, authorization, audit and stale-proposal rejection |

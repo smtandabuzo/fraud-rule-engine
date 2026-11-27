@@ -34,3 +34,5 @@ Authority-path telemetry fault injection remains helper-level. No real issuer, p
 ## Release gates
 
 Functional scope frozen. Documentation-only corrections and reproducibility defects may be addressed without adding features. Before final release approval: validate relative links, anchors and external references; visually inspect illustrations and Mermaid; distribute authentic BrowserStack screenshots with provenance (not export illustrations); verify clean checkout/startup and record actual SHA and CI evidence; obtain owner release approval. These gates are **open**, not implied by historical green CI. No new runtime execution is claimed by this documentation update.
+
+Confirmed reversal backend acceptance is separate from live React verification, which remains open: [procedure and missing shared-fixture prerequisite](spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification). [Technology documentation audit](technology-coverage.md).

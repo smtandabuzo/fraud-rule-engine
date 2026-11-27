@@ -200,3 +200,32 @@ Counts are per tested payment/operation, not totals across the shared fixture. T
 ## 6. What closure does *not* mean
 
 The verified PASS in the combined test supports **TC-09-013 only within its bounded synthetic recovery contract**. TC-09-014 (payment operations, telemetry/outbox/load) remains open/deferred. No claim is made about real issuer compensation, cash dispense, production key rotation, real ATM device protocols, payment-switch certification or production database migrations.
+
+
+## 7. Confirmed reversal and React verification
+
+Run from the repository root with Java 25, Maven and Docker:
+
+```sh
+mvn -pl payment-integration-service -am -B --no-transfer-progress \
+  '-Dtest=SyntheticAtmPaymentLoopbackListenerIntegrationTest#b1IndependentAuthorityJvmReconcilesOneEffectAndConcurrentReadOnlyInquiries' \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The disposable fixture establishes a routed original payment, independent authority and signed receipt, then exercises correlated 0420/0430 and concurrent inquiries. Expect one passing test, 0430/00 assertions, CONFIRMED reversal, one authority effect and one local evidence pair. For lost acknowledgement and forced process death use section 5. [CI #1231](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45837806276) passed all 15 listener and seven authority tests.
+
+The ordinary local `run-dispense-recovery` command stages failed dispense and pending intent only. It does not produce a confirmed reversal. Testcontainers databases are disposable and not the database read by the running React application.
+
+### UI verification procedure — pending executable shared-fixture setup
+
+The [history API](../../payment-integration-service/src/main/java/com/fraudengine/payment/lifecycle/SyntheticAtmPaymentHistoryApi.java) projects lifecycle reversal status; [React](../../frontend/src/App.tsx) renders it in the table and selected details. To verify a real confirmed reversal, an isolated environment must run the authority, payment listener and authenticated history API/BFF/React against the same payment database. No documented launcher currently establishes this complete path.
+
+Once that prerequisite exists:
+
+1. Record the fresh synthetic RRN and original authorization; execute the signed authority reversal and retain correlated 0430/00 evidence.
+2. Open the authenticated ATM Transactions view at localhost:5173/#atm-transactions with a permitted identity. Filter by the same RRN and select View details.
+3. Compare the table and details against the persisted payment: authorization APPROVED, original issuer code 00, dispense FAILED, reversal CONFIRMED. Original fraud evidence must remain associated with the same payment; do not interpret issuer code as the reversal response.
+4. Replay identical advice and verify unchanged lifecycle version and evidence counts in the backend; refresh the UI and confirm the same payment remains CONFIRMED.
+5. Capture redacted screenshots of the row and details, actual checkout SHA, correlated ISO result and backend assertions.
+
+The UI does not expose the signed receipt or reversal response code separately. Those require backend evidence. Existing browser fixtures and history API tests do not establish a live confirmed-reversal-to-React execution. **Status: backend PASS; UI acceptance OPEN.** Do not insert or update database rows manually to manufacture evidence.

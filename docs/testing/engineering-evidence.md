@@ -49,3 +49,19 @@ The local Spring Cloud Gateway remains implemented. Amazon API Gateway, VPC Link
 ## Acceptance boundary
 
 Use the [current engineering acceptance summary](current-acceptance.md) and the [historical acceptance matrix](../submission/2026-11-20/11-current-acceptance-matrix.md) and record exact tested revisions. This index preserves historical evidence and does not approve a release or close TC-09-014.
+
+
+## Specification-to-verification example
+
+```mermaid
+flowchart TD
+  R[Independent approval requirement] --> S[Spec 12 acceptance criteria]
+  S --> C[MC-001 to MC-011]
+  C --> B[BrowserStack Test Management]
+  C --> T[Executable authorization and browser tests]
+  T --> F[Fresh synthetic ISO transaction]
+  F --> D[Verify effective fraud decision and audit]
+  D --> E[Recorded CI evidence]
+```
+
+See [technology coverage](technology-coverage.md) for the documentation audit and [confirmed reversal verification](spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification) for the outstanding live UI gate.
