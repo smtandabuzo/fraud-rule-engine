@@ -69,7 +69,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             SyntheticAtmFraudGate.Verdict fraudVerdict,long fundsMinor,
             AtomicInteger fraudCalls,AtomicInteger issuerCalls,boolean missingTerminal,
             SyntheticAuthorityReconciliation authority, PaymentIsoMetrics metrics) {
-        var payments=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+        var payments=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds,metrics));
         var fraud=new SyntheticPaymentFraudAssessmentService(payments,(assessment,deadline)->{
             fraudCalls.incrementAndGet();
             return fraudVerdict;
@@ -139,9 +139,46 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             assertEquals(2.0,registry.get("payment.iso.requests").tag("mti","0200").counter().count());
             assertEquals(2.0,registry.get("payment.iso.responses").tags("mti","0200","response_code","00").counter().count());
             assertEquals(2,registry.get("payment.iso.processing").tag("mti","0200").timer().count());
+            assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","AUTHORIZATION","outcome","APPROVED").counter().count());
+            assertEquals(1.0,registry.get("payment.replays").tags("phase","AUTHORIZATION","outcome","APPROVED").counter().count());
             } finally {
                 registry.close();
             }
+        }
+    }
+
+    @Test void oa01bFailingTelemetryDoesNotChangeAuthorizationOrReplay() throws Exception {
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());
+        try(var pg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            try {
+                pg.start(); schema(pg);
+                var ds=source(pg);
+                var failures=new AtomicInteger();
+                registry.config().meterFilter(new io.micrometer.core.instrument.config.MeterFilter(){
+                    @Override public io.micrometer.core.instrument.Meter.Id map(io.micrometer.core.instrument.Meter.Id id){
+                        failures.incrementAndGet();
+                        throw new IllegalStateException("synthetic telemetry failure");
+                    }
+                });
+                var fraudCalls=new AtomicInteger();
+                var issuerCalls=new AtomicInteger();
+                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,
+                        fraudCalls,issuerCalls,false,null,new PaymentIsoMetrics(registry));
+                var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,"1116123000",10000,"710","010000");
+                var repository=new JdbcPaymentLifecycleRepository(ds);
+                assertEquals("00",roundtrip(adapter).responseCode());
+                var recorded=repository.findRecordedAuthorization(command.paymentId()).orElseThrow();
+                assertEquals(SyntheticPaymentLifecycle.Authorization.APPROVED,recorded.payment().authorization());
+                assertEquals("00",recorded.issuerResponseCode());
+                int firstFailures=failures.get();
+                assertTrue(firstFailures>0,"Telemetry failure must actually be injected");
+                assertEquals("00",roundtrip(adapter).responseCode());
+                assertEquals(recorded,repository.findRecordedAuthorization(command.paymentId()).orElseThrow());
+                assertEquals(1,fraudCalls.get());
+                assertEquals(1,issuerCalls.get());
+                assertTrue(failures.get()>firstFailures,"Replay must also encounter telemetry failure");
+            } finally {registry.close();}
         }
     }
 
@@ -533,15 +570,17 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                 finally{exchange.close();}
             });
             authority.start();
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            var metrics=new PaymentIsoMetrics(registry);
             try {
-                var attempts=new JdbcPaymentReversalAttemptRepository(ds);
+                var attempts=new JdbcPaymentReversalAttemptRepository(ds,metrics);
                 var integration=new SyntheticAuthorityReconciliation(attempts,
-                        new SyntheticAuthorityClient(java.net.URI.create("http://127.0.0.1:"+authority.getAddress().getPort()+"/authority"),"fixture-token"),
-                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(keys.getPublic()));
-                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,new AtomicInteger(),new AtomicInteger(),false,integration);
+                        new SyntheticAuthorityClient(java.net.URI.create("http://127.0.0.1:"+authority.getAddress().getPort()+"/authority"),"fixture-token",metrics),
+                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(keys.getPublic()),metrics);
+                var adapter=listener(ds,SyntheticAtmFraudGate.Verdict.APPROVED,10000,new AtomicInteger(),new AtomicInteger(),false,integration,metrics);
                 assertEquals(HeadlessAtmTcpClient.Status.RESPONSE_APPROVED_UNVERIFIED,roundtrip(adapter).status());
                 var command=new SyntheticPaymentCommand("ATM00001","SYN000000001",123456,"1116123000",10000,"710","010000");
-                var lifecycle=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds));
+                var lifecycle=new SyntheticPaymentCommandService(new JdbcPaymentLifecycleRepository(ds,metrics));
                 var approved=lifecycle.find(command.paymentId()).orElseThrow();
                 var dispensing=lifecycle.beginDispense(command.paymentId(),approved.version());
                 var failed=lifecycle.resolveDispense(command.paymentId(),dispensing.version(),SyntheticPaymentLifecycle.Dispense.FAILED);
@@ -577,11 +616,28 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         }
                     }
                     assertEquals("valid".equals(state)?terminal:"UNKNOWN",attempts.find(command.paymentId()).orElseThrow().status());
+                    assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","REVERSAL","outcome","UNKNOWN").counter().count());
+                    var terminalCounter=registry.find("payment.lifecycle.transitions").tags("phase","REVERSAL","outcome",terminal).counter();
+                    assertEquals("valid".equals(state)?1.0:0.0,terminalCounter==null?0.0:terminalCounter.count());
+                    if("rollback".equals(state)) assertEquals(1.0,registry.get("payment.reconciliation").tag("outcome","DATABASE").counter().count());
                     try(var c=ds.getConnection();var q=c.prepareStatement("SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?")){
                         q.setObject(1,command.paymentId());try(var rows=q.executeQuery()){rows.next();assertEquals("valid".equals(state)?1:0,rows.getInt(1));}
                     }
                 }
                 assertEquals(1,submits.get());assertEquals(7,inquiries.get());
+                assertEquals(1,registry.get("payment.authority.duration").tag("operation","SUBMIT").timer().count());
+                assertEquals(7,registry.get("payment.authority.duration").tag("operation","INQUIRE").timer().count());
+                assertEquals(2.0,registry.get("payment.reconciliation").tag("outcome","INVALID_EVIDENCE").counter().count());
+                assertEquals(5.0,registry.get("payment.reconciliation").tag("outcome","UNRESOLVED").counter().count());
+                assertEquals(2.0,registry.get("payment.reconciliation").tag("outcome",terminal).counter().count());
+                assertEquals(4.0,registry.get("payment.replays").tags("phase","REVERSAL","outcome","UNKNOWN").counter().count());
+                assertEquals(1.0,registry.get("payment.replays").tags("phase","REVERSAL","outcome",terminal).counter().count());
+                assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","DISPENSE","outcome","PENDING").counter().count());
+                assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","DISPENSE","outcome","FAILED").counter().count());
+                assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","REVERSAL","outcome","PENDING").counter().count());
+                assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                    ()->integration.submitOrInquire(command,"invalid",new AtmSimulationReversalFactory.SyntheticInstitutionIds("00000000001","00000000002")));
+                assertEquals(1.0,registry.get("payment.reconciliation").tag("outcome","CONFLICT").counter().count());
                 var durable=attempts.find(command.paymentId()).orElseThrow();
                 assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
                         ()->attempts.markUnknown(command.paymentId(),durable.token()));
@@ -597,7 +653,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         assertFalse(rows.next());
                     }
                 }
-            }finally{authority.stop(0);}
+            }finally{authority.stop(0);registry.close();}
         }
     }
 
@@ -668,11 +724,12 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                         new java.security.spec.X509EncodedKeySpec(
                                 java.util.Base64.getDecoder().decode(readyParts[1])));
                 assertNotEquals(ProcessHandle.current().pid(),process.pid());
-                var attempts=new JdbcPaymentReversalAttemptRepository(paymentDs);
+                var metrics=new PaymentIsoMetrics(registry);
+                var attempts=new JdbcPaymentReversalAttemptRepository(paymentDs,metrics);
                 var integration=new SyntheticAuthorityReconciliation(attempts,
                         new SyntheticAuthorityClient(java.net.URI.create(
-                                "http://127.0.0.1:"+Integer.parseInt(readyParts[0])+"/authority"),token),
-                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(publicKey));
+                                "http://127.0.0.1:"+Integer.parseInt(readyParts[0])+"/authority"),token,metrics),
+                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(publicKey),metrics);
                 var adapter=listener(paymentDs,SyntheticAtmFraudGate.Verdict.APPROVED,
                         10000,new AtomicInteger(),new AtomicInteger(),false,integration,
                         new PaymentIsoMetrics(registry));
@@ -768,6 +825,13 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                     assertEquals("CONFIRMED",left.get(6,TimeUnit.SECONDS).status());
                     assertEquals("CONFIRMED",right.get(6,TimeUnit.SECONDS).status());
                 }
+                assertEquals(1.0,registry.get("payment.authority.operations").tags("operation","SUBMIT","outcome","RECEIPT").counter().count());
+                int inquiries=loseFirstAcknowledgement?4:2;
+                assertEquals((double)inquiries,registry.get("payment.authority.operations").tags("operation","INQUIRE","outcome","RECEIPT").counter().count());
+                assertEquals(inquiries,registry.get("payment.authority.duration").tag("operation","INQUIRE").timer().count());
+                assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","REVERSAL","outcome","CONFIRMED").counter().count());
+                assertEquals((double)inquiries,registry.get("payment.replays").tags("phase","REVERSAL","outcome","CONFIRMED").counter().count());
+                assertEquals(1.0+inquiries,registry.get("payment.reconciliation").tag("outcome","CONFIRMED").counter().count());
                 assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
                         ()->attempts.markUnknown(command.paymentId(),attempt.token()));
                 try(var c=DriverManager.getConnection(authorityPg.getJdbcUrl(),

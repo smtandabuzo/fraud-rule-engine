@@ -14,7 +14,12 @@ import java.util.UUID;
  */
 public final class JdbcPaymentReversalAttemptRepository {
     private final DataSource dataSource;
+    private final PaymentIsoMetrics metrics;
     public JdbcPaymentReversalAttemptRepository(DataSource dataSource) {
+        this(dataSource,PaymentIsoMetrics.disabled());
+    }
+    JdbcPaymentReversalAttemptRepository(DataSource dataSource,PaymentIsoMetrics metrics) {
+        this.metrics=Objects.requireNonNull(metrics);
         this.dataSource = Objects.requireNonNull(dataSource);
     }
 
@@ -77,6 +82,7 @@ public final class JdbcPaymentReversalAttemptRepository {
                             || (verified.authorityReceipt()!=null && !sameAuthorityReceipt(c,verified)))
                         throw new ReversalMismatchException();
                     c.commit();
+                    metrics.replay(PaymentIsoMetrics.Phase.REVERSAL,SyntheticPaymentLifecycle.Reversal.valueOf(before.status()));
                     return before;
                 }
                 if (!(before.status().equals("PENDING") || before.status().equals("UNKNOWN"))
@@ -123,6 +129,7 @@ public final class JdbcPaymentReversalAttemptRepository {
                     if (update.executeUpdate()!=1) throw new ReversalMismatchException();
                 }
                 c.commit();
+                metrics.transition(PaymentIsoMetrics.Phase.REVERSAL,SyntheticPaymentLifecycle.Reversal.valueOf(terminal));
                 return new Attempt(paymentId,attemptToken,before.fingerprint(),
                         before.originalDe90(),terminal);
             } catch(SQLException | RuntimeException ex) {
@@ -221,6 +228,7 @@ public final class JdbcPaymentReversalAttemptRepository {
                     throw new ReversalMismatchException();
                 if ("UNKNOWN".equals(before.status()) && "UNKNOWN".equals(lifecycleStatus)) {
                     c.commit();
+                    metrics.replay(PaymentIsoMetrics.Phase.REVERSAL,SyntheticPaymentLifecycle.Reversal.valueOf(before.status()));
                     return before;
                 }
                 if (!"PENDING".equals(before.status()) || !"PENDING".equals(lifecycleStatus))
@@ -244,6 +252,7 @@ public final class JdbcPaymentReversalAttemptRepository {
                     if (update.executeUpdate()!=1) throw new ReversalMismatchException();
                 }
                 c.commit();
+                metrics.transition(PaymentIsoMetrics.Phase.REVERSAL,SyntheticPaymentLifecycle.Reversal.UNKNOWN);
                 return new Attempt(paymentId,attemptToken,before.fingerprint(),
                         before.originalDe90(),"UNKNOWN");
             } catch(SQLException | RuntimeException ex) {
