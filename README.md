@@ -410,6 +410,10 @@ Follow matching evaluation/payment identifiers across HTTP responses, persistent
 - The local Compose setup uses development defaults, a fixed subnet and non-production identity settings. The [AWS production reference](docs/architecture/aws-production-reference.md) describes a **proposed** multi-AZ architecture, while [Spec 17](docs/specs/17-aws-kubernetes-readiness-audit.md) identifies controls needed before a production deployment.
 - The synthetic ATM simulator is intentionally **not** a certified financial switch. Real issuers, device protocols, settlement and physical cash dispense require separate implementation, certification and testing. Signed synthetic authority reconciliation is verified in disposable fixtures, not enabled in ordinary local startup.
 
+## Authentic BrowserStack evidence
+
+The [Spec 16 evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) provides a [downloadable ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-spec16-2026-11-27/Spec16_BrowserStack_Evidence_Distribution_2026-11-27.zip) (SHA-256 `18cb9f6cc671ad4637e95863ce583125acaa50ac2b7da488e6fecf5eb1f4d6fc`) containing real historical Safari PW-003 screenshots and provenance; it is **not** a screenshot of the accepted 24/24 matrix. See [Spec 16 acceptance](docs/specs/16-browserstack-compatibility-acceptance.md) for the separately verified 24/24 CI run. The evidence requires no BrowserStack login; private-repository GitHub access may still be necessary.
+
 ## Further documentation
 
 - [Documentation index](docs/README.md) — role-based navigation.
