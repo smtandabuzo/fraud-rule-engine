@@ -935,10 +935,10 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 
 ### Stack
 
-Metrics are collected via **Micrometer** and scraped by **Prometheus** every 15 seconds from `/actuator/prometheus`. **Grafana** visualises them in a pre-provisioned dashboard that auto-loads on startup.
+Fraud-service metrics are collected via **Micrometer** and scraped by **Prometheus** every 15 seconds from `fraud-service:8080/actuator/prometheus`. Payment ISO and authority/lifecycle instrumentation is process-local only; see the [operational runbook](testing/operational-runbook.md). **Grafana** visualises them in a pre-provisioned dashboard that auto-loads on startup.
 
 ```
-api-gateway / fraud-service            Prometheus                  Grafana
+fraud-service                          Prometheus                  Grafana
   :8080/actuator/prometheus  ←  scrape every 15s  →  visualise (port 3000)
 ```
 

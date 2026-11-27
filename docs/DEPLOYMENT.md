@@ -96,3 +96,8 @@ The independent [Compose workflow](../.github/workflows/payment-demo-smoke.yml) 
 **Release rule:** record reviewed commit SHA and exact tests before promoting PR #6; keep it draft pending human review/GO approval. Portfolio-grade synthetic demonstration is the goal. Optional AWS staging, merchant UI and broader general fraud scoring are independent workstreams, not implicit missing parts of the ATM V2 path.
 
 For detailed local run commands use [startup/test/log guide](release/2026-11-17-start-test-and-log-guide.md); for scoped assurance use [fraud readiness audit](release/2026-11-17-fraud-detection-readiness-audit.md) and [release blockers/evidence](release/2026-11-20-release-blockers.md).
+
+
+## Operational evidence boundary (27 November 2026)
+
+Use the [operational runbook](testing/operational-runbook.md) and [current engineering acceptance summary](testing/current-acceptance.md). The local payment listener uses process-local Micrometer instrumentation; the existing Prometheus target is fraud-service, not the host payment JVM. Independent signed authority recovery is verified in disposable fixtures, not configured by ordinary local startup. No retained volume reset or schema migration is required for documentation verification.

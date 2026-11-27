@@ -42,13 +42,13 @@ Run mutations only in disposable CI. [Spec 12 test matrix](../specs/12-maker-che
 
 ## 5. Recovery and reversal
 
-Use the [five illustrated recovery diagrams and commands](spec09-synthetic-reversal-recovery-walkthrough.md), [executable process tests](../../payment-integration-service/src/test/java/com/fraudengine/payment/lifecycle/AuthorityProcessIntegrationTest.java) and [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069): seven authority tests and 138 payment tests at tested revision. Ordinary local startup does not configure independent authority. Use disposable fixtures; TC-09-013 closed only for bounded synthetic scope.
+Use the [five illustrated recovery diagrams and commands](spec09-synthetic-reversal-recovery-walkthrough.md), [executable process tests](../../payment-integration-service/src/test/java/com/fraudengine/payment/authority/AuthorityProcessIntegrationTest.java) and [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069): seven authority tests and 138 payment tests at tested revision. Ordinary local startup does not configure independent authority. Use disposable fixtures; TC-09-013 closed only for bounded synthetic scope.
 
 ## 6. Operations and quality evidence
 
 | Topic | Evidence | Boundary |
 | --- | --- | --- |
-| Monitoring | [Spec 13](../specs/13-atm-prometheus-grafana-acceptance.md) | Fraud preflight, not payment lifecycle |
+| Monitoring | [Spec 13](../specs/13-atm-prometheus-grafana-acceptance.md), [Operational runbook](operational-runbook.md) | Fraud scrape; payment instrumentation process-local only |
 | Tracing | [Spec 14](../specs/14-opentelemetry-structured-logging-acceptance.md) | Recorded scope |
 | Performance | [Spec 15 report](spec15-performance-disposition-2026-11-25.md), [CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649) | 1180 HTTP requests, p95 110 ms, p99 130 ms; not ISO TPS |
 | Browser | [Spec 16](../specs/16-browserstack-compatibility-acceptance.md), [24/24 CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573) | Synthetic browser contracts |

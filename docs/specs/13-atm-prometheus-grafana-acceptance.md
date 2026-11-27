@@ -93,3 +93,8 @@ connect to or reset the operator's retained database.
 **Other observed monitoring caveats:** some legacy panels (Kafka Consumer Lag and HTTP Error Rate) displayed No data for the ATM test window; the existing `JVM Threads (Virtual Thread Pool)` label should not be treated as confirmed virtual-thread instrumentation. Alert firing and production tuning remain unchecked. The authenticated fraud-service scrape is distinct from exposing real payment identifiers. The manual visual acceptance is for the two **ATM preflight panels only**, not every preexisting dashboard panel.
 
 **Evidence handoff:** use the [single assessor reproduction path](../submission/2026-11-20/05-assessor-demonstration.md#e-one-path-assessor-reproduction--atm-audit-prometheus-and-grafana-24-november-2026). Preserve actual test images privately and identify the operator-reported source SHA before publication; do not advertise screenshots as committed assets. Full documentation rationalization is deferred until seven workstreams close.
+
+
+## 27 November — payment instrumentation follow-up
+
+OA-01A and OA-01B now provide verified process-local payment metrics. Earlier MON-007 absence statements are historical: instrumentation exists, but the payment JVM is not a Prometheus target. MON-007 exported final ISO outcome monitoring remains incomplete. See [operational runbook](../testing/operational-runbook.md). No change to the original Spec 13 live acceptance boundary.

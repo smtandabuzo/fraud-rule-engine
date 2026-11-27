@@ -8,7 +8,7 @@ The project is designed for developers, testers, architects and operators who wa
 
 ## System walkthrough
 
-Follow the [illustrated system walkthrough](docs/testing/system-walkthrough.md) from core fraud assessment to synthetic ATM, policy governance, recovery and recorded quality evidence. See the [current acceptance matrix](docs/submission/2026-11-20/11-current-acceptance-matrix.md) for revision-specific results. TC-09-013 is closed for bounded synthetic recovery; TC-09-014 and final release approval remain open. AWS is proposed, not deployed.
+Follow the [illustrated system walkthrough](docs/testing/system-walkthrough.md) from core fraud assessment to synthetic ATM, policy governance, recovery and recorded quality evidence. See the [current engineering acceptance summary](docs/testing/current-acceptance.md) for revision-specific results. TC-09-013 is closed for bounded synthetic recovery; TC-09-014 and final release approval remain open. AWS is proposed, not deployed.
 
 ## Contents
 
@@ -369,7 +369,7 @@ docker compose -f docker-compose.yml up -d prometheus grafana jaeger
 docker compose -f docker-compose.yml ps
 ```
 
-Follow matching evaluation/payment identifiers across HTTP responses, persistent records, structured fraud-service logs and available OpenTelemetry traces. Use Prometheus/Grafana for fraud verdict counts, request latency, JVM metrics and service health. See [Spec 13 metrics](docs/specs/13-atm-prometheus-grafana-acceptance.md) and [Spec 14 tracing/logging](docs/specs/14-opentelemetry-structured-logging-acceptance.md). Default development dashboards and passwords must not be used as a production security baseline.
+Follow matching evaluation/payment identifiers across HTTP responses, persistent records, structured fraud-service logs and available OpenTelemetry traces. Use Prometheus/Grafana for fraud verdict counts, request latency, JVM metrics and service health. See [Spec 13 metrics](docs/specs/13-atm-prometheus-grafana-acceptance.md) and [Spec 14 tracing/logging](docs/specs/14-opentelemetry-structured-logging-acceptance.md). Payment ISO and authority/lifecycle metrics are process-local, not scraped. See the [operational runbook](docs/testing/operational-runbook.md). Default development dashboards and passwords must not be used as a production security baseline.
 
 ## Security and deployment considerations
 
@@ -377,7 +377,7 @@ Follow matching evaluation/payment identifiers across HTTP responses, persistent
 - Fraud, payment and audit evidence should never include real card data, PINs, secrets or unmasked customer identifiers. Use only synthetic fixture values for this lab.
 - Preserve existing volumes and registered credentials on restarts. Do not assume that replacing an environment variable rotates a persisted API-key hash; never delete database rows to make a test pass.
 - The local Compose setup uses development defaults, a fixed subnet and non-production identity settings. The [AWS production reference](docs/architecture/aws-production-reference.md) describes a **proposed** multi-AZ architecture, while [Spec 17](docs/specs/17-aws-kubernetes-readiness-audit.md) identifies controls needed before a production deployment.
-- The synthetic ATM simulator is intentionally **not** a certified financial switch. Real issuers, device protocols, settlement, cash dispense and authoritative reversal reconciliation require separate implementation, certification and testing.
+- The synthetic ATM simulator is intentionally **not** a certified financial switch. Real issuers, device protocols, settlement and physical cash dispense require separate implementation, certification and testing. Signed synthetic authority reconciliation is verified in disposable fixtures, not enabled in ordinary local startup.
 
 ## Further documentation
 

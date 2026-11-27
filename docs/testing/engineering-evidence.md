@@ -11,7 +11,7 @@ This index connects requirements, executable checks and recorded results. It doe
 | ATM history | [ISO journey](../../README.md#journey-b--synthetic-iso-atm-transaction--fraud-policy--postgresql--react) | [Operator evidence](../submission/2026-11-20/09-operator-acceptance-2026-11-23-atm-history.md); exact checkout SHA not supplied |
 | Maker–checker | [MC-001–011](../specs/12-maker-checker-iso-policy-acceptance.md), [Playwright source](../../frontend/e2e/integration/maker-checker.spec.ts) | [Real-service CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45615782554); isolated mutations only |
 | Recovery | [Spec 09 cases](../specs/09-payment-lifecycle-test-cases.md), [executable recovery walkthrough](spec09-synthetic-reversal-recovery-walkthrough.md) | [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069); TC-09-013 closed for bounded synthetic scope |
-| Monitoring | [Spec 13](../specs/13-atm-prometheus-grafana-acceptance.md) | Fraud preflight only |
+| Monitoring | [Spec 13](../specs/13-atm-prometheus-grafana-acceptance.md), [Operational runbook](operational-runbook.md) | Live fraud scrape; [OA-01A](oa01a-payment-iso-metrics.md) and [OA-01B](oa01b-authority-lifecycle-metrics.md) process-local payment metrics; no payment exporter |
 | Tracing and privacy | [Spec 14](../specs/14-opentelemetry-structured-logging-acceptance.md) | Recorded scope; not full data-flow security acceptance |
 | Performance | [Spec 15 contract](../specs/15-atm-locust-performance-acceptance.md), [retained results](spec15-performance-disposition-2026-11-25.md) | [Accepted run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649); HTTP preflight only |
 | Browser compatibility | [Spec 16](../specs/16-browserstack-compatibility-acceptance.md) | [Composite run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573); 24/24 fixture scenarios, not live ISO/identity |
@@ -48,4 +48,4 @@ The local Spring Cloud Gateway remains implemented. Amazon API Gateway, VPC Link
 
 ## Acceptance boundary
 
-Use the [current acceptance matrix](../submission/2026-11-20/11-current-acceptance-matrix.md) and record exact tested revisions. This index preserves historical evidence and does not approve a release or close TC-09-014.
+Use the [current engineering acceptance summary](current-acceptance.md) and the [historical acceptance matrix](../submission/2026-11-20/11-current-acceptance-matrix.md) and record exact tested revisions. This index preserves historical evidence and does not approve a release or close TC-09-014.

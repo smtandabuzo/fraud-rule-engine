@@ -584,3 +584,10 @@ Scope exclusions: real issuer compensation/settlement, physical dispense, produc
 ### OA-01B CI #1230 reconciliation
 
 Exact head `dfe64a125a71c48ba1ded25962c194b6cd4c38f6` passed [CI #1230](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45834643707): 142/142 payment tests. Negative-path assertions passed; new authorization/replay telemetry failure injection pending CI. See [OA-01B ledger](../testing/oa01b-authority-lifecycle-metrics.md). TC-09-014 remains OPEN.
+
+
+## 27 November — OA-01B bounded closure
+
+**OA-01B CLOSED/PASS — bounded synthetic process-local instrumentation (27 November 2026).** [PR #129](https://github.com/smtandabuzo/fraud-rule-engine/pull/129) merged at `4081ba164c7d1a796e6987f8eb92c707415f030d`; tested head `66e7e1b9767ac2f9634b36b66955c5dcb09d6ab3`, [CI #1231](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45837806276/job/139971318072): 143/143 payment tests, 15/15 listener tests, 7/7 independent authority tests, 2/2 metrics tests, 1/1 authority client test. The new authorization/replay fault-injection test asserts actual registry exceptions, ISO 00, unchanged durable outcome/version, one fraud and one issuer invocation. Authority-path telemetry failure remains helper-level coverage. No payment exporter, durable counters or TC-09-014 closure.
+
+[Instrumentation ledger](../testing/oa01b-authority-lifecycle-metrics.md). Functional scope frozen; remaining operational requirements deferred, not waived.

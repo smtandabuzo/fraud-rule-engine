@@ -10,6 +10,10 @@ Use the [illustrated system walkthrough](system-walkthrough.md) for ordered demo
 
 Use the [traceability and engineering evidence index](engineering-evidence.md) to connect contracts, executable checks, recorded results and security/deployment boundaries. Historical records remain authoritative for their tested revisions.
 
+## Current operational acceptance
+
+[Current engineering acceptance](current-acceptance.md) · [Operational runbook](operational-runbook.md) · [OA-01A](oa01a-payment-iso-metrics.md) · [OA-01B](oa01b-authority-lifecycle-metrics.md). Historical results remain revision-specific.
+
 ## Where to find the truth
 
 | Need | Authority |
