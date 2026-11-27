@@ -6,11 +6,25 @@ Follow [startup](../../README.md#getting-started) and [deployment safety](../DEP
 
 ```mermaid
 flowchart LR
-  F[Fraud service Actuator] --> P[Prometheus]
-  P --> G[Grafana]
-  J[Host payment JVM] --> M[Process-local Micrometer]
-  J --> D[(Payment PostgreSQL)]
-  F --> T[Available tracing and logs]
+  %% IMPLEMENTED: fraud-service Actuator is scraped. Payment meters are NOT scraped.
+  classDef implemented fill:#edf9ef,stroke:#15803d,color:#14532d,stroke-width:1.5px
+  classDef observer fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
+  classDef local fill:#fff5e9,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
+  classDef deferred fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95,stroke-dasharray:5 4
+
+  subgraph LIVE["CURRENT · SCRAPED FRAUD OBSERVABILITY"]
+    direction LR
+    F["Spring Boot fraud-service<br/>Actuator / Micrometer"]:::implemented -->|"Prometheus scrape"| P[("Prometheus<br/>fraud-service target")]:::observer
+    P -->|"Provisioned datasource"| G["Grafana<br/>fraud verdict and preflight latency"]:::observer
+    F -.->|"Available traces and masked logs"| T["OpenTelemetry / Jaeger<br/>recorded fraud-gateway scope"]:::observer
+  end
+  subgraph PAYMENT["PAYMENT · PROCESS-LOCAL ONLY"]
+    direction LR
+    J["Java ISO payment JVM<br/>authority + lifecycle"]:::local --> M["Micrometer counters and timers<br/>verified in disposable tests"]:::local
+    J --> D[("Payment PostgreSQL<br/>durable lifecycle evidence")]:::local
+  end
+  M -.->|"Not exported by current scrape job"| X["Payment Prometheus exporter<br/>OA-02: proposed / not implemented"]:::deferred
+  X -.->|"Future integration only"| P
 ```
 
 ## Live fraud monitoring
