@@ -60,6 +60,11 @@ final class Oa02HostedReversalScrape {
                 };
                 observed.put(entry.getKey(), awaitScrapedSample(client, entry.getValue(), expectedMin));
             }
+            // Three real 5-second scrapes are necessary for meaningful Grafana
+            // rate/increase series, rather than one instantaneous counter value.
+            observed.put("reversal_scrape_samples", awaitScrapedSample(client,
+                    "count_over_time(payment_iso_requests_total{job=\"payment-integration\",mti=\"0420\"}[2m])",
+                    3.0));
         }
         // Only synthetic IDs and bounded aggregate summaries leave the test.
         Path output = Path.of("../frontend/reversal-evidence/oa02-payment-observability.json");
