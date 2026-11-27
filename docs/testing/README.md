@@ -85,3 +85,5 @@ The [Spec 15 manual-only benchmark workflow](../../.github/workflows/spec15-atm-
 ## Security and retention
 
 Use only synthetic data, least-privilege CI secrets, disposable test instances, and short-lived artifacts where necessary. Do not commit credentials, real customer/card data, session cookies, DB exports or unredacted BrowserStack API payloads. Keep versioned failure evidence where needed; do not overwrite historical measurements when a new run changes the outcome.
+
+- [Documentation Roundup C release evidence baseline](release-evidence-baseline-2026-11-27.md) — exact CI disposition, link checks, visual reviews, authentic screenshot distribution and clean-checkout gate.

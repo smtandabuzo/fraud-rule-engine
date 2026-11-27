@@ -55,3 +55,5 @@ This register is distinct from the synthetic payment feature acceptance and from
 | Operations reproduction | [Runbook](operational-runbook.md) and [reversal tests](spec09-synthetic-reversal-recovery-walkthrough.md) | Recorded commands; no clean-checkout local reproduction performed by this audit |
 | Documentation consistency | Old PR #6 release instruction and obsolete README anchor corrected in active documentation | Additional historical checkpoints intentionally retained as historical |
 | Release baseline / owner approval | Scope frozen; TC-09-014 and deferred operational roadmap explicitly remain open | Pending explicit owner review and approval |
+
+See the [27 November documentation release evidence baseline](release-evidence-baseline-2026-11-27.md) for CI results, link audit scope, Mermaid/SVG visual gates, authentic BrowserStack asset distribution and clean-checkout boundaries.
