@@ -257,6 +257,10 @@ jobs:
             http://127.0.0.1:3000/api/datasources/proxy/uid/prometheus/api/v1/query \
             --data-urlencode 'query=max_over_time(payment_reconciliation_total{job="payment-integration",outcome="CONFIRMED"}[10m])' \
             | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["status"]=="success"; r=x["data"]["result"]; assert len(r)==1 and float(r[0]["value"][1]) >= 5; print("OA-02 PASS Grafana datasource returned same-run payment reconciliation metric")'
+          curl -fsS -u "admin:$GRAFANA_PASSWORD" --get \
+            http://127.0.0.1:3000/api/datasources/proxy/uid/prometheus/api/v1/query \
+            --data-urlencode 'query=sum(rate(payment_iso_requests_total{job="payment-integration",mti="0420"}[5m]))' \
+            | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["status"]=="success"; r=x["data"]["result"]; assert len(r)==1 and float(r[0]["value"][1]) > 0; print("OA-02 PASS Grafana datasource observed actual reversal request-rate increase")'
           # Exposition is scoped to one run; the frontend evidence artifact
           # already holds backend/SQL, metrics, and authenticated UI screenshots.
           printf 'grafana_dashboard=synthetic-payment-oa02\nprovisioning=PASS\npayment_reconciliation_query=PASS\n' \
