@@ -57,3 +57,18 @@ This register is distinct from the synthetic payment feature acceptance and from
 | Release baseline / owner approval | Scope frozen; TC-09-014 and deferred operational roadmap explicitly remain open | Pending explicit owner review and approval |
 
 See the [27 November documentation release evidence baseline](release-evidence-baseline-2026-11-27.md) for CI results, link audit scope, Mermaid/SVG visual gates, authentic BrowserStack asset distribution and clean-checkout boundaries.
+
+## Documentation Roundup D — assessor navigation and release checks
+
+PR #130 was merged into `main` at `7b46e54a171ed8ce7498cab19b517d565a0a32c4`; its tested source head was `dd4276197b3e718fe520b4ddfc51c358a82380f8`. Final source-head workflows [main CI #45991101384](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45991101384), [isolated browser #45991101382](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45991101382), and [real-service browser #45991101372](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45991101372) **PASS**. Conditionally skipped jobs are not separate PASS results.
+
+| Gate | Current interpretation |
+| --- | --- |
+| Scoped assessor link audit | Checked main navigation relative file targets; corrected three obsolete links in the dated assessor demonstration to the live [Journey B](../../README.md#journey-b--synthetic-iso-atm-transaction--fraud-policy--postgresql--react) anchor. Broader anchors and external links remain OPEN. |
+| Diagrams | Mermaid/SVG source and structural checks available; independent GitHub-rendered legibility and icon verification **OPEN**. |
+| Assessor reproducibility | [Checklist](assessor-reproducibility-checklist.md) added; execution on a separate clean checkout **OPEN**. |
+| Performance chronology | Historical failures remain as dated diagnostics; current [accepted Spec 15 10-user benchmark](spec15-performance-disposition-2026-11-25.md) is p95 110 ms and p99 130 ms; neither is ISO TPS. |
+| BrowserStack recipient access | Published owner-verified asset, but independent download/checksum/readability **DEFERRED/OPEN** in [issue #131](https://github.com/smtandabuzo/fraud-rule-engine/issues/131). |
+| Final approval | Owner assessor-release signoff **OPEN**. |
+
+Roundup D is documentation-only and does not authorize application development, destructive environment changes or release approval.
