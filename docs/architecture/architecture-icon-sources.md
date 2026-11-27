@@ -34,3 +34,17 @@ The three following illustrations also embed their technology icons as local SVG
 The **Amazon API Gateway** and **Elastic Load Balancing** icons were sourced from the [AWS architecture icons collection](https://github.com/icacho-dev/aws-architecture-icons), which mirrors AWS's [Architecture Center icon set](https://aws.amazon.com/architecture/icons/). The icons are used only for the **proposed** AWS environment and not to imply existing deployment. Product branding is not an endorsement by AWS. Generic REST clients, ISO ATM endpoints, VPC Link and outbox/consumer concepts use purpose-drawn symbols instead of misattributed product logos.
 
 For the AWS design and explicit Spring Gateway migration boundaries, see [Gateway modernization](aws-production-reference.md#21-gateway-modernization-gap--current-vs-proposed).
+
+
+## Development approach lifecycle illustration
+
+The [spec-driven development lifecycle diagram](spec-driven-development-lifecycle.svg), displayed directly in the [README Development approach](../../README.md#development-approach), embeds the following technology marks as local SVG vectors sourced from Simple Icons:
+
+| Mark | Source |
+| --- | --- |
+| OpenJDK | [Simple Icons — OpenJDK](https://github.com/simple-icons/simple-icons/blob/develop/icons/openjdk.svg) |
+| JUnit 5 | [Simple Icons — JUnit 5](https://github.com/simple-icons/simple-icons/blob/develop/icons/junit5.svg) |
+| GitHub Actions | [Simple Icons — GitHub Actions](https://github.com/simple-icons/simple-icons/blob/develop/icons/githubactions.svg) |
+| GitHub | [Simple Icons — GitHub](https://github.com/simple-icons/simple-icons/blob/develop/icons/github.svg) |
+
+The requirements, specifications and test-case catalogue nodes use locally drawn generic glyphs because those nodes are processes, not technologies. The BrowserStack Test Management catalogue is represented as a **case-recording activity**, not an assertion that backend tests ran on BrowserStack. Icons are embedded, not remotely loaded, and trademark ownership remains with the respective projects.
