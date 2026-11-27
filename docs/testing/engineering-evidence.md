@@ -64,4 +64,4 @@ flowchart TD
   D --> E[Recorded CI evidence]
 ```
 
-See [technology coverage](technology-coverage.md) for the documentation audit and [confirmed reversal verification](spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification) for the outstanding live UI gate.
+See [technology coverage](technology-coverage.md) for the documentation audit and [confirmed reversal verification](spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification) for the verified isolated hosted UI gate and its execution boundaries.

@@ -7,6 +7,7 @@
 | Core fraud REST | Verified historical [CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/44285185767); not proof of Kafka delivery |
 | ATM history | Operator PASS, exact checkout not supplied; [record](../submission/2026-11-20/09-operator-acceptance-2026-11-23-atm-history.md) |
 | Maker–checker | [Real-service CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45615782554) PASS |
+| Confirmed reversal to React | PASS bounded isolated hosted real-service CI [#45975479332](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332), [authentic artifact](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332/artifacts/15187446931); run checkout is PR merge SHA, not PR head |
 | TC-09-013 | CLOSED/PASS bounded synthetic crash/replay, [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069) |
 | TC-09-015 | Operator-only PASS; see historical matrix |
 | Fraud monitoring | Spec 13 isolated CI and operator PASS for tested panels |
@@ -35,4 +36,4 @@ Authority-path telemetry fault injection remains helper-level. No real issuer, p
 
 Functional scope frozen. Documentation-only corrections and reproducibility defects may be addressed without adding features. Before final release approval: validate relative links, anchors and external references; visually inspect illustrations and Mermaid; distribute authentic BrowserStack screenshots with provenance (not export illustrations); verify clean checkout/startup and record actual SHA and CI evidence; obtain owner release approval. These gates are **open**, not implied by historical green CI. No new runtime execution is claimed by this documentation update.
 
-Confirmed reversal backend acceptance is separate from live React verification, which remains open: [procedure and missing shared-fixture prerequisite](spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification). [Technology documentation audit](technology-coverage.md).
+Confirmed reversal backend and isolated hosted React verification PASS for the recorded run: [reproduction and authentic evidence](spec09-synthetic-reversal-recovery-walkthrough.md#recorded-rev-ui-acceptance--27-november-2026). [Technology documentation audit](technology-coverage.md).
