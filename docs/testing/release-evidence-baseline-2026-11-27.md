@@ -59,3 +59,22 @@ Functional scope is frozen. `TC-09-014` and payment observability packages OA-02
 ## 7. Published BrowserStack asset (27 November)
 
 [Release](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) · [ZIP download](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-spec16-2026-11-27/Spec16_BrowserStack_Evidence_Distribution_2026-11-27.zip) · GitHub asset ID `800221250` · SHA-256 `18cb9f6cc671ad4637e95863ce583125acaa50ac2b7da488e6fecf5eb1f4d6fc`. Publication verified from the release API and an owner-provided screenshot showing a separate uploaded ZIP under **Assets (3)**, not merely the two GitHub-generated source archives. No BrowserStack credentials are required to read the PDF itself. The independent recipient download test is outstanding and does not require rerunning the 24/24 browser matrix.
+
+
+## 8. PR #130 final-head verification and post-merge baseline (27 November 2026)
+
+**PR #130 is merged into `main`.** The prior pre-merge baseline in sections 1–6 is preserved as historical revision-scoped evidence, **not** the current merge disposition.
+
+| Verification | Recorded outcome |
+| --- | --- |
+| PR source head | `dd4276197b3e718fe520b4ddfc51c358a82380f8` |
+| PR merge commit | `7b46e54a171ed8ce7498cab19b517d565a0a32c4` |
+| Main CI, [run #45991101384](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45991101384) | **PASS**: frontend build/tests, backend build/test/coverage, SVG/README link structural verification |
+| Isolated Playwright browser contract, [run #45991101382](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45991101382) | **PASS** |
+| Real Keycloak/BFF/ISO ATM/maker–checker Playwright, [run #45991101372](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45991101372) | **PASS** |
+| Conditional jobs in main CI | Python verifier, harness, credentials and Terraform jobs **SKIPPED** by workflow selection; not independent PASS claims |
+| [PR #130](https://github.com/smtandabuzo/fraud-rule-engine/pull/130) | **MERGED** into `main` on 27 November 2026, 11:40:30 UTC |
+
+**Independent BrowserStack release-recipient verification stays DEFERRED/OPEN** under [issue #131](https://github.com/smtandabuzo/fraud-rule-engine/issues/131). Published ZIP integrity and owner's local checksum do not prove recipient access; require independently recorded download, checksum and readable PDF before closure. This review is not a prerequisite to the already-completed PR #130 merge, and must not be described as passed.
+
+**Post-merge documentation-release gates remain OPEN:** complete external/anchor validation beyond the earlier scoped audit; human rendered review of all newer Mermaid and four SVG visuals; independent fresh checkout and README journey; and explicit owner release signoff. No application development, AWS deployment, real issuer or financial settlement work is authorized by this addendum. Do not conflate the merged source baseline with final assessor release approval.
