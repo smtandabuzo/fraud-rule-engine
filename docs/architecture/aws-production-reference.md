@@ -13,27 +13,66 @@ The product provides rule-based fraud decisions, durable evidence, Kafka event p
 ## 2. Logical AWS deployment
 
 ```mermaid
-flowchart TD
-  CLIENT["Trusted API clients"] --> EDGE["Amazon API Gateway<br/>PROPOSED public API edge"]
-  BROWSER["Operations browser"] --> WEB["CloudFront / secured React origin<br/>WAF where supported"]
-  BROWSER --> EDGE
-  ALB --> BFF["Authenticated BFF<br/>EKS private service"]
-  BFF --> SPRING
-  EDGE --> LINK["API Gateway VPC Link"]
-  LINK --> ALB["Internal Application Load Balancer"]
-  ALB --> SPRING["Spring Cloud Gateway<br/>Existing component — transitional"]
-  SPRING --> FRAUD["Fraud service + ATM-V1<br/>EKS private workloads"]
-  FRAUD --> RDS[("RDS PostgreSQL<br/>Multi-AZ")]
-  FRAUD --> CACHE[("ElastiCache / Redis")]
-  FRAUD --> OUTBOX["Transactional outbox publisher"]
-  OUTBOX --> MSK[("Amazon MSK private brokers")]
-  MSK --> CONSUMERS["Idempotent consumers"]
-  FRAUD -. "OTLP / metrics" .-> OBS["OTel collector / CloudWatch<br/>Metrics, logs, tracing"]
-  SPRING -. "Telemetry" .-> OBS
-  SECRETS["Secrets Manager + workload IAM"] -. "Scoped access" .-> FRAUD
-  SECRETS -. "Scoped access" .-> BFF
-  CICD["GitHub CI → ECR digests<br/>Reviewed GitOps rollout"] --> FRAUD
-  CICD --> SPRING
+flowchart TB
+  %% REFERENCE DESIGN ONLY: no AWS deployment has been made.
+  classDef client fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
+  classDef aws fill:#fff4e5,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
+  classDef app fill:#ecfdf3,stroke:#15803d,color:#14532d,stroke-width:1.5px
+  classDef data fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95,stroke-width:1.5px
+  classDef ops fill:#f1f5f9,stroke:#475569,color:#0f172a,stroke-dasharray:4 3
+
+  CLIENT["Trusted API client"]:::client
+  BROWSER["Operations browser"]:::client
+  subgraph EDGE["PROPOSED AWS INTERNET EDGE · NOT DEPLOYED"]
+    direction LR
+    API["Amazon API Gateway<br/>HTTP API candidate · WAF trade-off unresolved"]:::aws
+    WEB["CloudFront + protected React origin<br/>WAF where supported"]:::aws
+  end
+  CLIENT --> API
+  BROWSER -->|"Static assets"| WEB
+  BROWSER -->|"Authenticated API requests"| API
+
+  subgraph VPC["PROPOSED PRIVATE VPC · MULTI-AZ"]
+    direction TB
+    LINK["API Gateway VPC Link"]:::aws --> ALB["Internal Application Load Balancer"]:::aws
+    subgraph EKS["Private EKS workloads · proposed"]
+      direction LR
+      SPRING["Spring Cloud Gateway<br/>existing component retained in Phase A"]:::app
+      BFF["OIDC session BFF<br/>independent maker-checker identities"]:::app
+      FRAUD["Spring Boot fraud-service<br/>ATM-V1 policy / core decisions"]:::app
+      OUTBOX["Transactional outbox publisher<br/>at-least-once delivery"]:::app
+    end
+    ALB --> SPRING
+    ALB --> BFF
+    BFF -->|"Private API requests"| SPRING
+    SPRING --> FRAUD
+
+    subgraph DATA["PRIVATE MANAGED DATA SERVICES · proposed"]
+      direction LR
+      RDS[("Amazon RDS PostgreSQL<br/>Multi-AZ · evaluations + outbox")]:::data
+      CACHE[("ElastiCache Redis<br/>non-authoritative cache / rate limit")]:::data
+      MSK[("Amazon MSK<br/>private Kafka brokers")]:::data
+    end
+    FRAUD -->|"Durable fraud state"| RDS
+    FRAUD -->|"Cache / rate-limit integration"| CACHE
+    RDS -->|"Committed outbox rows"| OUTBOX
+    OUTBOX -->|"Publish, deduplicate downstream"| MSK
+    MSK --> CONSUMERS["Idempotent consumers"]:::app
+  end
+  API -->|"Private integration"| LINK
+
+  subgraph GOVERNANCE["PROPOSED DELIVERY + TELEMETRY"]
+    direction LR
+    SEC["Secrets Manager<br/>workload-scoped IAM"]:::ops
+    CICD["GitHub CI → ECR digests<br/>reviewed GitOps deployment"]:::ops
+    OBS["OTel / CloudWatch<br/>masked logs + metrics + traces"]:::ops
+  end
+  SEC -.->|"Scoped identity / secrets"| FRAUD
+  SEC -.->|"Scoped identity / secrets"| BFF
+  CICD -.->|"Pinned rollout"| SPRING
+  CICD -.->|"Pinned rollout"| FRAUD
+  FRAUD -.->|"Telemetry"| OBS
+  SPRING -.->|"Telemetry"| OBS
 ```
 
 **Networking:** Separate AWS accounts/environments; managed API Gateway terminates the external API edge; a VPC Link connects to an **internal ALB** and private application/data subnets spanning at least two Availability Zones, with tight security groups, restricted outbound traffic and VPC endpoints where practical. No public RDS/Redis/MSK listeners. Use a managed certificate and an agreed TLS termination and internal encryption strategy. Prefer no NAT dependency for services reachable via private endpoints where supported; calculate actual NAT/egress costs.
