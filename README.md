@@ -415,6 +415,19 @@ For stronger verification, cross-check the read-only payment/evidence join and t
 
 For independent authority and forced JVM recovery, use the [illustrated recovery walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) with disposable fixtures, not the ordinary local listener.
 
+#### Approved payment → confirmed reversal → React (isolated, reproducible)
+
+**Use the existing hosted integration, not `local-atm.sh run-dispense-recovery`.** The local command stages a failed dispense and a **pending** intent; it does *not* create the independently confirmed reversal displayed in React. The end-to-end confirmed path is available in a **fresh, disposable GitHub Actions runner**; the ordinary retained local database is not wired to this opt-in authority path.
+
+1. Open [Real Playwright E2E — Keycloak, ATM and maker–checker](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/playwright-real-integration.yml) → **Run workflow** → select the reviewed branch and dispatch (requires permission to run Actions). Record the exact run and checkout SHA. Alternatively, inspect the already successful [historical hosted run #45975479332](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332), without claiming it tested your current checkout.
+2. In the workflow, **Real Keycloak + real Express BFF + persisted core and ATM acceptance** creates the original synthetic approved payment. **Confirm and replay original synthetic reversal against shared payment DB** runs the focused `confirmedReversalForHostedReactDemo` test with `REVERSAL_UI_DEMO=true`, verifies signed independent-authority evidence, committed `CONFIRMED` status and correlated `0430/00`, and writes a bounded `REV-UI PASS RRN=...` record.
+3. **Verify confirmed reversal in authenticated React** runs Playwright `--grep 'REV-UI'` against the **same isolated payment database**. It finds the payment by its synthetic RRN and checks the original authorization remains `APPROVED` / issuer `00`, dispense is `FAILED`, reversal is `CONFIRMED`, and original fraud evidence remains associated.
+4. Download **confirmed-reversal-evidence** from that successful run's **Artifacts**. Compare `backend.txt` with `original-approved.png`, `confirmed-row.png` and `confirmed-details.png`; capture the workflow run, checkout SHA, RRN and outcome. The original verified [artifact #15187446931](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332/artifacts/15187446931) is a reference example; artifact availability may expire.
+5. For deliberate JVM termination and lost-acknowledgement recovery, use [Spec 09's disposable Maven/Testcontainers procedures](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#5-reproduce-using-disposable-docker-and-maven), not a destructive experiment in the persistent local assessor database.
+
+**Evidence boundary:** The authenticated React view demonstrates projected payment history, not a signed-receipt viewer or raw ISO trace. Correlated `0430/00`, receipt verification, replay stability and authority-effect uniqueness are asserted in backend tests and recorded evidence. No physical dispense or financial settlement takes place.
+
+
 | Scenario | Entry point | Main assertion |
 | --- | --- | --- |
 | Conflicting transaction identity | `bash scripts/local-atm.sh run-conflict <NEW_RRN>` | Different amount against same transaction identity does not overwrite the original record |
@@ -484,7 +497,15 @@ docker compose -f docker-compose.yml up -d prometheus grafana jaeger
 docker compose -f docker-compose.yml ps
 ```
 
-Follow matching evaluation/payment identifiers across HTTP responses, persistent records, structured fraud-service logs and available OpenTelemetry traces. Use Prometheus/Grafana for fraud verdict counts, request latency, JVM metrics and service health. See [Spec 13 metrics](docs/specs/13-atm-prometheus-grafana-acceptance.md) and [Spec 14 tracing/logging](docs/specs/14-opentelemetry-structured-logging-acceptance.md). Payment ISO and authority/lifecycle metrics are process-local, not scraped. See the [operational runbook](docs/testing/operational-runbook.md). Default development dashboards and passwords must not be used as a production security baseline.
+Follow matching synthetic evaluation/payment identifiers across HTTP responses, durable records and **available** fraud-service traces. The evidence below is linked rather than duplicated as large screenshots:
+
+| Observability evidence | Existing verification | What it does *not* establish |
+| :--- | :--- | :--- |
+| [Prometheus — Spec 13](docs/specs/13-atm-prometheus-grafana-acceptance.md) | [Isolated operational CI #45224806747](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45224806747) confirmed live `up{job="fraud-service"}=1`, fraud verdict counters and latency histograms; the Spec 13 document records historical operator screenshots. | Final ISO response, dispense or reversal metrics |
+| [Grafana — Spec 13](docs/specs/13-atm-prometheus-grafana-acceptance.md#24-november-operator-local-runtime-acceptance) | Recorded operator screenshots and CI datasource queries confirmed ATM preflight verdict-rate and latency panels. | Payment lifecycle or production load-performance acceptance |
+| [Jaeger / OpenTelemetry — Spec 14](docs/specs/14-opentelemetry-structured-logging-acceptance.md) | Operator-observed [gateway → fraud-service trace and safe structured-log correlation](docs/specs/14-opentelemetry-structured-logging-acceptance.md#operator-local-jaeger-and-structured-log-evidence--24-november-2026). | Full payment JVM/authority/BFF distributed tracing |
+
+**Payment monitoring boundary:** [OA-01A](docs/testing/oa01a-payment-iso-metrics.md) and [OA-01B](docs/testing/oa01b-authority-lifecycle-metrics.md) implemented **process-local Micrometer metrics**, but the current [Prometheus configuration](docker/prometheus/prometheus.yml) only scrapes `fraud-service:8080/actuator/prometheus`. **Payment ISO, reversal and authority metrics are not currently available in Prometheus or Grafana.** Exporting and validating them is tracked as [OA-02 — payment Prometheus/Grafana integration](https://github.com/smtandabuzo/fraud-rule-engine/issues/137); that issue is **OPEN**, not an implemented or tested capability. Read the [operational runbook](docs/testing/operational-runbook.md) for supported queries and safe troubleshooting. Existing local dashboards and passwords are development-only.
 
 <br>
 
