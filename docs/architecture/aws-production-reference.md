@@ -12,6 +12,11 @@ The product provides rule-based fraud decisions, durable evidence, Kafka event p
 
 ## 2. Logical AWS deployment
 
+![Technology-aware proposed AWS architecture, explicitly not deployed](aws-reference-technology-map.svg)
+
+The technology-aware reference includes embedded Amazon API Gateway, Spring Boot, React, PostgreSQL, Redis, Kafka and OpenTelemetry symbols. It is **proposed only** and supplements the detailed Mermaid model below; no managed AWS services are deployed.
+
+
 ```mermaid
 flowchart TB
   %% REFERENCE DESIGN ONLY: no AWS deployment has been made.
