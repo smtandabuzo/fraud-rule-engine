@@ -1,0 +1,9 @@
+# OA-02: opt-in private payment metrics scrape. Use ONLY with the existing
+# fixed 10.89.0.0/24 root Compose bridge and the host payment JVM bound to 10.89.0.1.
+# Do not combine with another Compose/network context or expose metrics publicly.
+services:
+  prometheus:
+    extra_hosts:
+      - "host.docker.internal:10.89.0.1"
+    volumes:
+      - ./docker/prometheus/prometheus-payment.yml:/etc/prometheus/prometheus.yml:ro
