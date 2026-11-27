@@ -2,13 +2,17 @@
 
 [![Java CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/ci.yml)
 
-A Java and Spring Boot fraud-decisioning platform that evaluates transaction risk, persists explainable decisions, publishes events reliably, and exposes authenticated APIs. It also includes a **synthetic ATM/ISO 8583 integration lab** and a **React operations application** for exploring payment history, fraud evidence, policy configuration, approval workflows, and audit records.
+A fraud evaluation system developed using Java and Spring Boot. The application evaluates transactions against configurable fraud rules, assesses transaction risk, and records decisions together with the rules and conditions that influenced each outcome. It exposes authenticated REST APIs and supports reliable event publishing through Kafka.
 
-The project is designed for developers, testers, architects and operators who want to run a complete transaction-to-decision workflow and inspect its result. Everything in the ATM lab uses synthetic data: **no physical ATM, card network, external issuer, cash dispensing or financial settlement** is involved.
+The application includes a synthetic ATM integration using ISO 8583 messages to demonstrate fraud evaluation within a payment authorization workflow.
+
+A React web application provides an interface for configuring fraud rules, managing changes through maker–checker approval, reviewing transaction history, inspecting fraud evaluation results and viewing audit records.
+
+The ATM integration uses synthetic transactions and simulated payment processing. It does not connect to physical ATMs, card networks or external issuers, and does not perform cash dispensing or financial settlement.
 
 ## System walkthrough
 
-Follow the [illustrated system walkthrough](docs/testing/system-walkthrough.md) from core fraud assessment to synthetic ATM, policy governance, recovery and recorded quality evidence. See the [current acceptance matrix](docs/submission/2026-11-20/11-current-acceptance-matrix.md) for revision-specific results. TC-09-013 is closed for bounded synthetic recovery; TC-09-014 and final release approval remain open. AWS is proposed, not deployed.
+Follow the [illustrated system walkthrough](docs/testing/system-walkthrough.md) from core fraud assessment to synthetic ATM, policy governance, recovery and recorded quality evidence. See the [current engineering acceptance summary](docs/testing/current-acceptance.md) for revision-specific results. TC-09-013 is closed for bounded synthetic recovery; TC-09-014 and final release approval remain open. AWS is proposed, not deployed.
 
 ## Contents
 
@@ -17,6 +21,7 @@ Follow the [illustrated system walkthrough](docs/testing/system-walkthrough.md) 
 - [What the application does](#what-the-application-does)
 - [Architecture](#architecture)
 - [Technology stack](#technology-stack)
+- [Development approach](#development-approach)
 - [Repository structure](#repository-structure)
 - [Getting started](#getting-started)
 - [End-to-end testing](#end-to-end-testing)
@@ -112,6 +117,31 @@ For design details, security decisions, event contracts and the proposed AWS pro
 | Observability | Spring Actuator, Micrometer, Prometheus, Grafana, OpenTelemetry, Jaeger, structured logs |
 | Testing | JUnit, Mockito, Testcontainers, Vitest, Playwright, BrowserStack, Locust |
 | Delivery / infrastructure | Docker, Docker Compose, GitHub Actions; Terraform and Kubernetes/EKS reference assets |
+
+## Development approach
+
+Feature specifications define requirements, design constraints and acceptance criteria. Test cases are referenced in BrowserStack Test Management using stable source identifiers. Implementation and verification proceed through focused changes, automated tests and CI; unmet criteria are investigated and retested. Outstanding requirements remain recorded.
+
+```mermaid
+flowchart LR
+  R[Requirements] --> S[Specification and acceptance criteria]
+  S --> T[Test cases]
+  T --> B[BrowserStack Test Management]
+  T --> I[Implementation]
+  I --> V[Automated verification]
+  V --> G{Criteria met?}
+  G -->|No| I
+  G -->|Yes| E[Recorded evidence and merge]
+```
+
+| Example | Requirement and verification |
+| --- | --- |
+| [Spec 05](docs/specs/05-transactional-outbox.md) | Reliable fraud event publication; persistence and delivery tests |
+| [Spec 09](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) | Payment integrity and recovery; independent JVM and PostgreSQL tests |
+| [Spec 12](docs/specs/12-maker-checker-iso-policy-acceptance.md) | Independent approval; authenticated browser and fresh ISO tests |
+| [Spec 15](docs/testing/spec15-performance-disposition-2026-11-25.md) | Fraud preflight performance; Locust and resource gates |
+
+See [quality gates](docs/specs/04-spec-driven-development-quality-gates.md), [engineering evidence](docs/testing/engineering-evidence.md) and [technology coverage](docs/testing/technology-coverage.md).
 
 ## Repository structure
 
@@ -314,6 +344,7 @@ For independent authority and forced JVM recovery, use the [illustrated recovery
 | --- | --- | --- |
 | Conflicting transaction identity | `bash scripts/local-atm.sh run-conflict <NEW_RRN>` | Different amount against same transaction identity does not overwrite the original record |
 | Simulated dispense failure | `bash scripts/local-atm.sh run-dispense-recovery <NEW_RRN>` | Durable failed-dispense and pending reversal intent; **does not issue an actual financial reversal** |
+| Confirmed synthetic reversal | [Disposable authority tests and React verification boundary](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification) | Correlated 0430/00, durable CONFIRMED, no duplicate effect; hosted UI verification pending CI |
 | Fraud-service unavailable | `run-unavailable`, **only with explicit isolated-environment opt-in** | Fail-closed / unavailable rather than fabricated approval |
 | Historical payment without fraud evidence | Browser and integration acceptance fixtures | UI displays `UNAVAILABLE`, not an inferred approval |
 | Policy changes and maker–checker controls | Authenticated UI and isolated integration tests | Independent identities, authorization, audit and stale-proposal rejection |
@@ -369,7 +400,7 @@ docker compose -f docker-compose.yml up -d prometheus grafana jaeger
 docker compose -f docker-compose.yml ps
 ```
 
-Follow matching evaluation/payment identifiers across HTTP responses, persistent records, structured fraud-service logs and available OpenTelemetry traces. Use Prometheus/Grafana for fraud verdict counts, request latency, JVM metrics and service health. See [Spec 13 metrics](docs/specs/13-atm-prometheus-grafana-acceptance.md) and [Spec 14 tracing/logging](docs/specs/14-opentelemetry-structured-logging-acceptance.md). Default development dashboards and passwords must not be used as a production security baseline.
+Follow matching evaluation/payment identifiers across HTTP responses, persistent records, structured fraud-service logs and available OpenTelemetry traces. Use Prometheus/Grafana for fraud verdict counts, request latency, JVM metrics and service health. See [Spec 13 metrics](docs/specs/13-atm-prometheus-grafana-acceptance.md) and [Spec 14 tracing/logging](docs/specs/14-opentelemetry-structured-logging-acceptance.md). Payment ISO and authority/lifecycle metrics are process-local, not scraped. See the [operational runbook](docs/testing/operational-runbook.md). Default development dashboards and passwords must not be used as a production security baseline.
 
 ## Security and deployment considerations
 
@@ -377,7 +408,11 @@ Follow matching evaluation/payment identifiers across HTTP responses, persistent
 - Fraud, payment and audit evidence should never include real card data, PINs, secrets or unmasked customer identifiers. Use only synthetic fixture values for this lab.
 - Preserve existing volumes and registered credentials on restarts. Do not assume that replacing an environment variable rotates a persisted API-key hash; never delete database rows to make a test pass.
 - The local Compose setup uses development defaults, a fixed subnet and non-production identity settings. The [AWS production reference](docs/architecture/aws-production-reference.md) describes a **proposed** multi-AZ architecture, while [Spec 17](docs/specs/17-aws-kubernetes-readiness-audit.md) identifies controls needed before a production deployment.
-- The synthetic ATM simulator is intentionally **not** a certified financial switch. Real issuers, device protocols, settlement, cash dispense and authoritative reversal reconciliation require separate implementation, certification and testing.
+- The synthetic ATM simulator is intentionally **not** a certified financial switch. Real issuers, device protocols, settlement and physical cash dispense require separate implementation, certification and testing. Signed synthetic authority reconciliation is verified in disposable fixtures, not enabled in ordinary local startup.
+
+## Authentic BrowserStack evidence
+
+The [Spec 16 evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) provides a [downloadable ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-spec16-2026-11-27/Spec16_BrowserStack_Evidence_Distribution_2026-11-27.zip) (SHA-256 `18cb9f6cc671ad4637e95863ce583125acaa50ac2b7da488e6fecf5eb1f4d6fc`) containing real historical Safari PW-003 screenshots and provenance; it is **not** a screenshot of the accepted 24/24 matrix. See [Spec 16 acceptance](docs/specs/16-browserstack-compatibility-acceptance.md) for the separately verified 24/24 CI run. The evidence requires no BrowserStack login; private-repository GitHub access may still be necessary.
 
 ## Further documentation
 

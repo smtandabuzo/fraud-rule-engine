@@ -866,6 +866,213 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
         }
     }
 
+    @Test void confirmedReversalForHostedReactDemo() throws Exception {
+        Assumptions.assumeTrue("true".equals(System.getenv("REVERSAL_UI_DEMO")));
+        assertEquals("true",System.getenv("GITHUB_ACTIONS"));
+        assertEquals("github-hosted", System.getenv("RUNNER_ENVIRONMENT"), "Dedicated hosted fixture only");
+        String rrn=System.getenv("E2E_ATM_APPROVED_RRN");
+        assertNotNull(rrn); assertTrue(rrn.matches("SYN[A-Z0-9]{9}"));
+        var paymentDs=new PGSimpleDataSource();
+        paymentDs.setURL("jdbc:postgresql://127.0.0.1:5434/payment_demo");
+        paymentDs.setUser("payment_demo");
+        paymentDs.setPassword(System.getenv("SYNTHETIC_PAYMENT_DB_PASSWORD"));
+        boolean loseFirstAcknowledgement=true;
+        try(var authorityPg=new PostgreSQLContainer<>("postgres:16-alpine")) {
+            authorityPg.start();
+            var writerPassword=java.util.UUID.randomUUID().toString();
+            try(var c=DriverManager.getConnection(authorityPg.getJdbcUrl(),
+                    authorityPg.getUsername(),authorityPg.getPassword());
+                var st=c.createStatement()) {
+                st.execute("""
+                    CREATE TABLE synthetic_compensation (
+                      operation_id uuid PRIMARY KEY, payment_id uuid NOT NULL UNIQUE,
+                      command_digest char(64) NOT NULL, source_ref text NOT NULL UNIQUE,
+                      observed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+                      outcome text NOT NULL CHECK (outcome IN ('CONFIRMED','FAILED')),
+                      effect_count integer GENERATED ALWAYS AS
+                        (CASE WHEN outcome='CONFIRMED' THEN 1 ELSE 0 END) STORED
+                    )
+                    """);
+                st.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC");
+                st.execute("CREATE ROLE b1_authority_writer LOGIN PASSWORD '"+writerPassword+"'");
+                st.execute("REVOKE ALL ON synthetic_compensation FROM PUBLIC");
+                st.execute("GRANT SELECT, INSERT ON synthetic_compensation TO b1_authority_writer");
+            }
+            var identityDir=Files.createTempDirectory("b1-process-identity-");
+            var identityFile=identityDir.resolve("authority.key");
+            var token=java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID();
+            Process process=null;
+            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            try {
+                process=new ProcessBuilder(System.getProperty("java.home")+"/bin/java",
+                        "-cp",System.getProperty("java.class.path"),
+                        "com.fraudengine.payment.authority.AuthorityProcess")
+                        .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+                try(var input=new java.io.PrintWriter(process.getOutputStream(),true,
+                        java.nio.charset.StandardCharsets.UTF_8)){
+                    input.println(authorityPg.getJdbcUrl());
+                    input.println("b1_authority_writer");
+                    input.println(writerPassword);
+                    input.println(token);
+                    input.println(identityFile);
+                }
+                var readyReader=new java.io.BufferedReader(new java.io.InputStreamReader(
+                        process.getInputStream(),java.nio.charset.StandardCharsets.UTF_8));
+                String ready;
+                try(var executor=Executors.newVirtualThreadPerTaskExecutor()){
+                    ready=executor.submit(readyReader::readLine).get(20,TimeUnit.SECONDS);
+                }
+                assertNotNull(ready,"Independent authority process did not become ready");
+                var readyParts=ready.split(" ");
+                assertEquals(2,readyParts.length);
+                var publicKey=java.security.KeyFactory.getInstance("Ed25519").generatePublic(
+                        new java.security.spec.X509EncodedKeySpec(
+                                java.util.Base64.getDecoder().decode(readyParts[1])));
+                assertNotEquals(ProcessHandle.current().pid(),process.pid());
+                var metrics=new PaymentIsoMetrics(registry);
+                var attempts=new JdbcPaymentReversalAttemptRepository(paymentDs,metrics);
+                var integration=new SyntheticAuthorityReconciliation(attempts,
+                        new SyntheticAuthorityClient(java.net.URI.create(
+                                "http://127.0.0.1:"+Integer.parseInt(readyParts[0])+"/authority"),token,metrics),
+                        new SyntheticReversalOutcomeEvidence.AuthorityVerifier(publicKey),metrics);
+                var adapter=listener(paymentDs,SyntheticAtmFraudGate.Verdict.APPROVED,
+                        10000,new AtomicInteger(),new AtomicInteger(),false,integration,
+                        new PaymentIsoMetrics(registry));
+                var command=new SyntheticPaymentCommand("ATM00001",rrn,
+                        123456,"1116123000",10000,"710","010000");
+                var lifecycle=new SyntheticPaymentCommandService(
+                        new JdbcPaymentLifecycleRepository(paymentDs));
+                var approved=lifecycle.find(command.paymentId()).orElseThrow();
+                assertEquals(SyntheticPaymentLifecycle.Authorization.APPROVED,approved.authorization());
+                assertEquals(SyntheticPaymentLifecycle.Reversal.NOT_REQUIRED,approved.reversal());
+                var dispensing=lifecycle.beginDispense(command.paymentId(),approved.version());
+                var failed=lifecycle.resolveDispense(command.paymentId(),dispensing.version(),
+                        SyntheticPaymentLifecycle.Dispense.FAILED);
+                lifecycle.beginReversal(command.paymentId(),failed.version());
+                var institutions=new AtmSimulationReversalFactory.SyntheticInstitutionIds(
+                        "00000000001","00000000002");
+                var advice=AtmSimulationReversalFactory.reversalAdvice(
+                        AtmSimulationRequestFactory.withdrawal(new AtmSimulationRequestFactory.Scenario("ATM00001",rrn,123456,10000,LocalDateTime.of(2026,11,16,12,30))),institutions);
+                long terminalVersion=-1;
+                for(int exchangeIndex=0;exchangeIndex<(loseFirstAcknowledgement?3:1);exchangeIndex++){
+                    final boolean dropResponse=loseFirstAcknowledgement && exchangeIndex==0;
+                    try(var server=new ServerSocket(0,1,InetAddress.getByName("127.0.0.1"));
+                        var executor=Executors.newVirtualThreadPerTaskExecutor()){
+                        var future=executor.submit(()->{
+                            try{adapter.handleNext(server);return true;}
+                            catch(java.io.IOException ex){
+                                if(!dropResponse)throw ex;
+                                // A closed client socket may reject the already computed
+                                // 0430; the independently committed outcome must survive.
+                                return true;
+                            }
+                        });
+                        try(var peer=new Socket("127.0.0.1",server.getLocalPort())){
+                            peer.setSoTimeout(5000);
+                            if(dropResponse)peer.setSoLinger(true,0); // simulate lost response
+                            AtmProfileFraming.write(peer.getOutputStream(),advice);
+                            if(dropResponse){
+                                // Synchronize on the durable commit BEFORE deliberately
+                                // discarding the acknowledgement. Closing immediately
+                                // could otherwise drop the request rather than the reply.
+                                long until=System.nanoTime()+Duration.ofSeconds(5).toNanos();
+                                boolean committed=false;
+                                while(System.nanoTime()<until){
+                                    var row=attempts.find(command.paymentId());
+                                    if(row.isPresent() && "CONFIRMED".equals(row.orElseThrow().status())){
+                                        committed=true;break;
+                                    }
+                                    Thread.sleep(20);
+                                }
+                                assertTrue(committed,"Independent authority reconciliation must commit before acknowledgement loss");
+                            }
+                            if(!dropResponse){
+                                var response=AtmProfileFraming.read(peer.getInputStream());
+                                assertEquals("0430",response.mti());
+                                assertEquals("00",response.fields().get(39));
+                                assertTrue(AtmSimulationReversalFactory.isCorrelatedAcknowledgement(
+                                        advice,response));
+                                assertEquals(advice.fields().get(90),response.fields().get(90));
+                                assertEquals(advice.fields().get(37),response.fields().get(37));
+                                assertEquals(advice.fields().get(11),response.fields().get(11));
+                            }
+                        }
+                        assertTrue(future.get(5,TimeUnit.SECONDS));
+                    }
+                    if(dropResponse){
+                        assertEquals("CONFIRMED",attempts.find(command.paymentId())
+                                .orElseThrow().status(),"Lost acknowledgement must not undo commit");
+                        terminalVersion=lifecycle.find(command.paymentId()).orElseThrow().version();
+                    }else if(loseFirstAcknowledgement){
+                        assertEquals(terminalVersion,lifecycle.find(command.paymentId())
+                                .orElseThrow().version(),"Terminal ISO replay must not mutate lifecycle version");
+                    }
+                }
+                int expectedRequests=loseFirstAcknowledgement?3:1;
+                assertEquals((double)expectedRequests,registry.get("payment.iso.requests").tag("mti","0420").counter().count());
+                assertEquals(expectedRequests,registry.get("payment.iso.processing").tag("mti","0420").timer().count());
+                double writes=registry.get("payment.iso.responses").tags("mti","0420","response_code","00").counter().count();
+                // A lost client acknowledgement can still have been written locally.
+                if(loseFirstAcknowledgement) {
+                    assertTrue(writes==2.0 || writes==3.0);
+                    var failedWrite=registry.find("payment.failures").tags("stage","WRITE","category","IO").counter();
+                    assertEquals(3.0,writes+(failedWrite==null?0.0:failedWrite.count()));
+                } else assertEquals(1.0,writes);
+                var attempt=attempts.find(command.paymentId()).orElseThrow();
+                assertEquals("CONFIRMED",attempt.status());
+                // Exercise two competing inquiries, both replaying the same
+                // signed receipt. No second submission or terminal write is allowed.
+                try(var executor=Executors.newVirtualThreadPerTaskExecutor()){
+                    var left=executor.submit(()->integration.submitOrInquire(
+                            command,attempt.originalDe90(),institutions));
+                    var right=executor.submit(()->integration.submitOrInquire(
+                            command,attempt.originalDe90(),institutions));
+                    assertEquals("CONFIRMED",left.get(6,TimeUnit.SECONDS).status());
+                    assertEquals("CONFIRMED",right.get(6,TimeUnit.SECONDS).status());
+                }
+                assertEquals(1.0,registry.get("payment.authority.operations").tags("operation","SUBMIT","outcome","RECEIPT").counter().count());
+                int inquiries=loseFirstAcknowledgement?4:2;
+                assertEquals((double)inquiries,registry.get("payment.authority.operations").tags("operation","INQUIRE","outcome","RECEIPT").counter().count());
+                assertEquals(inquiries,registry.get("payment.authority.duration").tag("operation","INQUIRE").timer().count());
+                assertEquals(1.0,registry.get("payment.lifecycle.transitions").tags("phase","REVERSAL","outcome","CONFIRMED").counter().count());
+                assertEquals((double)inquiries,registry.get("payment.replays").tags("phase","REVERSAL","outcome","CONFIRMED").counter().count());
+                assertEquals(1.0+inquiries,registry.get("payment.reconciliation").tag("outcome","CONFIRMED").counter().count());
+                assertThrows(JdbcPaymentReversalAttemptRepository.ReversalMismatchException.class,
+                        ()->attempts.markUnknown(command.paymentId(),attempt.token()));
+                try(var c=DriverManager.getConnection(authorityPg.getJdbcUrl(),
+                        authorityPg.getUsername(),authorityPg.getPassword());
+                    var q=c.prepareStatement("""
+                        SELECT count(*),COALESCE(sum(effect_count),0)
+                        FROM synthetic_compensation WHERE operation_id=?
+                        """)){
+                    q.setObject(1,attempt.token());
+                    try(var rows=q.executeQuery()){
+                        assertTrue(rows.next());assertEquals(1,rows.getInt(1));
+                        assertEquals(1,rows.getInt(2));
+                    }
+                }
+                try(var c=paymentDs.getConnection();
+                    var q=c.prepareStatement("""
+                        SELECT (SELECT count(*) FROM payment_reversal_outcome_evidence WHERE payment_id=?),
+                               (SELECT count(*) FROM payment_reversal_authority_receipt WHERE payment_id=?)
+                        """)){
+                    q.setObject(1,command.paymentId());q.setObject(2,command.paymentId());
+                    try(var rows=q.executeQuery()){
+                        assertTrue(rows.next());assertEquals(1,rows.getInt(1));
+                        assertEquals(1,rows.getInt(2));
+                    }
+                }
+                assertEquals(SyntheticPaymentLifecycle.Reversal.CONFIRMED,lifecycle.find(command.paymentId()).orElseThrow().reversal());
+                System.out.println("REV-UI PASS RRN="+rrn+" paymentId="+command.paymentId()+" correlated0430=00 replayVersionStable=true authorityEffects=1 evidencePairs=1");
+            }finally{
+                registry.close();
+                if(process!=null){process.destroyForcibly();process.waitFor(10,TimeUnit.SECONDS);}
+                Files.deleteIfExists(identityFile);
+                Files.deleteIfExists(identityDir);
+            }
+        }
+    }
+
     @Test void releaseSchemaReadinessRejectsMissingReversalTablesAndAcceptsCompleteSchema()
             throws Exception {
         Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable());

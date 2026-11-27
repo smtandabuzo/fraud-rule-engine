@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'frontend/e2e/integration/**'
+      - 'payment-integration-service/src/test/java/com/fraudengine/payment/lifecycle/SyntheticAtmPaymentLoopbackListenerIntegrationTest.java'
       - 'frontend/playwright.integration.config.ts'
       - 'frontend/playwright.maker-checker.config.ts'
       - 'scripts/ci-playwright-bootstrap.py'
@@ -174,6 +175,49 @@ jobs:
         env:
           E2E_KEYCLOAK_PASSWORD: local-only-password
         run: npx playwright test --config=playwright.integration.config.ts
+
+      - name: Confirm and replay original synthetic reversal against shared payment DB
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          source .local/atm-secrets.env
+          set +a
+          export REVERSAL_UI_DEMO=true
+          mkdir -p frontend/reversal-evidence
+          # Maven execution must not hide the actual failure behind a redirected log.
+          # Report a bounded failure summary; never upload raw Maven output.
+          if ! mvn -pl payment-integration-service -am -B --no-transfer-progress \
+            '-Dtest=SyntheticAtmPaymentLoopbackListenerIntegrationTest#confirmedReversalForHostedReactDemo' \
+            -Dsurefire.failIfNoSpecifiedTests=false test > reversal-demo.log 2>&1; then
+            grep -E 'Tests run:|expected:|but was:|Caused by:|AssertionFailedError|Exception|BUILD FAILURE|\[ERROR\]' reversal-demo.log | tail -n 45 || true
+            rm -f reversal-demo.log
+            exit 1
+          fi
+          # A skipped test must never count as successful reversal acceptance.
+          if ! grep -q '^REV-UI PASS RRN=' reversal-demo.log; then
+            echo "::error::REV-UI acceptance marker missing; inspect test discovery/skips and assertion summary"
+            grep -E 'Tests run:|Tests skipped:|BUILD SUCCESS|BUILD FAILURE|Skipping|Skipped|No tests' reversal-demo.log | tail -n 25 || true
+            rm -f reversal-demo.log
+            exit 1
+          fi
+          grep '^REV-UI PASS RRN=' reversal-demo.log | tee frontend/reversal-evidence/backend.txt
+          echo "checkout=$GITHUB_SHA" >> frontend/reversal-evidence/backend.txt
+          rm reversal-demo.log
+
+      - name: Verify confirmed reversal in authenticated React
+        working-directory: frontend
+        env:
+          E2E_KEYCLOAK_PASSWORD: local-only-password
+          REVERSAL_UI_DEMO: 'true'
+        run: npx playwright test --config=playwright.integration.config.ts --grep 'REV-UI'
+
+      - name: Publish bounded synthetic reversal evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: confirmed-reversal-evidence
+          path: frontend/reversal-evidence/
+          if-no-files-found: error
 
       - name: Reject forged OIDC actor headers at real Java boundary
         shell: bash

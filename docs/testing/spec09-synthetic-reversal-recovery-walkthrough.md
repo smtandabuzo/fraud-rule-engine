@@ -200,3 +200,77 @@ Counts are per tested payment/operation, not totals across the shared fixture. T
 ## 6. What closure does *not* mean
 
 The verified PASS in the combined test supports **TC-09-013 only within its bounded synthetic recovery contract**. TC-09-014 (payment operations, telemetry/outbox/load) remains open/deferred. No claim is made about real issuer compensation, cash dispense, production key rotation, real ATM device protocols, payment-switch certification or production database migrations.
+
+
+## 7. Confirmed reversal and React verification
+
+Run from the repository root with Java 25, Maven and Docker:
+
+```sh
+mvn -pl payment-integration-service -am -B --no-transfer-progress \
+  '-Dtest=SyntheticAtmPaymentLoopbackListenerIntegrationTest#b1IndependentAuthorityJvmReconcilesOneEffectAndConcurrentReadOnlyInquiries' \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The disposable fixture establishes a routed original payment, independent authority and signed receipt, then exercises correlated 0420/0430 and concurrent inquiries. Expect one passing test, 0430/00 assertions, CONFIRMED reversal, one authority effect and one local evidence pair. For lost acknowledgement and forced process death use section 5. [CI #1231](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45837806276) passed all 15 listener and seven authority tests.
+
+The ordinary local `run-dispense-recovery` command stages failed dispense and pending intent only. It does not produce a confirmed reversal. Testcontainers databases are disposable and not the database read by the running React application.
+
+### UI verification procedure — hosted isolated acceptance verified
+
+The [history API](../../payment-integration-service/src/main/java/com/fraudengine/payment/lifecycle/SyntheticAtmPaymentHistoryApi.java) projects lifecycle reversal status; [React](../../frontend/src/App.tsx) renders it in the table and selected details. To verify a real confirmed reversal, an isolated environment must run the authority, payment listener and authenticated history API/BFF/React against the same payment database. The hosted [Real Playwright E2E run #45975479332](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332) verified the shared-database demonstration on 27 November 2026.
+
+To reproduce in a new isolated hosted workflow:
+
+1. Record the fresh synthetic RRN and original authorization; execute the signed authority reversal and retain correlated 0430/00 evidence.
+2. Open the authenticated ATM Transactions view at localhost:5173/#atm-transactions with a permitted identity. Filter by the same RRN and select View details.
+3. Compare the table and details against the persisted payment: authorization APPROVED, original issuer code 00, dispense FAILED, reversal CONFIRMED. Original fraud evidence must remain associated with the same payment; do not interpret issuer code as the reversal response.
+4. Replay identical advice and verify unchanged lifecycle version and evidence counts in the backend; refresh the UI and confirm the same payment remains CONFIRMED.
+5. Capture redacted screenshots of the row and details, actual checkout SHA, correlated ISO result and backend assertions.
+
+The UI does not expose the signed receipt or reversal response code separately. Those require backend evidence. Fixture-only browser tests and history API tests do not by themselves establish this live path; the separate real-service REV-UI test does. **Status: backend and isolated hosted UI PASS at the recorded revision.** Do not insert or update database rows manually to manufacture evidence.
+
+### Confirmed reversal demonstration flow
+
+The following diagram describes the verified isolated-hosted workflow. It is not a production payment integration.
+
+```mermaid
+flowchart TD
+    A[Fresh isolated CI environment] --> B[Real synthetic ATM authorization]
+    B --> C[Persist original fraud evaluation]
+    C --> D[React original approval verification]
+    D --> E[Capture original payment screenshot]
+    E --> F[Simulate failed dispense]
+    F --> G[Submit synthetic 0420]
+    G --> H[Independent compensation authority]
+    H --> I[Verify signed receipt]
+    I --> J[Persist CONFIRMED reversal]
+    J --> K[Verify correlated 0430/00 replay]
+    J --> L[Existing payment history API]
+    L --> M[Authenticated BFF]
+    M --> N[React confirmed reversal verification]
+    K --> O[Evidence artifact]
+    N --> O
+```
+
+| Acceptance reference | Expected evidence | Status |
+| --- | --- | --- |
+| REV-UI-01 | Original approved payment screenshot | PASS — run #45975479332 |
+| REV-UI-02 | Correlated 0430/00 | PASS — run #45975479332 |
+| REV-UI-03 | React row showing CONFIRMED | PASS — run #45975479332 |
+| REV-UI-04 | Details showing FAILED dispense and CONFIRMED reversal | PASS — run #45975479332 |
+| REV-UI-05 | Original fraud evaluation remains associated | PASS — run #45975479332 |
+| REV-UI-06 | Stable replay version and evidence counts | PASS — run #45975479332 |
+| REV-UI-07 | One independent authority effect | PASS — run #45975479332 |
+| REV-UI-08 | Authentic screenshot and backend artifact inspection | PASS — artifact #15187446931 inspected (three PNGs and backend.txt) |
+
+### Hosted reproducible demonstration
+
+Run the Real Playwright E2E (Keycloak + ATM + maker-checker) workflow using workflow_dispatch on the reviewed branch, or its pull-request trigger. It requires a fresh GitHub-hosted runner and refuses retained Compose state. The original approved RRN is generated by the existing workflow; the new opt-in test uses that same payment database and an independent disposable authority. It stages failed dispense, sends framed reversal advice, verifies lost acknowledgement replay and prints a bounded evidence line. React then authenticates through Keycloak and reads the same payment via the existing history API/BFF. The workflow uploads only selected synthetic payment row/details screenshots and the bounded backend result with checkout SHA. No OIDC screenshots, traces, cookies or credentials are collected. Download the confirmed-reversal-evidence artifact from the successful workflow run. Execution and artifact inspection passed in run #45975479332; no local retained database execution is supported.
+
+### Recorded REV-UI acceptance — 27 November 2026
+
+- [Real-service CI run #45975479332](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332) — SUCCESS. Target PR head: `a6d2da241b2a0545bcc2b5bd5f5efc486d8036c7`. The artifact's `checkout` value `1f6ff2a04b0ec7145b12199ced8b08d4b078a730` is the tested pull-request merge checkout; it is **not** the PR head.
+- Backend line: `REV-UI PASS`, correlated `0430/00`, stable replay lifecycle version, authority effect count **1** and evidence-pair count **1**. Real Chromium REV-UI Playwright test **1/1 PASS** using Keycloak, the actual BFF/history API and shared payment database, without mock route interception.
+- [Authentic evidence artifact #15187446931](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332/artifacts/15187446931), ZIP SHA-256 `005c9b4fa08e2ee934f36f0c9d99f7480f65e2dbc15faf26a15c616b4be4eafb`: verified entries `backend.txt`, `original-approved.png`, `confirmed-row.png`, `confirmed-details.png`. All three screenshots inspected. Original and confirmed details show the same payment and original fraud evidence; subsequent status is **dispense FAILED / reversal CONFIRMED**, original authorization **APPROVED / issuer 00**, unchanged original correlation ID and three non-triggered rule outcomes.
+- **Boundary:** Synthetic, hosted disposable payment/authority fixtures. Screenshots confirm the UI's projected lifecycle status; receipt verification, authority-effect uniqueness and ISO `0430` correlation are backend assertions, not visible UI elements. The screenshots are cropped DOM-element captures, not an assertion about the entire page or independent production execution. No release approval or closure of TC-09-014 follows.

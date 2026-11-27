@@ -10,6 +10,10 @@ Use the [illustrated system walkthrough](system-walkthrough.md) for ordered demo
 
 Use the [traceability and engineering evidence index](engineering-evidence.md) to connect contracts, executable checks, recorded results and security/deployment boundaries. Historical records remain authoritative for their tested revisions.
 
+## Current operational acceptance
+
+[Current engineering acceptance](current-acceptance.md) · [Operational runbook](operational-runbook.md) · [OA-01A](oa01a-payment-iso-metrics.md) · [OA-01B](oa01b-authority-lifecycle-metrics.md). Historical results remain revision-specific.
+
 ## Where to find the truth
 
 | Need | Authority |
@@ -21,6 +25,10 @@ Use the [traceability and engineering evidence index](engineering-evidence.md) t
 | Review synthetic ATM preflight performance | [Spec 15 contract](../specs/15-atm-locust-performance-acceptance.md), [recorded Locust CSVs](../submission/2026-11-20/10-spec15-recorded-performance-evidence.md) |
 | Review browser compatibility | [Spec 16](../specs/16-browserstack-compatibility-acceptance.md) |
 | Review API/ISO/maker–checker contracts | Versioned specs `docs/specs/05–14` and executable tests; BrowserStack catalogue IDs link scenarios |
+
+## Authentic BrowserStack screenshot evidence
+
+The [evidence-only GitHub prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) contains a [downloadable BrowserStack evidence ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-spec16-2026-11-27/Spec16_BrowserStack_Evidence_Distribution_2026-11-27.zip) with original historical screenshots and checksums (ZIP SHA-256 `18cb9f6cc671ad4637e95863ce583125acaa50ac2b7da488e6fecf5eb1f4d6fc`). They demonstrate the historical Safari PW-003 2/2 result, **not** the full 24/24 matrix. Final compatibility acceptance is established by [composite GitHub Actions run #45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573). A reviewer needs GitHub access when the repository is private, but does not need a BrowserStack account to inspect the PDF; an independent recipient download check is still outstanding.
 
 ## Case ownership and import provenance
 
@@ -81,3 +89,5 @@ The [Spec 15 manual-only benchmark workflow](../../.github/workflows/spec15-atm-
 ## Security and retention
 
 Use only synthetic data, least-privilege CI secrets, disposable test instances, and short-lived artifacts where necessary. Do not commit credentials, real customer/card data, session cookies, DB exports or unredacted BrowserStack API payloads. Keep versioned failure evidence where needed; do not overwrite historical measurements when a new run changes the outcome.
+
+- [Documentation Roundup C release evidence baseline](release-evidence-baseline-2026-11-27.md) — exact CI disposition, link checks, visual reviews, authentic screenshot distribution and clean-checkout gate.

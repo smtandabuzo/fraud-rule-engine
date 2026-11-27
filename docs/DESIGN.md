@@ -774,7 +774,7 @@ AWS infrastructure (VPC, EKS cluster, RDS Multi-AZ, WAF ACL, ACM certificate) is
 
 ### Example Scenario
 
-Consider `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`): `74,500 ZAR`, new account, country `NG`, at `02:13 SAST`. This single transaction exercises the design well because several independent rules fire together — blocked country, amount threshold, merchant risk, new-account high value, and time-of-day — and the engine still returns one decision with a full per-rule audit trail. For the full request payload and curl command, see [README § High-risk example](../README.md#assess-a-transaction-synchronous).
+Consider `20260727-00981` for **QuickBet Nigeria Ltd** (MCC `7995`): `74,500 ZAR`, new account, country `NG`, at `02:13 SAST`. This single transaction exercises the design well because several independent rules fire together — blocked country, amount threshold, merchant risk, new-account high value, and time-of-day — and the engine still returns one decision with a full per-rule audit trail. This is a historical illustrative multi-rule scenario rather than the current ATM-V1 three-rule assessment; see the [current fraud and ATM boundaries](../README.md#what-the-application-does) for executable demonstrations.
 
 ## Verification, operability and future work
 
@@ -935,10 +935,10 @@ All tests ran against a single `fraud-service` pod on Rancher Desktop (k3s, arm6
 
 ### Stack
 
-Metrics are collected via **Micrometer** and scraped by **Prometheus** every 15 seconds from `/actuator/prometheus`. **Grafana** visualises them in a pre-provisioned dashboard that auto-loads on startup.
+Fraud-service metrics are collected via **Micrometer** and scraped by **Prometheus** every 15 seconds from `fraud-service:8080/actuator/prometheus`. Payment ISO and authority/lifecycle instrumentation is process-local only; see the [operational runbook](testing/operational-runbook.md). **Grafana** visualises them in a pre-provisioned dashboard that auto-loads on startup.
 
 ```
-api-gateway / fraud-service            Prometheus                  Grafana
+fraud-service                          Prometheus                  Grafana
   :8080/actuator/prometheus  ←  scrape every 15s  →  visualise (port 3000)
 ```
 
