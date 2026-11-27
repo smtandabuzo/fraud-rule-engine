@@ -8,14 +8,33 @@ This guide explains **what executes**, **where the durable boundary lies**, **wh
 
 ```mermaid
 flowchart LR
-  ATM["Synthetic ATM client\nframed ISO 0200 / 0420"] <-->|"0210 / 0430"| P["Java payment listener\ntrusted terminal & DE90 checks"]
-  P --> L["Payment PostgreSQL\noriginal routing, attempt, lifecycle,\nevidence digest and signed receipt"]
-  P -->|"Bearer-authenticated POST submit\nGET inquire • loopback only"| A["Independent authority JVM"]
-  A --> D["Authority PostgreSQL\none immutable synthetic outcome\nper operation/payment"]
-  D --> A
+  %% Independent synthetic compensation boundary; no real funds.
+  classDef actor fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
+  classDef service fill:#eefbf5,stroke:#15803d,color:#14532d,stroke-width:1.5px
+  classDef store fill:#fff7e9,stroke:#b45309,color:#78350f,stroke-width:1.5px
+  classDef key fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95,stroke-dasharray:4 3
+
+  ATM["Synthetic ATM client<br/>ISO 0200 / 0420"]:::actor
+  subgraph PAYMENT["PAYMENT TRUST BOUNDARY · disposable JVM"]
+    direction TB
+    P["Java ISO listener<br/>terminal checks + original DE90"]:::service
+    L[("Payment PostgreSQL<br/>attempt · lifecycle · signed evidence")]:::store
+    K["Pinned Ed25519 verification key<br/>public only"]:::key
+    P -->|"Durable state"| L
+    K -.->|"Verify receipt"| P
+  end
+  subgraph AUTH["INDEPENDENT AUTHORITY · separate JVM / DB role"]
+    direction TB
+    A["Authenticated authority endpoint<br/>submit once / inquire by attempt ID"]:::service
+    D[("Authority PostgreSQL<br/>one immutable synthetic outcome")]:::store
+    S["Separate signing identity<br/>private key excluded from payment JVM"]:::key
+    A -->|"Commit outcome"| D
+    D -->|"Read committed result"| A
+    S -.->|"Sign receipt"| A
+  end
+  ATM <-->|"0420 ↔ 0430 / 0200 ↔ 0210"| P
+  P -->|"Bearer authenticated · loopback submit/inquire"| A
   A -->|"Ed25519 signed committed receipt"| P
-  K["Pinned public verification key"] -.-> P
-  S["Separate signing identity"] -.-> A
 ```
 
 The payment application receives no authority-store write credentials or private signing key; the fixture uses separate processes and database roles, not production OS-level key isolation. The **persisted reversal attempt UUID** is the authority operation identity; repeated requests must inquire using that same identifier, not submit a new compensation. A CONFIRMED result means one committed *synthetic fixture* effect, never a real transfer of funds.
@@ -24,28 +43,34 @@ The payment application receives no authority-store write credentials or private
 
 ```mermaid
 sequenceDiagram
-    participant ATM as Synthetic ATM
-    participant P as Payment JVM
-    participant DB as Payment PostgreSQL
-    participant A as Independent Authority
-    participant AD as Authority PostgreSQL
-    ATM->>P: 0420 advice with original DE90 / RRN / STAN
-    P->>DB: Verify persisted original and durable attempt
-    alt First registered attempt
-       P->>A: Authenticated submit(stable attempt ID)
-       A->>AD: Commit immutable synthetic outcome
-       AD-->>A: Committed outcome
-    else Existing attempt
-       P->>A: Authenticated read-only inquiry(attempt ID)
+    autonumber
+    actor ATM as Synthetic ATM
+    box rgb(235,245,255) Payment boundary
+        participant P as Payment JVM
+        participant DB as Payment PostgreSQL
     end
-    A-->>P: Ed25519-signed receipt
-    P->>P: Verify key, operation, command digest and signature
-    P->>DB: Single transaction: evidence + signed receipt + statuses
-    DB-->>P: Commit durable terminal state
-    alt Confirmed
-      P-->>ATM: Correlated 0430 / DE39=00
-    else Failed or unresolved
-      P-->>ATM: Correlated 0430 / DE39=91
+    box rgb(241,250,243) Independent authority
+        participant A as Authority JVM
+        participant AD as Authority PostgreSQL
+    end
+    ATM->>P: Correlated ISO 0420 (DE90 / RRN / STAN)
+    P->>DB: Validate original and durable attempt
+    DB-->>P: Stable attempt ID and original identity
+    alt First registered attempt
+        P->>A: Authenticated submit(attempt ID)
+        A->>AD: Commit one immutable synthetic outcome
+        AD-->>A: Committed outcome
+    else Existing attempt / retry
+        P->>A: Read-only inquiry(same attempt ID)
+    end
+    A-->>P: Ed25519 signed committed receipt
+    Note over P: Verify key, signature, operation and digest<br/>before acquiring payment reconciliation locks
+    P->>DB: Atomic write: receipt + digest + lifecycle statuses
+    DB-->>P: Durable commit
+    alt Verified CONFIRMED
+        P-->>ATM: Correlated ISO 0430 / DE39=00
+    else FAILED / unresolved / invalid evidence
+        P-->>ATM: Correlated ISO 0430 / DE39=91
     end
 ```
 
@@ -55,17 +80,21 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  R["Durable attempt exists"] --> A["Authority commits signed synthetic outcome"]
-  A --> W1{"Payment JVM dies before\nlocal reconciliation?"}
-  W1 -->|"Yes • REV-05"| N["Fresh payment JVM uses read-only inquiry\nREV-06: one durable reconciliation"]
-  W1 -->|"No"| C["Local evidence and CONFIRMED committed"]
-  N --> C
-  C --> W2{"0430 acknowledgement delivered?"}
-  W2 -->|"No • REV-07"| E["Repeat same framed 0420\nreturn correlated 0430/00\nno new effect or DB version"]
-  W2 -->|"Yes"| F["Terminal success"]
-  E --> F
-  C -.-> X["Final TC-09-013 crash gate:\nforce-kill payment JVM after COMMIT\nbut before 0430 write"]
-  X --> E
+  classDef state fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
+  classDef safe fill:#edf9ef,stroke:#15803d,color:#14532d,stroke-width:1.5px
+  classDef hazard fill:#fff3e6,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
+  START["Durable reversal attempt<br/>stable operation ID"]:::state --> AUTH["Authority commits<br/>signed synthetic outcome"]:::state
+  AUTH --> W1{"Payment JVM terminated<br/>before local reconcile?"}:::hazard
+  W1 -->|"Yes · REV-05"| PENDING["Payment remains PENDING<br/>no local receipt/evidence"]:::hazard
+  PENDING --> RECOVER["Fresh JVM: read-only authority inquiry<br/>REV-06 · atomic reconciliation"]:::safe
+  W1 -->|"No"| COMMIT["Durable local CONFIRMED<br/>one receipt + evidence pair"]:::safe
+  RECOVER --> COMMIT
+  COMMIT --> W2{"Correlated 0430<br/>acknowledgement delivered?"}:::hazard
+  W2 -->|"Yes"| DONE["Terminal outcome observed"]:::safe
+  W2 -->|"No · REV-07"| REPLAY["Replay identical 0420<br/>return 0430/00 with no new effect"]:::safe
+  REPLAY --> DONE
+  COMMIT -.->|"TC-09-013 combined test"| KILL["Force-kill after DB COMMIT<br/>before ISO 0430 write"]:::hazard
+  KILL --> REPLAY
 ```
 
 Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) dropping a client response while the payment JVM remains running, and (c) **force-killing** the response-owning JVM **after local commit and before the response write**. Separate tests establish (a) and (b). The focused PR #124 tests (c), verified by CI #1212 and merged. The crash marker is test-only, placed at a default-no-op hook immediately before `0430` serialization. It cannot be interpreted as a production kill switch.
@@ -74,26 +103,33 @@ Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) d
 
 ```mermaid
 sequenceDiagram
-    participant T as JUnit parent
-    participant P as Payment child JVM
-    participant DB as Payment PostgreSQL
-    participant A as Independent authority JVM
-    participant AD as Authority PostgreSQL
-    P->>DB: Persist reversal attempt and token
-    P->>A: Authenticated submit
-    A->>AD: Commit one synthetic effect
+    autonumber
+    actor T as JUnit parent
+    box rgb(235,245,255) Payment process
+        participant P as Payment child JVM
+        participant DB as Payment PostgreSQL
+    end
+    box rgb(241,250,243) Separate authority
+        participant A as Authority JVM
+        participant AD as Authority PostgreSQL
+    end
+    P->>DB: Persist stable reversal attempt
+    P->>A: Authenticated submit (same operation ID)
+    A->>AD: Commit one synthetic authority effect
     A-->>P: Signed receipt
     P-->>T: AUTHORITY_COMMITTED_LOCAL_PENDING
-    T->>DB: Assert PENDING and zero evidence rows
-    T->>AD: Assert one authority record
-    T->>P: Force terminate
+    T->>DB: Assert PENDING / zero local evidence
+    T->>AD: Assert exactly one authority record
+    Note over T,P: REV-05: terminate child before local reconcile
+    T-xP: Force terminate child JVM
     participant N as Fresh payment JVM
-    N->>DB: Read persisted attempt token
-    N->>A: Read-only inquiry
-    A-->>N: Signed committed receipt
+    N->>DB: Load persisted attempt token
+    N->>A: REV-06: read-only inquiry
+    A-->>N: Same signed committed receipt
     N->>DB: Verify and atomically reconcile
     N-->>T: READ_ONLY_INQUIRY_RECONCILED
-    T->>DB: Assert CONFIRMED and one evidence pair
+    T->>DB: Assert CONFIRMED / one evidence pair
+    Note over T,N: Additional recovery JVM must not change state
 ```
 
 The parent also launches another recovery JVM and checks the attempt remains unchanged. No second compensation is required.
@@ -102,29 +138,35 @@ The parent also launches another recovery JVM and checks the attempt remains unc
 
 ```mermaid
 sequenceDiagram
-    participant T as JUnit parent and ATM client
-    participant A as Independent authority JVM
-    participant P as Payment listener JVM
-    participant DB as Payment PostgreSQL
-    participant AD as Authority PostgreSQL
-    T->>DB: Seed routed failed-dispense payment and attempt
-    T->>A: Submit and verify signed committed outcome
-    T->>P: Framed 0420
-    P->>A: Authenticated read-only inquiry
-    A-->>P: Signed receipt
-    P->>DB: Atomic terminal commit
-    P-->>T: PAYMENT_COMMITTED_0430_NOT_SENT marker
-    T->>DB: Assert CONFIRMED and one evidence pair
-    T->>P: Force terminate before ISO write
-    Note over T,P: EOF or reset, no 0430 received
-    participant N as Fresh listener JVM
-    loop Twice, identical advice
-        T->>N: Framed 0420
-        N->>DB: Read durable attempt and outcome
-        N-->>T: Correlated 0430 / DE39=00
-        T->>DB: Assert stable version, token and evidence counts
+    autonumber
+    actor T as JUnit parent / ATM client
+    box rgb(241,250,243) Separate authority
+        participant A as Authority JVM
+        participant AD as Authority PostgreSQL
     end
-    T->>AD: Check authority record count
+    box rgb(235,245,255) Payment process
+        participant P as Original payment listener JVM
+        participant DB as Payment PostgreSQL
+    end
+    T->>DB: Seed original failed-dispense payment and attempt
+    T->>A: Submit / verify signed committed outcome
+    T->>P: Framed ISO 0420
+    P->>A: Read-only inquiry by durable attempt ID
+    A-->>P: Signed committed receipt
+    P->>DB: Atomic terminal reconciliation COMMIT
+    P-->>T: PAYMENT_COMMITTED_0430_NOT_SENT (test marker)
+    T->>DB: Assert CONFIRMED / one evidence pair
+    Note over T,P: TC-09-013: force-kill after commit before response
+    T-xP: Kill listener JVM
+    Note over T,P: Client observes EOF/reset, no 0430
+    participant N as Fresh listener JVM
+    loop Twice: identical advice, no new effect
+        T->>N: Same framed ISO 0420
+        N->>DB: Read stable confirmed result
+        N-->>T: Correlated ISO 0430 / DE39=00
+        T->>DB: Assert version, token and evidence stable
+    end
+    T->>AD: Assert one authority effect
 ```
 
 The last diagram arrow represents the parent's direct fixture database assertion, not a production API call. DE90, DE37 and DE11 must match the original advice. The parent checks authority count after each replay.
@@ -235,22 +277,35 @@ The UI does not expose the signed receipt or reversal response code separately. 
 The following diagram describes the verified isolated-hosted workflow. It is not a production payment integration.
 
 ```mermaid
-flowchart TD
-    A[Fresh isolated CI environment] --> B[Real synthetic ATM authorization]
-    B --> C[Persist original fraud evaluation]
-    C --> D[React original approval verification]
-    D --> E[Capture original payment screenshot]
-    E --> F[Simulate failed dispense]
-    F --> G[Submit synthetic 0420]
-    G --> H[Independent compensation authority]
-    H --> I[Verify signed receipt]
-    I --> J[Persist CONFIRMED reversal]
-    J --> K[Verify correlated 0430/00 replay]
-    J --> L[Existing payment history API]
-    L --> M[Authenticated BFF]
-    M --> N[React confirmed reversal verification]
-    K --> O[Evidence artifact]
-    N --> O
+flowchart LR
+  %% Hosted CI, not retained local developer DB.
+  classDef action fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
+  classDef verified fill:#ecfdf3,stroke:#15803d,color:#14532d,stroke-width:1.5px
+  classDef evidence fill:#fff7e9,stroke:#b45309,color:#78350f,stroke-width:1.5px
+  subgraph SETUP["ISOLATED HOSTED CI · disposable data"]
+    direction TB
+    A["Fresh services + Keycloak"]:::action --> B["Original synthetic ISO authorization"]:::action
+    B --> C["Persist original fraud result"]:::verified
+    C --> D["Authenticated React: original approval"]:::verified
+  end
+  subgraph REV["SYNTHETIC DISPENSE FAILURE + AUTHORITY"]
+    direction TB
+    D --> F["Stage failed dispense"]:::action
+    F --> G["Send framed ISO 0420"]:::action
+    G --> H["Independent authority commits one effect"]:::verified
+    H --> I["Verify Ed25519 receipt"]:::verified
+    I --> J["Durable CONFIRMED reversal"]:::verified
+    J --> K["Replay: correlated 0430/00<br/>no duplicate effect"]:::verified
+  end
+  subgraph UI["AUTHENTICATED READ PATH"]
+    direction TB
+    J --> L["Payment-history API"]:::action
+    L --> M["Authenticated BFF"]:::action
+    M --> N["React: FAILED dispense + CONFIRMED reversal"]:::verified
+  end
+  D -.-> O[("Bounded CI evidence<br/>original + reversal screenshots<br/>and backend assertions")]:::evidence
+  K --> O
+  N --> O
 ```
 
 | Acceptance reference | Expected evidence | Status |
