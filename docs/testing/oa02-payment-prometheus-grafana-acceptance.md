@@ -69,6 +69,23 @@ Use **only** the existing local root Compose network `10.89.0.0/24`. Its expecte
 
 6. For the **confirmed** reversal and **React** path, execute the separately documented [isolated hosted REV-UI acceptance workflow](spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification). That hosted workflow has its **own disposable payment JVM/DB**. It does **not** feed the operator-local Grafana dashboard above. Do not manufacture a CONFIRMED reversal in PostgreSQL to populate metrics. An end-to-end *same-run confirmed reversal → Prometheus/Grafana* demonstration requires its own additional CI/acceptance evidence before claiming completion.
 
+
+## Same-run REV-UI + PostgreSQL + Prometheus + Grafana (hosted acceptance)
+
+The [Real Playwright E2E workflow](../../.github/workflows/playwright-real-integration.yml) now adds a **bounded, opt-in OA-02 monitoring step** to its existing isolated `REVERSAL_UI_DEMO` test. On its fresh GitHub-hosted Linux runner it:
+
+1. Starts the original fraud/Keycloak/history API/React services and the **same disposable payment PostgreSQL database** used by the original approved ISO request. It also starts the opt-in Prometheus scrape and Grafana provisioning on the existing private root Compose bridge.
+2. Enables `REVERSAL_UI_METRICS_ENABLED=true` **only** for the existing `confirmedReversalForHostedReactDemo` test. That test uses the **same PrometheusMeterRegistry for its real correlated ISO `0420/0430` and signed independent-authority processing**. A private HTTP exporter remains alive while Prometheus scrapes; it is closed when the test ends.
+3. Runs the original signed authority/lost-acknowledgement/replay assertions against the **same payment ID** and verifies one committed synthetic authority effect and one local receipt/evidence pair in PostgreSQL, with no terminal lifecycle-version drift.
+4. Queries the **actual Prometheus HTTP API** for the `payment-integration` scrape target, reversal advice, successful response write observations, authority submission, reconciliation and replay. It fails unless all required series and bounded values are observed. The payment ID / RRN are **not metric labels**.
+5. Checks the **existing authenticated React REV-UI test** against the same payment history database. It verifies original APPROVED, dispense FAILED, reversal CONFIRMED and retained original fraud evidence.
+6. Checks the eight-panel Grafana dashboard via its authenticated API and verifies a real datasource proxy query returning a stored `payment_reconciliation_total` sample from this run. Dashboard provisioning alone is insufficient.
+7. Publishes the same-run `confirmed-reversal-evidence` artifact: `backend.txt`, `original-approved.png`, `confirmed-row.png`, `confirmed-details.png`, `oa02-payment-observability.json` and `oa02-grafana.txt`. Record the run URL and exact workflow checkout SHA when reviewing.
+
+**Correlation scope:** The synthetic RRN/payment UUID is shared by the backend SQL assertions and React screenshots and is present in the bounded evidence JSON. Micrometer counters are **process-wide**, not transaction-ID-labelled. The evidence establishes that this *isolated run* submitted the synthetic reversal and scraped the resulting aggregate metric deltas; it does not assert that Prometheus contains per-payment history. PostgreSQL remains authoritative. The active exporter exists only during the JVM test; after shutdown Prometheus may show `up=0`, even though historical samples remain queryable. There is no production AWS/issuer integration or real financial effect.
+
+**Acceptance remains OPEN** until the updated workflow succeeds at its latest PR head and the artifact is inspected. CI results from the earlier OA-02 branch revision do not certify this combined acceptance.
+
 ## Recorded acceptance gates
 
 | Gate | Required evidence | Status |
@@ -78,7 +95,7 @@ Use **only** the existing local root Compose network `10.89.0.0/24`. Its expecte
 | OA-02-03 | Disposable Prometheus container **actually scrapes** HTTP exporter, `up=1` and ISO/reconciliation samples queryable | Testcontainers integration added; CI pending |
 | OA-02-04 | Opt-in operator Compose overlay scrapes private bridge address and retains fraud target | Operator verification pending |
 | OA-02-05 | Grafana **real datasource** queries and dashboard render correctly with live synthetic traffic | Operator verification pending |
-| OA-02-06 | Replayed/reversed transactions correspond to correct durable payment states, without claiming unique effects from observation counters | Existing Spec 09 backend contract; OA-02 system-wide linkage pending |
+| OA-02-06 | Same hosted run correlates original approved ISO, independently signed reversal, SQL evidence, scraped metrics, Grafana datasource, and authenticated React | Workflow extended; latest-head combined acceptance and artifact review pending |
 | OA-02-07 | Meter label privacy, restart/reset and scrape outage/no-data behaviour recorded | Partial automated coverage; remainder pending |
 
 **Do not mark OA-02 accepted merely because Java CI or dashboard JSON validation passed.** Final README and architecture claims must reflect the actual production of payment metrics only after the relevant acceptance tests and operator evidence are complete. Issue [#137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137) tracks this scope.
