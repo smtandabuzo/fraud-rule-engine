@@ -123,8 +123,14 @@ jobs:
           set +a
           # This Linux runner has no pre-existing Docker networks. Match the
           # fixed root Compose gateway, never bind metrics to 0.0.0.0.
-          gateway="$(docker network inspect "${COMPOSE_PROJECT_NAME}_default" --format '{{(index .IPAM.Config 0).Gateway}}')"
-          test "$gateway" = "10.89.0.1"
+          network_id="$(docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml ps -q fraud-service)"
+          test -n "$network_id"
+          network_name="$(docker inspect "$network_id" --format '{{range $name,$cfg := .NetworkSettings.Networks}}{{if $cfg.IPAddress}}{{println $name}}{{end}}{{end}}' | grep -E "^pwe2e-.*_default$" | head -n1)"
+          test -n "$network_name"
+          gateway="$(docker network inspect "$network_name" --format '{{(index .IPAM.Config 0).Gateway}}')"
+          python3 -c 'import ipaddress,sys; address=ipaddress.ip_address(sys.argv[1]); assert address.is_private and not address.is_unspecified' "$gateway"
+          echo "PAYMENT_METRICS_HOST_GATEWAY=$gateway" >> "$GITHUB_ENV"
+          export PAYMENT_METRICS_HOST_GATEWAY="$gateway"
           docker compose -f docker-compose.yml -f docker-compose.payment-metrics.yml \
             up -d --no-deps prometheus grafana
           for attempt in {1..45}; do
