@@ -266,6 +266,16 @@ jobs:
           printf 'grafana_dashboard=synthetic-payment-oa02\nprovisioning=PASS\npayment_reconciliation_query=PASS\n' \
             > frontend/reversal-evidence/oa02-grafana.txt
 
+      - name: Capture authentic hosted Grafana payment dashboard
+        working-directory: frontend
+        shell: bash
+        env:
+          GRAFANA_PASSWORD: oa02-hosted-fixture-only
+        run: |
+          set -euo pipefail
+          node scripts/oa02-capture-grafana.mjs
+          test -s reversal-evidence/oa02-grafana-dashboard.png
+
       - name: Publish bounded synthetic reversal evidence
         uses: actions/upload-artifact@v4
         with:
