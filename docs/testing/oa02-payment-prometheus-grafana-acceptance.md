@@ -18,15 +18,15 @@ The **host JVM** runs the existing Java ISO listener and a second, opt-in **metr
 
 ## Safe, reproducible Linux/Docker operator path
 
-Use **only** the existing local root Compose network `10.89.0.0/24`. Its expected gateway is `10.89.0.1`. This bounded opt-in configuration is intentionally not portable to arbitrary Docker contexts, Docker Desktop/Podman hosts or production networks; stop if the network gateway differs. Do not use retained database cleanup, schema-reset scripts or `docker compose down -v`.
+Use **only** the existing local root Compose network `10.89.0.0/24`. Discover its actual gateway from the running root Compose network and use that *same* private IP for the host exporter and the opt-in Prometheus host mapping. The procedure is Linux/Docker-specific and is not an arbitrary Docker Desktop/Podman or production configuration; stop if the gateway is not reachable. Do not use retained database cleanup, schema-reset scripts or `docker compose down -v`.
 
-1. Follow [README Getting started](../../README.md#getting-started) first. Ensure the existing fraud service, initialized payment-demo database, read-only history API and authenticated React frontend are healthy, and that `.local/atm-secrets.env` remains private. Verify gateway IP by inspecting the active Prometheus container network with `docker inspect "$(docker compose ps -q prometheus)"` and the `Gateway` address. **Do not assume the host bridge address on another runtime.**
+1. Follow [README Getting started](../../README.md#getting-started) first. Ensure the existing fraud service, initialized payment-demo database, read-only history API and authenticated React frontend are healthy, and that `.local/atm-secrets.env` remains private. Before enabling the overlay, discover the `Gateway` for the root Compose network attached to the **running fraud-service container** using `docker inspect` and `docker network inspect`; do not assume that gateway is the same across Compose projects or Docker hosts. Export it as `PAYMENT_METRICS_HOST_GATEWAY` in the shell launching Prometheus.
 
 2. Start a **persistent** host payment JVM with its existing secrets and fraud adapter (terminal A). This preserves the current opt-in, fail-closed ATM configuration. The exporter binds a specific local bridge IP, **not** `0.0.0.0`:
 
    ```bash
    SYNTHETIC_PAYMENT_METRICS_ENABLED=true \
-   SYNTHETIC_PAYMENT_METRICS_BIND_ADDRESS=10.89.0.1 \
+   SYNTHETIC_PAYMENT_METRICS_BIND_ADDRESS="$PAYMENT_METRICS_HOST_GATEWAY" \
    SYNTHETIC_PAYMENT_METRICS_PORT=19092 \
      bash scripts/local-atm.sh start
    ```
@@ -36,6 +36,7 @@ Use **only** the existing local root Compose network `10.89.0.0/24`. Its expecte
 3. In a second terminal, enable the **opt-in payment scrape**. This keeps the original fraud-service scrape and persistent Prometheus data:
 
    ```bash
+   export PAYMENT_METRICS_HOST_GATEWAY  # verified private root Compose gateway
    docker compose -f docker-compose.yml -f docker-compose.payment-metrics.yml \
      up -d --no-deps prometheus grafana
    curl -fsS --get http://localhost:9090/api/v1/query \
