@@ -910,7 +910,7 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             PaymentPrometheusEndpoint exporter = oa02
                     ? PaymentPrometheusEndpoint.start(
                             (io.micrometer.prometheusmetrics.PrometheusMeterRegistry) registry,
-                            "10.89.0.1", 19092)
+                            System.getenv().getOrDefault("PAYMENT_METRICS_HOST_GATEWAY","127.0.0.1"), 19092)
                     : null;
             try {
                 process=new ProcessBuilder(System.getProperty("java.home")+"/bin/java",
