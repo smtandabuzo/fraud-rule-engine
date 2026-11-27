@@ -1,6 +1,6 @@
 # Deployment and verification — synthetic ATM fraud-engine lab
 
-**Status:** local operator-verified ATM V2 integration and GitHub isolated Compose smoke; **not an AWS/staging deployment**. This is the authoritative *entry point* for the ATM-focused portfolio demonstration. Detailed procedures remain in the linked release guides. Last reconciled: 17 November 2026.
+**Status:** local operator-verified ATM V2 integration and GitHub isolated Compose smoke; **not an AWS/staging deployment**. This is an operational entry point for the synthetic ATM environment. Detailed procedures remain in the linked release guides. Earlier local checkpoint evidence is dated 17 November 2026; see the current acceptance summary for later verified results.
 
 ## Scope and ownership
 
@@ -93,7 +93,7 @@ The independent [Compose workflow](../.github/workflows/payment-demo-smoke.yml) 
 | Live country BLOCKED | Operator `SYN000000905` documented in README | Real fraud policy `BLOCKED` → `0210/05` |
 | Broader platform | Merchant repository, Keycloak BFF/UI, Redis-backed fraud scoring, Kafka outbox, optional AWS | Independently verify; not claimed by ATM-only evidence |
 
-**Release rule:** record reviewed commit SHA and exact tests before promoting PR #6; keep it draft pending human review/GO approval. Portfolio-grade synthetic demonstration is the goal. Optional AWS staging, merchant UI and broader general fraud scoring are independent workstreams, not implicit missing parts of the ATM V2 path.
+**Release rule:** record the reviewed commit SHA, completed checks, reproducibility and evidence provenance before requesting explicit owner approval. Historical PR #6 release notes do not govern the current branch. Optional AWS staging and wider merchant capabilities are independent workstreams; do not infer deployment or acceptance from synthetic ATM evidence.
 
 For detailed local run commands use [startup/test/log guide](release/2026-11-17-start-test-and-log-guide.md); for scoped assurance use [fraud readiness audit](release/2026-11-17-fraud-detection-readiness-audit.md) and [release blockers/evidence](release/2026-11-20-release-blockers.md).
 

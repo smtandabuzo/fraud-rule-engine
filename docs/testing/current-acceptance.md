@@ -37,3 +37,21 @@ Authority-path telemetry fault injection remains helper-level. No real issuer, p
 Functional scope frozen. Documentation-only corrections and reproducibility defects may be addressed without adding features. Before final release approval: validate relative links, anchors and external references; visually inspect illustrations and Mermaid; distribute authentic BrowserStack screenshots with provenance (not export illustrations); verify clean checkout/startup and record actual SHA and CI evidence; obtain owner release approval. These gates are **open**, not implied by historical green CI. No new runtime execution is claimed by this documentation update.
 
 Confirmed reversal backend and isolated hosted React verification PASS for the recorded run: [reproduction and authentic evidence](spec09-synthetic-reversal-recovery-walkthrough.md#recorded-rev-ui-acceptance--27-november-2026). [Technology documentation audit](technology-coverage.md).
+
+## Documentation Roundup C — verification register
+
+This register is distinct from the synthetic payment feature acceptance and from owner release approval. The **scope of the link audit** is the 15 active overview, architecture, deployment and testing Markdown files, not every historical specification or archived report.
+
+| Gate | Evidence reviewed | Disposition |
+| --- | --- | --- |
+| CI at documentation SHA `869b5bad3d7db10664d4be22b00602b6124bd7d5` | [GitHub Actions commit checks](https://github.com/smtandabuzo/fraud-rule-engine/commit/869b5bad3d7db10664d4be22b00602b6124bd7d5/checks) | Check individual final conclusions before closure; a completed browser job alone is insufficient |
+| Active documentation file targets | Repository tree (627 files; non-truncated) and scoped Markdown relative-link audit | Scoped target validation performed; directory navigation and same-file fragment links are intentionally supported |
+| Heading anchors | Scoped Markdown headings and active links | Historical README high-risk-example link removed from current Design; further GitHub-rendered anchor checks still required |
+| External URLs | 70 references encountered within scoped active files | Availability, redirects and private BrowserStack destinations not exhaustively live-checked |
+| Architecture SVGs | Previous XML/root target checks | Structural check passed earlier; icon readability requires visual review |
+| Mermaid workflows | Source exists: README 1, evidence 1, operational runbook 1, system walkthrough 1, recovery walkthrough 6, OA01B 3 and AWS reference 1 | Render/legibility check incomplete; retain diagrams |
+| Confirmed reversal screenshots | [Authentic action artifact #15187446931](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332/artifacts/15187446931) | Three PNG images and backend text inspected; isolated hosted PASS, not live funds |
+| BrowserStack screenshots | [Historical provenance manifest](../submission/2026-11-20/12-browserstack-authentic-screenshot-manifest.md) | Authentic binary distribution/availability remains open; export-based illustrations are not BrowserStack UI screenshots |
+| Operations reproduction | [Runbook](operational-runbook.md) and [reversal tests](spec09-synthetic-reversal-recovery-walkthrough.md) | Recorded commands; no clean-checkout local reproduction performed by this audit |
+| Documentation consistency | Old PR #6 release instruction and obsolete README anchor corrected in active documentation | Additional historical checkpoints intentionally retained as historical |
+| Release baseline / owner approval | Scope frozen; TC-09-014 and deferred operational roadmap explicitly remain open | Pending explicit owner review and approval |
