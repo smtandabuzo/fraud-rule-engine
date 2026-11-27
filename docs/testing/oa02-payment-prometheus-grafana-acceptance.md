@@ -1,0 +1,84 @@
+# OA-02 — Payment JVM Prometheus scrape and Grafana acceptance
+
+**State: IMPLEMENTATION PROPOSED — NOT ACCEPTED until latest PR-head CI and operator runtime verification pass.** Separate from README/release PR #136 and independent of the previously closed OA-01A/OA-01B process-local instrumentation.
+
+## Scope and architecture
+
+The **host JVM** runs the existing Java ISO listener and a second, opt-in **metrics-only** HTTP endpoint. Both share the same Micrometer Prometheus registry; no payment lifecycle/ISO/authority protocol or durable PostgreSQL evidence semantics change. The default is **metrics disabled**. Binding to wildcard/public addresses is rejected.
+
+| Runtime | Purpose | Exposure |
+| --- | --- | --- |
+| Java ISO listener | Synthetic ISO requests; existing loopback-only 19090 | Always localhost-only |
+| Payment metrics exporter | HTTP `GET /metrics` on 19092 | Opt-in; explicit loopback/private bind only |
+| Root Prometheus | Existing fraud-service metrics plus opt-in payment scrape | Separate `payment-integration` target only with overlay |
+| Grafana | Existing fraud dashboard plus dedicated *Synthetic Payment Lifecycle (OA-02)* dashboard | Same existing Compose provisioned datasource |
+| PostgreSQL | Authoritative payment state and recovery evidence | **Not** replaced by counters |
+
+**Critical distinction:** `atm_fraud_preflight_total` measures fraud evaluation; `payment_iso_responses_total` measures a successful synthetic ISO response write classification. Neither alone is issuer settlement, ATM cash dispense, delivery to the remote client, unique reversal effects, or PostgreSQL reconciliation truth. A process death resets metrics. Authority receipt parsing alone is not Ed25519 signature verification.
+
+## Safe, reproducible Linux/Docker operator path
+
+Use **only** the existing local root Compose network `10.89.0.0/24`. Its expected gateway is `10.89.0.1`. This bounded opt-in configuration is intentionally not portable to arbitrary Docker contexts, Docker Desktop/Podman hosts or production networks; stop if the network gateway differs. Do not use retained database cleanup, schema-reset scripts or `docker compose down -v`.
+
+1. Follow [README Getting started](../../README.md#getting-started) first. Ensure the existing fraud service, initialized payment-demo database, read-only history API and authenticated React frontend are healthy, and that `.local/atm-secrets.env` remains private. Verify gateway IP by inspecting the active Prometheus container network with `docker inspect "$(docker compose ps -q prometheus)"` and the `Gateway` address. **Do not assume the host bridge address on another runtime.**
+
+2. Start a **persistent** host payment JVM with its existing secrets and fraud adapter (terminal A). This preserves the current opt-in, fail-closed ATM configuration. The exporter binds a specific local bridge IP, **not** `0.0.0.0`:
+
+   ```bash
+   SYNTHETIC_PAYMENT_METRICS_ENABLED=true \
+   SYNTHETIC_PAYMENT_METRICS_BIND_ADDRESS=10.89.0.1 \
+   SYNTHETIC_PAYMENT_METRICS_PORT=19092 \
+     bash scripts/local-atm.sh start
+   ```
+
+   The startup line must report `metrics=OPT_IN_PRIVATE`. For a loopback-only exporter self-check without Docker scraping, use `SYNTHETIC_PAYMENT_METRICS_BIND_ADDRESS=127.0.0.1`; that address is **not** reachable from normal Compose Prometheus containers.
+
+3. In a second terminal, enable the **opt-in payment scrape**. This keeps the original fraud-service scrape and persistent Prometheus data:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.payment-metrics.yml \
+     up -d --no-deps prometheus grafana
+   curl -fsS --get http://localhost:9090/api/v1/query \
+     --data-urlencode 'query=up{job="payment-integration"}'
+   ```
+
+   Require `status=success` and value `1` for the payment job. If the process has not started, returns `0`, or is unreachable, diagnose the bind address/bridge; do not infer successful payment processing or silently switch to `0.0.0.0`.
+
+4. With the **same persistent listener** running, submit distinct 12-character RRNs using the existing real fraud adapter:
+
+   ```bash
+   bash scripts/local-atm.sh verify
+   bash scripts/local-atm.sh smoke OAMET0000001 00
+   bash scripts/local-atm.sh verify-blocked
+   # Only if the NG policy fixture is verified, use a fresh RRN with the
+   # existing supported blocked scenario procedure in the main README.
+   ```
+
+   Do not invoke one-shot `local-atm.sh run` while the persistent listener owns port 19090. That command starts/stops its own JVM and would not yield a stable scrape target.
+
+5. Query actual payment metrics **after multiple scrape intervals**:
+
+   ```bash
+   curl -fsS --get http://localhost:9090/api/v1/query \
+     --data-urlencode 'query=payment_iso_requests_total{job="payment-integration",mti="0200"}'
+   curl -fsS --get http://localhost:9090/api/v1/query \
+     --data-urlencode 'query=payment_iso_responses_total{job="payment-integration",mti="0200",response_code="00"}'
+   ```
+
+   Open Grafana at `http://localhost:3000`, select the provisioned *Synthetic Payment Lifecycle (OA-02)* dashboard and check **payment scrape health, ISO request/response rate, processing p95, authority observations, reconciliation, replays and failures**. Sparse one-shot traffic can appear as `No data` until enough samples are scraped; `No data` is not a count of zero.
+
+6. For the **confirmed** reversal and **React** path, execute the separately documented [isolated hosted REV-UI acceptance workflow](spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification). That hosted workflow has its **own disposable payment JVM/DB**. It does **not** feed the operator-local Grafana dashboard above. Do not manufacture a CONFIRMED reversal in PostgreSQL to populate metrics. An end-to-end *same-run confirmed reversal → Prometheus/Grafana* demonstration requires its own additional CI/acceptance evidence before claiming completion.
+
+## Recorded acceptance gates
+
+| Gate | Required evidence | Status |
+| --- | --- | --- |
+| OA-02-01 | Existing OA-01A/01B metric family values appear on **real HTTP** exporter, low-cardinality labels | Tests added; CI pending |
+| OA-02-02 | Wildcard/public bind rejected, exporter opt-in and shutdown safe | Tests added; CI pending |
+| OA-02-03 | Disposable Prometheus container **actually scrapes** HTTP exporter, `up=1` and ISO/reconciliation samples queryable | Testcontainers integration added; CI pending |
+| OA-02-04 | Opt-in operator Compose overlay scrapes private bridge address and retains fraud target | Operator verification pending |
+| OA-02-05 | Grafana **real datasource** queries and dashboard render correctly with live synthetic traffic | Operator verification pending |
+| OA-02-06 | Replayed/reversed transactions correspond to correct durable payment states, without claiming unique effects from observation counters | Existing Spec 09 backend contract; OA-02 system-wide linkage pending |
+| OA-02-07 | Meter label privacy, restart/reset and scrape outage/no-data behaviour recorded | Partial automated coverage; remainder pending |
+
+**Do not mark OA-02 accepted merely because Java CI or dashboard JSON validation passed.** Final README and architecture claims must reflect the actual production of payment metrics only after the relevant acceptance tests and operator evidence are complete. Issue [#137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137) tracks this scope.
