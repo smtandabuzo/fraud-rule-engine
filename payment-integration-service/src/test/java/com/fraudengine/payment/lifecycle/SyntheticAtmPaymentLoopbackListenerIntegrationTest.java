@@ -939,6 +939,12 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                                 java.util.Base64.getDecoder().decode(readyParts[1])));
                 assertNotEquals(ProcessHandle.current().pid(),process.pid());
                 var metrics=new PaymentIsoMetrics(registry);
+                if (oa02) {
+                    // Observe a genuine Prometheus zero baseline before 0420
+                    // so subsequent Grafana rate/increase is meaningful.
+                    Oa02HostedReversalScrape.awaitZeroBaseline(
+                            (io.micrometer.prometheusmetrics.PrometheusMeterRegistry) registry);
+                }
                 var attempts=new JdbcPaymentReversalAttemptRepository(paymentDs,metrics);
                 var integration=new SyntheticAuthorityReconciliation(attempts,
                         new SyntheticAuthorityClient(java.net.URI.create(
