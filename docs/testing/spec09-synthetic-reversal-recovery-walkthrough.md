@@ -6,6 +6,13 @@ This guide explains **what executes**, **where the durable boundary lies**, **wh
 
 ## 1. System responsibilities and trust boundaries
 
+### Technology and trust-boundary overview
+
+![Technology-aware synthetic payment reversal and independent authority architecture](../architecture/spec09-reversal-technology-map.svg)
+
+The illustration uses embedded vector technology symbols for Java, Spring Boot, PostgreSQL and React; the six Mermaid diagrams below remain authoritative for detailed ISO and crash/replay ordering. All authority and persistence boundaries shown are **synthetic disposable fixtures**.
+
+
 ```mermaid
 flowchart LR
   %% Independent synthetic compensation boundary; no real funds.
