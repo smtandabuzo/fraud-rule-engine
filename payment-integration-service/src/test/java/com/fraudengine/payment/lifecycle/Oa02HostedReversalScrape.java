@@ -30,6 +30,37 @@ final class Oa02HostedReversalScrape {
     private static final URI PROMETHEUS = URI.create("http://127.0.0.1:9090/api/v1/query?query=");
     private Oa02HostedReversalScrape() {}
 
+    static void awaitZeroBaseline(PrometheusMeterRegistry registry) throws Exception {
+        // Scrape zero-valued, known bounded labels before issuing framed ISO 0420.
+        // The subsequent counter delta must be meaningful as a Grafana rate.
+        registry.counter("payment.iso.requests", "mti", "0420");
+        registry.counter("payment.iso.responses", "mti", "0420", "response_code", "00");
+        registry.counter("payment.authority.operations", "operation", "SUBMIT", "outcome", "RECEIPT");
+        registry.counter("payment.reconciliation", "outcome", "CONFIRMED");
+        registry.counter("payment.replays", "phase", "REVERSAL", "outcome", "CONFIRMED");
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            awaitScrapedSample(client, "up{job=\"payment-integration\"}", 1.0);
+            URI url = URI.create(PROMETHEUS + URLEncoder.encode(
+                    "payment_iso_requests_total{job=\"payment-integration\",mti=\"0420\"}",
+                    StandardCharsets.UTF_8));
+            boolean seenZero = false;
+            for (int n = 0; n < 25; n++) {
+                HttpResponse<String> response = client.send(HttpRequest.newBuilder(url)
+                        .timeout(Duration.ofSeconds(3)).GET().build(), HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 200) {
+                    var rows = JSON.readTree(response.body()).path("data").path("result");
+                    if (rows.isArray() && rows.size() == 1
+                            && rows.get(0).path("value").get(1).asDouble(Double.NaN) == 0.0) {
+                        seenZero = true;
+                        break;
+                    }
+                }
+                Thread.sleep(1000);
+            }
+            if (!seenZero) throw new AssertionError("OA-02 missing real pre-reversal Prometheus zero baseline");
+        }
+    }
+
     static void verifyAndRecord(String rrn, UUID paymentId, PrometheusMeterRegistry registry)
             throws Exception {
         if (!"true".equals(System.getenv("GITHUB_ACTIONS"))
