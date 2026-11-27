@@ -4,6 +4,11 @@
 
 Follow [startup](../../README.md#getting-started) and [deployment safety](../DEPLOYMENT.md). Preserve existing volumes and credentials. Use fresh synthetic RRNs only. Do not expose secrets or raw payment data.
 
+![Technology-aware operational monitoring: actual fraud scrape versus process-local payment meters](../architecture/operational-observability-technology-map.svg)
+
+This SVG uses embedded Spring Boot, Java, PostgreSQL and OpenTelemetry technology symbols. It is an overview of the **current** fraud scrape and the **unimplemented** OA-02 payment metrics export; the Mermaid diagram below retains the logical connections.
+
+
 ```mermaid
 flowchart LR
   %% IMPLEMENTED: fraud-service Actuator is scraped. Payment meters are NOT scraped.
