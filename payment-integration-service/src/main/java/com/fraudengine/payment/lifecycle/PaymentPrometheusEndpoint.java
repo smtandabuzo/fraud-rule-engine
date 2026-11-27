@@ -29,11 +29,7 @@ final class PaymentPrometheusEndpoint implements AutoCloseable {
             throw new IllegalArgumentException("Invalid payment metrics port");
         }
         InetAddress address = InetAddress.getByName(Objects.requireNonNull(bindAddress));
-        if (address.isAnyLocalAddress() || address.isMulticastAddress()
-                || address.isLinkLocalAddress() || address.isSiteLocalAddress() && !address.isLoopbackAddress()
-                   && !address.getHostAddress().startsWith("10.")
-                   && !address.getHostAddress().startsWith("172.")
-                   && !address.getHostAddress().startsWith("192.168.")) {
+        if (!address.isLoopbackAddress() && !address.isSiteLocalAddress()) {
             throw new IllegalArgumentException("Metrics endpoint requires a specific loopback or private interface");
         }
         // Scope the endpoint to the explicitly bound interface; no health/API/payment data.
