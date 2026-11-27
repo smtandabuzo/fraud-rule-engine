@@ -10,25 +10,25 @@ A React web application provides an interface for configuring fraud rules, manag
 
 The ATM integration uses synthetic transactions and simulated payment processing. It does not connect to physical ATMs, card networks or external issuers, and does not perform cash dispensing or financial settlement.
 
-## System walkthrough
-
-Follow the [illustrated system walkthrough](docs/testing/system-walkthrough.md) from core fraud assessment to synthetic ATM, policy governance, recovery and recorded quality evidence. See the [current engineering acceptance summary](docs/testing/current-acceptance.md) for revision-specific results. TC-09-013 is closed for bounded synthetic recovery; TC-09-014 and final release approval remain open. AWS is proposed, not deployed.
-
 ## Contents
 
-- [System walkthrough](#system-walkthrough)
+A quick navigation guide for first-time readers, assessors and contributors. Begin with the [illustrated walkthrough](#system-walkthrough), or use the section relevant to your task.
 
-- [What the application does](#what-the-application-does)
-- [Architecture](#architecture)
-- [Technology stack](#technology-stack)
-- [Development approach](#development-approach)
-- [Repository structure](#repository-structure)
-- [Getting started](#getting-started)
-- [End-to-end testing](#end-to-end-testing)
-- [Automated testing and test management](#automated-testing-and-test-management)
-- [Operations and observability](#operations-and-observability)
-- [Security and deployment considerations](#security-and-deployment-considerations)
-- [Further documentation](#further-documentation)
+| Explore | Section | What you will find |
+| :--- | :--- | :--- |
+| **Orientation** | [System walkthrough](#system-walkthrough) · [What the application does](#what-the-application-does) | Core fraud, synthetic ATM scope and the recommended reading path |
+| **Architecture** | [System architecture](#architecture) · [Technology stack](#technology-stack) | Existing implementation diagrams and a [technology-icon diagram gallery](#architecture-gallery) |
+| **Engineering** | [Development approach](#development-approach) · [Repository structure](#repository-structure) | Specifications, quality gates and module responsibilities |
+| **Run locally** | [Getting started](#getting-started) · [End-to-end testing](#end-to-end-testing) | Safe startup, live fraud decisions, synthetic ISO and React journeys |
+| **Verification** | [Automated testing and test management](#automated-testing-and-test-management) | CI, acceptance evidence, BrowserStack and performance results |
+| **Operations** | [Operations and observability](#operations-and-observability) | Prometheus, Grafana, tracing and documented limitations |
+| **Assurance** | [Security and deployment considerations](#security-and-deployment-considerations) · [Further documentation](#further-documentation) | Explicit boundaries, proposed AWS design and deeper reference material |
+
+## System walkthrough
+
+**First-time route:** [Illustrated system walkthrough](docs/testing/system-walkthrough.md) → [Current engineering acceptance](docs/testing/current-acceptance.md) → [Assessor reproducibility checklist](docs/testing/assessor-reproducibility-checklist.md).
+
+The walkthrough connects core fraud assessment, synthetic ATM transactions, maker–checker policy governance, signed-authority recovery, monitoring and quality evidence. TC-09-013 is closed only for its bounded synthetic recovery scope; TC-09-014 and final release approval remain open. AWS is a proposed architecture, **not a deployed environment**.
 
 ## What the application does
 
@@ -104,6 +104,18 @@ The gateway, fraud service and UI run in the primary Compose stack. The payment-
 
 For design details, security decisions, event contracts and the proposed AWS production deployment, see [System Design](docs/DESIGN.md) and [AWS Production Reference Architecture](docs/architecture/aws-production-reference.md).
 
+## Architecture gallery
+
+These technology-icon overviews are embedded in their detailed guides. Use the previews to find the relevant architecture quickly; the accompanying Mermaid diagrams document the individual recovery, lifecycle and interaction steps.
+
+| Preview | Explore the detailed architecture |
+| :--- | :--- |
+| <a href="docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md"><img src="docs/architecture/spec09-reversal-technology-map.svg" width="350" alt="Java, Spring Boot, PostgreSQL and React diagram for bounded synthetic reversal and independent authority"></a> | **[Synthetic ATM reversal and recovery](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md)** — independent authority, Ed25519 receipt verification, durable payment evidence, JVM crashes, correlated ISO `0430` replay and authenticated React read-back. **Synthetic test fixtures only.** |
+| <a href="docs/testing/operational-runbook.md"><img src="docs/architecture/operational-observability-technology-map.svg" width="350" alt="Spring Boot, Prometheus, Grafana, Java and OpenTelemetry operational monitoring architecture"></a> | **[Operational monitoring and diagnostics](docs/testing/operational-runbook.md)** — implemented fraud-service scrape and dashboards versus **process-local** payment instrumentation and deferred OA-02 export. |
+| <a href="docs/architecture/aws-production-reference.md"><img src="docs/architecture/aws-reference-technology-map.svg" width="350" alt="Proposed AWS architecture using Amazon API Gateway, Spring Boot, PostgreSQL, Redis, Kafka and OpenTelemetry icons"></a> | **[AWS production reference](docs/architecture/aws-production-reference.md)** — proposed API Gateway → VPC Link → internal ALB → retained Spring Gateway, private workloads and managed data services. **Not deployed.** |
+
+[Open the full illustrated system walkthrough](docs/testing/system-walkthrough.md) · [View technology-icon sources](docs/architecture/architecture-icon-sources.md)
+
 ## Technology stack
 
 | Area | Technologies |
@@ -122,17 +134,11 @@ For design details, security decisions, event contracts and the proposed AWS pro
 
 Feature specifications define requirements, design constraints and acceptance criteria. Test cases are referenced in BrowserStack Test Management using stable source identifiers. Implementation and verification proceed through focused changes, automated tests and CI; unmet criteria are investigated and retested. Outstanding requirements remain recorded.
 
-```mermaid
-flowchart LR
-  R[Requirements] --> S[Specification and acceptance criteria]
-  S --> T[Test cases]
-  T --> B[BrowserStack Test Management]
-  T --> I[Implementation]
-  I --> V[Automated verification]
-  V --> G{Criteria met?}
-  G -->|No| I
-  G -->|Yes| E[Recorded evidence and merge]
-```
+![Spec-driven engineering delivery lifecycle with Java, JUnit, GitHub Actions, and GitHub technology icons; from requirements and acceptance criteria to executable checks, review, evidence and merge](docs/architecture/spec-driven-development-lifecycle.svg)
+
+[View the full-size development lifecycle diagram](docs/architecture/spec-driven-development-lifecycle.svg) · [Quality gates](docs/specs/04-spec-driven-development-quality-gates.md)
+
+The diagram separates **test-case definitions** in BrowserStack Test Management from **actual test execution** (JUnit, integration tests and Playwright) and the **GitHub Actions CI evidence**. Failed criteria return to investigation and retesting; a skipped job is not a passing test.
 
 | Example | Requirement and verification |
 | --- | --- |
@@ -344,7 +350,7 @@ For independent authority and forced JVM recovery, use the [illustrated recovery
 | --- | --- | --- |
 | Conflicting transaction identity | `bash scripts/local-atm.sh run-conflict <NEW_RRN>` | Different amount against same transaction identity does not overwrite the original record |
 | Simulated dispense failure | `bash scripts/local-atm.sh run-dispense-recovery <NEW_RRN>` | Durable failed-dispense and pending reversal intent; **does not issue an actual financial reversal** |
-| Confirmed synthetic reversal | [Disposable authority tests and React verification boundary](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification) | Correlated 0430/00, durable CONFIRMED, no duplicate effect; hosted UI verification pending CI |
+| Confirmed synthetic reversal | [Disposable authority tests and React verification boundary](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification) | Correlated 0430/00, durable CONFIRMED and stable replay; [hosted React verification PASS at recorded CI revision](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#recorded-rev-ui-acceptance--27-november-2026) |
 | Fraud-service unavailable | `run-unavailable`, **only with explicit isolated-environment opt-in** | Fail-closed / unavailable rather than fabricated approval |
 | Historical payment without fraud evidence | Browser and integration acceptance fixtures | UI displays `UNAVAILABLE`, not an inferred approval |
 | Policy changes and maker–checker controls | Authenticated UI and isolated integration tests | Independent identities, authorization, audit and stale-proposal rejection |
