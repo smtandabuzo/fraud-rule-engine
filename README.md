@@ -134,17 +134,11 @@ These technology-icon overviews are embedded in their detailed guides. Use the p
 
 Feature specifications define requirements, design constraints and acceptance criteria. Test cases are referenced in BrowserStack Test Management using stable source identifiers. Implementation and verification proceed through focused changes, automated tests and CI; unmet criteria are investigated and retested. Outstanding requirements remain recorded.
 
-```mermaid
-flowchart LR
-  R[Requirements] --> S[Specification and acceptance criteria]
-  S --> T[Test cases]
-  T --> B[BrowserStack Test Management]
-  T --> I[Implementation]
-  I --> V[Automated verification]
-  V --> G{Criteria met?}
-  G -->|No| I
-  G -->|Yes| E[Recorded evidence and merge]
-```
+![Spec-driven engineering delivery lifecycle with Java, JUnit, GitHub Actions, and GitHub technology icons; from requirements and acceptance criteria to executable checks, review, evidence and merge](docs/architecture/spec-driven-development-lifecycle.svg)
+
+[View the full-size development lifecycle diagram](docs/architecture/spec-driven-development-lifecycle.svg) · [Quality gates](docs/specs/04-spec-driven-development-quality-gates.md)
+
+The diagram separates **test-case definitions** in BrowserStack Test Management from **actual test execution** (JUnit, integration tests and Playwright) and the **GitHub Actions CI evidence**. Failed criteria return to investigation and retesting; a skipped job is not a passing test.
 
 | Example | Requirement and verification |
 | --- | --- |
