@@ -38,6 +38,8 @@ The walkthrough connects core fraud assessment, synthetic ATM transactions, make
 
 ## What the application does
 
+<br>
+
 ### Fraud evaluation
 
 The core service accepts categorized transaction assessments over REST and consumes event-driven transaction inputs. It evaluates configured rules, produces a decision and per-rule outcomes, persists the assessment in PostgreSQL, and exposes authenticated retrieval and reporting endpoints. Configurable weights and rule parameters support risk-oriented decisions; transaction and evaluation IDs allow traceability.
@@ -82,6 +84,8 @@ The payment-history API is **read-only** and is attached to the BFF only when th
 
 
 ## Architecture
+
+<br>
 
 ### Major components and data flow
 
@@ -204,6 +208,8 @@ See [quality gates](docs/specs/04-spec-driven-development-quality-gates.md), [en
 
 
 ## Getting started
+
+<br>
 
 ### Prerequisites
 
