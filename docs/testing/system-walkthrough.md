@@ -42,9 +42,17 @@ Run mutations only in disposable CI. [Spec 12 test matrix](../specs/12-maker-che
 
 ## 5. Recovery and reversal
 
+![Java, Spring Boot, PostgreSQL and React technology architecture for bounded synthetic reversal](../architecture/spec09-reversal-technology-map.svg)
+
+[View full-size reversal architecture](../architecture/spec09-reversal-technology-map.svg) · [Six recovery, trust-boundary and ISO replay diagrams](spec09-synthetic-reversal-recovery-walkthrough.md)
+
 Use the [six illustrated recovery and confirmed-reversal demonstration diagrams](spec09-synthetic-reversal-recovery-walkthrough.md), [executable process tests](../../payment-integration-service/src/test/java/com/fraudengine/payment/authority/AuthorityProcessIntegrationTest.java) and [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069): seven authority tests and 138 payment tests at tested revision. Ordinary local startup does not configure independent authority. The hosted [real-service confirmed-reversal demonstration](spec09-synthetic-reversal-recovery-walkthrough.md#confirmed-reversal-demonstration-flow) and [verified React evidence](spec09-synthetic-reversal-recovery-walkthrough.md#recorded-rev-ui-acceptance--27-november-2026) show the approved original payment moving to dispense FAILED / reversal CONFIRMED without changing its original fraud evidence. Use disposable fixtures; TC-09-013 closed only for bounded synthetic scope.
 
 ## 6. Operations and quality evidence
+
+![Operational observability technology architecture: Spring Boot, Prometheus, Grafana and process-local payment metrics](../architecture/operational-observability-technology-map.svg)
+
+[View full-size monitoring architecture](../architecture/operational-observability-technology-map.svg) · [Runbook and supported metrics](operational-runbook.md). Payment-specific export is deferred and **not** a current Prometheus scrape.
 
 | Topic | Evidence | Boundary |
 | --- | --- | --- |
@@ -56,5 +64,11 @@ Use the [six illustrated recovery and confirmed-reversal demonstration diagrams]
 | Screenshots | [Manifest](../submission/2026-11-20/12-browserstack-authentic-screenshot-manifest.md) | Binary delivery separate |
 
 ## 7. Acceptance and limitations
+
+### Proposed AWS target — not deployed
+
+![Proposed Amazon API Gateway, private Spring Boot services, Kafka, Redis and PostgreSQL architecture with technology icons](../architecture/aws-reference-technology-map.svg)
+
+[View full-size proposed AWS architecture](../architecture/aws-reference-technology-map.svg) · [Architecture trade-offs and deployment prerequisites](../architecture/aws-production-reference.md). This is a future design; the deployed application remains the local synthetic lab.
 
 [Current acceptance matrix](../submission/2026-11-20/11-current-acceptance-matrix.md). TC-09-014 remains open. Final checkout and release approval pending. No real issuer, physical ATM, settlement, production signing keys or deployed AWS stack. Record actual checkout SHA and observed results; historical evidence is not a fresh execution.
