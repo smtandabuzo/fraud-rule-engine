@@ -902,7 +902,16 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
             var identityFile=identityDir.resolve("authority.key");
             var token=java.util.UUID.randomUUID().toString()+java.util.UUID.randomUUID();
             Process process=null;
-            var registry=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            boolean oa02 = Boolean.parseBoolean(System.getenv().getOrDefault("REVERSAL_UI_METRICS_ENABLED","false"));
+            io.micrometer.core.instrument.MeterRegistry registry = oa02
+                    ? new io.micrometer.prometheusmetrics.PrometheusMeterRegistry(
+                            io.micrometer.prometheusmetrics.PrometheusConfig.DEFAULT)
+                    : new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            PaymentPrometheusEndpoint exporter = oa02
+                    ? PaymentPrometheusEndpoint.start(
+                            (io.micrometer.prometheusmetrics.PrometheusMeterRegistry) registry,
+                            "10.89.0.1", 19092)
+                    : null;
             try {
                 process=new ProcessBuilder(System.getProperty("java.home")+"/bin/java",
                         "-cp",System.getProperty("java.class.path"),
@@ -1063,8 +1072,17 @@ class SyntheticAtmPaymentLoopbackListenerIntegrationTest {
                     }
                 }
                 assertEquals(SyntheticPaymentLifecycle.Reversal.CONFIRMED,lifecycle.find(command.paymentId()).orElseThrow().reversal());
+                // OA-02 samples come from this same JVM, using the same registry as
+                // the real correlated 0420/0430 and authority reconciliation above.
+                // Metrics are aggregate observations: the unique payment/effect
+                // identity is proven by the durable SQL assertions above, not labels.
+                if (oa02) {
+                    Oa02HostedReversalScrape.verifyAndRecord(rrn, command.paymentId(),
+                            (io.micrometer.prometheusmetrics.PrometheusMeterRegistry) registry);
+                }
                 System.out.println("REV-UI PASS RRN="+rrn+" paymentId="+command.paymentId()+" correlated0430=00 replayVersionStable=true authorityEffects=1 evidencePairs=1");
             }finally{
+                if (exporter != null) exporter.close();
                 registry.close();
                 if(process!=null){process.destroyForcibly();process.waitFor(10,TimeUnit.SECONDS);}
                 Files.deleteIfExists(identityFile);
