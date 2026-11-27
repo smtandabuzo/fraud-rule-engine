@@ -411,7 +411,7 @@ For stronger verification, cross-check the read-only payment/evidence join and t
 <br>
 
 
-### Optional negative and recovery scenarios
+### Negative and recovery scenarios
 
 For independent authority and forced JVM recovery, use the [illustrated recovery walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) with disposable fixtures, not the ordinary local listener.
 
