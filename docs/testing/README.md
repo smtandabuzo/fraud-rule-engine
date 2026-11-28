@@ -26,6 +26,10 @@ Use the [traceability and engineering evidence index](engineering-evidence.md) t
 | Review browser compatibility | [Spec 16](../specs/16-browserstack-compatibility-acceptance.md) |
 | Review API/ISO/maker–checker contracts | Versioned specs `docs/specs/05–14` and executable tests; BrowserStack catalogue IDs link scenarios |
 
+## Real BrowserStack Test Management UI screenshots (28 November 2026)
+
+The [authentic nine-capture catalogue index](browserstack-testmanagement-authentic-ui-2026-11-28.md) records actual Test Management browser views across pages 1–3, including PW, MC and TC-09 case titles, a displayed 253-result count, and package SHA-256. The separate owner-supplied screenshot bundle contains unmodified originals, cropped reading views and a browsable HTML gallery. **That binary evidence pack has not yet been published as a GitHub asset.** Assessor distribution and checksum/download verification therefore remain OPEN; these captures do not prove individual case execution or a successful CI result.
+
 ## Authentic BrowserStack screenshot evidence
 
 The [evidence-only GitHub prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) contains a [downloadable BrowserStack evidence ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-spec16-2026-11-27/Spec16_BrowserStack_Evidence_Distribution_2026-11-27.zip) with original historical screenshots and checksums (ZIP SHA-256 `18cb9f6cc671ad4637e95863ce583125acaa50ac2b7da488e6fecf5eb1f4d6fc`). They demonstrate the historical Safari PW-003 2/2 result, **not** the full 24/24 matrix. Final compatibility acceptance is established by [composite GitHub Actions run #45651645573](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573). A reviewer needs GitHub access when the repository is private, but does not need a BrowserStack account to inspect the PDF; an independent recipient download check is still outstanding.
