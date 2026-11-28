@@ -53,18 +53,8 @@ public final class SyntheticAtmLocalServerMain {
                             "ACQUIRER1","FORWARDER1","SYN_NODE_A","0100"));
         }
         final var verifiedTerminal = trusted;
-        boolean metricsEnabled = Boolean.parseBoolean(
-                System.getenv().getOrDefault("SYNTHETIC_PAYMENT_METRICS_ENABLED", "false"));
-        io.micrometer.core.instrument.MeterRegistry registry = metricsEnabled
-                ? new io.micrometer.prometheusmetrics.PrometheusMeterRegistry(
-                        io.micrometer.prometheusmetrics.PrometheusConfig.DEFAULT)
-                : new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
-        try (var exporter = metricsEnabled
-                ? PaymentPrometheusEndpoint.start(
-                        (io.micrometer.prometheusmetrics.PrometheusMeterRegistry) registry,
-                        System.getenv().getOrDefault("SYNTHETIC_PAYMENT_METRICS_BIND_ADDRESS", "127.0.0.1"),
-                        Integer.parseInt(System.getenv().getOrDefault("SYNTHETIC_PAYMENT_METRICS_PORT", "19092")))
-                : null) {
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        try {
         var metrics=new PaymentIsoMetrics(registry);
         var payments = new SyntheticPaymentCommandService(
                 new JdbcPaymentLifecycleRepository(ds,metrics));
@@ -118,8 +108,7 @@ public final class SyntheticAtmLocalServerMain {
             System.out.println("syntheticPaymentMode="
                     + (configured ? "AUTHENTICATED_ATM_V2_LOCAL" : "NO_LIVE_FRAUD_ADAPTER")
                     + " startup=LOOPBACK_ONLY port=" + server.localPort()
-                    + " paymentReadiness=NOT_PRODUCTION"
-                    + " metrics=" + (metricsEnabled ? "OPT_IN_PRIVATE" : "DISABLED"));
+                    + " paymentReadiness=NOT_PRODUCTION");
             done.await();
         }
         } finally {
