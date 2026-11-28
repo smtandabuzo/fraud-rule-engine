@@ -1,6 +1,6 @@
 # OA-02 — Payment JVM Prometheus scrape and Grafana acceptance
 
-**State: HOSTED CI ACCEPTANCE VERIFIED; OPERATOR-LOCAL ACCEPTANCE REMAINS OPEN.** Separate from README/release PR #136 and independent of the previously closed OA-01A/OA-01B process-local instrumentation.
+**State: HOSTED AND OPERATOR-LOCAL FUNCTIONAL ACCEPTANCE VERIFIED; RELEASE CLEANUP AND FINAL REVIEW OPEN.** Separate from README/release PR #136 and independent of the previously closed OA-01A/OA-01B process-local instrumentation.
 
 ## Scope and architecture
 
@@ -87,7 +87,7 @@ This optional operator-local drill must not be confused with the **independently
 3. Restart only that opt-in payment JVM with the same verified private gateway using step 2. Wait for payment target `up=1`; issue a **new 12-character RRN**, then run `bash scripts/oa02-payment-metrics-check.sh check`. Never reuse the old payment RRN to manufacture new transaction effects. After a real JVM restart, counters belong to a **new process registry**: compare a new scrape with its own fresh request activity, not a historical lifetime payment total.
 4. If Grafana shows `No data` for a sparse p95 window, record that literally; a missing timeseries is not a zero latency observation. The backend/SQL record is authoritative for payment completion, while these metrics reflect process-local observations.
 
-**Automated isolation:** `PaymentPrometheusScrapeIntegrationTest.exporterOutageAndFreshJvmRegistryDoNotMasqueradeAsContinuingPayments` runs a throwaway local Prometheus container and private loopback exporter, verifies missing-exporter `up=0`, live `up=1`, transition to `up=0`, then a fresh registry at the original port with a reset request counter. It never uses the assessor PostgreSQL instance or credentials. The operator-local drill is **not** proven to have been executed on a separate assessor workstation by this CI test; it remains a reproducibility procedure until operator evidence is recorded.
+**Automated isolation:** `PaymentPrometheusScrapeIntegrationTest.exporterOutageAndFreshJvmRegistryDoNotMasqueradeAsContinuingPayments` runs a throwaway local Prometheus container and private loopback exporter, verifies missing-exporter `up=0`, live `up=1`, transition to `up=0`, then a fresh registry at the original port with a reset request counter. It never uses the assessor PostgreSQL instance or credentials. The operator-local drill is **not** proven to have been executed on a separate assessor workstation by this CI test; the separate operator evidence is recorded below.
 
 ## Same-run REV-UI + PostgreSQL + Prometheus + Grafana (hosted acceptance)
 
@@ -103,7 +103,7 @@ The [Real Playwright E2E workflow](../../.github/workflows/playwright-real-integ
 
 **Correlation scope:** The synthetic RRN/payment UUID is shared by the backend SQL assertions and React screenshots and is present in the bounded evidence JSON. Micrometer counters are **process-wide**, not transaction-ID-labelled. The evidence establishes that this *isolated run* submitted the synthetic reversal and scraped the resulting aggregate metric deltas; it does not assert that Prometheus contains per-payment history. PostgreSQL remains authoritative. The active exporter exists only during the JVM test; after shutdown Prometheus may show `up=0`, even though historical samples remain queryable. There is no production AWS/issuer integration or real financial effect.
 
-**Hosted combined acceptance PASSED** on PR #138 head `bfb7f78b5ef8cc8d39a56fcc599cb343ea82521c`: [CI #46124386289](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46124386289) and [artifact #15255532191](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46124386289/artifacts/15255532191). The real screenshot and seven-file artifact have been inspected. **Full OA-02 acceptance remains OPEN** pending operator-local Compose verification, outage/restart negative cases and final review.
+**Hosted combined acceptance PASSED** on PR #138 head `bfb7f78b5ef8cc8d39a56fcc599cb343ea82521c`: [CI #46124386289](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46124386289) and [artifact #15255532191](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46124386289/artifacts/15255532191). The real screenshot and seven-file artifact have been inspected. Historical checkpoint: operator-local verification was pending at this hosted run; see the subsequent operator-local record below.
 
 ### Verified hosted artifact — 28 November 2026
 
@@ -123,7 +123,7 @@ The [Real Playwright E2E workflow](../../.github/workflows/playwright-real-integ
 - **Gateway verification:** Real-service workflow job `140927618973` emitted `OA-02 PASS operator bridge gateway helper verified against running fraud-service`. This executes the actual bundled gateway helper against a **running disposable Compose service**; it is not evidence of execution on the operator's Ubuntu workstation.
 - **Same-run live acceptance:** In that workflow, correlated synthetic reversal + SQL and live Prometheus scrape passed; Grafana datasource queries showed reconciliation and positive reversal request rate; authenticated Grafana screenshot capture and React reversal checks all passed. A new `confirmed-reversal-evidence` artifact **#15256847835** was uploaded for that exact head. Artifact metadata: SHA-256 `7bc205a2f4a1eb8d769f9f16b08bad16b40a5d2a0d9595ae746d2f8932f25497`; seven-file content was inspected in an earlier successful run (#15255532191), but **do not assume the new ZIP's contents have been independently re-inspected** based on job success alone.
 - **Gate classification:** OA-02-01/02/03/06 **PASS in hosted CI**; OA-02-05 **PASS hosted, pending operator-local**; OA-02-04 **PENDING operator-local private bridge/Compose scrape**; OA-02-07 **automated outage/restart PASS in disposable CI, operator-local outage/restart/no-data observations PENDING**.
-- **Outstanding independent acceptance:** On Ubuntu, use the read-only `gateway`, `check`, `offline` script modes and documented two-terminal steps; save sanitized outputs for payment `up=1`, positive fresh ISO sample and fraud target `up=1`, intentional exporter outage `up=0`, and post-restart new-process samples. Observe Grafana No-data literally rather than treating it as zero. **No workstation execution has been claimed.** Keep issue #137 open and do not mark OA-02 fully accepted solely on CI.
+- **Historical outstanding independent acceptance (subsequently executed; see below):** On Ubuntu, use the read-only `gateway`, `check`, `offline` script modes and documented two-terminal steps; save sanitized outputs for payment `up=1`, positive fresh ISO sample and fraud target `up=1`, intentional exporter outage `up=0`, and post-restart new-process samples. Observe Grafana No-data literally rather than treating it as zero. At this hosted checkpoint no workstation execution had yet been claimed. Keep issue #137 open and do not mark OA-02 fully accepted solely on CI.
 - **Safety:** No assessor DB/schema/volume cleanup, no synthetic reversal manufactured for dashboard population, no production/issuer claims or new application feature scope.
 
 ## Recorded acceptance gates
@@ -133,9 +133,41 @@ The [Real Playwright E2E workflow](../../.github/workflows/playwright-real-integ
 | OA-02-01 | Existing OA-01A/01B metric family values appear on **real HTTP** exporter, low-cardinality labels | **PASS — Java CI #46124386329**; exporter test and hosted sample evidence |
 | OA-02-02 | Wildcard/public bind rejected, exporter opt-in and shutdown safe | **PASS — Java CI #46124386329** |
 | OA-02-03 | Disposable Prometheus container **actually scrapes** HTTP exporter, `up=1` and ISO/reconciliation samples queryable | **PASS — Java CI and hosted CI #46124386289**; recorded `up=1`, reversal requests=3, writes=3, reconciliation=5 |
-| OA-02-04 | Opt-in operator Compose overlay scrapes private bridge address and retains fraud target | **PENDING operator-local**; hosted real-service gateway helper PASS on #46128267170 |
-| OA-02-05 | Grafana **real datasource** queries and dashboard render correctly with live synthetic traffic | **PASS in disposable hosted CI #46124386289**, including authentic browser screenshot; **operator-local verification pending** |
+| OA-02-04 | Opt-in operator Compose overlay scrapes private bridge address and retains fraud target | **PASS operator-local**; private bridge scrape and fraud target verified |
+| OA-02-05 | Grafana **real datasource** queries and dashboard render correctly with live synthetic traffic | **PASS in disposable hosted CI #46124386289**, including authentic browser screenshot; **PASS operator-local**, including visible p95 |
 | OA-02-06 | Same hosted run correlates original approved ISO, independently signed reversal, SQL evidence, scraped metrics, Grafana datasource, and authenticated React | **PASS — CI #46124386289**, seven evidence files inspected; same RRN/payment ID in backend, JSON and React screenshots |
-| OA-02-07 | Meter label privacy, restart/reset and scrape outage/no-data behaviour recorded | **PASS disposable CI** outage/restart test (2 run, 0 skips); **PENDING operator-local** outage/restart and no-data observations |
+| OA-02-07 | Meter label privacy, restart/reset and scrape outage/no-data behaviour recorded | **PASS disposable CI** outage/restart test (2 run, 0 skips); **PASS operator-local** outage/restart and no-data observations |
 
-**Hosted evidence confirms exported payment telemetry, not an always-on local or production endpoint.** Final README/architecture claims must distinguish opt-in availability, private-host scrape, process-local counter resets, and authoritative PostgreSQL data. Do not mark **overall OA-02 complete** until the remaining operator-local and negative-path evidence is recorded. Issue [#137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137) tracks this scope.
+**Hosted evidence confirms exported payment telemetry, not an always-on local or production endpoint.** Final README/architecture claims must distinguish opt-in availability, private-host scrape, process-local counter resets, and authoritative PostgreSQL data. Functional acceptance is recorded below; release closure remains subject to cleanup, evidence publication and final exact-head CI. Issue [#137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137) tracks this scope.
+
+## Operator-local acceptance — 28 November 2026 (Ubuntu, operator-supplied evidence)
+
+All ten working operator-local checkpoints passed within the bounded synthetic scope. These are operator-supplied terminal outputs and Grafana screenshots reviewed in the acceptance conversation, not a new hosted CI run or an independent assessor review. Screenshot publication and firewall rollback remain open.
+
+| Checkpoint | Result |
+| --- | --- |
+| LOCAL-01 environment | PASS; root services healthy, retained payment DB started and ready |
+| LOCAL-02 authentication | PASS; SYSTEM HTTP 200 after transient gateway 503 |
+| LOCAL-03 bridge | PASS; gateway 10.89.0.1 discovered |
+| LOCAL-04 JVM | PASS; private opt-in startup after current classes compiled |
+| LOCAL-05 HTTP exporter | PASS; HTTP 200 on private bridge port 19092 |
+| LOCAL-06 scrape | PASS; payment and fraud targets up=1 after scoped UFW remediation |
+| LOCAL-07 ISO traffic | PASS; four approved requests, counter 4, positive rate 0.01016949/s |
+| LOCAL-08 Grafana | PASS; scrape, request/response rate, p95 approximately 794–802 ms; authority/reconciliation/replay/failure panels No data |
+| LOCAL-09 outage | PASS; payment up=0, fraud up=1, PostgreSQL accepting connections; Grafana transition visible |
+| LOCAL-10 restart | PASS; new JVM PID 151965 versus 50119, empty registry, payment up=1, fresh approved request and counter 1; helper passed twice |
+
+Four retained RRNs OA1795867760, OA1795869135, OA1795869150 and OA1795869164 were queried read-only after restart: all APPROVED/00, dispense NOT_STARTED, reversal NOT_REQUIRED, version 1. Initial recovery attempt OA1795870586 returned null response and no lifecycle row was found. Operator subsequently confirmed the previous payment-service terminal had not been shut down correctly; this is an operator-reported sequencing explanation, not a code-level root-cause proof. Fresh RRN OA1795871237 succeeded at 15:07 SAST with response 00, persisted APPROVED/00 and counter 1. Grafana shows sustained recovery after approximately 14:59 and a brief earlier recovery/outage; do not conceal it. Local p95 is a sparse functional observation, not a benchmark. Hosted confirmed reversal remains separate.
+
+### Operator runbook additions
+
+- Before startup, verify SYSTEM authentication with `bash scripts/local-atm.sh verify`. HTTP 503 is not proof of invalid credentials; inspect gateway/fraud logs before retrying, do not rotate credentials automatically.
+- In each terminal using payment-demo Compose, load existing private credentials with `set -a; source .local/atm-secrets.env; set +a`. Verify existing retained volume `fraud-rule-engine_payment-demo-data` before starting the DB; if missing, stop rather than create a replacement. Use `docker compose -f docker-compose.payment-demo.yml up -d --no-deps payment-demo-db` only when needed, then `docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db pg_isready -U payment_demo -d payment_demo`. Check loopback port 5434. Never delete the volume.
+- Verify the intended branch and current source, then compile current artifacts if stale: `mvn -pl payment-integration-service -am clean install -DskipTests -B --no-transfer-progress`. This is a local build prerequisite, not acceptance test evidence. The exec:java start command does not compile current sources itself.
+- Stop only the payment JVM using Ctrl-C in its owning terminal. Before restart verify both `ss -ltnp 'sport = :19090'` and `ss -ltnp 'sport = :19092'` show no listeners. Verify the new startup suffix and HTTP exporter before submitting fresh traffic.
+- If host curl succeeds but container wget times out, inspect Prometheus targets, container host mapping, bridge interface and host firewall logs. On the tested Ubuntu host UFW logs explicitly blocked TCP from 10.89.0.24 to 10.89.0.1:19092 on br-ac15af10cb1f. Only with operator authorization, use a narrowly scoped inbound TCP exception on the verified bridge from the private subnet to the private gateway port 19092; never disable UFW or expose the exporter publicly. Record the exact rule, and remove only the rule added for this exercise after verification. Re-discover bridge details on other hosts. Firewall rollback evidence is still pending.
+- After stopping the JVM verify payment up=0, fraud up=1 and DB readiness. On restart check the exporter registry before traffic (empty or zero is valid), wait for up=1, then submit a fresh RRN and verify the counter. If smoke fails, reconcile the RRN read-only before another attempt.
+
+### Release gates still open
+
+Scoped firewall rule/rollback verification; publication of four original operator Grafana screenshots (activity, panel coverage, outage, recovery); final documentation review; exact-head CI and artifact review; PR merge and issue reconciliation. No additional application changes are authorized by this record.
