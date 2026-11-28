@@ -1,0 +1,48 @@
+# BrowserStack Test Management — authentic case-list evidence (28 November 2026)
+
+> **Evidence kind:** nine **user-captured, unmodified BrowserStack UI screenshots**, supplied on 28 November 2026, with an accompanying locally prepared HTML review gallery, reading crops and a SHA-256 manifest. This page is the permanent **case-list provenance and index**, not an assertion that those binary screenshots are committed to this repository. The actual screenshot bundle must be attached to a controlled GitHub release or supplied separately to each assessor before marking it independently distributed.
+
+## What an assessor can verify
+
+The captures display the private **Fraud Rule Engine — ATM** BrowserStack Test Management project (`4364577`), on **Test Cases → Repository → All Test Cases**. The BrowserStack interface visibly reports **253 results**, and the provided views contain screenshots of **page 1**, **page 2 (31–60 of 253)** and **page 3 (61–90 of 253)**. Multiple scroll positions make the real case names legible, rather than reconstructing them from the source CSV.
+
+This proves that the **case-list titles were visible in the BrowserStack UI at capture time**. It does **not** prove that all 253 records were exhaustively screenshotted, are unique, have been executed, are currently passing, or remain active now. The repository's separately verified historical inventory and six duplicate logical PW case IDs are documented in [the testing guide](README.md#test-management-case-catalogue) and [the duplicate reconciliation](../browserstack-import/SPEC16_DUPLICATE_RECONCILIATION.md).
+
+| Capture | Page / case family | Representative visible source IDs or scenarios |
+| :--- | :--- | :--- |
+| 01 · 06:22:34 | Page 1 — browser / maker–checker | PW-009 forbidden self-approval, PW-008 signed maker–checker, PW-002 UUID, PW-001 real Keycloak; MC-011 through MC-007 |
+| 02 · 06:22:47 | Page 1 — maker–checker / recovery | MC-007 through MC-001; TC-09-015, TC-09-014, TC-09-013 and TC-09-012 |
+| 03 · 06:23:03 | Page 1 — signed evidence and tampering | TC-09-009-V2 timestamp precision, payment/route-state disagreement, retained-state, forensic, audit-tamper |
+| 04 · 06:23:21 | Page 2 — authority and atomicity | TC-09-009-V2 audit malformed/legacy, atomic lease and concurrent cases; signed gateway boundary |
+| 05 · 06:23:33 | Page 2 — signed ISO and routing | TC-09-009 signed ISO-V2 cases, route snapshots, original routing metadata |
+| 06 · 06:23:48 | Page 2 — original-route integrity | TC-09-009 original capture, frozen route, conflict handling, recovery-first; 31–60 / 253 shown |
+| 07 · 06:24:04 | Page 3 — processing ownership | TC-09-009 processing ownership, expiry, bypass, failure and recovery cases |
+| 08 · 06:24:20 | Page 3 — synthetic fraud and crash | TC-09-009 fraud ownership, orphan recovery, JVM death and issuer race |
+| 09 · 06:24:33 | Page 3 — ISO correlation and evidence | TC-09-009 ISO identity/correlation, fenced-write, evidence replay; 61–90 / 253 shown |
+
+## Where the authentic images are
+
+The **separate evidence package**, titled `BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip`, contains:
+
+- `index.html`: readable, grouped screenshot gallery with navigation between captures.
+- `originals/bs-catalogue-original-01.png` through `09.png`: original uploads preserved **byte-for-byte**.
+- `readable_crops/bs-catalogue-readable-01.png` through `09.png`: page content cropped for easier reading, without replacing case text.
+- `manifest.json`: capture captions, source filenames, original SHA-256 hashes and evidence limitations.
+- `README.md`: archive review instructions.
+
+**Package SHA-256:** `59235af3401ab80a87a71b02987065a4b9755639f0711971d4ce2a1c30edf420`
+
+**Distribution status:** The archive was built from the uploaded screenshots and delivered separately in the corresponding review conversation. **No GitHub release asset or repository image URLs are claimed on this page.** Publication of the actual archive is a remaining assessor-distribution task.
+
+## Interpretation boundaries
+
+- BrowserStack **Test Management** records case definitions; BrowserStack **Automate**, JUnit, Playwright and GitHub Actions provide separate execution evidence.
+- Titles containing `(CI PENDING)` are **the text of the catalogue title**, not an accepted, live or up-to-date CI status.
+- A displayed total of 253 records on 28 November is a historical UI observation, **not** proof of six-case archive completion or all-case unique inventory.
+- Project access is private; **assessors must receive the actual screenshot package** if they cannot enter BrowserStack.
+- These new screenshots show *case catalogue visibility*. The [historical Spec 16 screenshot prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) contains different original Safari PW-003 execution evidence, and the [24/24 Spec 16 run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573) is a distinct acceptance record.
+- For source-case exports and the historical full inventory, consult [BrowserStack import provenance](../browserstack-import/README.md), [testing strategy](README.md), and the two existing [export-derived overview](evidence/test-management-catalogue-overview.svg) and [browser/maker–checker register](evidence/test-management-browser-maker-checker-cases.svg). These illustrations are **not** authentic BrowserStack screenshot substitutes.
+
+## Release gate
+
+**Pending:** publish the exact verified ZIP in an assessor-reachable location and validate a fresh third-party download/checksum. Do **not** close [independent BrowserStack recipient review #131](https://github.com/smtandabuzo/fraud-rule-engine/issues/131) merely because images were provided in a private chat.
