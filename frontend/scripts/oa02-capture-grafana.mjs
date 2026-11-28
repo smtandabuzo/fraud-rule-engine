@@ -17,15 +17,21 @@ try {
   });
   const page = await context.newPage();
 
-  // Grafana's login session cookie is established by the actual login form.
-  // Do not confuse request-context Basic Auth with browser authentication.
-  await page.goto(base + '/login', { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.locator('input[name="user"]').waitFor({ state: 'visible', timeout: 30000 });
-  await page.locator('input[name="user"]').fill('admin');
-  await page.locator('input[name="password"]').fill(password);
-  await page.getByRole('button', { name: /log in|sign in/i }).click();
-  await page.waitForURL(url => !url.pathname.startsWith('/login'),
-    { timeout: 30000 });
+  // Grafana's login UI is version-dependent. Authenticate through the
+  // supported POST /login endpoint using the browser context's shared
+  // request cookie jar; then validate genuine browser-rendered panels.
+  const login = await context.request.post(base + '/login', {
+    data: { user: 'admin', password },
+    timeout: 15000,
+    failOnStatusCode: false,
+  });
+  if (!login.ok()) {
+    throw new Error('Grafana session creation failed (HTTP ' + login.status() + ')');
+  }
+  const cookies = await context.cookies(base);
+  if (!cookies.some(cookie => cookie.name.startsWith('grafana_session'))) {
+    throw new Error('Grafana login did not issue an authenticated browser session');
+  }
   await page.goto(base + dashboard, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
   try {
