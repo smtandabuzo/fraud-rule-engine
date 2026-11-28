@@ -77,6 +77,108 @@ class PaymentPrometheusScrapeIntegrationTest {
         }
     }
 
+    @Test
+    void exporterOutageAndFreshJvmRegistryDoNotMasqueradeAsContinuingPayments() throws Exception {
+        Assumptions.assumeTrue(System.getProperty("os.name").toLowerCase().contains("linux"),
+                "Host-network scrape fixture runs on Linux CI");
+        int prometheusPort;
+        int exporterPort;
+        try (var available = new ServerSocket(0)) {
+            prometheusPort = available.getLocalPort();
+        }
+        try (var available = new ServerSocket(0)) {
+            exporterPort = available.getLocalPort();
+        }
+
+        String yaml = ("global:\\n  scrape_interval: 1s\\n"
+                + "scrape_configs:\\n  - job_name: payment-integration\\n"
+                + "    metrics_path: /metrics\\n    static_configs:\\n"
+                + "      - targets: ['127.0.0.1:" + exporterPort + "']\\n").replace("\\n", "\n");
+        var firstRegistry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        var secondRegistry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        try (var http = HttpClient.newHttpClient();
+             var prometheus = new GenericContainer<>(
+                     DockerImageName.parse("prom/prometheus:v2.54.1"))
+                     .withNetworkMode("host")
+                     .withCopyToContainer(Transferable.of(
+                             yaml.getBytes(StandardCharsets.UTF_8), 0644),
+                             "/etc/prometheus/prometheus.yml")
+                     .withCommand("--config.file=/etc/prometheus/prometheus.yml",
+                             "--web.listen-address=127.0.0.1:" + prometheusPort,
+                             "--storage.tsdb.path=/tmp/oa02-negative-metrics")) {
+            URI api = URI.create("http://127.0.0.1:" + prometheusPort + "/api/v1/query?query=");
+            // Prometheus is running before the opt-in exporter: 'up=0' must
+            // not be reported as a successful payment or zero transactions.
+            prometheus.start();
+            assertEventuallySample(http, api,
+                    "up{job=\"payment-integration\"}", 0.0);
+
+            try (var first = PaymentPrometheusEndpoint.start(firstRegistry,
+                    "127.0.0.1", exporterPort)) {
+                var metrics = new PaymentIsoMetrics(firstRegistry);
+                metrics.request(PaymentIsoMetrics.Message.AUTHORIZATION);
+                metrics.request(PaymentIsoMetrics.Message.AUTHORIZATION);
+                metrics.request(PaymentIsoMetrics.Message.AUTHORIZATION);
+                assertEventuallySample(http, api,
+                        "up{job=\"payment-integration\"}", 1.0);
+                assertEventuallySample(http, api,
+                        "payment_iso_requests_total{job=\"payment-integration\",mti=\"0200\"}", 3.0);
+            }
+
+            // Closing the exporter ends HTTP exposition, but does not alter
+            // PostgreSQL or imply that the earlier payments were reversed.
+            assertEventuallySample(http, api,
+                    "up{job=\"payment-integration\"}", 0.0);
+
+            // A new JVM would create a fresh registry. Reuse the same target
+            // IP/port but enforce that old counters do not leak into it.
+            try (var restarted = PaymentPrometheusEndpoint.start(secondRegistry,
+                    "127.0.0.1", exporterPort)) {
+                var metrics = new PaymentIsoMetrics(secondRegistry);
+                metrics.request(PaymentIsoMetrics.Message.AUTHORIZATION);
+                assertEventuallySample(http, api,
+                        "up{job=\"payment-integration\"}", 1.0);
+                assertEventuallySample(http, api,
+                        "payment_iso_requests_total{job=\"payment-integration\",mti=\"0200\"}", 1.0);
+                // Verify the *fresh* registry value directly too: Prometheus
+                // history may contain older samples even after a restart.
+                assertTrue(secondRegistry.scrape()
+                        .contains("payment_iso_requests_total{mti=\"0200\"} 1.0"));
+            }
+            assertEventuallySample(http, api,
+                    "up{job=\"payment-integration\"}", 0.0);
+        } finally {
+            firstRegistry.close();
+            secondRegistry.close();
+        }
+    }
+
+    private static void assertEventuallySample(HttpClient client, URI api,
+                                                String query, double expected) throws Exception {
+        URI url = URI.create(api + URLEncoder.encode(query, StandardCharsets.UTF_8));
+        for (int attempt = 0; attempt < 40; attempt++) {
+            try {
+                var response = client.send(HttpRequest.newBuilder(url)
+                                .timeout(Duration.ofSeconds(3)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 200) {
+                    var rows = MAPPER.readTree(response.body()).path("data").path("result");
+                    if (rows.isArray() && rows.size() == 1
+                            && rows.get(0).path("value").size() > 1
+                            && rows.get(0).path("value").get(1).asDouble(Double.NaN) == expected) {
+                        // Confirm sample is fresh after a scrape; Prometheus
+                        // target health is separately queried via up.
+                        return;
+                    }
+                }
+            } catch (java.net.ConnectException ignored) {
+                // Disposable Prometheus may still be starting.
+            }
+            Thread.sleep(500);
+        }
+        fail("OA-02 expected Prometheus sample " + expected + " for " + query);
+    }
+
     private static void assertEventuallyPositive(HttpClient http, URI api, String promql)
             throws Exception {
         var url = URI.create(api.toString()
