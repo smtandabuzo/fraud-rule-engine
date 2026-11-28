@@ -32,7 +32,7 @@ The **separate evidence package**, titled `BrowserStack_TestManagement_Catalogue
 
 **Package SHA-256:** `59235af3401ab80a87a71b02987065a4b9755639f0711971d4ce2a1c30edf420`
 
-**Distribution status:** The archive was built from the uploaded screenshots and delivered separately in the corresponding review conversation. **No GitHub release asset or repository image URLs are claimed on this page.** Publication of the actual archive is a remaining assessor-distribution task.
+**Distribution status:** The exact archive is now published in the [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28). [Download the nine original screenshots, readable crops and HTML gallery](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip). The GitHub release asset reports SHA-256 `59235af3401ab80a87a71b02987065a4b9755639f0711971d4ce2a1c30edf420`. **Independent recipient download/access and checksum verification remain pending; individual PNGs are not yet committed as standalone repository images.**
 
 ## Interpretation boundaries
 
@@ -45,4 +45,4 @@ The **separate evidence package**, titled `BrowserStack_TestManagement_Catalogue
 
 ## Release gate
 
-**Pending:** publish the exact verified ZIP in an assessor-reachable location and validate a fresh third-party download/checksum. Do **not** close [independent BrowserStack recipient review #131](https://github.com/smtandabuzo/fraud-rule-engine/issues/131) merely because images were provided in a private chat.
+**Partially complete:** the exact ZIP is published in GitHub releases with a matching digest; validate a fresh independent recipient download/checksum. Do **not** close [independent BrowserStack recipient review #131](https://github.com/smtandabuzo/fraud-rule-engine/issues/131) merely because images were provided in a private chat.
