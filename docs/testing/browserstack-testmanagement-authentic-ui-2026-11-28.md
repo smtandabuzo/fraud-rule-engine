@@ -20,6 +20,24 @@ This proves that the **case-list titles were visible in the BrowserStack UI at c
 | 08 · 06:24:20 | Page 3 — synthetic fraud and crash | TC-09-009 fraud ownership, orphan recovery, JVM death and issuer race |
 | 09 · 06:24:33 | Page 3 — ISO correlation and evidence | TC-09-009 ISO identity/correlation, fenced-write, evidence replay; 61–90 / 253 shown |
 
+## All nine authentic screenshot previews
+
+These **real BrowserStack interface captures**, cropped only to improve reading, are presented here rather than export-derived illustrations. Select an image to view the full-size readable crop in GitHub. The ZIP contains the original, unmodified full-screen screenshots, and the evidence manifest records their SHA-256 hashes.
+
+| Authentic screenshot (click to enlarge) | Captured test-case topics |
+| :--- | :--- |
+| <a href="evidence/browserstack/bs-catalogue-readable-01.png"><img src="evidence/browserstack/bs-catalogue-readable-01.png" width="500" alt="Authentic BrowserStack Test Management capture 01: PW browser tests and maker–checker entries"></a> | **Capture 01** — PW browser tests and maker–checker entries. [Open readable crop](evidence/browserstack/bs-catalogue-readable-01.png) |
+| <a href="evidence/browserstack/bs-catalogue-readable-02.png"><img src="evidence/browserstack/bs-catalogue-readable-02.png" width="500" alt="Authentic BrowserStack Test Management capture 02: MC controls and TC-09 reversal cases"></a> | **Capture 02** — MC controls and TC-09 reversal cases. [Open readable crop](evidence/browserstack/bs-catalogue-readable-02.png) |
+| <a href="evidence/browserstack/bs-catalogue-readable-03.png"><img src="evidence/browserstack/bs-catalogue-readable-03.png" width="500" alt="Authentic BrowserStack Test Management capture 03: TC-09-009 signed evidence audit and tamper cases"></a> | **Capture 03** — TC-09-009 signed evidence audit and tamper cases. [Open readable crop](evidence/browserstack/bs-catalogue-readable-03.png) |
+| <a href="evidence/browserstack/bs-catalogue-readable-04.png"><img src="evidence/browserstack/bs-catalogue-readable-04.png" width="500" alt="Authentic BrowserStack Test Management capture 04: TC-09-009 atomic/lease and forged-evidence cases"></a> | **Capture 04** — TC-09-009 atomic/lease and forged-evidence cases. [Open readable crop](evidence/browserstack/bs-catalogue-readable-04.png) |
+| <a href="evidence/browserstack/bs-catalogue-readable-05.png"><img src="evidence/browserstack/bs-catalogue-readable-05.png" width="500" alt="Authentic BrowserStack Test Management capture 05: TC-09-009 ISO V2 signature checks and routing"></a> | **Capture 05** — TC-09-009 ISO V2 signature checks and routing. [Open readable crop](evidence/browserstack/bs-catalogue-readable-05.png) |
+| <a href="evidence/browserstack/bs-catalogue-readable-06.png"><img src="evidence/browserstack/bs-catalogue-readable-06.png" width="500" alt="Authentic BrowserStack Test Management capture 06: TC-09-009 original routing capture and conflicts"></a> | **Capture 06** — TC-09-009 original routing capture and conflicts. [Open readable crop](evidence/browserstack/bs-catalogue-readable-06.png) |
+| <a href="evidence/browserstack/bs-catalogue-readable-07.png"><img src="evidence/browserstack/bs-catalogue-readable-07.png" width="500" alt="Authentic BrowserStack Test Management capture 07: TC-09-009 processing ownership and recovery"></a> | **Capture 07** — TC-09-009 processing ownership and recovery. [Open readable crop](evidence/browserstack/bs-catalogue-readable-07.png) |
+| <a href="evidence/browserstack/bs-catalogue-readable-08.png"><img src="evidence/browserstack/bs-catalogue-readable-08.png" width="500" alt="Authentic BrowserStack Test Management capture 08: TC-09-009 orphan recovery and JVM termination"></a> | **Capture 08** — TC-09-009 orphan recovery and JVM termination. [Open readable crop](evidence/browserstack/bs-catalogue-readable-08.png) |
+| <a href="evidence/browserstack/bs-catalogue-readable-09.png"><img src="evidence/browserstack/bs-catalogue-readable-09.png" width="500" alt="Authentic BrowserStack Test Management capture 09: TC-09-009 ISO identity and evidence replay"></a> | **Capture 09** — TC-09-009 ISO identity and evidence replay. [Open readable crop](evidence/browserstack/bs-catalogue-readable-09.png) |
+
+[Download the original nine screenshots and offline HTML gallery](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip)
+
 ## Where the authentic images are
 
 The **separate evidence package**, titled `BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip`, contains:
@@ -32,7 +50,7 @@ The **separate evidence package**, titled `BrowserStack_TestManagement_Catalogue
 
 **Package SHA-256:** `59235af3401ab80a87a71b02987065a4b9755639f0711971d4ce2a1c30edf420`
 
-**Distribution status:** The exact archive is now published in the [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28). [Download the nine original screenshots, readable crops and HTML gallery](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip). The GitHub release asset reports SHA-256 `59235af3401ab80a87a71b02987065a4b9755639f0711971d4ce2a1c30edf420`. **Independent recipient download/access and checksum verification remain pending; individual PNGs are not yet committed as standalone repository images.**
+**Distribution status:** The exact archive is now published in the [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28). [Download the nine original screenshots, readable crops and HTML gallery](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip). The GitHub release asset reports SHA-256 `59235af3401ab80a87a71b02987065a4b9755639f0711971d4ce2a1c30edf420`. **Independent recipient download/access and checksum verification remain pending.** The nine readable PNGs are committed to the documentation branch for inline browsing; byte-preserved originals remain in the release ZIP.
 
 ## Interpretation boundaries
 
