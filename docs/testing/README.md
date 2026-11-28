@@ -18,7 +18,7 @@ Use the [traceability and engineering evidence index](engineering-evidence.md) t
 
 | Need | Authority |
 | --- | --- |
-| Review functional cases without a BrowserStack account | [Authentic nine-capture BrowserStack case-list evidence](browserstack-testmanagement-authentic-ui-2026-11-28.md) and its separately supplied screenshot ZIP (distribution pending); [source CSVs](../browserstack-import/README.md) retained for traceability |
+| Review functional cases without a BrowserStack account | [Authentic nine-capture BrowserStack case-list evidence](browserstack-testmanagement-authentic-ui-2026-11-28.md) and its [published ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip) (independent recipient access pending); [source CSVs](../browserstack-import/README.md) retained for traceability |
 | Read original Java/unit/integration checks | Source modules under `src/test` and the Maven reactor |
 | Inspect Playwright browser expectations | `frontend/e2e/`, `frontend/playwright.browserstack.config.ts` |
 | Inspect reproducible execution results | [GitHub Actions](https://github.com/smtandabuzo/fraud-rule-engine/actions), relevant BrowserStack Automate build IDs |
@@ -28,7 +28,7 @@ Use the [traceability and engineering evidence index](engineering-evidence.md) t
 
 ## Real BrowserStack Test Management UI screenshots (28 November 2026)
 
-The [authentic nine-capture catalogue index](browserstack-testmanagement-authentic-ui-2026-11-28.md) records actual Test Management browser views across pages 1–3, including PW, MC and TC-09 case titles, a displayed 253-result count, and package SHA-256. The separate owner-supplied screenshot bundle contains unmodified originals, cropped reading views and a browsable HTML gallery. **That binary evidence pack has not yet been published as a GitHub asset.** Assessor distribution and checksum/download verification therefore remain OPEN; these captures do not prove individual case execution or a successful CI result.
+The [authentic nine-capture catalogue index](browserstack-testmanagement-authentic-ui-2026-11-28.md) records actual Test Management browser views across pages 1–3, including PW, MC and TC-09 case titles, a displayed 253-result count, and package SHA-256. The [authentic screenshot ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip) is published as a GitHub prerelease asset, with unmodified originals, cropped reading views and a browsable offline HTML gallery. The asset SHA-256 matches the recorded package digest; independent recipient access verification remains OPEN. These captures do not prove individual case execution or a successful CI result.
 
 ## Authentic BrowserStack screenshot evidence
 
