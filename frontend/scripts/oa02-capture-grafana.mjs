@@ -16,6 +16,19 @@ try {
     viewport: { width: 1600, height: 1050 },
   });
   const page = await context.newPage();
+  const browserErrors = [];
+  page.on('pageerror', err => {
+    if (browserErrors.length < 8) browserErrors.push(err.name);
+  });
+  page.on('response', response => {
+    if (response.status() >= 400 && browserErrors.length < 8) {
+      // Status code and same-origin path only; never record cookies or query strings.
+      try {
+        const u = new URL(response.url());
+        if (u.origin === base) browserErrors.push('HTTP ' + response.status() + ' ' + u.pathname);
+      } catch { /* don't log arbitrary URLs */ }
+    }
+  });
 
   // Grafana's login UI is version-dependent. Authenticate through the
   // supported POST /login endpoint using the browser context's shared
@@ -40,8 +53,14 @@ try {
     await page.getByText('ISO requests/s', { exact: true })
       .first().waitFor({ state: 'visible', timeout: 20000 });
   } catch (error) {
+    const bodyText = (await page.locator('body').innerText({ timeout: 5000 }).catch(() => 'unavailable'))
+      .replace(/\s+/g, ' ').slice(0, 420);
+    const headings = await page.locator('h1, h2, h3').allTextContents().catch(() => []);
     console.error('OA-02 Grafana UI did not render required payment panels: path='
-      + new URL(page.url()).pathname + ' title=' + (await page.title()).slice(0, 100));
+      + new URL(page.url()).pathname + ' title=' + (await page.title()).slice(0, 100)
+      + ' body=' + JSON.stringify(bodyText)
+      + ' headings=' + JSON.stringify(headings.slice(0, 12).map(s => s.slice(0, 70)))
+      + ' browserErrors=' + JSON.stringify(browserErrors));
     throw error;
   }
   if (!new URL(page.url()).pathname.startsWith('/d/synthetic-payment-oa02')) {
