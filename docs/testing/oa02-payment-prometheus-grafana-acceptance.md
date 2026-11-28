@@ -142,7 +142,7 @@ The [Real Playwright E2E workflow](../../.github/workflows/playwright-real-integ
 
 ## Operator-local acceptance — 28 November 2026 (Ubuntu, operator-supplied evidence)
 
-All ten working operator-local checkpoints passed within the bounded synthetic scope. These are operator-supplied terminal outputs and Grafana screenshots reviewed in the acceptance conversation, not a new hosted CI run or an independent assessor review. Screenshot publication and firewall rollback remain open.
+All ten working operator-local checkpoints passed within the bounded synthetic scope. These are operator-supplied terminal outputs and Grafana screenshots reviewed in the acceptance conversation, not a new hosted CI run or an independent assessor review. Screenshot publication and final runtime cleanup confirmation remain open; firewall rollback passed.
 
 | Checkpoint | Result |
 | --- | --- |
@@ -165,9 +165,26 @@ Four retained RRNs OA1795867760, OA1795869135, OA1795869150 and OA1795869164 wer
 - In each terminal using payment-demo Compose, load existing private credentials with `set -a; source .local/atm-secrets.env; set +a`. Verify existing retained volume `fraud-rule-engine_payment-demo-data` before starting the DB; if missing, stop rather than create a replacement. Use `docker compose -f docker-compose.payment-demo.yml up -d --no-deps payment-demo-db` only when needed, then `docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db pg_isready -U payment_demo -d payment_demo`. Check loopback port 5434. Never delete the volume.
 - Verify the intended branch and current source, then compile current artifacts if stale: `mvn -pl payment-integration-service -am clean install -DskipTests -B --no-transfer-progress`. This is a local build prerequisite, not acceptance test evidence. The exec:java start command does not compile current sources itself.
 - Stop only the payment JVM using Ctrl-C in its owning terminal. Before restart verify both `ss -ltnp 'sport = :19090'` and `ss -ltnp 'sport = :19092'` show no listeners. Verify the new startup suffix and HTTP exporter before submitting fresh traffic.
-- If host curl succeeds but container wget times out, inspect Prometheus targets, container host mapping, bridge interface and host firewall logs. On the tested Ubuntu host UFW logs explicitly blocked TCP from 10.89.0.24 to 10.89.0.1:19092 on br-ac15af10cb1f. Only with operator authorization, use a narrowly scoped inbound TCP exception on the verified bridge from the private subnet to the private gateway port 19092; never disable UFW or expose the exporter publicly. Record the exact rule, and remove only the rule added for this exercise after verification. Re-discover bridge details on other hosts. Firewall rollback evidence is still pending.
+- If host curl succeeds but container wget times out, inspect Prometheus targets, container host mapping, bridge interface and host firewall logs. On the tested Ubuntu host UFW logs explicitly blocked TCP from 10.89.0.24 to 10.89.0.1:19092 on br-ac15af10cb1f. Only with operator authorization, use a narrowly scoped inbound TCP exception on the verified bridge from the private subnet to the private gateway port 19092; never disable UFW or expose the exporter publicly. Record the exact rule, and remove only the rule added for this exercise after verification. Re-discover bridge details on other hosts. Firewall rollback passed as recorded below.
 - After stopping the JVM verify payment up=0, fraud up=1 and DB readiness. On restart check the exporter registry before traffic (empty or zero is valid), wait for up=1, then submit a fresh RRN and verify the counter. If smoke fails, reconcile the RRN read-only before another attempt.
 
 ### Release gates still open
 
-Scoped firewall rule/rollback verification; publication of four original operator Grafana screenshots (activity, panel coverage, outage, recovery); final documentation review; exact-head CI and artifact review; PR merge and issue reconciliation. No additional application changes are authorized by this record.
+Final runtime cleanup confirmation; publication of four original operator Grafana screenshots (activity, panel coverage, outage, recovery); final documentation review; exact-head CI and artifact review; PR merge and issue reconciliation. No additional application changes are authorized by this record.
+
+### Firewall rollback — operator verified 28 November 2026
+
+UFW active, default deny incoming/deny routed/allow outgoing before rollback. Exact temporary rule: TCP 19092 on br-ac15af10cb1f, source 10.89.0.0/24, destination 10.89.0.1, comment OA-02 private payment metrics. After deletion only the pre-existing IPv4/IPv6 8080 rules remained. New container wget timed out, while an established connection from 10.89.0.24:54322 to Java PID 151965 continued scraping. This is consistent with stateful connection tracking. Restarting only Prometheus with the opt-in Compose overlay forced reconnection; payment up=0, host exporter still returned payment_iso_requests_total{mti="0200"} 1.0, fraud-service up=1. Firewall rollback PASS. Do not flush connection tracking or disable UFW. The separate /usr permissions warning is outside this release. Final payment JVM shutdown, removal of active opt-in scrape target and DB readiness after cleanup have not yet been evidenced.
+
+### Operator screenshot evidence manifest (original PNGs, publication pending)
+
+Files intended for `docs/testing/evidence/oa02/` (SHA-256 of original bytes):
+
+| File | SHA-256 |
+| --- | --- |
+| oa02-operator-local-01-payment-activity-2026-11-28.png | 0a7b238903376e82d96f784dd18105b8f837ffdffd949e62d64a57870acaa63b |
+| oa02-operator-local-02-dashboard-coverage-2026-11-28.png | fff98c601357ab994db09bc5b9a0435c9caab066c6e650ab8778f331735f14b1 |
+| oa02-operator-local-03-exporter-outage-2026-11-28.png | 66be76b5bb8ef43050482a0d63d89c0782bdc204ebcb92deedc40f14e909ed31 |
+| oa02-operator-local-04-exporter-recovery-2026-11-28.png | e0e0b8dcd16e2b4685eb907f624a247cfbbcce09f03b90a186e4f2e9bbf99c14 |
+
+Do not claim these files are published until their repository paths and hashes are verified. Review original browser chrome for privacy before publication.
