@@ -14,6 +14,9 @@ const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext({
     viewport: { width: 1600, height: 1050 },
+    // The hosted runner may expose en-US@posix; Grafana's Intl code rejects
+    // that non-BCP-47 language tag and leaves its application unbootstrapped.
+    locale: 'en-US',
   });
   const page = await context.newPage();
   const browserErrors = [];
