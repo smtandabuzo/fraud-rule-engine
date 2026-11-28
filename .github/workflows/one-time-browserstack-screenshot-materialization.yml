@@ -43,7 +43,7 @@ jobs:
           assert len(files)==9, f"Expected 9 authentic captures, got {len(files)}"
           for f in files:
               b=f.read_bytes()
-              assert b[:8] == b"\\x89PNG\\r\\n\\x1a\\n", f"Invalid PNG: {f}"
+              assert b[:8] == bytes.fromhex("89504e470d0a1a0a"), f"Invalid PNG: {f}"
               assert struct.unpack(">II", b[16:24])[0] > 500
           print("Verified nine authentic cropped PNGs")
           PY
