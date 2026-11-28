@@ -24,19 +24,30 @@ A quick navigation guide for first-time readers, assessors and contributors. Beg
 | **Operations** | [Operations and observability](#operations-and-observability) | Prometheus, Grafana, tracing and documented limitations |
 | **Assurance** | [Security and deployment considerations](#security-and-deployment-considerations) · [Further documentation](#further-documentation) | Explicit boundaries, proposed AWS design and deeper reference material |
 
+<br>
+
+
 ## System walkthrough
 
 **First-time route:** [Illustrated system walkthrough](docs/testing/system-walkthrough.md) → [Current engineering acceptance](docs/testing/current-acceptance.md) → [Assessor reproducibility checklist](docs/testing/assessor-reproducibility-checklist.md).
 
 The walkthrough connects core fraud assessment, synthetic ATM transactions, maker–checker policy governance, signed-authority recovery, monitoring and quality evidence. TC-09-013 is closed only for its bounded synthetic recovery scope; TC-09-014 and final release approval remain open. AWS is a proposed architecture, **not a deployed environment**.
 
+<br>
+
+
 ## What the application does
+
+<br>
 
 ### Fraud evaluation
 
 The core service accepts categorized transaction assessments over REST and consumes event-driven transaction inputs. It evaluates configured rules, produces a decision and per-rule outcomes, persists the assessment in PostgreSQL, and exposes authenticated retrieval and reporting endpoints. Configurable weights and rule parameters support risk-oriented decisions; transaction and evaluation IDs allow traceability.
 
 The **transactional outbox** commits a fraud evaluation and its pending event in one database transaction. A publisher delivers outbox records to Kafka with recovery and replay protection. Publication is **at least once**: downstream consumers remain responsible for deduplication and idempotent processing.
+
+<br>
+
 
 ### Synthetic ATM payments
 
@@ -54,6 +65,9 @@ An approved policy assessment can proceed through the simulated authorization fl
 
 **Important data distinction:** the core fraud engine writes `fraud_evaluations`; the ATM payment integration writes `payment_demo.payment_lifecycle` and related `payment_atm_fraud_evidence`. These are different domain records and different UI views.
 
+<br>
+
+
 ### Fraud operations interface
 
 The React application is served behind an Express **backend-for-frontend (BFF)**. Development authentication uses Keycloak (OIDC) with role-based permissions and Redis-backed sessions. The UI includes:
@@ -66,13 +80,21 @@ The React application is served behind an Express **backend-for-frontend (BFF)**
 
 The payment-history API is **read-only** and is attached to the BFF only when the opt-in ATM history Compose overlay is used.
 
+<br>
+
+
 ## Architecture
+
+<br>
 
 ### Major components and data flow
 
 ![Fraud Rule Engine architecture showing React, Spring Cloud Gateway, Spring Boot fraud service, Keycloak, Java ATM integration, PostgreSQL, Redis, Kafka, OpenTelemetry, Jaeger, Prometheus, and Grafana technology icons](docs/architecture/fraud-rule-engine-technology-architecture.svg)
 
 [View full-size technology architecture SVG](docs/architecture/fraud-rule-engine-technology-architecture.svg) · [Icon sources and attribution](docs/architecture/architecture-icon-sources.md)
+
+<br>
+
 
 ### Gateway architecture — current and proposed
 
@@ -84,6 +106,9 @@ The running local application uses **Spring Cloud Gateway** with Spring WebFlux,
 
 The transitional design keeps existing Spring gateway routing, authentication integration, circuit breakers and rate limiting until equivalent responsibilities have been tested elsewhere. The [gateway modernization decision](docs/architecture/aws-production-reference.md#21-gateway-modernization-gap--current-vs-proposed) compares AWS HTTP API and REST API features. The production diagram is a **target design, not a deployed AWS environment**.
 
+<br>
+
+
 ### Core evaluation path — from decision to event
 
 ![Core fraud evaluation: REST client, Spring Cloud Gateway, Spring Boot rules, PostgreSQL atomic evaluation and outbox, at-least-once Kafka publication, and authenticated React retrieval through Express BFF.](docs/architecture/core-fraud-evaluation-flow.svg)
@@ -91,6 +116,9 @@ The transitional design keeps existing Spring gateway routing, authentication in
 [View full-size flow diagram](docs/architecture/core-fraud-evaluation-flow.svg)
 
 A core assessment returns an explainable fraud decision. PostgreSQL stores the evaluation and outbox record in the same transaction; the publisher later sends events to Kafka. The **React Evaluations** view retrieves the persisted evaluation through the authenticated BFF and gateway using the evaluation UUID. Kafka delivery is at least once, so consumers own downstream deduplication.
+
+<br>
+
 
 ### ATM transaction path — ISO request to live React history
 
@@ -104,6 +132,9 @@ The gateway, fraud service and UI run in the primary Compose stack. The payment-
 
 For design details, security decisions, event contracts and the proposed AWS production deployment, see [System Design](docs/DESIGN.md) and [AWS Production Reference Architecture](docs/architecture/aws-production-reference.md).
 
+<br>
+
+
 ## Architecture gallery
 
 These technology-icon overviews are embedded in their detailed guides. Use the previews to find the relevant architecture quickly; the accompanying Mermaid diagrams document the individual recovery, lifecycle and interaction steps.
@@ -111,10 +142,13 @@ These technology-icon overviews are embedded in their detailed guides. Use the p
 | Preview | Explore the detailed architecture |
 | :--- | :--- |
 | <a href="docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md"><img src="docs/architecture/spec09-reversal-technology-map.svg" width="350" alt="Java, Spring Boot, PostgreSQL and React diagram for bounded synthetic reversal and independent authority"></a> | **[Synthetic ATM reversal and recovery](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md)** — independent authority, Ed25519 receipt verification, durable payment evidence, JVM crashes, correlated ISO `0430` replay and authenticated React read-back. **Synthetic test fixtures only.** |
-| <a href="docs/testing/operational-runbook.md"><img src="docs/architecture/operational-observability-technology-map.svg" width="350" alt="Spring Boot, Prometheus, Grafana, Java and OpenTelemetry operational monitoring architecture"></a> | **[Operational monitoring and diagnostics](docs/testing/operational-runbook.md)** — implemented fraud-service scrape and dashboards versus **process-local** payment instrumentation and deferred OA-02 export. |
+| <a href="docs/testing/operational-runbook.md"><img src="docs/architecture/operational-observability-technology-map.svg" width="350" alt="Spring Boot, Prometheus, Grafana, Java and OpenTelemetry operational monitoring architecture"></a> | **[Operational monitoring and diagnostics](docs/testing/operational-runbook.md)** — implemented fraud-service scrape and dashboards plus [opt-in private payment telemetry (OA-02)](docs/testing/oa02-payment-prometheus-grafana-acceptance.md). |
 | <a href="docs/architecture/aws-production-reference.md"><img src="docs/architecture/aws-reference-technology-map.svg" width="350" alt="Proposed AWS architecture using Amazon API Gateway, Spring Boot, PostgreSQL, Redis, Kafka and OpenTelemetry icons"></a> | **[AWS production reference](docs/architecture/aws-production-reference.md)** — proposed API Gateway → VPC Link → internal ALB → retained Spring Gateway, private workloads and managed data services. **Not deployed.** |
 
 [Open the full illustrated system walkthrough](docs/testing/system-walkthrough.md) · [View technology-icon sources](docs/architecture/architecture-icon-sources.md)
+
+<br>
+
 
 ## Technology stack
 
@@ -129,6 +163,9 @@ These technology-icon overviews are embedded in their detailed guides. Use the p
 | Observability | Spring Actuator, Micrometer, Prometheus, Grafana, OpenTelemetry, Jaeger, structured logs |
 | Testing | JUnit, Mockito, Testcontainers, Vitest, Playwright, BrowserStack, Locust |
 | Delivery / infrastructure | Docker, Docker Compose, GitHub Actions; Terraform and Kubernetes/EKS reference assets |
+
+<br>
+
 
 ## Development approach
 
@@ -149,6 +186,9 @@ The diagram separates **test-case definitions** in BrowserStack Test Management 
 
 See [quality gates](docs/specs/04-spec-driven-development-quality-gates.md), [engineering evidence](docs/testing/engineering-evidence.md) and [technology coverage](docs/testing/technology-coverage.md).
 
+<br>
+
+
 ## Repository structure
 
 | Path | Responsibility |
@@ -164,7 +204,12 @@ See [quality gates](docs/specs/04-spec-driven-development-quality-gates.md), [en
 | `scripts/` | Credential-safe local bootstrapping, ATM transaction runners and smoke tests |
 | `docs/` | Architecture, specifications, operations, security, tests and reference designs |
 
+<br>
+
+
 ## Getting started
+
+<br>
 
 ### Prerequisites
 
@@ -174,6 +219,9 @@ See [quality gates](docs/specs/04-spec-driven-development-quality-gates.md), [en
 - Ports **8080** (gateway), **5173** (UI), **8180** (Keycloak), **5434** (payment-demo DB) and **19090** (temporary ATM listener) available when their components are used.
 
 The examples assume a **fresh, isolated development checkout** with empty databases and no competing Compose stack. The primary Compose file uses a fixed development subnet and several published ports; do not run a second instance against existing containers or volumes.
+
+<br>
+
 
 ### 1. Start the core fraud engine
 
@@ -197,6 +245,9 @@ curl -fsS http://127.0.0.1:8080/actuator/health
 
 The bootstrap creates a private, gitignored `.env` containing development-only database, Kafka and core API credentials. Its legacy filename is retained for compatibility. **Do not re-run it on an initialized database.**
 
+<br>
+
+
 ### 2. Verify core fraud assessment and retrieval
 
 ```bash
@@ -210,6 +261,9 @@ The smoke script checks the actual running fraud API: categorized assessment, du
 
 Expected successful outcome: a created evaluation can be retrieved with its decision and rule outcomes. This is a **core fraud transaction**, not an ISO ATM payment.
 
+<br>
+
+
 ### 3. Start the operations UI
 
 ```bash
@@ -220,6 +274,9 @@ curl -fsS http://127.0.0.1:5173/healthz
 Open **http://localhost:5173**. The local Keycloak realm is `fraud-local`, imported from `frontend/keycloak/`. For the isolated development realm, sign in as `local-admin` with the seeded password `local-only-password` (as configured in the local Keycloak Compose service). These are **development-only fixture credentials**; never use them in a shared or production deployment.
 
 Navigate to **Evaluations**, choose **Refresh core results**, then **Find evaluation by ID** using the `ASSESSOR_EVALUATION_ID` from the smoke test. Compare the UUID, transaction ID, decision and rule results with the API response. Searching an ATM RRN in this view will not find an ISO payment.
+
+<br>
+
 
 ### 4. Enable the separate synthetic ATM/payment-history environment
 
@@ -300,9 +357,15 @@ The `verify` checks call the **real ATM-V1 fraud endpoint** with the registered 
 
 **Existing development environment:** Start only missing services, retain `.env` and `.local/atm-secrets.env`, and follow the non-destructive [Deployment Guide](docs/DEPLOYMENT.md). Never use `docker compose down -v` on retained data.
 
+<br>
+
+
 ## End-to-end testing
 
 The two primary user journeys below use **real running services and durable records**, not mocked React fixtures.
+
+<br>
+
 
 ### Journey A — REST fraud assessment → database → React
 
@@ -312,6 +375,9 @@ The two primary user journeys below use **real running services and durable reco
 4. Confirm the decision, transaction identity, risk/rule details and authenticated retrieval match the smoke output.
 
 **Success condition:** the result returned by the API is the same core persisted evaluation displayed in React.
+
+<br>
+
 
 ### Journey B — synthetic ISO ATM transaction → fraud policy → PostgreSQL → React
 
@@ -342,9 +408,25 @@ The ISO response code, persisted issuer-response value and fraud decision are **
 
 For stronger verification, cross-check the read-only payment/evidence join and the fraud-service log with the **same correlation UUID** using [Deployment Guide](docs/DEPLOYMENT.md) and the [local acceptance procedure](docs/submission/2026-11-20/09-operator-acceptance-2026-11-23-atm-history.md). Do not paste unredacted logs or connection credentials.
 
-### Optional negative and recovery scenarios
+<br>
+
+
+### Negative and recovery scenarios
 
 For independent authority and forced JVM recovery, use the [illustrated recovery walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) with disposable fixtures, not the ordinary local listener.
+
+#### Approved payment → confirmed reversal → React (isolated, reproducible)
+
+**Use the existing hosted integration, not `local-atm.sh run-dispense-recovery`.** The local command stages a failed dispense and a **pending** intent; it does *not* create the independently confirmed reversal displayed in React. The end-to-end confirmed path is available in a **fresh, disposable GitHub Actions runner**; the ordinary retained local database is not wired to this opt-in authority path.
+
+1. Open [Real Playwright E2E — Keycloak, ATM and maker–checker](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/playwright-real-integration.yml) → **Run workflow** → select the reviewed branch and dispatch (requires permission to run Actions). Record the exact run and checkout SHA. Alternatively, inspect the already successful [historical hosted run #45975479332](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332), without claiming it tested your current checkout.
+2. In the workflow, **Real Keycloak + real Express BFF + persisted core and ATM acceptance** creates the original synthetic approved payment. **Confirm and replay original synthetic reversal against shared payment DB** runs the focused `confirmedReversalForHostedReactDemo` test with `REVERSAL_UI_DEMO=true`, verifies signed independent-authority evidence, committed `CONFIRMED` status and correlated `0430/00`, and writes a bounded `REV-UI PASS RRN=...` record.
+3. **Verify confirmed reversal in authenticated React** runs Playwright `--grep 'REV-UI'` against the **same isolated payment database**. It finds the payment by its synthetic RRN and checks the original authorization remains `APPROVED` / issuer `00`, dispense is `FAILED`, reversal is `CONFIRMED`, and original fraud evidence remains associated.
+4. Download **confirmed-reversal-evidence** from that successful run's **Artifacts**. Compare `backend.txt` with `original-approved.png`, `confirmed-row.png` and `confirmed-details.png`; capture the workflow run, checkout SHA, RRN and outcome. The original verified [artifact #15187446931](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45975479332/artifacts/15187446931) is a reference example; artifact availability may expire.
+5. For deliberate JVM termination and lost-acknowledgement recovery, use [Spec 09's disposable Maven/Testcontainers procedures](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#5-reproduce-using-disposable-docker-and-maven), not a destructive experiment in the persistent local assessor database.
+
+**Evidence boundary:** The authenticated React view demonstrates projected payment history, not a signed-receipt viewer or raw ISO trace. Correlated `0430/00`, receipt verification, replay stability and authority-effect uniqueness are asserted in backend tests and recorded evidence. No physical dispense or financial settlement takes place.
+
 
 | Scenario | Entry point | Main assertion |
 | --- | --- | --- |
@@ -357,6 +439,9 @@ For independent authority and forced JVM recovery, use the [illustrated recovery
 
 Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [Spec 11 browser checks](docs/specs/11-playwright-browser-functional-acceptance.md) and [Spec 12 maker–checker acceptance](docs/specs/12-maker-checker-iso-policy-acceptance.md) for exact preconditions. **Do not run outage, policy-mutation or database-reset scenarios against retained environments.**
 
+<br>
+
+
 ## Automated testing and test management
 
 | Suite | How to run / locate | What it verifies |
@@ -367,6 +452,9 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 | Full isolated browser E2E | [Playwright real-services workflow](.github/workflows/playwright-real-integration.yml) | Real Keycloak + BFF + fraud service + PostgreSQL + fresh synthetic ATM transactions |
 | Cross-browser compatibility | [BrowserStack workflow](.github/workflows/spec16-browserstack.yml) | Remote browser/platform contract checks; inspect each run's own outcome |
 | Fraud-preflight load | [Spec 15 Locust workflow](.github/workflows/spec15-atm-benchmark.yml) | Manually dispatched, disposable HTTP `POST /api/v2/atm/assessments` benchmark; **not** ISO transaction TPS |
+
+<br>
+
 
 ### BrowserStack test-case catalogue evidence
 
@@ -400,6 +488,9 @@ Executable Java/Playwright suites remain in the repository, and GitHub Actions s
 
 The accepted isolated ten-user HTTP fraud-preflight benchmark is documented in [Spec 15 measured evidence](docs/testing/spec15-performance-disposition-2026-11-25.md) (p95 110 ms, p99 130 ms, 0% errors at its tested revision). It does not establish production payment throughput or AWS capacity.
 
+<br>
+
+
 ## Operations and observability
 
 After starting the relevant services, these local interfaces are available:
@@ -420,7 +511,18 @@ docker compose -f docker-compose.yml up -d prometheus grafana jaeger
 docker compose -f docker-compose.yml ps
 ```
 
-Follow matching evaluation/payment identifiers across HTTP responses, persistent records, structured fraud-service logs and available OpenTelemetry traces. Use Prometheus/Grafana for fraud verdict counts, request latency, JVM metrics and service health. See [Spec 13 metrics](docs/specs/13-atm-prometheus-grafana-acceptance.md) and [Spec 14 tracing/logging](docs/specs/14-opentelemetry-structured-logging-acceptance.md). Payment ISO and authority/lifecycle metrics are process-local, not scraped. See the [operational runbook](docs/testing/operational-runbook.md). Default development dashboards and passwords must not be used as a production security baseline.
+Follow matching synthetic evaluation/payment identifiers across HTTP responses, durable records and **available** fraud-service traces. The evidence below is linked rather than duplicated as large screenshots:
+
+| Observability evidence | Existing verification | What it does *not* establish |
+| :--- | :--- | :--- |
+| [Prometheus — Spec 13](docs/specs/13-atm-prometheus-grafana-acceptance.md) | [Isolated operational CI #45224806747](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45224806747) confirmed live `up{job="fraud-service"}=1`, fraud verdict counters and latency histograms; the Spec 13 document records historical operator screenshots. | Final ISO response, dispense or reversal metrics |
+| [Grafana — Spec 13](docs/specs/13-atm-prometheus-grafana-acceptance.md#operator-local-reconciliation--24-november-2026-non-destructive) | Recorded operator screenshots and CI datasource queries confirmed ATM preflight verdict-rate and latency panels. | Payment lifecycle or production load-performance acceptance |
+| [Jaeger / OpenTelemetry — Spec 14](docs/specs/14-opentelemetry-structured-logging-acceptance.md) | Operator-observed [gateway → fraud-service trace and safe structured-log correlation](docs/specs/14-opentelemetry-structured-logging-acceptance.md#operator-local-trace-and-json-log-evidence--24-november-2026). | Full payment JVM/authority/BFF distributed tracing |
+
+**Payment monitoring boundary:** [OA-01A](docs/testing/oa01a-payment-iso-metrics.md) and [OA-01B](docs/testing/oa01b-authority-lifecycle-metrics.md) implement process-local Micrometer metrics. The [default Prometheus configuration](docker/prometheus/prometheus.yml) retains the fraud-service scrape. Merged [OA-02 (PR #138)](https://github.com/smtandabuzo/fraud-rule-engine/pull/138) adds a disabled-by-default private host payment exporter, an [opt-in Compose overlay](docker-compose.payment-metrics.yml), and the Synthetic Payment Lifecycle Grafana dashboard for ISO, authority, reconciliation, replay and failure metrics. Hosted confirmed-reversal observability and all ten operator-local functional checkpoints, including restart recovery, passed; scoped firewall rollback was verified. Metrics are process-wide, reset on JVM restart, and are not an authoritative payment ledger. Hosted disposable reversal evidence does not populate local Grafana. See the [OA-02 acceptance and reproduction guide](docs/testing/oa02-payment-prometheus-grafana-acceptance.md) for prerequisites and evidence boundaries. Final evidence reconciliation and runtime cleanup confirmation remain outstanding under [issue #137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137). Existing local dashboards and passwords are development-only.
+
+<br>
+
 
 ## Security and deployment considerations
 
@@ -429,6 +531,16 @@ Follow matching evaluation/payment identifiers across HTTP responses, persistent
 - Preserve existing volumes and registered credentials on restarts. Do not assume that replacing an environment variable rotates a persisted API-key hash; never delete database rows to make a test pass.
 - The local Compose setup uses development defaults, a fixed subnet and non-production identity settings. The [AWS production reference](docs/architecture/aws-production-reference.md) describes a **proposed** multi-AZ architecture, while [Spec 17](docs/specs/17-aws-kubernetes-readiness-audit.md) identifies controls needed before a production deployment.
 - The synthetic ATM simulator is intentionally **not** a certified financial switch. Real issuers, device protocols, settlement and physical cash dispense require separate implementation, certification and testing. Signed synthetic authority reconciliation is verified in disposable fixtures, not enabled in ordinary local startup.
+
+<br>
+
+
+## Authentic BrowserStack evidence
+
+The [Spec 16 evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) provides a [downloadable ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-spec16-2026-11-27/Spec16_BrowserStack_Evidence_Distribution_2026-11-27.zip) (SHA-256 `18cb9f6cc671ad4637e95863ce583125acaa50ac2b7da488e6fecf5eb1f4d6fc`) containing real historical Safari PW-003 screenshots and provenance; it is **not** a screenshot of the accepted 24/24 matrix. See [Spec 16 acceptance](docs/specs/16-browserstack-compatibility-acceptance.md) for the separately verified 24/24 CI run. The evidence requires no BrowserStack login; private-repository GitHub access may still be necessary.
+
+<br>
+
 
 ## Further documentation
 
