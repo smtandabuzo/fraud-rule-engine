@@ -142,6 +142,12 @@ jobs:
               raise SystemExit("Docker bridge gateway is not a private routable IP")
           print(address)
           ')"
+          # Exercise the same read-only bridge-discovery helper documented
+          # for operators against the actual disposable root Compose network.
+          bash -n scripts/oa02-payment-metrics-check.sh
+          helper_gateway="$(bash scripts/oa02-payment-metrics-check.sh gateway)"
+          test "$helper_gateway" = "$gateway"
+          echo "OA-02 PASS operator bridge gateway helper verified against running fraud-service"
           echo "PAYMENT_METRICS_HOST_GATEWAY=$gateway" >> "$GITHUB_ENV"
           export PAYMENT_METRICS_HOST_GATEWAY="$gateway"
           docker compose -f docker-compose.yml -f docker-compose.payment-metrics.yml \
