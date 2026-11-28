@@ -372,13 +372,25 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 
 **[Download all nine authentic BrowserStack screenshots and the HTML gallery](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip)** · [Screenshot index and verification manifest](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md)
 
-Captured on 28 November 2026 in BrowserStack Test Management: the private Fraud Rule Engine — ATM project displayed **253 case records**. The evidence pack includes original full-size PNGs, readable crops and an offline HTML gallery. It is published as a [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28); reviewers with access to this private repository do **not** need BrowserStack credentials.
+BrowserStack Test Management: the private Fraud Rule Engine — ATM project displayed **253 case records**. The evidence pack includes original full-size PNGs, readable crops and an offline HTML gallery. It is published as a [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28); reviewers with access to this private repository do **not** need BrowserStack credentials.
 
-| Authentic BrowserStack preview | What it demonstrates |
-| :--- | :--- |
-| <a href="docs/testing/evidence/browserstack/bs-catalogue-readable-01.png"><img src="docs/testing/evidence/browserstack/bs-catalogue-readable-01.png" width="420" alt="Actual BrowserStack Test Management page showing PW browser test cases and maker-checker entries"></a> | **[Browser journeys and maker–checker](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md)** — PW-001, PW-002, PW-008, PW-009 and MC policy-governance cases. |
-| <a href="docs/testing/evidence/browserstack/bs-catalogue-readable-04.png"><img src="docs/testing/evidence/browserstack/bs-catalogue-readable-04.png" width="420" alt="Actual BrowserStack catalogue page showing TC-09 signed evidence, audit and authority test cases"></a> | **[Signed evidence and reversal recovery](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md)** — TC-09 signed authority, audit, tampering and recovery test-case definitions. |
-| <a href="docs/testing/evidence/browserstack/bs-catalogue-readable-09.png"><img src="docs/testing/evidence/browserstack/bs-catalogue-readable-09.png" width="420" alt="Actual BrowserStack catalogue page showing original ISO correlation and fenced-recovery test cases"></a> | **[Resilience and ISO correlation](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md)** — original ISO identity checks, fenced writes and evidence replay. |
+#### Authentic BrowserStack preview — browser journeys and maker–checker
+
+<a href="docs/testing/evidence/browserstack/bs-catalogue-readable-01.png"><img src="docs/testing/evidence/browserstack/bs-catalogue-readable-01.png" width="640" alt="Actual BrowserStack Test Management page showing PW browser test cases and maker-checker entries"></a>
+
+**What it demonstrates:** [Browser journeys and maker–checker](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md) — PW-001, PW-002, PW-008, PW-009 and MC policy-governance cases.
+
+#### Authentic BrowserStack preview — signed evidence and recovery
+
+<a href="docs/testing/evidence/browserstack/bs-catalogue-readable-04.png"><img src="docs/testing/evidence/browserstack/bs-catalogue-readable-04.png" width="640" alt="Actual BrowserStack catalogue page showing TC-09 signed evidence, audit and authority test cases"></a>
+
+**What it demonstrates:** [Signed evidence and reversal recovery](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md) — TC-09 signed authority, audit, tampering and recovery test-case definitions.
+
+#### Authentic BrowserStack preview — resilience and ISO correlation
+
+<a href="docs/testing/evidence/browserstack/bs-catalogue-readable-09.png"><img src="docs/testing/evidence/browserstack/bs-catalogue-readable-09.png" width="640" alt="Actual BrowserStack catalogue page showing original ISO correlation and fenced-recovery test cases"></a>
+
+**What it demonstrates:** [Resilience and ISO correlation](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md) — original ISO identity checks, fenced writes and evidence replay.
 
 [View all nine authentic screenshots](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md#all-nine-authentic-screenshot-previews) · [Download the full-size original evidence ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip)
 
