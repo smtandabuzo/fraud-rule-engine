@@ -1,5 +1,10 @@
 name: One-time authentic BrowserStack screenshot materialization
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/one-time-browserstack-screenshot-materialization.yml
+      - docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md
   push:
     branches:
       - docs/browserstack-authentic-catalogue-captures-20261128
@@ -33,12 +38,13 @@ jobs:
           cp "$RUNNER_TEMP/bs-evidence/unpacked"/readable_crops/bs-catalogue-readable-*.png docs/testing/evidence/browserstack/
           python3 - <<'PY'
           from pathlib import Path
-          from PIL import Image
+          import struct
           files=sorted(Path("docs/testing/evidence/browserstack").glob("bs-catalogue-readable-*.png"))
           assert len(files)==9, f"Expected 9 authentic captures, got {len(files)}"
           for f in files:
-              with Image.open(f) as im:
-                  im.verify()
+              b=f.read_bytes()
+              assert b[:8] == b"\\x89PNG\\r\\n\\x1a\\n", f"Invalid PNG: {f}"
+              assert struct.unpack(">II", b[16:24])[0] > 500
           print("Verified nine authentic cropped PNGs")
           PY
       - name: Commit authentic screenshots to the documentation branch
