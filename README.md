@@ -370,8 +370,6 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 
 ### Authentic BrowserStack test-case catalogue evidence
 
-**[Download all nine authentic BrowserStack screenshots and the HTML gallery](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip)** · [Screenshot index and verification manifest](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md)
-
 BrowserStack Test Management: the private Fraud Rule Engine — ATM project displayed **253 case records**. The evidence pack includes original full-size PNGs, readable crops and an offline HTML gallery. It is published as a [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28); reviewers with access to this private repository do **not** need BrowserStack credentials.
 
 #### Authentic BrowserStack preview — browser journeys and maker–checker
