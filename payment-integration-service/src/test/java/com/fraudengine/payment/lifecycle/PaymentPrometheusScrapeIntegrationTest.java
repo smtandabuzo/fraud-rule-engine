@@ -112,6 +112,8 @@ class PaymentPrometheusScrapeIntegrationTest {
             prometheus.start();
             assertEventuallySample(http, api,
                     "up{job=\"payment-integration\"}", 0.0);
+            assertNoSample(http, api,
+                    "payment_iso_requests_total{job=\"payment-integration\",mti=\"0200\"}");
 
             try (var first = PaymentPrometheusEndpoint.start(firstRegistry,
                     "127.0.0.1", exporterPort)) {
@@ -151,6 +153,17 @@ class PaymentPrometheusScrapeIntegrationTest {
             firstRegistry.close();
             secondRegistry.close();
         }
+    }
+
+    private static void assertNoSample(HttpClient client, URI api, String query) throws Exception {
+        URI url = URI.create(api + URLEncoder.encode(query, StandardCharsets.UTF_8));
+        var response = client.send(HttpRequest.newBuilder(url)
+                        .timeout(Duration.ofSeconds(3)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode());
+        JsonNode rows = MAPPER.readTree(response.body()).path("data").path("result");
+        assertTrue(rows.isArray() && rows.isEmpty(),
+                "Before the exporter has ever been enabled, an ISO series must be absent, not zero");
     }
 
     private static void assertEventuallySample(HttpClient client, URI api,
