@@ -1,0 +1,54 @@
+name: One-time authentic BrowserStack screenshot materialization
+on:
+  push:
+    branches:
+      - docs/browserstack-authentic-catalogue-captures-20261128
+    paths:
+      - .github/workflows/one-time-browserstack-screenshot-materialization.yml
+permissions:
+  contents: write
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Download verified evidence ZIP and extract authentic PNGs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bs-evidence"
+          gh release download evidence-browserstack-catalogue-2026-11-28 \
+            --repo smtandabuzo/fraud-rule-engine \
+            --pattern BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip \
+            --dir "$RUNNER_TEMP/bs-evidence"
+          file="$RUNNER_TEMP/bs-evidence/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip"
+          echo "59235af3401ab80a87a71b02987065a4b9755639f0711971d4ce2a1c30edf420  $file" | sha256sum -c -
+          unzip -q "$file" -d "$RUNNER_TEMP/bs-evidence/unpacked"
+          mkdir -p docs/testing/evidence/browserstack
+          cp "$RUNNER_TEMP/bs-evidence/unpacked"/readable_crops/bs-catalogue-readable-*.png docs/testing/evidence/browserstack/
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          files=sorted(Path("docs/testing/evidence/browserstack").glob("bs-catalogue-readable-*.png"))
+          assert len(files)==9, f"Expected 9 authentic captures, got {len(files)}"
+          for f in files:
+              with Image.open(f) as im:
+                  im.verify()
+          print("Verified nine authentic cropped PNGs")
+          PY
+      - name: Commit authentic screenshots to the documentation branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/testing/evidence/browserstack/bs-catalogue-readable-*.png
+          if ! git diff --cached --quiet; then
+            git commit -m "docs(browserstack): include nine authentic readable Test Management screenshots"
+            git push origin "HEAD:docs/browserstack-authentic-catalogue-captures-20261128"
+          fi
