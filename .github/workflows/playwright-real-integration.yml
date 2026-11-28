@@ -111,6 +111,57 @@ jobs:
           curl -fsS --max-time 15 http://127.0.0.1:5173/healthz >/dev/null
           curl -fsS --max-time 15 http://127.0.0.1:8080/actuator/health >/dev/null
 
+      - name: Enable opt-in payment Prometheus and Grafana on disposable root Compose network
+        shell: bash
+        env:
+          GRAFANA_PASSWORD: oa02-hosted-fixture-only
+        run: |
+          set -euo pipefail
+          set -a
+          source .env
+          source .local/atm-secrets.env
+          set +a
+          # This Linux runner has no pre-existing Docker networks. Match the
+          # fixed root Compose gateway, never bind metrics to 0.0.0.0.
+          network_id="$(docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml ps -q fraud-service)"
+          test -n "$network_id"
+          # IPAM.Config[].Gateway can be empty even when Docker assigned an
+          # actual bridge gateway. Inspect the running container attachment.
+          gateway="$(docker inspect "$network_id" | python3 -c '
+          import ipaddress, json, os, sys
+          data = json.load(sys.stdin)[0]["NetworkSettings"]["Networks"]
+          expected = os.environ["COMPOSE_PROJECT_NAME"] + "_default"
+          attachment = data.get(expected)
+          if not attachment:
+              raise SystemExit("Expected root Compose network attachment missing")
+          address = attachment.get("Gateway", "")
+          if not address:
+              raise SystemExit("Missing gateway on running container attachment")
+          ip = ipaddress.ip_address(address)
+          if not ip.is_private or ip.is_unspecified or ip.is_loopback:
+              raise SystemExit("Docker bridge gateway is not a private routable IP")
+          print(address)
+          ')"
+          # Exercise the same read-only bridge-discovery helper documented
+          # for operators against the actual disposable root Compose network.
+          bash -n scripts/oa02-payment-metrics-check.sh
+          helper_gateway="$(bash scripts/oa02-payment-metrics-check.sh gateway)"
+          test "$helper_gateway" = "$gateway"
+          echo "OA-02 PASS operator bridge gateway helper verified against running fraud-service"
+          echo "PAYMENT_METRICS_HOST_GATEWAY=$gateway" >> "$GITHUB_ENV"
+          export PAYMENT_METRICS_HOST_GATEWAY="$gateway"
+          docker compose -f docker-compose.yml -f docker-compose.payment-metrics.yml \
+            up -d --no-deps prometheus grafana
+          for attempt in {1..45}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:9090/-/ready >/dev/null \
+              && curl -fsS --max-time 3 http://127.0.0.1:3000/api/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::OA-02 Prometheus or Grafana not healthy in isolated runner"
+          exit 1
+
       - name: Verify the registered ATM SYSTEM key and country block policy
         shell: bash
         run: |
@@ -184,6 +235,7 @@ jobs:
           source .local/atm-secrets.env
           set +a
           export REVERSAL_UI_DEMO=true
+          export REVERSAL_UI_METRICS_ENABLED=true
           mkdir -p frontend/reversal-evidence
           # Maven execution must not hide the actual failure behind a redirected log.
           # Report a bounded failure summary; never upload raw Maven output.
@@ -201,6 +253,8 @@ jobs:
             rm -f reversal-demo.log
             exit 1
           fi
+          grep '^OA-02 PASS same-run Prometheus' reversal-demo.log
+          test -s frontend/reversal-evidence/oa02-payment-observability.json
           grep '^REV-UI PASS RRN=' reversal-demo.log | tee frontend/reversal-evidence/backend.txt
           echo "checkout=$GITHUB_SHA" >> frontend/reversal-evidence/backend.txt
           rm reversal-demo.log
@@ -211,6 +265,41 @@ jobs:
           E2E_KEYCLOAK_PASSWORD: local-only-password
           REVERSAL_UI_DEMO: 'true'
         run: npx playwright test --config=playwright.integration.config.ts --grep 'REV-UI'
+
+      - name: Verify observed OA-02 metrics through Grafana datasource in same hosted run
+        shell: bash
+        env:
+          GRAFANA_PASSWORD: oa02-hosted-fixture-only
+        run: |
+          set -euo pipefail
+          mkdir -p frontend/reversal-evidence
+          # Grafana dashboard must be provisioned, and its data source must
+          # return *recorded payment series*. No screenshots of an empty panel.
+          curl -fsS -u "admin:$GRAFANA_PASSWORD" \
+            http://127.0.0.1:3000/api/dashboards/uid/synthetic-payment-oa02 \
+            | python3 -c 'import json,sys; x=json.load(sys.stdin); assert len(x["dashboard"]["panels"])==8'
+          curl -fsS -u "admin:$GRAFANA_PASSWORD" --get \
+            http://127.0.0.1:3000/api/datasources/proxy/uid/prometheus/api/v1/query \
+            --data-urlencode 'query=max_over_time(payment_reconciliation_total{job="payment-integration",outcome="CONFIRMED"}[10m])' \
+            | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["status"]=="success"; r=x["data"]["result"]; assert len(r)==1 and float(r[0]["value"][1]) >= 5; print("OA-02 PASS Grafana datasource returned same-run payment reconciliation metric")'
+          curl -fsS -u "admin:$GRAFANA_PASSWORD" --get \
+            http://127.0.0.1:3000/api/datasources/proxy/uid/prometheus/api/v1/query \
+            --data-urlencode 'query=sum(rate(payment_iso_requests_total{job="payment-integration",mti="0420"}[5m]))' \
+            | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["status"]=="success"; r=x["data"]["result"]; assert len(r)==1 and float(r[0]["value"][1]) > 0; print("OA-02 PASS Grafana datasource observed actual reversal request-rate increase")'
+          # Exposition is scoped to one run; the frontend evidence artifact
+          # already holds backend/SQL, metrics, and authenticated UI screenshots.
+          printf 'grafana_dashboard=synthetic-payment-oa02\nprovisioning=PASS\npayment_reconciliation_query=PASS\n' \
+            > frontend/reversal-evidence/oa02-grafana.txt
+
+      - name: Capture authentic hosted Grafana payment dashboard
+        working-directory: frontend
+        shell: bash
+        env:
+          GRAFANA_PASSWORD: oa02-hosted-fixture-only
+        run: |
+          set -euo pipefail
+          node scripts/oa02-capture-grafana.mjs
+          test -s reversal-evidence/oa02-grafana-dashboard.png
 
       - name: Publish bounded synthetic reversal evidence
         uses: actions/upload-artifact@v4
