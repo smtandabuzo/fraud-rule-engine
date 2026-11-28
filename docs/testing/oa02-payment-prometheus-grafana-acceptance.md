@@ -43,7 +43,7 @@ Use **only** the existing local root Compose network `10.89.0.0/24`. Discover it
 3. In a second terminal, enable the **opt-in payment scrape**. This keeps the original fraud-service scrape and persistent Prometheus data:
 
    ```bash
-   export PAYMENT_METRICS_HOST_GATEWAY  # verified private root Compose gateway
+   export PAYMENT_METRICS_HOST_GATEWAY="$(bash scripts/oa02-payment-metrics-check.sh gateway)"
    docker compose -f docker-compose.yml -f docker-compose.payment-metrics.yml \
      up -d --no-deps prometheus grafana
    curl -fsS --get http://localhost:9090/api/v1/query \
