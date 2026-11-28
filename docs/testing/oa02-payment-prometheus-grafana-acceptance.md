@@ -20,7 +20,14 @@ The **host JVM** runs the existing Java ISO listener and a second, opt-in **metr
 
 Use **only** the existing local root Compose network `10.89.0.0/24`. Discover its actual gateway from the running root Compose network and use that *same* private IP for the host exporter and the opt-in Prometheus host mapping. The procedure is Linux/Docker-specific and is not an arbitrary Docker Desktop/Podman or production configuration; stop if the gateway is not reachable. Do not use retained database cleanup, schema-reset scripts or `docker compose down -v`.
 
-1. Follow [README Getting started](../../README.md#getting-started) first. Ensure the existing fraud service, initialized payment-demo database, read-only history API and authenticated React frontend are healthy, and that `.local/atm-secrets.env` remains private. Before enabling the overlay, discover the `Gateway` for the root Compose network attached to the **running fraud-service container** using `docker inspect` and `docker network inspect`; do not assume that gateway is the same across Compose projects or Docker hosts. Export it as `PAYMENT_METRICS_HOST_GATEWAY` in the shell launching Prometheus.
+1. Follow [README Getting started](../../README.md#getting-started) first. Ensure the fraud service, initialized payment-demo database, read-only history API and authenticated React frontend are healthy, and that `.local/atm-secrets.env` remains private. Discover the single private gateway on the **running fraud-service container** using the bundled read-only helper; no hard-coded gateway or `docker network inspect` guessing:
+
+   ```bash
+   export PAYMENT_METRICS_HOST_GATEWAY="$(bash scripts/oa02-payment-metrics-check.sh gateway)"
+   printf 'Verified private bridge gateway: %s\\n' "$PAYMENT_METRICS_HOST_GATEWAY"
+   ```
+
+   Stop if the helper cannot find exactly one private gateway. Run the following commands from the project root. Both terminals must use the **same verified** `PAYMENT_METRICS_HOST_GATEWAY`. The helper never changes a database, credentials, or Compose service.
 
 2. Start a **persistent** host payment JVM with its existing secrets and fraud adapter (terminal A). This preserves the current opt-in, fail-closed ATM configuration. The exporter binds a specific local bridge IP, **not** `0.0.0.0`:
 
@@ -43,7 +50,7 @@ Use **only** the existing local root Compose network `10.89.0.0/24`. Discover it
      --data-urlencode 'query=up{job="payment-integration"}'
    ```
 
-   Require `status=success` and value `1` for the payment job. If the process has not started, returns `0`, or is unreachable, diagnose the bind address/bridge; do not infer successful payment processing or silently switch to `0.0.0.0`.
+   Require `status=success` and value `1` for the payment job. If the process has not started, returns `0`, or is unreachable, diagnose the bind address/bridge; do not infer successful payment processing or silently switch to `0.0.0.0`. After running a **fresh** approved `0200` (step 4), execute `bash scripts/oa02-payment-metrics-check.sh check` to assert `up=1`, a positive real payment sample, and preservation of the fraud-service scrape target.
 
 4. With the **same persistent listener** running, submit distinct 12-character RRNs using the existing real fraud adapter:
 
@@ -70,6 +77,17 @@ Use **only** the existing local root Compose network `10.89.0.0/24`. Discover it
 
 6. For the **confirmed** reversal and **React** path, execute the separately documented [isolated hosted REV-UI acceptance workflow](spec09-synthetic-reversal-recovery-walkthrough.md#7-confirmed-reversal-and-react-verification). That hosted workflow has its **own disposable payment JVM/DB**. It does **not** feed the operator-local Grafana dashboard above. Do not manufacture a CONFIRMED reversal in PostgreSQL to populate metrics. A same-run hosted confirmed-reversal → PostgreSQL → Prometheus/Grafana → React demonstration is now verified in [CI #46124386289](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46124386289), but it is **separate from operator-local Grafana**; do not conflate the two.
 
+
+## Operator-local outage and restart acceptance (bounded, no database cleanup)
+
+This optional operator-local drill must not be confused with the **independently verified disposable** test of the same transition. Its purpose is to reproduce the `up=1 → up=0 → up=1` behaviour without touching the retained database or creating a synthetic financial reversal.
+
+1. From the running setup above, execute `bash scripts/oa02-payment-metrics-check.sh check` only **after** a fresh `0200` smoke request and two 5-second scrapes. It requires the payment and fraud targets to be up and real payment traffic recorded. Save the printed observations as operator notes; do not commit local secrets or raw environment files.
+2. Stop **only the payment JVM you started in terminal A** using Ctrl-C; leave Compose Prometheus, Grafana, PostgreSQL, and the retained assessor data running. After at least two scrape intervals, run `bash scripts/oa02-payment-metrics-check.sh offline`. It must report payment `up=0`. This means **no scrape**, not zero payments and not a completed reversal. It must not be replaced with an assertion that historical meter data disappeared.
+3. Restart only that opt-in payment JVM with the same verified private gateway using step 2. Wait for payment target `up=1`; issue a **new 12-character RRN**, then run `bash scripts/oa02-payment-metrics-check.sh check`. Never reuse the old payment RRN to manufacture new transaction effects. After a real JVM restart, counters belong to a **new process registry**: compare a new scrape with its own fresh request activity, not a historical lifetime payment total.
+4. If Grafana shows `No data` for a sparse p95 window, record that literally; a missing timeseries is not a zero latency observation. The backend/SQL record is authoritative for payment completion, while these metrics reflect process-local observations.
+
+**Automated isolation:** `PaymentPrometheusScrapeIntegrationTest.exporterOutageAndFreshJvmRegistryDoNotMasqueradeAsContinuingPayments` runs a throwaway local Prometheus container and private loopback exporter, verifies missing-exporter `up=0`, live `up=1`, transition to `up=0`, then a fresh registry at the original port with a reset request counter. It never uses the assessor PostgreSQL instance or credentials. The operator-local drill is **not** proven to have been executed on a separate assessor workstation by this CI test; it remains a reproducibility procedure until operator evidence is recorded.
 
 ## Same-run REV-UI + PostgreSQL + Prometheus + Grafana (hosted acceptance)
 
