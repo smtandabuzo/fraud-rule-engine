@@ -18,7 +18,7 @@ try {
   const page = await context.newPage();
   const browserErrors = [];
   page.on('pageerror', err => {
-    if (browserErrors.length < 8) browserErrors.push(err.name);
+    if (browserErrors.length < 8) browserErrors.push((err.name + ': ' + err.message).slice(0, 350));
   });
   page.on('response', response => {
     if (response.status() >= 400 && browserErrors.length < 8) {
