@@ -41,7 +41,7 @@ The **separate evidence package**, titled `BrowserStack_TestManagement_Catalogue
 - A displayed total of 253 records on 28 November is a historical UI observation, **not** proof of six-case archive completion or all-case unique inventory.
 - Project access is private; **assessors must receive the actual screenshot package** if they cannot enter BrowserStack.
 - These new screenshots show *case catalogue visibility*. The [historical Spec 16 screenshot prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) contains different original Safari PW-003 execution evidence, and the [24/24 Spec 16 run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573) is a distinct acceptance record.
-- For source-case exports and the historical full inventory, consult [BrowserStack import provenance](../browserstack-import/README.md), [testing strategy](README.md), and the two existing [export-derived overview](evidence/test-management-catalogue-overview.svg) and [browser/maker–checker register](evidence/test-management-browser-maker-checker-cases.svg). These illustrations are **not** authentic BrowserStack screenshot substitutes.
+- For historical source-case exports and the earlier authenticated inventory (rather than visual proof of the private UI), consult [BrowserStack import provenance](../browserstack-import/README.md), [testing strategy](README.md) and the recorded inventory/duplicate reconciliation. The old export-derived overview illustrations are **superseded** as assessor-facing catalogue visuals; the owner-captured screenshots are the primary evidence.
 
 ## Release gate
 
