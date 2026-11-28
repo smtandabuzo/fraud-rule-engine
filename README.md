@@ -456,17 +456,31 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 <br>
 
 
-### Test-case catalogue evidence (viewable without BrowserStack access)
+### BrowserStack test-case catalogue evidence
 
-The functional test cases are maintained in BrowserStack Test Management, but that workspace is private. The illustrations below are **export-based catalogue snapshots**, created from the repository's [226 backend-case CSV](docs/browserstack-import/backend-github-testcases.csv), [21 browser/maker–checker-case CSV](docs/browserstack-import/browser-github-testcases.csv), and authenticated read-only inventory evidence. **They are not screenshots of the BrowserStack interface, and case presence is not a PASS result.**
+BrowserStack Test Management: the private Fraud Rule Engine — ATM project displayed **253 case records**. The evidence pack includes original full-size PNGs, readable crops and an offline HTML gallery. It is published as a [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28); reviewers with access to this private repository do **not** need BrowserStack credentials.
 
-![Export-derived BrowserStack test-case catalogue overview: category counts and representative case IDs, not a live BrowserStack UI screenshot](docs/testing/evidence/test-management-catalogue-overview.svg)
+#### BrowserStack preview — browser journeys and maker–checker
 
-[Open the full-size catalogue overview](docs/testing/evidence/test-management-catalogue-overview.svg)
+<a href="docs/testing/evidence/browserstack/bs-catalogue-readable-01.png"><img src="docs/testing/evidence/browserstack/bs-catalogue-readable-01.png" width="640" alt="Actual BrowserStack Test Management page showing PW browser test cases and maker-checker entries"></a>
 
-![Export-derived browser and maker-checker catalogue showing the 21 imported case IDs and their scenario titles](docs/testing/evidence/test-management-browser-maker-checker-cases.svg)
+**What it demonstrates:** [Browser journeys and maker–checker](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md) — PW-001, PW-002, PW-008, PW-009 and MC policy-governance cases.
 
-[Open the full-size browser and maker–checker case register](docs/testing/evidence/test-management-browser-maker-checker-cases.svg)
+#### BrowserStack preview — signed evidence and recovery
+
+<a href="docs/testing/evidence/browserstack/bs-catalogue-readable-04.png"><img src="docs/testing/evidence/browserstack/bs-catalogue-readable-04.png" width="640" alt="Actual BrowserStack catalogue page showing TC-09 signed evidence, audit and authority test cases"></a>
+
+**What it demonstrates:** [Signed evidence and reversal recovery](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md) — TC-09 signed authority, audit, tampering and recovery test-case definitions.
+
+#### BrowserStack preview — resilience and ISO correlation
+
+<a href="docs/testing/evidence/browserstack/bs-catalogue-readable-09.png"><img src="docs/testing/evidence/browserstack/bs-catalogue-readable-09.png" width="640" alt="Actual BrowserStack catalogue page showing original ISO correlation and fenced-recovery test cases"></a>
+
+**What it demonstrates:** [Resilience and ISO correlation](docs/testing/browserstack-testmanagement-authentic-ui-2026-11-28.md) — original ISO identity checks, fenced writes and evidence replay.
+
+**Gallery viewing:** Click a preview to open its larger authentic crop in GitHub; the detailed evidence index contains all nine. Download and extract the ZIP to inspect the **unaltered full-screen originals** and offline `index.html` gallery.
+
+These are genuine case-list screenshots, **not execution results**. Titles containing `CI PENDING` are historical case names, not a current CI disposition. The historical [backend-case CSV](docs/browserstack-import/backend-github-testcases.csv) and [browser/maker–checker CSV](docs/browserstack-import/browser-github-testcases.csv) remain source-ID migration records, not alternative screenshot illustrations.
 
 The last independently verified inventory counted **253 active records** (226 backend, 21 newly imported and six prior automated browser records), including **six duplicated logical PW IDs** awaiting archive confirmation. The [read-only inventory](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45430693414) and [test-run association reconciliation](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45587958484) provide independent evidence of those counts and the original cases' execution history. **These are historical snapshots; do not infer the current active count without a fresh inventory.**
 
