@@ -56,7 +56,9 @@ Use **only** the existing local root Compose network `10.89.0.0/24`. Discover it
 
    ```bash
    bash scripts/local-atm.sh verify
-   bash scripts/local-atm.sh smoke OAMET0000001 00
+   RRN="OA$(date +%s)"
+   # Use a new 12-character RRN for every invocation; do not reuse a prior RRN.
+   bash scripts/local-atm.sh smoke "$RRN" 00
    bash scripts/local-atm.sh verify-blocked
    # Only if the NG policy fixture is verified, use a fresh RRN with the
    # existing supported blocked scenario procedure in the main README.
@@ -114,7 +116,7 @@ The [Real Playwright E2E workflow](../../.github/workflows/playwright-real-integ
 - **Observed Prometheus values:** reversal requests=3, reversal response writes=3, authority submissions=1, reconciliation=5, replay observations=4, `up=1` and three scraped samples. These are aggregate meter observations, **not payment-ID labels or proof of individual financial settlement**.
 - **Grafana:** dashboard browser screenshot displays genuine *Synthetic Payment Lifecycle (OA-02)* with nonempty ISO request/response rate, authority and reconciliation panels; the Grafana datasource returned the expected reconciliation value and positive reversal request rate. **ISO processing p95 is not visibly populated** in the short captured run; do not claim all eight panels contain plotted data.
 - **React:** original APPROVED transaction becomes FAILED dispense / CONFIRMED reversal for the same payment, with pre-existing fraud evidence unchanged. Screenshots substantiate UI state; backend assertions provide durable PostgreSQL evidence.
-- **Remaining gates:** verify the optional operator-local Compose flow and independent restart/outage/no-data behaviour. The successful screenshot uses an explicit `en-US` browser locale to avoid the hosted runner's invalid `en-US@posix` language tag; it does not bypass authentication or panel rendering.
+- **Historical remaining gates at this run:** verify the optional operator-local Compose flow and restart/outage/no-data behaviour (subsequently passed; see operator-local record below). The successful screenshot uses an explicit `en-US` browser locale to avoid the hosted runner's invalid `en-US@posix` language tag; it does not bypass authentication or panel rendering.
 
 ### Latest-head operator-helper and negative-path reconciliation — 28 November 2026
 
@@ -138,11 +140,11 @@ The [Real Playwright E2E workflow](../../.github/workflows/playwright-real-integ
 | OA-02-06 | Same hosted run correlates original approved ISO, independently signed reversal, SQL evidence, scraped metrics, Grafana datasource, and authenticated React | **PASS — CI #46124386289**, seven evidence files inspected; same RRN/payment ID in backend, JSON and React screenshots |
 | OA-02-07 | Meter label privacy, restart/reset and scrape outage/no-data behaviour recorded | **PASS disposable CI** outage/restart test (2 run, 0 skips); **PASS operator-local** outage/restart and no-data observations |
 
-**Hosted evidence confirms exported payment telemetry, not an always-on local or production endpoint.** Final README/architecture claims must distinguish opt-in availability, private-host scrape, process-local counter resets, and authoritative PostgreSQL data. Functional acceptance is recorded below; release closure remains subject to cleanup, evidence publication and final exact-head CI. Issue [#137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137) tracks this scope.
+**Hosted evidence confirms exported payment telemetry, not an always-on local or production endpoint.** Final README/architecture claims must distinguish opt-in availability, private-host scrape, process-local counter resets, and authoritative PostgreSQL data. Functional acceptance is recorded below; release closure remains subject to runtime cleanup, latest artifact inspection, independent review and final documentation CI. Issue [#137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137) tracks this scope.
 
 ## Operator-local acceptance — 28 November 2026 (Ubuntu, operator-supplied evidence)
 
-All ten working operator-local checkpoints passed within the bounded synthetic scope. These are operator-supplied terminal outputs and Grafana screenshots reviewed in the acceptance conversation, not a new hosted CI run or an independent assessor review. Screenshot publication and final runtime cleanup confirmation remain open; firewall rollback passed.
+All ten working operator-local checkpoints passed within the bounded synthetic scope. These are operator-supplied terminal outputs and Grafana screenshots reviewed in the acceptance conversation, not a new hosted CI run or an independent assessor review. All four original screenshots are published and checksum-verified; final runtime cleanup confirmation remains open; firewall rollback passed.
 
 | Checkpoint | Result |
 | --- | --- |
@@ -162,7 +164,7 @@ Four retained RRNs OA1795867760, OA1795869135, OA1795869150 and OA1795869164 wer
 ### Operator runbook additions
 
 - Before startup, verify SYSTEM authentication with `bash scripts/local-atm.sh verify`. HTTP 503 is not proof of invalid credentials; inspect gateway/fraud logs before retrying, do not rotate credentials automatically.
-- In each terminal using payment-demo Compose, load existing private credentials with `set -a; source .local/atm-secrets.env; set +a`. Verify existing retained volume `fraud-rule-engine_payment-demo-data` before starting the DB; if missing, stop rather than create a replacement. Use `docker compose -f docker-compose.payment-demo.yml up -d --no-deps payment-demo-db` only when needed, then `docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db pg_isready -U payment_demo -d payment_demo`. Check loopback port 5434. Never delete the volume.
+- In each terminal using payment-demo Compose, load existing private credentials with `set -a; source .local/atm-secrets.env; set +a`. Verify existing retained volume `fraud-rule-engine_payment-demo-data` before starting the DB; if missing, stop rather than create a replacement. Use `docker compose -f docker-compose.payment-demo.yml up -d --no-deps payment-demo-db` only when needed, then `docker compose -f docker-compose.payment-demo.yml exec -T payment-demo-db pg_isready`. Check loopback port 5434. Never delete the volume.
 - Verify the intended branch and current source, then compile current artifacts if stale: `mvn -pl payment-integration-service -am clean install -DskipTests -B --no-transfer-progress`. This is a local build prerequisite, not acceptance test evidence. The exec:java start command does not compile current sources itself.
 - Stop only the payment JVM using Ctrl-C in its owning terminal. Before restart verify both `ss -ltnp 'sport = :19090'` and `ss -ltnp 'sport = :19092'` show no listeners. Verify the new startup suffix and HTTP exporter before submitting fresh traffic.
 - If host curl succeeds but container wget times out, inspect Prometheus targets, container host mapping, bridge interface and host firewall logs. On the tested Ubuntu host UFW logs explicitly blocked TCP from 10.89.0.24 to 10.89.0.1:19092 on br-ac15af10cb1f. Only with operator authorization, use a narrowly scoped inbound TCP exception on the verified bridge from the private subnet to the private gateway port 19092; never disable UFW or expose the exporter publicly. Record the exact rule, and remove only the rule added for this exercise after verification. Re-discover bridge details on other hosts. Firewall rollback passed as recorded below.
@@ -170,15 +172,15 @@ Four retained RRNs OA1795867760, OA1795869135, OA1795869150 and OA1795869164 wer
 
 ### Release gates still open
 
-Final runtime cleanup confirmation; publication of four original operator Grafana screenshots (activity, panel coverage, outage, recovery); final documentation review; exact-head CI and artifact review; PR merge and issue reconciliation. No additional application changes are authorized by this record.
+Final runtime cleanup confirmation; latest hosted artifact content inspection; independent assessor and rendered documentation review; CI and merge of this documentation reconciliation; final integrated release verification and issue reconciliation. The four original operator screenshots are published and checksum-verified; final implementation-head CI and subsequent integrated main CI passed. No additional application changes are authorized by this record.
 
 ### Firewall rollback — operator verified 28 November 2026
 
 UFW active, default deny incoming/deny routed/allow outgoing before rollback. Exact temporary rule: TCP 19092 on br-ac15af10cb1f, source 10.89.0.0/24, destination 10.89.0.1, comment OA-02 private payment metrics. After deletion only the pre-existing IPv4/IPv6 8080 rules remained. New container wget timed out, while an established connection from 10.89.0.24:54322 to Java PID 151965 continued scraping. This is consistent with stateful connection tracking. Restarting only Prometheus with the opt-in Compose overlay forced reconnection; payment up=0, host exporter still returned payment_iso_requests_total{mti="0200"} 1.0, fraud-service up=1. Firewall rollback PASS. Do not flush connection tracking or disable UFW. The separate /usr permissions warning is outside this release. Final payment JVM shutdown, removal of active opt-in scrape target and DB readiness after cleanup have not yet been evidenced.
 
-### Operator screenshot evidence manifest (original PNGs, publication pending)
+### Operator screenshot evidence manifest (original PNGs, published and verified)
 
-Files intended for `docs/testing/evidence/oa02/` (SHA-256 of original bytes):
+Files committed to `docs/testing/evidence/oa02/` (SHA-256 of original bytes):
 
 | File | SHA-256 |
 | --- | --- |
@@ -187,4 +189,49 @@ Files intended for `docs/testing/evidence/oa02/` (SHA-256 of original bytes):
 | oa02-operator-local-03-exporter-outage-2026-11-28.png | 66be76b5bb8ef43050482a0d63d89c0782bdc204ebcb92deedc40f14e909ed31 |
 | oa02-operator-local-04-exporter-recovery-2026-11-28.png | e0e0b8dcd16e2b4685eb907f624a247cfbbcce09f03b90a186e4f2e9bbf99c14 |
 
-Do not claim these files are published until their repository paths and hashes are verified. Review original browser chrome for privacy before publication.
+Operator verified all four files against [SHA256SUMS](evidence/oa02/SHA256SUMS) using `git archive origin/main docs/testing/evidence/oa02` and `sha256sum -c SHA256SUMS` at main commit `2265b3c07979d702a7c29f422b862d5978ff8390`: four OK results. This verifies committed bytes, not independent reproduction. Independent rendered and privacy review remains outstanding.
+
+
+## Final implementation and integrated CI reconciliation
+
+PR [#138](https://github.com/smtandabuzo/fraud-rule-engine/pull/138) final head `3eac3eb79176a5c4786ef1e199868b124b79d654`: [CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332965), [Spec 13](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332881) and [real Playwright](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332952) succeeded. Latest hosted artifact [#15266078338](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332952/artifacts/15266078338) metadata digest `sha256:aaed56e6b59f820c8a8913798a4036bb50e802f93b9ebd0c5ff6927ff879d73a`; content inspection remains pending.
+
+| Main commit | Workflow | Disposition |
+| --- | --- | --- |
+| `01efebae78c4a2d71472ef7b07d4ba144e84a098` (#138) | [CI #46153024627](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46153024627) | CANCELLED; reason not established; neither pass nor fail |
+| Same #138 merge | [Payment Demo Smoke #46153024540](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46153024540) | SUCCESS |
+| `2265b3c07979d702a7c29f422b862d5978ff8390` (#139) | [CI #46154783835](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46154783835) | SUCCESS |
+
+Push-triggered results supplied by operator using `gh run list --branch main` with exact SHA filtering. The cancelled run is retained as historical evidence; subsequent integrated CI is not a retroactive pass for that run. No rerun of the superseded commit is required absent a specific unresolved failure.
+
+## Operator-local Grafana previews
+
+Click each preview to open the original PNG. These are operator-supplied captures, not hosted reversal screenshots.
+
+### Grafana preview — Payment activity
+
+[<img src="evidence/oa02/oa02-operator-local-01-payment-activity-2026-11-28.png" alt="Payment activity" width="640">](evidence/oa02/oa02-operator-local-01-payment-activity-2026-11-28.png)
+
+Fresh approved ISO traffic, positive request/response rate and scrape health; process-wide metrics, not a payment ledger.
+
+### Grafana preview — Dashboard coverage
+
+[<img src="evidence/oa02/oa02-operator-local-02-dashboard-coverage-2026-11-28.png" alt="Dashboard coverage" width="640">](evidence/oa02/oa02-operator-local-02-dashboard-coverage-2026-11-28.png)
+
+Sparse p95 approximately 794–802 ms is a functional observation, not a benchmark. Authority, reconciliation, replay and failure panels show No data, not zero.
+
+### Grafana preview — Controlled exporter outage
+
+[<img src="evidence/oa02/oa02-operator-local-03-exporter-outage-2026-11-28.png" alt="Controlled exporter outage" width="640">](evidence/oa02/oa02-operator-local-03-exporter-outage-2026-11-28.png)
+
+Payment scrape transitions to up=0; fraud scrape and retained database readiness were verified separately.
+
+### Grafana preview — Exporter recovery
+
+[<img src="evidence/oa02/oa02-operator-local-04-exporter-recovery-2026-11-28.png" alt="Exporter recovery" width="640">](evidence/oa02/oa02-operator-local-04-exporter-recovery-2026-11-28.png)
+
+Sustained scrape recovery after approximately 14:59, including the earlier brief recovery/outage. Fresh request and reset counter verified separately by terminal output; no local confirmed reversal claimed.
+
+## Outstanding release gates
+
+Latest hosted artifact content inspection, final payment JVM shutdown and default scrape restoration with retained DB readiness, independent assessor reproduction, rendered desktop/mobile and recipient access review, and final documentation CI/merge remain outstanding. Issue #137 remains open. No additional application functionality or repeat reversal demonstration is authorized.
