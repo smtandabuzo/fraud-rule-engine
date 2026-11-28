@@ -56,5 +56,7 @@ jobs:
           git add docs/testing/evidence/browserstack/bs-catalogue-readable-*.png
           if ! git diff --cached --quiet; then
             git commit -m "docs(browserstack): include nine authentic readable Test Management screenshots"
+            git fetch origin docs/browserstack-authentic-catalogue-captures-20261128
+            git rebase origin/docs/browserstack-authentic-catalogue-captures-20261128
             git push origin "HEAD:docs/browserstack-authentic-catalogue-captures-20261128"
           fi
