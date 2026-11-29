@@ -4,14 +4,14 @@
 
 Follow [startup](../../README.md#getting-started) and [deployment safety](../DEPLOYMENT.md). Preserve existing volumes and credentials. Use fresh synthetic RRNs only. Do not expose secrets or raw payment data.
 
-![Technology-aware operational monitoring: actual fraud scrape versus process-local payment meters](../architecture/operational-observability-technology-map.svg)
+![Technology-aware operational monitoring: fraud scrape and payment instrumentation (see updated logical diagram)](../architecture/operational-observability-technology-map.svg)
 
-This SVG uses embedded Spring Boot, Java, PostgreSQL and OpenTelemetry technology symbols. It is an overview of the **current** fraud scrape and the **unimplemented** OA-02 payment metrics export; the Mermaid diagram below retains the logical connections.
+This SVG uses embedded Spring Boot, Java, PostgreSQL and OpenTelemetry technology symbols. The technology SVG depicts the earlier instrumentation boundary. The updated Mermaid diagram below shows the implemented opt-in private OA-02 exporter; the default Compose configuration still scrapes fraud-service only.
 
 
 ```mermaid
 flowchart LR
-  %% IMPLEMENTED: fraud-service Actuator is scraped. Payment meters are NOT scraped.
+  %% Default fraud scrape; payment scrape is opt-in via OA-02.
   classDef implemented fill:#edf9ef,stroke:#15803d,color:#14532d,stroke-width:1.5px
   classDef observer fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
   classDef local fill:#fff5e9,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
@@ -23,13 +23,13 @@ flowchart LR
     P -->|"Provisioned datasource"| G["Grafana<br/>fraud verdict and preflight latency"]:::observer
     F -.->|"Available traces and masked logs"| T["OpenTelemetry / Jaeger<br/>recorded fraud-gateway scope"]:::observer
   end
-  subgraph PAYMENT["PAYMENT · PROCESS-LOCAL ONLY"]
+  subgraph PAYMENT["PAYMENT · OPT-IN PRIVATE EXPORT"]
     direction LR
     J["Java ISO payment JVM<br/>authority + lifecycle"]:::local --> M["Micrometer counters and timers<br/>verified in disposable tests"]:::local
     J --> D[("Payment PostgreSQL<br/>durable lifecycle evidence")]:::local
   end
-  M -.->|"Not exported by current scrape job"| X["Payment Prometheus exporter<br/>OA-02: proposed / not implemented"]:::deferred
-  X -.->|"Future integration only"| P
+  M -.->|"Opt-in private bind"| X["Payment Prometheus exporter<br/>OA-02: implemented, disabled by default"]:::deferred
+  X -.->|"Overlay scrape job"| P
 ```
 
 ## Live fraud monitoring
@@ -52,6 +52,16 @@ Expect the fraud target value 1 after a scrape. Open Prometheus at localhost:909
 
 No data is not zero. Check target health, traffic, query window and container status before interpreting a gap. Alert firing and unrelated legacy panels are not fully verified. [Spec 13 evidence](../specs/13-atm-prometheus-grafana-acceptance.md).
 
+Historical operator previews (not a benchmark):
+
+[![HTTP and connection pool metrics](evidence/visual/grafana-http-pool.png)](evidence/visual/grafana-http-pool.png)
+
+[![JVM and circuit breaker instrumentation](evidence/visual/grafana-jvm.png)](evidence/visual/grafana-jvm.png)
+
+[![Gateway and fraud-service trace](evidence/visual/jaeger-cross-service.png)](evidence/visual/jaeger-cross-service.png)
+
+[Expanded rule spans](evidence/visual/jaeger-rule-spans.png) · [Capture provenance and checksums](evidence/visual/README.md). These captures do not prove circuit-breaker transitions or payment tracing.
+
 ## Payment instrumentation
 
 | Meter | Meaning |
@@ -62,7 +72,7 @@ No data is not zero. Check target health, traffic, query window and container st
 | payment.reconciliation | Repeated reconciliation observations |
 | payment.lifecycle.transitions / payment.replays | Committed mutations versus read-only replay |
 
-These meters are verified in disposable tests, not exported by the current Prometheus job. Counts reset on process restart and can undercount after a commit/crash. A receipt parse is not signature verification; invalid evidence and unresolved observations can overlap. Local write success is not proof of client receipt.
+These meters are verified in disposable tests and exported when the OA-02 private exporter and Compose overlay are enabled. See [OA-02 acceptance and operator procedure](oa02-payment-prometheus-grafana-acceptance.md). Counts reset on process restart and can undercount after a commit/crash. A receipt parse is not signature verification; invalid evidence and unresolved observations can overlap. Local write success is not proof of client receipt.
 
 ```sh
 mvn -pl payment-integration-service -am test -B --no-transfer-progress
