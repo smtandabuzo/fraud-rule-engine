@@ -26,6 +26,16 @@ Use the [traceability and engineering evidence index](engineering-evidence.md) t
 | Review browser compatibility | [Spec 16](../specs/16-browserstack-compatibility-acceptance.md) |
 | Review API/ISO/maker–checker contracts | Versioned specs `docs/specs/05–14` and executable tests; BrowserStack catalogue IDs link scenarios |
 
+## Assessor evidence — distinct source categories
+
+**Real Playwright browser captures:** [test-to-image provenance and source-run evidence](playwright-genuine-browser-evidence.md) from successful [CI run #46269758560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46269758560). Three authentic retained browser captures were approved for curated assessment preparation; complete native HTML reports remain restricted.
+
+**Historical developer/operator screenshots:** [separate illustrative application inventory](application-operator-evidence.md). These images are **not Playwright CI screenshots**, and must not be described as independent evidence of execution.
+
+**Locust:** [LOC-VIS-04 assessor report](locust-assessor-report.md), accepted [historical run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649); ten-user synthetic HTTP preflight is not ISO payment throughput.
+
+**Release state:** owner approval covers exact private screenshot source archives, not a public release package. Recipient-access verification and final gallery release are outstanding. The [developer-reviewed assessment evidence policy](developer-reviewed-assessment-evidence.md) forbids mislabeling provenance and releasing native HTML under curated-image approval.
+
 ## Real BrowserStack Test Management UI screenshots (28 November 2026)
 
 The [authentic nine-capture catalogue index](browserstack-testmanagement-authentic-ui-2026-11-28.md) records actual Test Management browser views across pages 1–3, including PW, MC and TC-09 case titles, a displayed 253-result count, and package SHA-256. The [authentic screenshot ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-browserstack-catalogue-2026-11-28/BrowserStack_TestManagement_Catalogue_Evidence_2026-11-28.zip) is published as a GitHub prerelease asset, with unmodified originals, cropped reading views and a browsable offline HTML gallery. The asset SHA-256 matches the recorded package digest; independent recipient access verification remains OPEN. These captures do not prove individual case execution or a successful CI result.
