@@ -12,7 +12,9 @@ export default defineConfig({
   workers: 1,
   timeout: 75_000,
   expect: { timeout: 20_000 },
-  reporter: "list",
+  reporter: process.env.PW_VIS_REPORT_DIR
+    ? [["list"], ["html", { outputFolder: process.env.PW_VIS_REPORT_DIR, open: "never" }]]
+    : "list",
   use: {
     baseURL: "http://localhost:5173",
     trace: "off",
