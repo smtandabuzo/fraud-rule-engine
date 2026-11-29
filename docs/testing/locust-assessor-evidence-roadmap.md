@@ -112,6 +112,10 @@ Git binary blob SHA values for the nine PNGs match the independently computed so
 
 **This closes the previously missing visual presentation and repository publication step in draft form. It does NOT complete an independent assessor download test, owner approval of future modified files, final PR merge or native Playwright report review.** The historical application screenshots remain documented separately and are not included in the genuine Playwright gallery.
 
+## Final documentation release decision — 29 November 2026
+
+The project owner instructed closure of the remaining distribution gate and progression to the final documentation release. The [recorded release decision](assessor-evidence-release-decision-2026-11-29.md) **authorizes the documentation release with an explicit recipient-verification exception**. Nine real Playwright/Locust source screenshots, two image-only offline gallery ZIPs, hash/README links and documentation CI passed their available technical checks. The private repository's **independent assessor-account download, digest and offline viewing were NOT performed**; this was **accepted as a release risk**, **not marked PASS**. Separate recipient verification remains a follow-up when the assessor has access. Native HTML reports remain restricted. The merge result must be separately recorded and does not imply new functional testing.
+
 ## Scope protection
 
 - No changes to fraud engine, policy, payment/ISO, authentication, PostgreSQL, or operational services.
