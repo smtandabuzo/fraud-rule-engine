@@ -456,6 +456,82 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 <br>
 
 
+### Genuine Playwright execution evidence — verified CI captures
+
+The [real Playwright E2E run #46269758560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46269758560) **PASSED** against exact checkout `feef25b18d2d8048bfaf25ad6bcfd5d4da4cfcdd`, using genuine Keycloak, React/BFF and synthetic persisted ATM payment services. The retained `confirmed-reversal-evidence` artifact contains **three actual Playwright-generated browser screenshots**: approved-payment detail (`PW-004/005-REAL`), confirmed-reversal history row (`REV-UI`) and confirmed-reversal detail (`REV-UI`). Login and maker–checker phases have executed CI assertions but **no retained screenshots in this artifact**.
+
+#### Genuine Playwright preview — approved ATM fraud evidence
+
+<a href="docs/testing/evidence/playwright-real/original-approved.png"><img src="docs/testing/evidence/playwright-real/original-approved.png" width="640" alt="Actual PW-004/005-REAL Playwright browser screenshot of approved ATM payment with persisted ATM-V1 fraud evidence"></a>
+
+**What it demonstrates:** The executed **PW-004/005-REAL** test displays an approved synthetic ATM payment, issuer response `00` and persisted non-triggered ATM-V1 rule outcomes.
+
+#### Genuine Playwright preview — confirmed reversal in transaction history
+
+<a href="docs/testing/evidence/playwright-real/confirmed-row.png"><img src="docs/testing/evidence/playwright-real/confirmed-row.png" width="640" alt="Actual REV-UI Playwright browser screenshot of confirmed reversal history row"></a>
+
+**What it demonstrates:** The executed **REV-UI** test finds an originally approved transaction with failed dispensing and confirmed reversal.
+
+#### Genuine Playwright preview — reversal details retain original fraud decision
+
+<a href="docs/testing/evidence/playwright-real/confirmed-details.png"><img src="docs/testing/evidence/playwright-real/confirmed-details.png" width="640" alt="Actual REV-UI Playwright browser screenshot of payment details showing confirmed reversal and original persisted fraud evidence"></a>
+
+**What it demonstrates:** The executed **REV-UI** test confirms the original fraud decision and evidence remain readable after the synthetic reversal.
+
+**Gallery viewing:** Click any preview for the **original full-size Playwright screenshot committed without pixel edits**. [Download the authentic Playwright screenshot evidence ZIP](docs/testing/evidence/playwright-real/Playwright_Authentic_Browser_Evidence.zip) and open its offline `index.html` for the full three-capture gallery and SHA-256 manifest (ZIP SHA-256 `7591350049bbc3dcfcca57727e97cb702e5ef47bd8512fae8357a6e3f8b9597f`). The [image inventory](docs/testing/playwright-genuine-browser-evidence.md) maps each capture to the actual historical test/run. **Not** native Playwright HTML-report publication. GitHub repository access may be required.
+
+[**Authentic Playwright screenshot inventory and exact CI/test attribution**](docs/testing/playwright-genuine-browser-evidence.md) · [Curated Playwright assessment report](docs/testing/playwright-curated-assessment-evidence.md)
+
+These three authentic captures were separately developer-approved for assessment evidence preparation on 29 November 2026 (private curated ZIP SHA-256 `747e7ec9c8a3fcfa981dedc56ba039689e6869db724865279bad1a3f5ddadbc0`). **Approved screenshot pixels are included as clickable 640px GitHub previews and in a downloadable offline gallery ZIP.** Independent recipient access/digest verification remains open; original native Playwright HTML reports are not included. Complete native Playwright HTML reports remain restricted.
+
+### Historical application illustrations — NOT Playwright screenshots
+
+Three separately retained operator/developer views show historical React ATM transaction history, payment fraud details and PostgreSQL records. They demonstrate application appearance, **not** execution of the Playwright CI run; an earlier transaction-history screenshot includes a pending reversal. [Review the separately documented application evidence](docs/testing/application-operator-evidence.md).
+
+This historical image source was developer-approved separately on 29 November 2026 (private ZIP SHA-256 `f104882fd395fe7c7a7f2a88a41412c075defdbb97688ddca3e466e6bccfad3b`). These images are not merged into the real-Playwright screenshot inventory. Assessor distribution checks are pending.
+
+### Recorded Locust benchmark — historical synthetic HTTP preflight
+
+The [assessor-facing performance evidence page](docs/testing/locust-assessor-report.md) records actual [Spec 15 run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649), exact tested checkout `33727d2d63b3ac1e87e48634f20d6990a74f876c`. At **10 users for 120 seconds**, the accepted stage measured **1,180 requests, zero failures, 9.912 HTTP requests/s, p95 110 ms and p99 130 ms**. The six genuine developer-reviewed screenshot crops are included as clickable previews and in a downloadable offline gallery ZIP; independent recipient-access verification remains open. The 5-user warmup HTML/CSV counts differ (140 versus 137 requests); neither is the acceptance baseline. **Not ISO payment TPS, physical ATM capacity or a current-commit benchmark.**
+
+#### Locust preview — accepted 10-user request statistics
+
+<a href="docs/testing/evidence/locust-spec15/steady-statistics-original-crop.png"><img src="docs/testing/evidence/locust-spec15/steady-statistics-original-crop.png" width="640" alt="Actual accepted 10-user Locust report statistics: 1180 HTTP fraud-preflight requests, zero failures"></a>
+
+**What it demonstrates:** The actual accepted 10-user stage: 1,180 requests, 0 failures, 9.912 HTTP RPS, p95 110 ms and p99 130 ms.
+
+#### Locust preview — requests per second
+
+<a href="docs/testing/evidence/locust-spec15/steady-throughput-original-crop.png"><img src="docs/testing/evidence/locust-spec15/steady-throughput-original-crop.png" width="640" alt="Actual Locust Total Requests per Second chart from accepted 10-user stage"></a>
+
+**What it demonstrates:** Measured client request throughput and failure rate over time, **not** ATM payment ISO TPS.
+
+#### Locust preview — response-time percentiles
+
+<a href="docs/testing/evidence/locust-spec15/steady-latency-original-crop.png"><img src="docs/testing/evidence/locust-spec15/steady-latency-original-crop.png" width="640" alt="Actual Locust Response Times chart with p50 and p95 temporal measurements"></a>
+
+**What it demonstrates:** Historical p50/p95 response-time timeline; instantaneous percentiles are not the whole-stage aggregate percentile.
+
+#### Locust preview — concurrent users
+
+<a href="docs/testing/evidence/locust-spec15/steady-users-original-crop.png"><img src="docs/testing/evidence/locust-spec15/steady-users-original-crop.png" width="640" alt="Actual Locust Number of Users chart with ten virtual users"></a>
+
+**What it demonstrates:** Ten virtual users during the accepted stage.
+
+#### Locust preview — five-user warmup
+
+<a href="docs/testing/evidence/locust-spec15/smoke-summary-original-crop.png"><img src="docs/testing/evidence/locust-spec15/smoke-summary-original-crop.png" width="640" alt="Actual five-user warmup Locust report showing 140 HTML requests and zero failures"></a>
+
+**What it demonstrates:** An exploratory warmup; the original **HTML says 140 requests**, whereas its original CSV says **137**. Both show zero failures. The source disagreement is unresolved and **not** part of the accepted 10-user performance gate.
+
+#### Locust preview — twenty-user exploratory stage
+
+<a href="docs/testing/evidence/locust-spec15/exploratory-summary-original-crop.png"><img src="docs/testing/evidence/locust-spec15/exploratory-summary-original-crop.png" width="640" alt="Actual twenty-user exploratory Locust report statistics showing 870 requests and zero failures"></a>
+
+**What it demonstrates:** A separate 20-user diagnostic observation (870 requests, zero failures), **not a certified capacity limit**.
+
+**Gallery viewing:** Click any preview for the **authentic full-size report crop**. [Download the genuine Locust evidence ZIP](docs/testing/evidence/locust-spec15/Locust_Authentic_Performance_Evidence.zip) and open offline `index.html` for all six source crops and their SHA-256 manifest (ZIP SHA-256 `3086e55988250118535c9c5bdf8fb6d863639701ab7083ba9508744632166746`). The [performance report](docs/testing/locust-assessor-report.md) identifies the original run, CSVs, resource verdict and limitations. **No original native Locust HTML reports are included**. GitHub repository access may be required.
+
 ### BrowserStack test-case catalogue evidence
 
 BrowserStack Test Management: the private Fraud Rule Engine — ATM project displayed **253 case records**. The evidence pack includes original full-size PNGs, readable crops and an offline HTML gallery. It is published as a [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28); reviewers with access to this private repository do **not** need BrowserStack credentials.
