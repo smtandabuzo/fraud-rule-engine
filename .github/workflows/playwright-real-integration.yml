@@ -438,7 +438,7 @@ jobs:
                   "unexpected embedded attachment": "EMBEDDED_ATTACHMENT",
               }
               for phase in gate.PHASES:
-                  for location in ("HTML", "EMBEDDED_JSON", "DECODED_JSON", "JSON_VALUE"):
+                  for location in ("HTML", "EMBEDDED_JSON", "DECODED_JSON", "JSON_VALUE", "OTHER", "JSON_KEY", "TITLE", "MESSAGE", "STDOUT", "STDERR", "PARAMS", "METADATA", "STACK", "SNIPPET", "DESCRIPTION"):
                       for kind in ("exact credential marker", "credential pattern"):
                           reasons[f"{kind} detected:{phase}:{location}"] = f"{kind.upper().replace(chr(32), chr(95))}:{phase}:{location}"
               reason = reasons.get(str(exc), "DECODE_OR_PARSE_FAILURE") if type(exc) is ValueError else "DECODE_OR_PARSE_FAILURE"
