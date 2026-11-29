@@ -15,17 +15,15 @@
 
 The dedicated [credential isolation / export security workflow #46269758805](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46269758805) passed 3 launcher unit tests and 12 export-gate tests. The **actual four native Playwright HTML reports were automatically inspected** in run #46269758560, then destroyed with the disposable runner; their bytes were **not retained, privately reviewed or published**. Neither this text nor user-provided images replace those native reports.
 
-## Curated historical application visuals — different evidence type
+## Genuine Playwright screenshots — recovered from real CI
 
-A private **review candidate** assembles a subset of genuine historical operator screenshot crops from the user's `Curated_ATM_Visual_Evidence.zip`; these are **not Playwright reporter screenshots, and not captured during run #46269758560**:
+Three browser screenshots from the successful execution have now been recovered from the original `confirmed-reversal-evidence` GitHub Actions artifact (ID `15313788727`) and preserved privately. The executed Playwright source captures `original-approved.png` in `PW-004/005-REAL`, and `confirmed-row.png` plus `confirmed-details.png` in `REV-UI`. These are **authentic Playwright browser captures**, not developer/operator screenshots.
 
-| Image source | What it can illustrate | Important qualification |
-| --- | --- | --- |
-| `atm-live-history.png` | React ATM transaction-history functionality | Historical 24 Nov operator view includes a pending reversal; do not call this a confirmed reversal |
-| `atm-payment-fraud-details.png` | Original synthetic payment and persisted ATM-V1 rule outcomes | Historical 23 Nov operator view |
-| `postgres-retained-payments.png` | Supporting database payment row inventory | Historical 29 Nov developer/operator view; not browser or CI execution proof |
+See the [separate genuine Playwright evidence register](playwright-genuine-browser-evidence.md) for CI provenance, test-to-image mapping, precise limitations and the pending exact-file owner review. The screenshot bytes remain in a restricted private evidence package; **no screenshot has been approved or published through this document**. The run did not retain login or maker-checker screenshots, even though their executed browser checks passed.
 
-The images help an assessor recognize the features proven separately by CI. An execution claim must cite the CI run, not simply a UI image. Candidate images require **exact-file privacy screening, visual inspection, hashes, owner developer approval and verified recipient access** before they appear in DOC-08 or an assessor download. No image URLs or download promises are made here.
+## Historical application visuals — separately documented
+
+The prior three historical operator/developer screenshots remain intact but are **not Playwright test captures**. Their independent inventory, source limitations and own release approval are recorded in [Historical application evidence](application-operator-evidence.md). These images must not be attributed to CI run `46269758560`.
 
 ## Explicit limitations and safe viewing
 
@@ -35,8 +33,9 @@ The developer-reviewed assessment evidence policy is defined in [developer-revie
 
 ## Next release gates
 
-1. **PW-VIS curated Class A:** owner review of the exact private gallery and three images, plus source/truth and secret/privacy inspection. **PENDING.**
-2. **PW-VIS native Class B:** independent review and controlled export of native HTML. **OPEN, and remains optional for the curated-only assessment presentation**.
-3. **DOC-08:** add only reviewed screenshot previews and a verified download after owner approval and recipient access test. **DEFERRED.**
+1. **PW-VIS genuine Class A:** owner review of three actual Playwright screenshots and their separate private gallery, plus source/privacy/hash inspection. **PENDING.**
+2. **Historical application Class A:** separate owner review of three historical operator images. **PENDING; never relabel them as Playwright captures.**
+3. **PW-VIS native Class B:** independent review and controlled export of native HTML. **OPEN, and remains optional for the curated-only assessment presentation**.
+4. **DOC-08:** add only reviewed screenshot previews and a verified download after owner approval and recipient access test. **DEFERRED.**
 
 **Developer-reviewed technical assessment evidence; no independent third-party security review claimed.**
