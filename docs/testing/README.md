@@ -48,6 +48,54 @@ Never infer a PASS from a title, CSV field, or a BrowserStack imported record. E
 
 The [Spec 09 architecture and test walkthrough](spec09-synthetic-reversal-recovery-walkthrough.md) includes GitHub-rendered **Mermaid sequence, trust-boundary and crash-window diagrams**, a scenario-to-JUnit test matrix, commands for disposable Testcontainers reproduction, and expected SQL/ISO evidence. It distinguishes B1 signed reconciliation, REV-05/06 forced JVM recovery, REV-07 lost acknowledgement replay, and the final combined TC-09-013 post-commit/pre-0430 forced process-death test in merged PR #124 (CI #1212 PASS; TC-09-013 CLOSED for bounded synthetic scope). Do not infer PASS from diagrammed expectations.
 
+## Curated operator visual evidence
+
+[Source catalogue](evidence/visual/README.md) · [SHA-256 manifest](evidence/visual/SHA256SUMS). From the repository root, verify with `(cd docs/testing/evidence/visual && sha256sum -c SHA256SUMS)`. Historical captures corroborate recorded observations, not new executions or independent acceptance.
+
+<a href="evidence/visual/atm-live-history.png"><img src="evidence/visual/atm-live-history.png" width="760" alt="Live ATM history — historical pending reversal, not confirmed"></a>
+
+*Live ATM history — historical pending reversal, not confirmed.*
+
+<a href="evidence/visual/atm-payment-fraud-details.png"><img src="evidence/visual/atm-payment-fraud-details.png" width="760" alt="Persisted original authorization and ATM-V1 fraud outcomes"></a>
+
+*Persisted original authorization and ATM-V1 fraud outcomes.*
+
+<a href="evidence/visual/grafana-http-pool.png"><img src="evidence/visual/grafana-http-pool.png" width="760" alt="HTTP latency and connection pool; error rate has no data"></a>
+
+*HTTP latency and connection pool; error rate has no data.*
+
+<a href="evidence/visual/grafana-jvm.png"><img src="evidence/visual/grafana-jvm.png" width="760" alt="JVM and circuit-breaker instrumentation; not transition proof"></a>
+
+*JVM and circuit-breaker instrumentation; not transition proof.*
+
+<a href="evidence/visual/jaeger-cross-service.png"><img src="evidence/visual/jaeger-cross-service.png" width="760" alt="Gateway to fraud-service trace — two services, 11 spans"></a>
+
+*Gateway to fraud-service trace — two services, 11 spans.*
+
+<a href="evidence/visual/jaeger-rule-spans.png"><img src="evidence/visual/jaeger-rule-spans.png" width="760" alt="Individual rule spans in the same trace"></a>
+
+*Individual rule spans in the same trace.*
+
+<a href="evidence/visual/postgres-retained-payments.png"><img src="evidence/visual/postgres-retained-payments.png" width="760" alt="Five retained payment rows, version 1"></a>
+
+*Five retained payment rows, version 1.*
+
+<a href="evidence/visual/browserstack-pw003.png"><img src="evidence/visual/browserstack-pw003.png" width="760" alt="Historical build 12: two PW-003 checks passed"></a>
+
+*Historical build 12: two PW-003 checks passed.*
+
+<a href="evidence/visual/grafana-payment-recovery.png"><img src="evidence/visual/grafana-payment-recovery.png" width="760" alt="Historical local OA-02 recovery; authority panels have no data"></a>
+
+*Historical local OA-02 recovery; authority panels have no data.*
+
+<a href="evidence/visual/rendered-normal-reversal.png"><img src="evidence/visual/rendered-normal-reversal.png" width="760" alt="Historical Mermaid rendering before theme update"></a>
+
+*Historical Mermaid rendering before theme update.*
+
+<a href="evidence/visual/rendered-crash-windows.png"><img src="evidence/visual/rendered-crash-windows.png" width="760" alt="Partial historical crash-window rendering before theme update"></a>
+
+*Partial historical crash-window rendering before theme update.*
+
 ## Developer checks
 
 ```bash
