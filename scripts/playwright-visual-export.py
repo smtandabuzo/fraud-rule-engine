@@ -54,8 +54,21 @@ def inspect(root, secrets=()):
                 if not re.fullmatch(r"[A-Za-z0-9_.-]+\.json", e.filename):
                     raise ValueError("unexpected embedded attachment")
                 raw = z.read(e)
-                check(raw, secrets, phase + ":EMBEDDED_JSON")
                 obj = json.loads(raw)
+                # Classify matching values using only fixed field categories.
+                def classify(value, category="OTHER"):
+                    if isinstance(value, str):
+                        if any(s in value.encode() for s in secrets):
+                            raise ValueError("exact credential marker detected:" + phase + ":" + category)
+                    elif isinstance(value, list):
+                        for item in value: classify(item, category)
+                    elif isinstance(value, dict):
+                        for key, item in value.items():
+                            classify(key, "JSON_KEY")
+                            field = {"title": "TITLE", "message": "MESSAGE", "stdout": "STDOUT", "stderr": "STDERR", "params": "PARAMS", "metadata": "METADATA", "stack": "STACK", "snippet": "SNIPPET", "description": "DESCRIPTION"}.get(key, category)
+                            classify(item, field)
+                classify(obj)
+                check(raw, secrets, phase + ":EMBEDDED_JSON")
                 # Decode JSON escapes before checking strings.
                 check(json.dumps(obj, ensure_ascii=False).encode(), secrets, phase + ":DECODED_JSON")
                 def walk(value):
