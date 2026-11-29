@@ -478,11 +478,11 @@ The [real Playwright E2E run #46269758560](https://github.com/smtandabuzo/fraud-
 
 **What it demonstrates:** The executed **REV-UI** test confirms the original fraud decision and evidence remain readable after the synthetic reversal.
 
-**Gallery viewing:** Click any preview for the **original full-size Playwright screenshot committed without pixel edits**. The [image inventory](docs/testing/playwright-genuine-browser-evidence.md) lists its real test, historical CI run, tested SHA and exact file checksums. This is not native Playwright HTML-report publication.
+**Gallery viewing:** Click any preview for the **original full-size Playwright screenshot committed without pixel edits**. [Download the authentic Playwright screenshot evidence ZIP](docs/testing/evidence/playwright-real/Playwright_Authentic_Browser_Evidence.zip) and open its offline `index.html` for the full three-capture gallery and SHA-256 manifest (ZIP SHA-256 `7591350049bbc3dcfcca57727e97cb702e5ef47bd8512fae8357a6e3f8b9597f`). The [image inventory](docs/testing/playwright-genuine-browser-evidence.md) maps each capture to the actual historical test/run. **Not** native Playwright HTML-report publication. GitHub repository access may be required.
 
 [**Authentic Playwright screenshot inventory and exact CI/test attribution**](docs/testing/playwright-genuine-browser-evidence.md) · [Curated Playwright assessment report](docs/testing/playwright-curated-assessment-evidence.md)
 
-These three authentic captures were separately developer-approved for assessment evidence preparation on 29 November 2026 (private curated ZIP SHA-256 `747e7ec9c8a3fcfa981dedc56ba039689e6869db724865279bad1a3f5ddadbc0`). **Approved screenshot pixels are now included as clickable 640px GitHub previews.** Separate recipient-access verification remains open; original native Playwright HTML reports are not included. Complete native Playwright HTML reports remain restricted.
+These three authentic captures were separately developer-approved for assessment evidence preparation on 29 November 2026 (private curated ZIP SHA-256 `747e7ec9c8a3fcfa981dedc56ba039689e6869db724865279bad1a3f5ddadbc0`). **Approved screenshot pixels are included as clickable 640px GitHub previews and in a downloadable offline gallery ZIP.** Independent recipient access/digest verification remains open; original native Playwright HTML reports are not included. Complete native Playwright HTML reports remain restricted.
 
 ### Historical application illustrations — NOT Playwright screenshots
 
@@ -492,7 +492,7 @@ This historical image source was developer-approved separately on 29 November 20
 
 ### Recorded Locust benchmark — historical synthetic HTTP preflight
 
-The [assessor-facing performance evidence page](docs/testing/locust-assessor-report.md) records actual [Spec 15 run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649), exact tested checkout `33727d2d63b3ac1e87e48634f20d6990a74f876c`. At **10 users for 120 seconds**, the accepted stage measured **1,180 requests, zero failures, 9.912 HTTP requests/s, p95 110 ms and p99 130 ms**. The six genuine developer-reviewed screenshot crops are now included as clickable previews in the repository; recipient-access verification remains open. The 5-user warmup HTML/CSV counts differ (140 versus 137 requests); neither is the acceptance baseline. **Not ISO payment TPS, physical ATM capacity or a current-commit benchmark.**
+The [assessor-facing performance evidence page](docs/testing/locust-assessor-report.md) records actual [Spec 15 run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649), exact tested checkout `33727d2d63b3ac1e87e48634f20d6990a74f876c`. At **10 users for 120 seconds**, the accepted stage measured **1,180 requests, zero failures, 9.912 HTTP requests/s, p95 110 ms and p99 130 ms**. The six genuine developer-reviewed screenshot crops are included as clickable previews and in a downloadable offline gallery ZIP; independent recipient-access verification remains open. The 5-user warmup HTML/CSV counts differ (140 versus 137 requests); neither is the acceptance baseline. **Not ISO payment TPS, physical ATM capacity or a current-commit benchmark.**
 
 #### Locust preview — accepted 10-user request statistics
 
@@ -530,7 +530,7 @@ The [assessor-facing performance evidence page](docs/testing/locust-assessor-rep
 
 **What it demonstrates:** A separate 20-user diagnostic observation (870 requests, zero failures), **not a certified capacity limit**.
 
-**Gallery viewing:** Click a preview for the **authentic full-size report crop**. The [performance report](docs/testing/locust-assessor-report.md) links the original historical benchmark CI run, versioned CSVs, resource verdict and limitations. Complete uncurated Locust HTML reports remain restricted.
+**Gallery viewing:** Click any preview for the **authentic full-size report crop**. [Download the genuine Locust evidence ZIP](docs/testing/evidence/locust-spec15/Locust_Authentic_Performance_Evidence.zip) and open offline `index.html` for all six source crops and their SHA-256 manifest (ZIP SHA-256 `3086e55988250118535c9c5bdf8fb6d863639701ab7083ba9508744632166746`). The [performance report](docs/testing/locust-assessor-report.md) identifies the original run, CSVs, resource verdict and limitations. **No original native Locust HTML reports are included**. GitHub repository access may be required.
 
 ### BrowserStack test-case catalogue evidence
 
