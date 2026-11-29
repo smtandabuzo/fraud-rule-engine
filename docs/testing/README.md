@@ -28,13 +28,13 @@ Use the [traceability and engineering evidence index](engineering-evidence.md) t
 
 ## Assessor evidence — distinct source categories
 
-**Real Playwright browser captures:** [test-to-image provenance and source-run evidence](playwright-genuine-browser-evidence.md) from successful [CI run #46269758560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46269758560). Three authentic retained browser captures were approved for curated assessment preparation; complete native HTML reports remain restricted.
+**Real Playwright browser captures:** [test-to-image provenance and source-run evidence](playwright-genuine-browser-evidence.md) from successful [CI run #46269758560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46269758560). Three authentic retained browser captures were approved for curated assessment preparation and are now available as [clickable screenshot previews in the root README](../../README.md#automated-testing-and-test-management) and a [downloadable offline ZIP gallery](evidence/playwright-real/Playwright_Authentic_Browser_Evidence.zip); complete native HTML reports remain restricted.
 
 **Historical developer/operator screenshots:** [separate illustrative application inventory](application-operator-evidence.md). These images are **not Playwright CI screenshots**, and must not be described as independent evidence of execution.
 
-**Locust:** [LOC-VIS-04 assessor report](locust-assessor-report.md), accepted [historical run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649); ten-user synthetic HTTP preflight is not ISO payment throughput.
+**Locust:** [six-capture offline ZIP gallery](evidence/locust-spec15/Locust_Authentic_Performance_Evidence.zip) and [LOC-VIS-04 assessor report](locust-assessor-report.md), accepted [historical run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649); ten-user synthetic HTTP preflight is not ISO payment throughput.
 
-**Release state:** owner approval covers exact private screenshot source archives, not a public release package. Recipient-access verification and final gallery release are outstanding. The [developer-reviewed assessment evidence policy](developer-reviewed-assessment-evidence.md) forbids mislabeling provenance and releasing native HTML under curated-image approval.
+**Release state:** screenshot pixels from the developer-approved source archives have been committed with Git blob identity checks; two separate curated ZIP galleries are downloadable through the repository. **Independent recipient-access and digest verification are still outstanding**. Complete native HTML remains restricted. The [developer-reviewed assessment evidence policy](developer-reviewed-assessment-evidence.md) forbids mislabeling provenance and releasing native HTML under curated-image approval.
 
 ## Real BrowserStack Test Management UI screenshots (28 November 2026)
 
