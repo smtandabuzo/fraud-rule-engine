@@ -1,0 +1,49 @@
+name: PW-VIS isolated native report diagnostic
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/e2e/report-diagnostic/**'
+      - 'frontend/playwright.report-diagnostic.config.ts'
+      - 'scripts/pw-vis-isolated-probe.py'
+      - '.github/workflows/pw-vis-isolated-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PROBE_ACTION: synthetic-action-canary-9f3a71
+      PROBE_METADATA: synthetic-metadata-canary-4b8c92
+      PROBE_ENV: synthetic-environment-canary-6d2e83
+      PROBE_ROOT: ${{ runner.temp }}/pw-vis-probe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install matching pinned Playwright
+        working-directory: frontend
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Compare native fill, evaluate and metadata positive control
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in fill evaluate metadata-control; do
+            export PROBE_MODE="$mode"
+            export PROBE_REPORT="$PROBE_ROOT/$mode"
+            export PROBE_METADATA_ENABLED=no
+            if [[ "$mode" == metadata-control ]]; then export PROBE_METADATA_ENABLED=yes; fi
+            npx playwright test --config=playwright.report-diagnostic.config.ts
+          done
+      - name: Inspect embedded JSON without publishing reports
+        run: python3 scripts/pw-vis-isolated-probe.py
+      - name: Remove diagnostic reports
+        if: always()
+        run: rm -rf -- "$PROBE_ROOT"
