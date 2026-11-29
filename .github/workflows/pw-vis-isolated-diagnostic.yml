@@ -17,7 +17,6 @@ jobs:
     timeout-minutes: 10
     env:
       PROBE_ACTION: synthetic-action-canary-9f3a71
-      PROBE_METADATA: synthetic-metadata-canary-4b8c92
       PROBE_ENV: synthetic-environment-canary-6d2e83
       PROBE_ROOT: /tmp/pw-vis-probe
     steps:
@@ -47,4 +46,8 @@ jobs:
         run: python3 scripts/pw-vis-isolated-probe.py
       - name: Remove diagnostic reports
         if: always()
-        run: rm -rf -- "$PROBE_ROOT"
+        run: |
+          set -euo pipefail
+          rm -rf -- "$PROBE_ROOT"
+          test ! -e "$PROBE_ROOT"
+          echo "Diagnostic report directory removed; no report artifact uploaded."
