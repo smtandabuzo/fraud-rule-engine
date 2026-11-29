@@ -33,13 +33,18 @@ GitHub Actions artifact `spec15-atm-preflight-45571686649`, **artifact ID 150030
 | P1 | PW-VIS-04C | Independent privacy review of exact Playwright HTML bytes (**Class B**) | **OPEN**, separate PR #145; not a prerequisite to drafting Class A curated evidence |
 | P2 | PW-VIS-06/08 | Controlled, hash-bound native Playwright distribution and independent viewing (**Class B**) | **OPEN**, blocked on independent human review |
 | P3 | LOC-VIS-02 | Capture authentic report views and preserve private gallery draft | **DRAFT PREPARED** in private Library; exact images require Class A developer review |
-| P3 | LOC-VIS-03/04 | Class A developer privacy/content review; assessor-facing performance page with genuine 640px previews, historical SHA/acceptance boundaries | **OPEN**; screenshot draft is **NOT APPROVED** |
+| P3 | LOC-VIS-03 | Class A developer review of exact six screenshots and gallery | **APPROVED for assessment evidence preparation** — owner sign-off 29 Nov 2026, SHA-256 `51c68fb628518dd360a38b303bee2da3f23cef4bf1e7c19b0ba0002fccfb3439`; not independently reviewed or published |
+| P3 | LOC-VIS-04 | Assessor-facing page with genuine 640px previews and historical SHA/acceptance boundaries | **OPEN**; prepare from approved exact sources only |
 | P3 | LOC-VIS-05 | **Class A:** developer-reviewed curated package and access verification. **Class B:** independent approval for native/complete reports | **OPEN**; two different release gates |
 | P4 | DOC-08 | Integrate reviewed **Class A** Playwright, Locust, BrowserStack and Grafana into root README, testing navigation, assessor quick start | **DEFERRED** until Class A exact outputs are screened, developer-reviewed and release-approved; native reports may remain restricted |
 | P5 | DOC-08 verification | Link integrity, hashes, actual screenshots, claim accuracy, independent assessor viewing | **OPEN** |
 | P6 | Documentation release | Owner approval and final reconciliation | **BLOCKED** |
 
 **Parallelism:** LOC-VIS-02 screenshot layout and text drafting may continue while Playwright independent review is arranged. Release of curated material uses the Class A developer review gates; native-report publication remains blocked. The next repository integration pass remains **DOC-08**, not an additional application feature.
+
+## LOC-VIS-03 approved exact-file checkpoint (not yet published)
+
+The sole developer explicitly approved the **corrected, curated** LOC-VIS-03 candidate for assessment preparation on **29 November 2026**. Candidate ZIP `LOC-VIS-03-corrected-private-candidate.zip` SHA-256: `51c68fb628518dd360a38b303bee2da3f23cef4bf1e7c19b0ba0002fccfb3439`. The six PNGs and HTML gallery were independently rehashed **by the review automation** against their manifest; that is technical checking, **not a third-party review**. A separate owner-approved JSON record is preserved privately with the exact source candidate in `Fraud Rule Engine/Restricted Evidence/LOC-VIS-01` in the owner's ChatGPT Library. The original reports and all uncurated files remain private. Assessor delivery requires separate LOC-VIS-04 documentation preparation and LOC-VIS-05 release/access checks; no report download or publication authorization follows automatically from the developer sign-off. The original `smoke.html` request count (140) and CSV request count (137) discrepancy remains explicitly disclosed.
 
 ## Assessor-facing presentation contract (not yet published)
 
