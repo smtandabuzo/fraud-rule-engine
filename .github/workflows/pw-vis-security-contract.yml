@@ -1,0 +1,23 @@
+name: PW-VIS credential isolation and export contract
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/pw-vis-playwright.py'
+      - 'scripts/test_pw_vis_playwright.py'
+      - 'scripts/playwright-visual-export.py'
+      - 'scripts/test_playwright_visual_export.py'
+      - '.github/workflows/pw-vis-security-contract.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-security-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate credential isolation without real secrets or browser stack
+        run: python3 -m unittest discover -s scripts -p test_pw_vis_playwright.py -v
+      - name: Verify fail-closed native report export with synthetic markers
+        run: python3 -m unittest discover -s scripts -p test_playwright_visual_export.py -v
