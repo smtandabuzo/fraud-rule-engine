@@ -56,7 +56,7 @@ Any assessor-facing **curated** ZIP must carry exact run ID, tested SHA, source 
 
 ## Parallel product workstream — Spec 18 dynamic rule creation (DFR)
 
-**Tracked separately; not a LOC-VIS, PW-VIS or DOC-08 implementation task.** [Spec 18 (PR #144 branch)](https://github.com/smtandabuzo/fraud-rule-engine/blob/feature/spec18-dynamic-fraud-rules/docs/specs/18-dynamic-fraud-rule-management.md) currently exists on [PR #144](https://github.com/smtandabuzo/fraud-rule-engine/pull/144), not yet merged to `main`. The spec and PR are the authoritative product-development tracking source. This roadmap links to them only so dynamic rule creation cannot disappear from the overall assessment backlog.
+**Tracked separately; not a LOC-VIS, PW-VIS or DOC-08 implementation task.** [Spec 18 (PR #144 branch)](https://github.com/smtandabuzo/fraud-rule-engine/blob/acbf7a6fa142f6861764dcbabcc93c2fd7f50db7/docs/specs/18-dynamic-fraud-rule-management.md) currently exists on [PR #144](https://github.com/smtandabuzo/fraud-rule-engine/pull/144), not yet merged to `main`. The spec and PR are the authoritative product-development tracking source. This roadmap links to them only so dynamic rule creation cannot disappear from the overall assessment backlog.
 
 | Increment | Intended outcome | Current disposition |
 | --- | --- | --- |
