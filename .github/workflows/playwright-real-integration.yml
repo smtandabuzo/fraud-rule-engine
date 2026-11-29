@@ -12,6 +12,8 @@ on:
       - 'frontend/playwright.maker-checker.config.ts'
       - 'scripts/ci-playwright-bootstrap.py'
       - 'scripts/playwright-visual-export.py'
+      - 'scripts/pw-vis-playwright.py'
+      - 'scripts/test_pw_vis_playwright.py'
       - 'scripts/test_playwright_visual_export.py'
       - 'frontend/src/**'
       - 'frontend/server/**'
@@ -223,11 +225,18 @@ jobs:
           npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.56.1
           npx playwright install --with-deps chromium
 
+      - name: Create private login fixture for credential-safe Playwright child processes
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -d -m 700 .local
+          test ! -e .local/pw-vis-keycloak-login
+          (umask 077; printf '%s' 'local-only-password' > .local/pw-vis-keycloak-login)
+          test "$(stat -c %a .local/pw-vis-keycloak-login)" = 600
+          echo "E2E_KEYCLOAK_PASSWORD_FILE=$GITHUB_WORKSPACE/.local/pw-vis-keycloak-login" >> "$GITHUB_ENV"
+
       - name: Real Keycloak + real Express BFF + persisted core and ATM acceptance
-        working-directory: frontend
-        env:
-          E2E_KEYCLOAK_PASSWORD: local-only-password
-        run: PW_VIS_REPORT_DIR=playwright-visual-reports/integration npx playwright test --config=playwright.integration.config.ts
+        run: python3 scripts/pw-vis-playwright.py integration
 
       - name: Confirm and replay original synthetic reversal against shared payment DB
         shell: bash
@@ -262,11 +271,9 @@ jobs:
           rm reversal-demo.log
 
       - name: Verify confirmed reversal in authenticated React
-        working-directory: frontend
         env:
-          E2E_KEYCLOAK_PASSWORD: local-only-password
           REVERSAL_UI_DEMO: 'true'
-        run: PW_VIS_REPORT_DIR=playwright-visual-reports/reversal npx playwright test --config=playwright.integration.config.ts --grep 'REV-UI'
+        run: python3 scripts/pw-vis-playwright.py reversal
 
       - name: Verify observed OA-02 metrics through Grafana datasource in same hosted run
         shell: bash
@@ -330,10 +337,7 @@ jobs:
           echo "PASS forged actor identity without HMAC rejected HTTP 403"
 
       - name: Execute real independent maker-checker approval and negative paths
-        working-directory: frontend
-        env:
-          E2E_KEYCLOAK_PASSWORD: local-only-password
-        run: PW_VIS_REPORT_DIR=playwright-visual-reports/maker-checker-pre npx playwright test --config=playwright.maker-checker.config.ts --grep 'MC-PRE'
+        run: python3 scripts/pw-vis-playwright.py maker-checker-pre
 
       - name: Submit fresh synthetic ISO withdrawal under independently approved threshold
         shell: bash
@@ -394,14 +398,13 @@ jobs:
           SQL
 
       - name: Verify governed ISO payment in real authenticated React UI
-        working-directory: frontend
-        env:
-          E2E_KEYCLOAK_PASSWORD: local-only-password
-        run: PW_VIS_REPORT_DIR=playwright-visual-reports/maker-checker-post npx playwright test --config=playwright.maker-checker.config.ts --grep 'MC-POST'
+        run: python3 scripts/pw-vis-playwright.py maker-checker-post
 
 
       - name: Verify fail-closed report export gate with synthetic fixtures
-        run: python3 -m unittest discover -s scripts -p test_playwright_visual_export.py -v
+        run: |
+          python3 -m unittest discover -s scripts -p test_pw_vis_playwright.py -v
+          python3 -m unittest discover -s scripts -p test_playwright_visual_export.py -v
 
       - name: Validate genuine native HTML reports before runner teardown
         shell: bash
@@ -462,4 +465,4 @@ jobs:
           # No local developer context is ever targeted by this workflow.
           docker compose -f docker-compose.yml -f docker-compose.atm-live-ui.yml down --volumes --remove-orphans || true
           COMPOSE_PROJECT_NAME=fraud-payment-demo docker compose -f docker-compose.payment-demo.yml down --volumes --remove-orphans || true
-          rm -f .env .local/atm-secrets.env core-smoke.log approved-iso.log blocked-iso.log governed-iso.log
+          rm -f .env .local/atm-secrets.env .local/pw-vis-keycloak-login core-smoke.log approved-iso.log blocked-iso.log governed-iso.log
