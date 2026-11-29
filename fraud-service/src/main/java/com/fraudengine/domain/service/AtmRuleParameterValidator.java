@@ -1,5 +1,6 @@
 package com.fraudengine.domain.service;
 
+import com.fraudengine.engine.AtmRuleRegistry;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -18,15 +19,12 @@ import java.util.Set;
 public final class AtmRuleParameterValidator {
     private static final BigDecimal MAX_AMOUNT =
             new BigDecimal("9999999999.99"); // 12-digit ISO minor-unit amount
-    private static final Map<String, Set<String>> EXPECTED_KEYS = Map.of(
-            "AMOUNT_THRESHOLD", Set.of("threshold"),
-            "TIME_OF_DAY", Set.of("start-hour", "end-hour"),
-            "COUNTRY_BLOCKLIST", Set.of("blocked-countries"));
 
     private AtmRuleParameterValidator() {}
 
     public static void validate(String ruleName, Map<String, String> parameters) {
-        Set<String> keys = EXPECTED_KEYS.get(ruleName);
+        var definition = AtmRuleRegistry.definition(java.util.Objects.requireNonNull(ruleName));
+        Set<String> keys = definition == null ? null : definition.parameterKeys();
         if (keys == null) return; // Other/general fraud rules remain unchanged.
         if (parameters == null || !parameters.keySet().equals(keys)) {
             invalid();

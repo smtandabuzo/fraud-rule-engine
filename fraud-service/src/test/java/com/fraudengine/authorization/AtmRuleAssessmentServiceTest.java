@@ -191,4 +191,53 @@ class AtmRuleAssessmentServiceTest {
         assertEquals("ATM-V1",outcome.policyVersion());
         assertFalse(outcome.toString().contains("SYNTH_ATM_DEPENDENCY_MARKER_73"));
     }
+
+    @Test void duplicateMandatoryImplementationsFailClosedBeforeEvaluation() {
+        var cfg = mock(RuleConfigService.class);
+        when(cfg.loadAll()).thenReturn(mandatoryConfigs(true));
+        var amount = rule("AMOUNT_THRESHOLD", false);
+        var duplicate = rule("AMOUNT_THRESHOLD", false);
+        var time = rule("TIME_OF_DAY", false);
+        var country = rule("COUNTRY_BLOCKLIST", false);
+        for (var candidates : List.of(List.of(amount, duplicate, time, country),
+                List.of(amount, duplicate, time))) {
+            var response = new AtmRuleAssessmentService(candidates, cfg).assess(request());
+            assertEquals(AtmRuleAssessmentService.Verdict.UNAVAILABLE, response.verdict());
+            assertTrue(response.ruleResults().isEmpty());
+        }
+        for (var candidate : List.of(amount, duplicate, time, country))
+            verify(candidate, never()).evaluate(any(Transaction.class));
+    }
+
+    @Test void approvedEvidencePreservesInjectedEvaluationOrder() {
+        var cfg = mock(RuleConfigService.class);
+        when(cfg.loadAll()).thenReturn(mandatoryConfigs(true));
+        var country = rule("COUNTRY_BLOCKLIST", false);
+        var amount = rule("AMOUNT_THRESHOLD", false);
+        var time = rule("TIME_OF_DAY", false);
+        var response = new AtmRuleAssessmentService(List.of(country, amount, time), cfg).assess(request());
+        assertEquals(AtmRuleAssessmentService.Verdict.APPROVED, response.verdict());
+        assertEquals(List.of("COUNTRY_BLOCKLIST", "AMOUNT_THRESHOLD", "TIME_OF_DAY"),
+                response.ruleResults().stream().map(AtmRuleAssessmentService.RuleOutcome::ruleName).toList());
+        var order = inOrder(country, amount, time);
+        order.verify(country).evaluate(any(Transaction.class));
+        order.verify(amount).evaluate(any(Transaction.class));
+        order.verify(time).evaluate(any(Transaction.class));
+    }
+
+    @Test void blockingRuleShortCircuitsInInjectedOrder() {
+        var cfg = mock(RuleConfigService.class);
+        when(cfg.loadAll()).thenReturn(mandatoryConfigs(true));
+        var country = rule("COUNTRY_BLOCKLIST", false);
+        var time = rule("TIME_OF_DAY", true);
+        var amount = rule("AMOUNT_THRESHOLD", false);
+        var response = new AtmRuleAssessmentService(List.of(country, time, amount), cfg).assess(request());
+        assertEquals(AtmRuleAssessmentService.Verdict.BLOCKED, response.verdict());
+        assertEquals(List.of(new AtmRuleAssessmentService.RuleOutcome("COUNTRY_BLOCKLIST", false),
+                new AtmRuleAssessmentService.RuleOutcome("TIME_OF_DAY", true)), response.ruleResults());
+        var order = inOrder(country, time);
+        order.verify(country).evaluate(any(Transaction.class));
+        order.verify(time).evaluate(any(Transaction.class));
+        verify(amount, never()).evaluate(any(Transaction.class));
+    }
 }

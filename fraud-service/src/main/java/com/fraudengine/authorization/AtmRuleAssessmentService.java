@@ -3,6 +3,7 @@ package com.fraudengine.authorization;
 import com.fraudengine.domain.model.Transaction;
 import com.fraudengine.domain.service.RuleConfigService;
 import com.fraudengine.engine.FraudRule;
+import com.fraudengine.engine.AtmRuleRegistry;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -51,7 +52,7 @@ public final class AtmRuleAssessmentService {
         }
     }
     private static final Set<String> ATM_RULES =
-            Set.of("AMOUNT_THRESHOLD", "TIME_OF_DAY", "COUNTRY_BLOCKLIST");
+            AtmRuleRegistry.mandatoryNames();
     private final List<FraudRule> rules;
     private final RuleConfigService configs;
 
