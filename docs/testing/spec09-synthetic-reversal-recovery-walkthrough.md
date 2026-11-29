@@ -91,22 +91,24 @@ sequenceDiagram
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, sans-serif","primaryColor":"#eaf2ff","primaryTextColor":"#172554","primaryBorderColor":"#2563eb","lineColor":"#64748b","actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#fff7e9","noteTextColor":"#78350f","noteBorderColor":"#b45309","activationBkgColor":"#dbeafe","activationBorderColor":"#2563eb"}}}%%
-flowchart LR
+flowchart TB
   classDef state fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
-  classDef safe fill:#edf9ef,stroke:#15803d,color:#14532d,stroke-width:1.5px
+  classDef safe fill:#edf9ef,stroke:#15803d,color:#14532d,stroke-width:2px
   classDef hazard fill:#fff3e6,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
-  START["Durable reversal attempt<br/>stable operation ID"]:::state --> AUTH["Authority commits<br/>signed synthetic outcome"]:::state
-  AUTH --> W1{"Payment JVM terminated<br/>before local reconcile?"}:::hazard
-  W1 -->|"Yes · REV-05"| PENDING["Temporary reversal PENDING<br/>at interruption<br/>local receipt not yet persisted"]:::hazard
-  PENDING --> RECOVER["Fresh JVM recovery (REV-06)<br/>read-only inquiry<br/>atomic reconciliation"]:::safe
-  W1 -->|"No"| COMMIT["Reversal CONFIRMED<br/>one durable receipt<br/>and evidence pair"]:::safe
-  RECOVER --> COMMIT
-  COMMIT --> W2{"Correlated 0430<br/>acknowledgement delivered?"}:::hazard
-  W2 -->|"Yes"| DONE["Recovery complete<br/>correlated 0430/00<br/>no duplicate authority effect"]:::safe
-  W2 -->|"No · REV-07"| REPLAY["Replay identical 0420<br/>return 0430/00 with no new effect"]:::safe
-  REPLAY --> DONE
-  COMMIT -.->|"TC-09-013 combined test"| KILL["Force-kill after DB COMMIT<br/>before ISO 0430 write"]:::hazard
-  KILL --> REPLAY
+  subgraph A["A · Pre-reconciliation recovery — REV-05/06 PASS"]
+    direction LR
+    A1["Authority commits<br/>signed outcome"]:::state --> A2["Test: terminate payment JVM<br/>temporary PENDING checkpoint"]:::hazard --> A3["Fresh JVM inquiry<br/>atomic reconciliation"]:::state --> A4["CONFIRMED<br/>one receipt + evidence pair"]:::safe
+  end
+  subgraph B["B · Lost acknowledgement recovery — REV-07 PASS"]
+    direction LR
+    B1["Local commit<br/>CONFIRMED"]:::state --> B2["Test: drop acknowledgement<br/>payment JVM remains running"]:::hazard --> B3["Replay identical 0420"]:::state --> B4["Correlated 0430/00<br/>no duplicate effect"]:::safe
+  end
+  subgraph C["C · Combined crash and replay — TC-09-013 PASS"]
+    direction LR
+    C1["Recovered local commit<br/>CONFIRMED"]:::state --> C2["Test: force-kill JVM<br/>after commit, before 0430"]:::hazard --> C3["Fresh JVM<br/>replay identical 0420"]:::state --> C4["Correlated 0430/00<br/>stable version and evidence"]:::safe
+  end
+  A ~~~ B
+  B ~~~ C
 ```
 
 Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) dropping a client response while the payment JVM remains running, and (c) **force-killing** the response-owning JVM **after local commit and before the response write**. Separate tests establish (a) and (b). The focused PR #124 tests (c), verified by CI #1212 and merged. The crash marker is test-only, placed at a default-no-op hook immediately before `0430` serialization. It cannot be interpreted as a production kill switch.
