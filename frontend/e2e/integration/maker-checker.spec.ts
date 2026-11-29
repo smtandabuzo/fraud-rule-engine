@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 /**
  * Real isolated acceptance only: Keycloak users, Redis BFF sessions, signed
@@ -9,7 +10,8 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
  * local-atm.sh run executed by the CI workflow against a disposable database.
  */
 const base = "http://localhost:5173";
-const password = process.env.E2E_KEYCLOAK_PASSWORD;
+const passwordPath = process.env.E2E_KEYCLOAK_PASSWORD_FILE;
+const password = passwordPath ? readFileSync(passwordPath, "utf8").trim() : undefined;
 const governedRrn = process.env.E2E_ATM_GOVERNED_RRN;
 if (!password || !governedRrn || !/^[A-Z0-9]{12}$/.test(governedRrn)) {
   throw new Error("Required disposable CI password or unique governed RRN absent");
