@@ -423,8 +423,22 @@ jobs:
                           markers.add(value)
           try:
               files = gate.inspect(Path("frontend/playwright-visual-reports"), tuple(markers))
-          except Exception:
-              raise SystemExit("DENIED: genuine report validation failed; no raw report uploaded") from None
+          except Exception as exc:
+              # Never print arbitrary exception text, paths, report content or secrets.
+              reasons = {
+                  "explicit credential markers required": "MARKER_CONFIGURATION",
+                  "unexpected report inventory": "PHASE_INVENTORY",
+                  "invalid phase": "PHASE_DIRECTORY",
+                  "unexpected report attachment": "EXTERNAL_ATTACHMENT",
+                  "invalid report file": "HTML_FILE",
+                  "unknown native report format": "PAYLOAD_FORMAT",
+                  "credential marker detected": "CREDENTIAL_MARKER",
+                  "invalid embedded archive size": "ARCHIVE_SIZE",
+                  "invalid embedded inventory": "ARCHIVE_INVENTORY",
+                  "unexpected embedded attachment": "EMBEDDED_ATTACHMENT",
+              }
+              reason = reasons.get(str(exc), "DECODE_OR_PARSE_FAILURE") if type(exc) is ValueError else "DECODE_OR_PARSE_FAILURE"
+              raise SystemExit("DENIED: genuine report validation failed; reason=" + reason + "; no raw report uploaded") from None
           print("PW-VIS genuine native report inspection PASS: four phases")
           print(gate.json.dumps(gate.manifest(files), indent=2))
           PY
