@@ -113,6 +113,15 @@ flowchart TD
     L -->|"Yes"| M["ACKNOWLEDGED_UNVERIFIED — not a durable financial reversal"]
     L -->|"Explicit rejection"| N["REJECTED — reversal unresolved"]
     L -->|"Timeout, malformed or mismatched"| O["UNKNOWN — reversal unresolved"]
+  classDef normal fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
+  classDef success fill:#ecfdf5,stroke:#059669,color:#064e3b,stroke-width:1.5px
+  classDef caution fill:#fff7ed,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
+  classDef failure fill:#fef2f2,stroke:#b91c1c,color:#7f1d1d,stroke-width:1.5px
+  classDef context fill:#f1f5f9,stroke:#64748b,color:#334155,stroke-width:1.5px
+  class A,B,C,J,K normal
+  class D,F,H,L,M caution
+  class I success
+  class E,G,N,O failure
 ```
 
 **Safety and responsibility boundaries:** A `0210/00` alone never authorizes dispensing: the scenario requires a separately supplied, matching trusted synthetic financial-readiness fixture. A `0430/00` confirms only a correlated protocol acknowledgement; it does not establish durable reversal, restoration of funds, or withdrawal completion. Financial lifecycle and reversal business effects belong to Spec 09. Live Spec 06 integration remains deferred under OPEN/PARTIAL TC-07-007.
