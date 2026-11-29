@@ -1,6 +1,7 @@
 package com.fraudengine.domain.service;
 
 import com.fraudengine.api.dto.response.RuleConfigResponse;
+import com.fraudengine.engine.AtmRuleRegistry;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -19,9 +20,7 @@ final class AtmRuleConfigBaseline {
     private AtmRuleConfigBaseline() {}
 
     static boolean applies(String ruleName) {
-        return "AMOUNT_THRESHOLD".equals(ruleName)
-                || "TIME_OF_DAY".equals(ruleName)
-                || "COUNTRY_BLOCKLIST".equals(ruleName);
+        return AtmRuleRegistry.isMandatory(ruleName);
     }
 
     static String capture(RuleConfigResponse config) {
