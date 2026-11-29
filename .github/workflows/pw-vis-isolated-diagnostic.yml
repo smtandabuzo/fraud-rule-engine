@@ -44,12 +44,8 @@ jobs:
             export PROBE_MODE="$mode"
             export PROBE_REPORT="$PROBE_ROOT/$mode"
             export PROBE_METADATA_ENABLED=no
-            if [[ "$mode" == metadata-control ]]; then
-              export PROBE_METADATA_ENABLED=yes
-              export PROBE_METADATA_FILE="$PROBE_ROOT/private/metadata"
-            fi
-            # The explicit metadata canary is supplied by the private file only
-            # for metadata-control; do not inherit its environment value.
+            # Unsafe comparison inherits the synthetic action and environment markers,
+            # but not the separately controlled explicit metadata marker.
             env -u PROBE_METADATA npx playwright test --config=playwright.report-diagnostic.config.ts
           done
           for mode in isolated-evaluate isolated-fill isolated-metadata-control; do
