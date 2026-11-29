@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'frontend/playwright.config.ts'
       - 'frontend/e2e/report-diagnostic/**'
       - 'frontend/playwright.report-diagnostic.config.ts'
       - 'scripts/pw-vis-isolated-probe.py'
