@@ -33,3 +33,6 @@ __pycache__/
 
 # Offline ATM payment snapshot exports (not the live feed source)
 demo-output/atm-ui/*.json
+
+# Local-only Playwright visual reports
+/frontend/playwright-visual-reports/
