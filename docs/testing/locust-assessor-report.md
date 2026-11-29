@@ -19,18 +19,18 @@ The workload calls authenticated gateway `POST /api/v2/atm/assessments`, with sy
 
 ## Genuine original-report previews — private release candidate
 
-The developer-approved LOC-VIS-03 source consists of six authentic pixel crops from the preserved accepted original Locust HTML:
+The developer-approved LOC-VIS-03 source consists of six authentic pixel crops from the preserved accepted original Locust HTML. **[Download the genuine six-image Locust evidence gallery ZIP](evidence/locust-spec15/Locust_Authentic_Performance_Evidence.zip)** (SHA-256 `3086e55988250118535c9c5bdf8fb6d863639701ab7083ba9508744632166746`), extract it, and open its clickable offline `index.html`. Each original image is also linked below:
 
 | Preview | Evidence represented | Interpretation |
 | --- | --- | --- |
-| `steady-statistics-original-crop.png` | Real 10-user statistics and percentile tables | Core acceptance |
-| `steady-throughput-original-crop.png` | Original request and failure rate timeline | Requests/s, not ISO TPS |
-| `steady-latency-original-crop.png` | Original p50/p95 response-time timeline | Instantaneous time series, not whole-stage percentile |
-| `steady-users-original-crop.png` | Original virtual-user timeline | 10 concurrent users |
-| `smoke-summary-original-crop.png` | Original five-user warmup table | Diagnostic only; **HTML 140 requests versus CSV 137**; difference unresolved |
-| `exploratory-summary-original-crop.png` | Original 20-user table | 870 requests, no failures; exploratory, not a certified load ceiling |
+| [Steady-state statistics](evidence/locust-spec15/steady-statistics-original-crop.png) | Real 10-user statistics and percentile tables | Core acceptance |
+| [Throughput](evidence/locust-spec15/steady-throughput-original-crop.png) | Original request and failure rate timeline | Requests/s, not ISO TPS |
+| [Response times](evidence/locust-spec15/steady-latency-original-crop.png) | Original p50/p95 response-time timeline | Instantaneous time series, not whole-stage percentile |
+| [Active users](evidence/locust-spec15/steady-users-original-crop.png) | Original virtual-user timeline | 10 concurrent users |
+| [Warmup summary](evidence/locust-spec15/smoke-summary-original-crop.png) | Original five-user warmup table | Diagnostic only; **HTML 140 requests versus CSV 137**; difference unresolved |
+| [Exploratory summary](evidence/locust-spec15/exploratory-summary-original-crop.png) | Original 20-user table | 870 requests, no failures; exploratory, not a certified load ceiling |
 
-The authentic six-image gallery and clickable 640px previews are assembled in the **private LOC-VIS-04 candidate**. No published relative image URLs are added until the approved exact files are placed at a verified distribution destination under LOC-VIS-05. Do not confuse these private originals with fabricated chart renderings.
+The authentic six-image gallery is now published as **curated screenshots only** in the repository; the root README renders clickable 640px images. The original uncurated HTML and diagnostic ZIP remain private. Independent recipient access verification is outstanding; do not claim it passed.
 
 ## Provenance and measured engineering improvements
 
@@ -45,4 +45,4 @@ An assessor may inspect the original [GitHub run](https://github.com/smtandabuzo
 
 ## Assessment evidence release gate
 
-The original six-image source package has **developer review APPROVED (29 Nov 2026)** for assessment evidence preparation. No independent third-party security review is claimed. **LOC-VIS-05 remains OPEN:** inspect the exact newly assembled gallery/package, confirm no sensitive data, record its SHA-256, approve recipient scope and access, and verify an assessor can open all images without proprietary tools. The full native reports stay restricted. Integrate only approved, accessible final links and previews into DOC-08; do not add placeholders.
+The original six-image source package has **developer review APPROVED (29 Nov 2026)** for assessment evidence. A new image-only HTML gallery ZIP has been built, its integrity verified, and its images/links committed for browser viewing. No independent third-party security review is claimed. **LOC-VIS-05 recipient-verification remains OPEN:** an independent recipient must confirm download, offline viewing and SHA-256. Native reports stay restricted. Do not claim external access was tested until actually verified.
