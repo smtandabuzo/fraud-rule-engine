@@ -456,6 +456,24 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 <br>
 
 
+### Genuine Playwright execution evidence — verified CI captures
+
+The [real Playwright E2E run #46269758560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46269758560) **PASSED** against exact checkout `feef25b18d2d8048bfaf25ad6bcfd5d4da4cfcdd`, using genuine Keycloak, React/BFF and synthetic persisted ATM payment services. The retained `confirmed-reversal-evidence` artifact contains **three actual Playwright-generated browser screenshots**: approved-payment detail (`PW-004/005-REAL`), confirmed-reversal history row (`REV-UI`) and confirmed-reversal detail (`REV-UI`). Login and maker–checker phases have executed CI assertions but **no retained screenshots in this artifact**.
+
+[**Authentic Playwright screenshot inventory and exact CI/test attribution**](docs/testing/playwright-genuine-browser-evidence.md) · [Curated Playwright assessment report](docs/testing/playwright-curated-assessment-evidence.md)
+
+These three authentic captures were separately developer-approved for assessment evidence preparation on 29 November 2026 (private curated ZIP SHA-256 `747e7ec9c8a3fcfa981dedc56ba039689e6869db724865279bad1a3f5ddadbc0`). **Image previews/downloads are not embedded here while final recipient access and publication checks remain open.** Complete native Playwright HTML reports remain restricted.
+
+### Historical application illustrations — NOT Playwright screenshots
+
+Three separately retained operator/developer views show historical React ATM transaction history, payment fraud details and PostgreSQL records. They demonstrate application appearance, **not** execution of the Playwright CI run; an earlier transaction-history screenshot includes a pending reversal. [Review the separately documented application evidence](docs/testing/application-operator-evidence.md).
+
+This historical image source was developer-approved separately on 29 November 2026 (private ZIP SHA-256 `f104882fd395fe7c7a7f2a88a41412c075defdbb97688ddca3e466e6bccfad3b`). These images are not merged into the real-Playwright screenshot inventory. Assessor distribution checks are pending.
+
+### Recorded Locust benchmark — historical synthetic HTTP preflight
+
+The [assessor-facing performance evidence page](docs/testing/locust-assessor-report.md) records actual [Spec 15 run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649), exact tested checkout `33727d2d63b3ac1e87e48634f20d6990a74f876c`. At **10 users for 120 seconds**, the accepted stage measured **1,180 requests, zero failures, 9.912 HTTP requests/s, p95 110 ms and p99 130 ms**. The six genuine developer-reviewed source screenshots are retained privately, pending the newly assembled gallery's distribution verification. The 5-user warmup HTML/CSV counts differ (140 versus 137 requests); neither is the acceptance baseline. **Not ISO payment TPS, physical ATM capacity or a current-commit benchmark.**
+
 ### BrowserStack test-case catalogue evidence
 
 BrowserStack Test Management: the private Fraud Rule Engine — ATM project displayed **253 case records**. The evidence pack includes original full-size PNGs, readable crops and an offline HTML gallery. It is published as a [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28); reviewers with access to this private repository do **not** need BrowserStack credentials.
