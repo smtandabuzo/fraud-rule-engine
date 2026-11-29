@@ -20,6 +20,10 @@ Follow [Journey A](../../README.md#journey-a--rest-fraud-assessment--database--r
 
 Follow [Journey B](../../README.md#journey-b--synthetic-iso-atm-transaction--fraud-policy--postgresql--react). Use fresh RRNs, compare 0210/00 and 0210/05 in terminal, read-only SQL and React. ISO response, issuer field and fraud verdict are distinct. [Operator evidence](../submission/2026-11-20/09-operator-acceptance-2026-11-23-atm-history.md) lacks exact checkout SHA. Injected-verdict Compose smoke is not live gateway integration.
 
+[![Historical ATM history](evidence/visual/atm-live-history.png)](evidence/visual/atm-live-history.png)
+
+Historical history capture includes pending reversal, not confirmed reversal. [Persisted fraud details](evidence/visual/atm-payment-fraud-details.png) · [Capture provenance](evidence/visual/README.md).
+
 ## 4. Maker–checker and audit
 
 ```mermaid
@@ -48,15 +52,19 @@ Run mutations only in disposable CI. [Spec 12 test matrix](../specs/12-maker-che
 
 Use the [six illustrated recovery and confirmed-reversal demonstration diagrams](spec09-synthetic-reversal-recovery-walkthrough.md), [executable process tests](../../payment-integration-service/src/test/java/com/fraudengine/payment/authority/AuthorityProcessIntegrationTest.java) and [CI #1212](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45808692069): seven authority tests and 138 payment tests at tested revision. Ordinary local startup does not configure independent authority. The hosted [real-service confirmed-reversal demonstration](spec09-synthetic-reversal-recovery-walkthrough.md#confirmed-reversal-demonstration-flow) and [verified React evidence](spec09-synthetic-reversal-recovery-walkthrough.md#recorded-rev-ui-acceptance--27-november-2026) show the approved original payment moving to dispense FAILED / reversal CONFIRMED without changing its original fraud evidence. Use disposable fixtures; TC-09-013 closed only for bounded synthetic scope.
 
+[![Modernised recovery scenarios](evidence/visual/rendered-crash-windows.png)](spec09-synthetic-reversal-recovery-walkthrough.md#3-crash-windows-and-what-the-tests-distinguish)
+
+Implemented recovery scenarios — REV-05/06, REV-07 and TC-09-013 PASS (bounded synthetic scope). This illustration is not a new test execution.
+
 ## 6. Operations and quality evidence
 
 ![Operational observability technology architecture: Spring Boot, Prometheus, Grafana and process-local payment metrics](../architecture/operational-observability-technology-map.svg)
 
-[View full-size monitoring architecture](../architecture/operational-observability-technology-map.svg) · [Runbook and supported metrics](operational-runbook.md). Payment-specific export is deferred and **not** a current Prometheus scrape.
+[View full-size monitoring architecture](../architecture/operational-observability-technology-map.svg) · [Runbook and supported metrics](operational-runbook.md). The SVG depicts the earlier instrumentation boundary. OA-02 now implements an [opt-in private payment scrape](oa02-payment-prometheus-grafana-acceptance.md); the default scrape remains fraud-service only.
 
 | Topic | Evidence | Boundary |
 | --- | --- | --- |
-| Monitoring | [Spec 13](../specs/13-atm-prometheus-grafana-acceptance.md), [Operational runbook](operational-runbook.md) | Fraud scrape; payment instrumentation process-local only |
+| Monitoring | [Spec 13](../specs/13-atm-prometheus-grafana-acceptance.md), [Operational runbook](operational-runbook.md) | Default fraud scrape; opt-in OA-02 payment scrape |
 | Tracing | [Spec 14](../specs/14-opentelemetry-structured-logging-acceptance.md) | Recorded scope |
 | Performance | [Spec 15 report](spec15-performance-disposition-2026-11-25.md), [CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649) | 1180 HTTP requests, p95 110 ms, p99 130 ms; not ISO TPS |
 | Browser | [Spec 16](../specs/16-browserstack-compatibility-acceptance.md), [24/24 CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45651645573) | Synthetic browser contracts |
