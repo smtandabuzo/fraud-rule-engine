@@ -24,11 +24,19 @@ flowchart TD
   REC -. Observations .-> M
   DB -. Committed transitions and replay .-> M
   REV -. Committed transitions and replay .-> M
+  classDef normal fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
+  classDef success fill:#ecfdf5,stroke:#059669,color:#064e3b,stroke-width:1.5px
+  classDef caution fill:#fff7ed,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
+  classDef failure fill:#fef2f2,stroke:#b91c1c,color:#7f1d1d,stroke-width:1.5px
+  classDef context fill:#f1f5f9,stroke:#64748b,color:#334155,stroke-width:1.5px
+  class ISO,AUTH,REC,CLIENT,A normal
+  class DB,REV,PG,APG,M context
 ```
 
 ## Submission and replay
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","actorLineColor":"#64748b","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#ecfdf5","noteBorderColor":"#059669","noteTextColor":"#064e3b"},"sequence":{"mirrorActors":false}}}%%
 sequenceDiagram
   participant P as Payment reconciliation
   participant A as Authority
@@ -59,6 +67,15 @@ flowchart TD
   G --> H[Guarded UNKNOWN or existing terminal preserved]
   F --> I[ISO 91]
   H --> I
+  classDef normal fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
+  classDef success fill:#ecfdf5,stroke:#059669,color:#064e3b,stroke-width:1.5px
+  classDef caution fill:#fff7ed,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
+  classDef failure fill:#fef2f2,stroke:#b91c1c,color:#7f1d1d,stroke-width:1.5px
+  classDef context fill:#f1f5f9,stroke:#64748b,color:#334155,stroke-width:1.5px
+  class A,C normal
+  class B,D,H caution
+  class E success
+  class F,G,I failure
 ```
 
 ## Acceptance ledger
