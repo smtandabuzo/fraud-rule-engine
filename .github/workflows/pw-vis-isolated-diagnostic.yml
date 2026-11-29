@@ -48,7 +48,9 @@ jobs:
               export PROBE_METADATA_ENABLED=yes
               export PROBE_METADATA_FILE="$PROBE_ROOT/private/metadata"
             fi
-            npx playwright test --config=playwright.report-diagnostic.config.ts
+            # The explicit metadata canary is supplied by the private file only
+            # for metadata-control; do not inherit its environment value.
+            env -u PROBE_METADATA npx playwright test --config=playwright.report-diagnostic.config.ts
           done
           for mode in isolated-evaluate isolated-fill; do
             interaction=evaluate
