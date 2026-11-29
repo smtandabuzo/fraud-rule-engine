@@ -12,8 +12,6 @@ The ATM integration uses synthetic transactions and simulated payment processing
 
 ## Contents
 
-[Mermaid diagram index](#architecture-and-system-behaviour--mermaid-diagrams) · [Curated operator visual evidence](#curated-operator-visual-evidence)
-
 A quick navigation guide for first-time readers, assessors and contributors. Begin with the [illustrated walkthrough](#system-walkthrough), or use the section relevant to your task.
 
 | Explore | Section | What you will find |
@@ -85,6 +83,16 @@ The payment-history API is **read-only** and is attached to the BFF only when th
 <br>
 
 
+
+<a href="docs/testing/evidence/visual/atm-live-history.png"><img src="docs/testing/evidence/visual/atm-live-history.png" width="640" alt="Live read-only ATM history showing approved, declined, unknown and pending reversal states; historical capture"></a>
+
+*Live read-only ATM history showing approved, declined, unknown and pending reversal states; historical capture.*
+
+
+<a href="docs/testing/evidence/visual/atm-payment-fraud-details.png"><img src="docs/testing/evidence/visual/atm-payment-fraud-details.png" width="640" alt="Approved payment with independently persisted ATM-V1 rule outcomes and correlation identity"></a>
+
+*Approved payment with independently persisted ATM-V1 rule outcomes and correlation identity.*
+
 ## Architecture
 
 <br>
@@ -152,18 +160,20 @@ These technology-icon overviews are embedded in their detailed guides. Use the p
 <br>
 
 
-## Architecture and system behaviour — Mermaid diagrams
+### Transaction sequencing and recovery
 
-GitHub renders the editable Mermaid source directly in the [reversal and recovery walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md). Select a diagram below to inspect the actual sequence, trust boundary or recovery path. These diagrams explain expected behaviour; executable evidence is linked separately.
+The technology maps above show component boundaries; the [interactive-source Mermaid walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) explains the order of interactions, atomic confirmation and recovery. Click a historical rendering below to open the corresponding updated diagram and its technical explanation. The previews were captured before the theme update; they are not evidence of the updated rendering.
 
-| Diagram | Assessor focus |
-| --- | --- |
-| [Trust boundaries](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#1-system-responsibilities-and-trust-boundaries) | Separate JVMs, stores and signing identity |
-| [Normal reversal](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#2-normal-reversal-and-atomic-confirmation) | Signed receipt and atomic commit |
-| [Crash windows](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#3-crash-windows-and-what-the-tests-distinguish) | Distinct failure and replay boundaries |
-| [Window A](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#window-a--authority-committed-payment-still-pending-rev-0506) | REV-05/06 inquiry recovery |
-| [Window B](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#window-b--payment-committed-iso-acknowledgement-not-written-tc-09-013) | Post-commit forced termination and replay |
-| [Confirmed reversal demonstration](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#confirmed-reversal-demonstration-flow) | Hosted verification and React read-back |
+<a href="docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#2-normal-reversal-and-atomic-confirmation"><img src="docs/testing/evidence/visual/rendered-normal-reversal.png" width="640" alt="Normal reversal — signed authority receipt, atomic persistence and correlated ISO response"></a>
+
+*Normal reversal — signed authority receipt, atomic persistence and correlated ISO response.*
+
+
+<a href="docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#3-crash-windows-and-what-the-tests-distinguish"><img src="docs/testing/evidence/visual/rendered-crash-windows.png" width="640" alt="Crash-window decision flow — partial historical preview"></a>
+
+*Crash-window decision flow — partial historical preview.*
+
+The walkthrough also covers [trust boundaries](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#1-system-responsibilities-and-trust-boundaries), both recovery windows and [confirmed reversal demonstration](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#confirmed-reversal-demonstration-flow).
 
 ## Technology stack
 
@@ -457,6 +467,11 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 <br>
 
 
+
+<a href="docs/testing/evidence/visual/postgres-retained-payments.png"><img src="docs/testing/evidence/visual/postgres-retained-payments.png" width="640" alt="29 November read-back: five retained approved payment rows at version 1; not a confirmed reversal or full database audit"></a>
+
+*29 November read-back: five retained approved payment rows at version 1; not a confirmed reversal or full database audit.*
+
 ## Automated testing and test management
 
 | Suite | How to run / locate | What it verifies |
@@ -534,46 +549,34 @@ Follow matching synthetic evaluation/payment identifiers across HTTP responses, 
 | [Grafana — Spec 13](docs/specs/13-atm-prometheus-grafana-acceptance.md#operator-local-reconciliation--24-november-2026-non-destructive) | Recorded operator screenshots and CI datasource queries confirmed ATM preflight verdict-rate and latency panels. | Payment lifecycle or production load-performance acceptance |
 | [Jaeger / OpenTelemetry — Spec 14](docs/specs/14-opentelemetry-structured-logging-acceptance.md) | Operator-observed [gateway → fraud-service trace and safe structured-log correlation](docs/specs/14-opentelemetry-structured-logging-acceptance.md#operator-local-trace-and-json-log-evidence--24-november-2026). | Full payment JVM/authority/BFF distributed tracing |
 
+### Fraud-service monitoring and distributed tracing
+
+
+<a href="docs/testing/evidence/visual/grafana-http-pool.png"><img src="docs/testing/evidence/visual/grafana-http-pool.png" width="640" alt="Grafana HTTP request rates, latency percentiles and HikariCP pool metrics; error-rate panel has no data"></a>
+
+*Grafana HTTP request rates, latency percentiles and HikariCP pool metrics; error-rate panel has no data.*
+
+
+<a href="docs/testing/evidence/visual/grafana-jvm.png"><img src="docs/testing/evidence/visual/grafana-jvm.png" width="640" alt="Grafana JVM heap, threads, garbage collection and circuit-breaker instrumentation; no transition proof"></a>
+
+*Grafana JVM heap, threads, garbage collection and circuit-breaker instrumentation; no transition proof.*
+
+
+<a href="docs/testing/evidence/visual/jaeger-cross-service.png"><img src="docs/testing/evidence/visual/jaeger-cross-service.png" width="640" alt="Jaeger gateway-to-fraud-service trace: two services, 11 spans, 391.29 ms"></a>
+
+*Jaeger gateway-to-fraud-service trace: two services, 11 spans, 391.29 ms.*
+
+
+<a href="docs/testing/evidence/visual/jaeger-rule-spans.png"><img src="docs/testing/evidence/visual/jaeger-rule-spans.png" width="640" alt="Expanded view of the same trace showing amount threshold, country blocklist and time-of-day rule spans"></a>
+
+*Expanded view of the same trace showing amount threshold, country blocklist and time-of-day rule spans.*
+
+These historical observations are not a load benchmark or a single correlated payment demonstration. [Capture provenance and checksums](docs/testing/evidence/visual/README.md).
+
 **Payment monitoring boundary:** [OA-01A](docs/testing/oa01a-payment-iso-metrics.md) and [OA-01B](docs/testing/oa01b-authority-lifecycle-metrics.md) implement process-local Micrometer metrics. The [default Prometheus configuration](docker/prometheus/prometheus.yml) retains the fraud-service scrape. Merged [OA-02 (PR #138)](https://github.com/smtandabuzo/fraud-rule-engine/pull/138) adds a disabled-by-default private host payment exporter, an [opt-in Compose overlay](docker-compose.payment-metrics.yml), and the Synthetic Payment Lifecycle Grafana dashboard for ISO, authority, reconciliation, replay and failure metrics. Hosted confirmed-reversal observability and all ten operator-local functional checkpoints, including restart recovery, passed; scoped firewall rollback was verified. Metrics are process-wide, reset on JVM restart, and are not an authoritative payment ledger. Hosted disposable reversal evidence does not populate local Grafana. See the [OA-02 acceptance and reproduction guide](docs/testing/oa02-payment-prometheus-grafana-acceptance.md) for prerequisites and evidence boundaries. Final evidence reconciliation and runtime cleanup confirmation remain outstanding under [issue #137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137). Existing local dashboards and passwords are development-only.
 
 <br>
 
-
-## Curated operator visual evidence
-
-Historical synthetic-environment captures, cropped without retouching. These are not new test executions. See the [source catalogue and checksum manifest](docs/testing/evidence/visual/README.md) and [testing evidence guide](docs/testing/README.md#curated-operator-visual-evidence). OA-02 hosted and local acceptance evidence is separate.
-
-<a href="docs/testing/evidence/visual/atm-live-history.png"><img src="docs/testing/evidence/visual/atm-live-history.png" width="760" alt="Live ATM history — historical pending reversal, not confirmed"></a>
-
-*Live ATM history — historical pending reversal, not confirmed.*
-
-<a href="docs/testing/evidence/visual/atm-payment-fraud-details.png"><img src="docs/testing/evidence/visual/atm-payment-fraud-details.png" width="760" alt="Persisted original authorization and ATM-V1 fraud outcomes"></a>
-
-*Persisted original authorization and ATM-V1 fraud outcomes.*
-
-<a href="docs/testing/evidence/visual/grafana-http-pool.png"><img src="docs/testing/evidence/visual/grafana-http-pool.png" width="760" alt="HTTP latency and connection pool; error rate has no data"></a>
-
-*HTTP latency and connection pool; error rate has no data.*
-
-<a href="docs/testing/evidence/visual/grafana-jvm.png"><img src="docs/testing/evidence/visual/grafana-jvm.png" width="760" alt="JVM and circuit-breaker instrumentation; not transition proof"></a>
-
-*JVM and circuit-breaker instrumentation; not transition proof.*
-
-<a href="docs/testing/evidence/visual/jaeger-cross-service.png"><img src="docs/testing/evidence/visual/jaeger-cross-service.png" width="760" alt="Gateway to fraud-service trace — two services, 11 spans"></a>
-
-*Gateway to fraud-service trace — two services, 11 spans.*
-
-<a href="docs/testing/evidence/visual/jaeger-rule-spans.png"><img src="docs/testing/evidence/visual/jaeger-rule-spans.png" width="760" alt="Individual rule spans in the same trace"></a>
-
-*Individual rule spans in the same trace.*
-
-<a href="docs/testing/evidence/visual/postgres-retained-payments.png"><img src="docs/testing/evidence/visual/postgres-retained-payments.png" width="760" alt="Five retained payment rows, version 1"></a>
-
-*Five retained payment rows, version 1.*
-
-<a href="docs/testing/evidence/visual/browserstack-pw003.png"><img src="docs/testing/evidence/visual/browserstack-pw003.png" width="760" alt="Historical build 12: two PW-003 checks passed"></a>
-
-*Historical build 12: two PW-003 checks passed.*
 
 ## Security and deployment considerations
 
@@ -592,6 +595,11 @@ The [Spec 16 evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engi
 
 <br>
 
+
+
+<a href="docs/testing/evidence/visual/browserstack-pw003.png"><img src="docs/testing/evidence/visual/browserstack-pw003.png" width="640" alt="Historical BrowserStack build 12: two PW-003 checks passed, not the final full browser matrix"></a>
+
+*Historical BrowserStack build 12: two PW-003 checks passed, not the final full browser matrix.*
 
 ## Further documentation
 
