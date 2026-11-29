@@ -1,6 +1,6 @@
 # OA-02 — Payment JVM Prometheus scrape and Grafana acceptance
 
-**State: HOSTED AND OPERATOR-LOCAL FUNCTIONAL ACCEPTANCE VERIFIED; RELEASE CLEANUP AND FINAL REVIEW OPEN.** Separate from README/release PR #136 and independent of the previously closed OA-01A/OA-01B process-local instrumentation.
+**State: HOSTED AND OPERATOR-LOCAL FUNCTIONAL ACCEPTANCE VERIFIED; RUNTIME CLEANUP AND LATEST ARTIFACT INSPECTION VERIFIED; FINAL REVIEW OPEN.** Separate from README/release PR #136 and independent of the previously closed OA-01A/OA-01B process-local instrumentation.
 
 ## Scope and architecture
 
@@ -140,11 +140,11 @@ The [Real Playwright E2E workflow](../../.github/workflows/playwright-real-integ
 | OA-02-06 | Same hosted run correlates original approved ISO, independently signed reversal, SQL evidence, scraped metrics, Grafana datasource, and authenticated React | **PASS — CI #46124386289**, seven evidence files inspected; same RRN/payment ID in backend, JSON and React screenshots |
 | OA-02-07 | Meter label privacy, restart/reset and scrape outage/no-data behaviour recorded | **PASS disposable CI** outage/restart test (2 run, 0 skips); **PASS operator-local** outage/restart and no-data observations |
 
-**Hosted evidence confirms exported payment telemetry, not an always-on local or production endpoint.** Final README/architecture claims must distinguish opt-in availability, private-host scrape, process-local counter resets, and authoritative PostgreSQL data. Functional acceptance is recorded below; release closure remains subject to runtime cleanup, latest artifact inspection, independent review and final documentation CI. Issue [#137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137) tracks this scope.
+**Hosted evidence confirms exported payment telemetry, not an always-on local or production endpoint.** Final README/architecture claims must distinguish opt-in availability, private-host scrape, process-local counter resets, and authoritative PostgreSQL data. Functional acceptance is recorded below; release closure remains subject to independent review and final documentation CI. Issue [#137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137) tracks this scope.
 
 ## Operator-local acceptance — 28 November 2026 (Ubuntu, operator-supplied evidence)
 
-All ten working operator-local checkpoints passed within the bounded synthetic scope. These are operator-supplied terminal outputs and Grafana screenshots reviewed in the acceptance conversation, not a new hosted CI run or an independent assessor review. All four original screenshots are published and checksum-verified; final runtime cleanup confirmation remains open; firewall rollback passed.
+All ten working operator-local checkpoints passed within the bounded synthetic scope. These are operator-supplied terminal outputs and Grafana screenshots reviewed in the acceptance conversation, not a new hosted CI run or an independent assessor review. All four original screenshots are published and checksum-verified; final runtime cleanup and firewall rollback passed.
 
 | Checkpoint | Result |
 | --- | --- |
@@ -172,11 +172,11 @@ Four retained RRNs OA1795867760, OA1795869135, OA1795869150 and OA1795869164 wer
 
 ### Release gates still open
 
-Final runtime cleanup confirmation; latest hosted artifact content inspection; independent assessor and rendered documentation review; CI and merge of this documentation reconciliation; final integrated release verification and issue reconciliation. The four original operator screenshots are published and checksum-verified; final implementation-head CI and subsequent integrated main CI passed. No additional application changes are authorized by this record.
+Independent assessor and rendered documentation review; CI and merge of this documentation reconciliation; final integrated release verification and issue reconciliation. The four original operator screenshots are published and checksum-verified; final implementation-head CI and subsequent integrated main CI passed. No additional application changes are authorized by this record.
 
 ### Firewall rollback — operator verified 28 November 2026
 
-UFW active, default deny incoming/deny routed/allow outgoing before rollback. Exact temporary rule: TCP 19092 on br-ac15af10cb1f, source 10.89.0.0/24, destination 10.89.0.1, comment OA-02 private payment metrics. After deletion only the pre-existing IPv4/IPv6 8080 rules remained. New container wget timed out, while an established connection from 10.89.0.24:54322 to Java PID 151965 continued scraping. This is consistent with stateful connection tracking. Restarting only Prometheus with the opt-in Compose overlay forced reconnection; payment up=0, host exporter still returned payment_iso_requests_total{mti="0200"} 1.0, fraud-service up=1. Firewall rollback PASS. Do not flush connection tracking or disable UFW. The separate /usr permissions warning is outside this release. Final payment JVM shutdown, removal of active opt-in scrape target and DB readiness after cleanup have not yet been evidenced.
+UFW active, default deny incoming/deny routed/allow outgoing before rollback. Exact temporary rule: TCP 19092 on br-ac15af10cb1f, source 10.89.0.0/24, destination 10.89.0.1, comment OA-02 private payment metrics. After deletion only the pre-existing IPv4/IPv6 8080 rules remained. New container wget timed out, while an established connection from 10.89.0.24:54322 to Java PID 151965 continued scraping. This is consistent with stateful connection tracking. Restarting only Prometheus with the opt-in Compose overlay forced reconnection; payment up=0, host exporter still returned payment_iso_requests_total{mti="0200"} 1.0, fraud-service up=1. Firewall rollback PASS. Do not flush connection tracking or disable UFW. The separate /usr permissions warning is outside this release. Final payment JVM shutdown, default scrape restoration and retained DB readiness were subsequently verified (RG-06 below).
 
 ### Operator screenshot evidence manifest (original PNGs, published and verified)
 
@@ -194,7 +194,7 @@ Operator verified all four files against [SHA256SUMS](evidence/oa02/SHA256SUMS) 
 
 ## Final implementation and integrated CI reconciliation
 
-PR [#138](https://github.com/smtandabuzo/fraud-rule-engine/pull/138) final head `3eac3eb79176a5c4786ef1e199868b124b79d654`: [CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332965), [Spec 13](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332881) and [real Playwright](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332952) succeeded. Latest hosted artifact [#15266078338](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332952/artifacts/15266078338) metadata digest `sha256:aaed56e6b59f820c8a8913798a4036bb50e802f93b9ebd0c5ff6927ff879d73a`; content inspection remains pending.
+PR [#138](https://github.com/smtandabuzo/fraud-rule-engine/pull/138) final head `3eac3eb79176a5c4786ef1e199868b124b79d654`: [CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332965), [Spec 13](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332881) and [real Playwright](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332952) succeeded. Latest hosted artifact [#15266078338](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332952/artifacts/15266078338) metadata digest `sha256:aaed56e6b59f820c8a8913798a4036bb50e802f93b9ebd0c5ff6927ff879d73a`; ZIP content inspection passed (RG-05 below).
 
 | Main commit | Workflow | Disposition |
 | --- | --- | --- |
@@ -232,6 +232,63 @@ Payment scrape transitions to up=0; fraud scrape and retained database readiness
 
 Sustained scrape recovery after approximately 14:59, including the earlier brief recovery/outage. Fresh request and reset counter verified separately by terminal output; no local confirmed reversal claimed.
 
+## RG-05 — Latest hosted artifact inspection (PASS)
+
+Run [46151332952](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332952), artifact [15266078338](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46151332952/artifacts/15266078338), PR head `3eac3eb79176a5c4786ef1e199868b124b79d654`, workflow checkout `ea559fbed66e45d8f13bd5d86a0e12217e240818`. Downloaded ZIP (247325 bytes) matched published SHA-256 `aaed56e6b59f820c8a8913798a4036bb50e802f93b9ebd0c5ff6927ff879d73a`; CRC validation passed and all seven expected files were present.
+
+Backend and JSON correlate RRN `SYN38542568C`, payment ID `b9d7d3cf-a63e-3d4d-9457-98bb3c556808`. Backend reports correlated 0430=00, stable replay version, one authority effect and one evidence pair. These are recorded backend PostgreSQL assertions, not a new database query. React original/confirmed views preserve APPROVED/00 and original fraud evidence while dispense changes NOT_STARTED to FAILED and reversal NOT_REQUIRED to CONFIRMED.
+
+Prometheus JSON: up=1, reversal requests=3, reversal writes=3, authority submissions=1, reconciliation=5, replays=4, reversal scrape samples=3. Grafana provisioning and reconciliation datasource query PASS. Screenshot shows positive 0420 request/response, authority and confirmed reconciliation observations; p95 is not visibly plotted and replay/failure plots are outside the viewport. No claim of all eight panels populated or per-payment metric labels.
+
+[<img src="evidence/oa02/oa02-hosted-confirmed-reversal-2026-11-28.png" alt="Hosted confirmed reversal Grafana" width="640">](evidence/oa02/oa02-hosted-confirmed-reversal-2026-11-28.png)
+
+Original PNG (80273 bytes), SHA-256 `5f631283ea252be5565237d6c17c056af4e15ac9097a0e6d956b73e93e748a12`. Operator verified all five files against the extended [manifest](evidence/oa02/SHA256SUMS). Hosted and local evidence remain separate.
+
+## RG-06 — Operator-local runtime cleanup (PASS, 29 November 2026)
+
+| Checkpoint | Evidence |
+| --- | --- |
+| OC-01 | Temporary scoped UFW rule removed |
+| OC-02 | New container access blocked; after Prometheus reconnect payment up=0, host exporter still accessible |
+| OC-03 | No listener on 19090 |
+| OC-04 | No listener on 19092 |
+| OC-05 | Default prometheus.yml mounted, ExtraHosts empty, only fraud-service target active; original Prometheus volume retained |
+| OC-06 | Existing Grafana restarted, health database ok, version 11.2.0 |
+| OC-07 | Fraud-service healthy, target up, lastError empty, up=1 |
+| OC-08 | Existing payment-demo DB restarted, pg_isready accepting connections |
+| OC-09 | Read-only query returned five expected version-1 records, failed RRN absent |
+| OC-10 | Original fraud-rule-engine_payment-demo-data mounted at /var/lib/postgresql/data |
+
+Operator confirmed overnight shutdown of wider environment. Initial fraud-service startup without dependencies failed JDBC connectivity; starting existing postgres, redis, kafka and schema-registry before fraud-service and Grafana restored health without image rebuild. No application regression established. Default Compose and Prometheus files matched origin/main. Use dependency-aware startup after shutdown; do not use --no-deps for fraud-service when dependencies are stopped.
+
+All five queried records remained APPROVED/00, dispense NOT_STARTED, reversal NOT_REQUIRED, version 1:
+
+| RRN | updated_at (UTC, 28 November 2026) |
+| --- | --- |
+| OA1795867760 | 12:09:25.416627 |
+| OA1795869135 | 12:32:19.854388 |
+| OA1795869150 | 12:32:34.094892 |
+| OA1795869164 | 12:32:48.517088 |
+| OA1795871237 | 13:07:22.255845 |
+
+Failed attempt OA1795870586 absent. This is bounded record verification, not a full DB audit. No database reset or new transaction required. Operator evidence, not independent assessor reproduction.
+
+## Final release reconciliation
+
+PR #142 merge `277a7927ca5362ee00a9d37571f8d8702d480477`: operator exact-SHA post-merge [CI #46156207993](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46156207993) completed SUCCESS.
+
+| Gate | Disposition |
+| --- | --- |
+| RG-01 | PASS integrated main CI |
+| RG-02 | Reconciled historical cancelled run |
+| RG-03 | PASS four original screenshots; extended manifest five OK |
+| RG-04 | Merged #142 detailed evidence publication |
+| RG-05 | PASS latest hosted ZIP inspection |
+| RG-06 | PASS ten operator cleanup checkpoints |
+| RG-07 | Final documentation and README publication pending PR CI/merge |
+| RG-08 | Pending integrated release verification |
+| RG-09 | Pending issue #137 reconciliation/closure |
+
 ## Outstanding release gates
 
-Latest hosted artifact content inspection, final payment JVM shutdown and default scrape restoration with retained DB readiness, independent assessor reproduction, rendered desktop/mobile and recipient access review, and final documentation CI/merge remain outstanding. Issue #137 remains open. No additional application functionality or repeat reversal demonstration is authorized.
+Independent assessor reproduction, rendered desktop/mobile and recipient access review, and final documentation CI/merge remain outstanding. Issue #137 remains open. No additional application functionality or repeat reversal demonstration is authorized.
