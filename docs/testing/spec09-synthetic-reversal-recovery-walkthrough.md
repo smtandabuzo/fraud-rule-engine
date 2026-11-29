@@ -14,6 +14,7 @@ The illustration uses embedded vector technology symbols for Java, Spring Boot, 
 
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, sans-serif","primaryColor":"#eaf2ff","primaryTextColor":"#172554","primaryBorderColor":"#2563eb","lineColor":"#64748b","actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#fff7e9","noteTextColor":"#78350f","noteBorderColor":"#b45309","activationBkgColor":"#dbeafe","activationBorderColor":"#2563eb"}}}%%
 flowchart LR
   %% Independent synthetic compensation boundary; no real funds.
   classDef actor fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
@@ -49,6 +50,7 @@ The payment application receives no authority-store write credentials or private
 ## 2. Normal reversal and atomic confirmation
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, sans-serif","primaryColor":"#eaf2ff","primaryTextColor":"#172554","primaryBorderColor":"#2563eb","lineColor":"#64748b","actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#fff7e9","noteTextColor":"#78350f","noteBorderColor":"#b45309","activationBkgColor":"#dbeafe","activationBorderColor":"#2563eb"}}}%%
 sequenceDiagram
     autonumber
     actor ATM as Synthetic ATM
@@ -86,6 +88,7 @@ sequenceDiagram
 ## 3. Crash windows and what the tests distinguish
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, sans-serif","primaryColor":"#eaf2ff","primaryTextColor":"#172554","primaryBorderColor":"#2563eb","lineColor":"#64748b","actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#fff7e9","noteTextColor":"#78350f","noteBorderColor":"#b45309","activationBkgColor":"#dbeafe","activationBorderColor":"#2563eb"}}}%%
 flowchart TD
   classDef state fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
   classDef safe fill:#edf9ef,stroke:#15803d,color:#14532d,stroke-width:1.5px
@@ -109,6 +112,7 @@ Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) d
 ### Window A — authority committed, payment still pending (REV-05/06)
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, sans-serif","primaryColor":"#eaf2ff","primaryTextColor":"#172554","primaryBorderColor":"#2563eb","lineColor":"#64748b","actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#fff7e9","noteTextColor":"#78350f","noteBorderColor":"#b45309","activationBkgColor":"#dbeafe","activationBorderColor":"#2563eb"}}}%%
 sequenceDiagram
     autonumber
     actor T as JUnit parent
@@ -144,6 +148,7 @@ The parent also launches another recovery JVM and checks the attempt remains unc
 ### Window B — payment committed, ISO acknowledgement not written (TC-09-013)
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, sans-serif","primaryColor":"#eaf2ff","primaryTextColor":"#172554","primaryBorderColor":"#2563eb","lineColor":"#64748b","actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#fff7e9","noteTextColor":"#78350f","noteBorderColor":"#b45309","activationBkgColor":"#dbeafe","activationBorderColor":"#2563eb"}}}%%
 sequenceDiagram
     autonumber
     actor T as JUnit parent / ATM client
@@ -284,6 +289,7 @@ The UI does not expose the signed receipt or reversal response code separately. 
 The following diagram describes the verified isolated-hosted workflow. It is not a production payment integration.
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, sans-serif","primaryColor":"#eaf2ff","primaryTextColor":"#172554","primaryBorderColor":"#2563eb","lineColor":"#64748b","actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#fff7e9","noteTextColor":"#78350f","noteBorderColor":"#b45309","activationBkgColor":"#dbeafe","activationBorderColor":"#2563eb"}}}%%
 flowchart LR
   %% Hosted CI, not retained local developer DB.
   classDef action fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
