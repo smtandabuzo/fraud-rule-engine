@@ -19,7 +19,7 @@ jobs:
       PROBE_ACTION: synthetic-action-canary-9f3a71
       PROBE_METADATA: synthetic-metadata-canary-4b8c92
       PROBE_ENV: synthetic-environment-canary-6d2e83
-      PROBE_ROOT: ${{ runner.temp }}/pw-vis-probe
+      PROBE_ROOT: /tmp/pw-vis-probe
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
