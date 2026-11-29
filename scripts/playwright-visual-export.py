@@ -15,9 +15,11 @@ LIMIT = 32 * 1024 * 1024
 MARKERS = re.compile(rb'(?i)(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:access_token|refresh_token|id_token|client_secret|password|x-api-key)["\s]*[:=]\s*["\x27][^"\x27\s]{6,})')
 PAYLOAD = re.compile(rb'data:application/zip;base64,([A-Za-z0-9+/=]+)')
 
-def check(data, secrets):
-    if MARKERS.search(data) or any(s in data for s in secrets):
-        raise ValueError("credential marker detected")
+def check(data, secrets, location="JSON_VALUE"):
+    if any(s in data for s in secrets):
+        raise ValueError("exact credential marker detected:" + location)
+    if MARKERS.search(data):
+        raise ValueError("credential pattern detected:" + location)
 
 def inspect(root, secrets=()):
     if not secrets or any(len(s) < 6 for s in secrets):
@@ -40,7 +42,7 @@ def inspect(root, secrets=()):
         matches = PAYLOAD.findall(data)
         if len(matches) != 1:
             raise ValueError("unknown native report format")
-        check(data, secrets)
+        check(data, secrets, phase + ":HTML")
         with zipfile.ZipFile(io.BytesIO(base64.b64decode(matches[0], validate=True))) as z:
             entries = z.infolist()
             if not entries or len(entries) > 1000 or sum(e.file_size for e in entries) > LIMIT:
@@ -52,13 +54,13 @@ def inspect(root, secrets=()):
                 if not re.fullmatch(r"[A-Za-z0-9_.-]+\.json", e.filename):
                     raise ValueError("unexpected embedded attachment")
                 raw = z.read(e)
-                check(raw, secrets)
+                check(raw, secrets, phase + ":EMBEDDED_JSON")
                 obj = json.loads(raw)
                 # Decode JSON escapes before checking strings.
-                check(json.dumps(obj, ensure_ascii=False).encode(), secrets)
+                check(json.dumps(obj, ensure_ascii=False).encode(), secrets, phase + ":DECODED_JSON")
                 def walk(value):
                     if isinstance(value, str):
-                        check(value.encode(), secrets)
+                        check(value.encode(), secrets, phase + ":JSON_VALUE")
                     elif isinstance(value, list):
                         for item in value: walk(item)
                     elif isinstance(value, dict):
