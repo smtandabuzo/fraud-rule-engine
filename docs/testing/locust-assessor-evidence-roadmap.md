@@ -89,6 +89,19 @@ The three earlier developer/operator screenshots are retained as a **different c
 
 Both newly separated curated galleries require their own **exact-file owner review and distribution checks**. The full native Playwright HTML reports remain restricted; this discovery does not close PW-VIS-04C or approve PR #145. DOC-08 integration may display only owner-approved material with accurate labels.
 
+## DOC-08 staged integration checkpoint — distinct curated source approvals
+
+On 29 November 2026 the owner explicitly approved two **distinct exact-byte source packages** after image/gallery/hash inspection:
+
+| Evidence class | Private reviewed archive SHA-256 | Release disposition |
+| --- | --- | --- |
+| Genuine Playwright CI browser screenshots, 3 images from run #46269758560 | `747e7ec9c8a3fcfa981dedc56ba039689e6869db724865279bad1a3f5ddadbc0` | Approved **for assessment preparation**, recipient delivery still pending |
+| Historical application/operator images, 3 images, not Playwright CI | `f104882fd395fe7c7a7f2a88a41412c075defdbb97688ddca3e466e6bccfad3b` | Separately approved **for assessment preparation**, recipient delivery still pending |
+
+The owner approval record is preserved privately in `Fraud Rule Engine/Restricted Evidence/PW-VIS-Real-Browser/curated-evidence-approval-2026-11-29.json`. These archives remain restricted/private. The prior LOC-VIS-03 approval of a different original six-screenshot package remains independent and unchanged.
+
+**DOC-08 stage 1 prepared:** root [README](../../README.md) and [testing navigation](README.md) now have **distinct sections** for genuine Playwright executed-browser captures, historical operator/application illustrations, recorded Locust benchmarking and BrowserStack catalogue evidence. They link to verified CI and source-specific inventories without adding non-existent or private image download URLs. Final image publishing, actual rendered preview links, artifact access tests and other final release gates remain **OPEN**. No native Playwright HTML is authorized.
+
 ## Scope protection
 
 - No changes to fraud engine, policy, payment/ISO, authentication, PostgreSQL, or operational services.
