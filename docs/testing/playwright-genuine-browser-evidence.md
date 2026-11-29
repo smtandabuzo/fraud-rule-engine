@@ -9,7 +9,7 @@
 - **Original uploaded artifact:** `confirmed-reversal-evidence`, GitHub artifact ID `15313788727`. The original archive was retrieved, and its raw bytes were retained without modification in the owner's private ChatGPT Library.
 - **Exact source:** [Playwright test source at the executed commit](https://github.com/smtandabuzo/fraud-rule-engine/blob/feef25b18d2d8048bfaf25ad6bcfd5d4da4cfcdd/frontend/e2e/integration/real-services.spec.ts). The `PW-004/005-REAL` test calls `details.screenshot({ path: "reversal-evidence/original-approved.png" })`; the `REV-UI` test calls `row.screenshot({ path: "reversal-evidence/confirmed-row.png" })` and `details.screenshot({ path: "reversal-evidence/confirmed-details.png" })`.
 - **CI artifact upload step:** [workflow source at tested commit](https://github.com/smtandabuzo/fraud-rule-engine/blob/feef25b18d2d8048bfaf25ad6bcfd5d4da4cfcdd/.github/workflows/playwright-real-integration.yml), `actions/upload-artifact` for `frontend/reversal-evidence/`.
-- **Original archive SHA-256:** `ce4d5b7469741bff3ef00b32f401bc66a42259165644abf75a6c3c092a5e7673` (private downloaded archive; do not equate with GitHub's advertised artifact size or any other download repackage).
+- **Original archive SHA-256:** `f670c73b12af2d5f8df0bf030a30f6edaf2d7449e463f1c4092d4874095b825c` (private downloaded archive; do not equate with GitHub's advertised artifact size or any other download repackage).
 
 ## Authentic browser screenshot inventory
 
