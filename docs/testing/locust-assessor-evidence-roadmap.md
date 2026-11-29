@@ -102,6 +102,16 @@ The owner approval record is preserved privately in `Fraud Rule Engine/Restricte
 
 **DOC-08 stage 1 prepared:** root [README](../../README.md) and [testing navigation](README.md) now have **distinct sections** for genuine Playwright executed-browser captures, historical operator/application illustrations, recorded Locust benchmarking and BrowserStack catalogue evidence. They link to verified CI and source-specific inventories without adding non-existent or private image download URLs. Final image publishing, actual rendered preview links, artifact access tests and other final release gates remain **OPEN**. No native Playwright HTML is authorized.
 
+## DOC-08 authentic preview and download release checkpoint — 29 November 2026
+
+The draft README now includes the **actual nine image pixels**, each as a **640px clickable preview to the original-size PNG**, with real evidence captions. Two independent offline ZIP galleries have been committed to the documentation branch:
+- [Genuine Playwright three-image gallery](evidence/playwright-real/Playwright_Authentic_Browser_Evidence.zip), ZIP SHA-256 `7591350049bbc3dcfcca57727e97cb702e5ef47bd8512fae8357a6e3f8b9597f`; original real browser execution run #46269758560.
+- [Genuine Locust six-image gallery](evidence/locust-spec15/Locust_Authentic_Performance_Evidence.zip), ZIP SHA-256 `3086e55988250118535c9c5bdf8fb6d863639701ab7083ba9508744632166746`; original accepted benchmark run #45571686649.
+
+Git binary blob SHA values for the nine PNGs match the independently computed source Git-blob hashes. Archive entries have been verified against original screenshot SHA-256 values. The gallery bundles include only approved source screenshot pixels, new offline `index.html` and a checksum `manifest.json`; no unreviewed native HTML, credential files or diagnostic originals.
+
+**This closes the previously missing visual presentation and repository publication step in draft form. It does NOT complete an independent assessor download test, owner approval of future modified files, final PR merge or native Playwright report review.** The historical application screenshots remain documented separately and are not included in the genuine Playwright gallery.
+
 ## Scope protection
 
 - No changes to fraud engine, policy, payment/ISO, authentication, PostgreSQL, or operational services.
