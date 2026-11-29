@@ -12,6 +12,8 @@ The ATM integration uses synthetic transactions and simulated payment processing
 
 ## Contents
 
+[Mermaid diagram index](#architecture-and-system-behaviour--mermaid-diagrams) · [Curated operator visual evidence](#curated-operator-visual-evidence)
+
 A quick navigation guide for first-time readers, assessors and contributors. Begin with the [illustrated walkthrough](#system-walkthrough), or use the section relevant to your task.
 
 | Explore | Section | What you will find |
@@ -149,6 +151,19 @@ These technology-icon overviews are embedded in their detailed guides. Use the p
 
 <br>
 
+
+## Architecture and system behaviour — Mermaid diagrams
+
+GitHub renders the editable Mermaid source directly in the [reversal and recovery walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md). Select a diagram below to inspect the actual sequence, trust boundary or recovery path. These diagrams explain expected behaviour; executable evidence is linked separately.
+
+| Diagram | Assessor focus |
+| --- | --- |
+| [Trust boundaries](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#1-system-responsibilities-and-trust-boundaries) | Separate JVMs, stores and signing identity |
+| [Normal reversal](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#2-normal-reversal-and-atomic-confirmation) | Signed receipt and atomic commit |
+| [Crash windows](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#3-crash-windows-and-what-the-tests-distinguish) | Distinct failure and replay boundaries |
+| [Window A](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#window-a--authority-committed-payment-still-pending-rev-0506) | REV-05/06 inquiry recovery |
+| [Window B](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#window-b--payment-committed-iso-acknowledgement-not-written-tc-09-013) | Post-commit forced termination and replay |
+| [Confirmed reversal demonstration](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#confirmed-reversal-demonstration-flow) | Hosted verification and React read-back |
 
 ## Technology stack
 
@@ -523,6 +538,42 @@ Follow matching synthetic evaluation/payment identifiers across HTTP responses, 
 
 <br>
 
+
+## Curated operator visual evidence
+
+Historical synthetic-environment captures, cropped without retouching. These are not new test executions. See the [source catalogue and checksum manifest](docs/testing/evidence/visual/README.md) and [testing evidence guide](docs/testing/README.md#curated-operator-visual-evidence). OA-02 hosted and local acceptance evidence is separate.
+
+<a href="docs/testing/evidence/visual/atm-live-history.png"><img src="docs/testing/evidence/visual/atm-live-history.png" width="760" alt="Live ATM history — historical pending reversal, not confirmed"></a>
+
+*Live ATM history — historical pending reversal, not confirmed.*
+
+<a href="docs/testing/evidence/visual/atm-payment-fraud-details.png"><img src="docs/testing/evidence/visual/atm-payment-fraud-details.png" width="760" alt="Persisted original authorization and ATM-V1 fraud outcomes"></a>
+
+*Persisted original authorization and ATM-V1 fraud outcomes.*
+
+<a href="docs/testing/evidence/visual/grafana-http-pool.png"><img src="docs/testing/evidence/visual/grafana-http-pool.png" width="760" alt="HTTP latency and connection pool; error rate has no data"></a>
+
+*HTTP latency and connection pool; error rate has no data.*
+
+<a href="docs/testing/evidence/visual/grafana-jvm.png"><img src="docs/testing/evidence/visual/grafana-jvm.png" width="760" alt="JVM and circuit-breaker instrumentation; not transition proof"></a>
+
+*JVM and circuit-breaker instrumentation; not transition proof.*
+
+<a href="docs/testing/evidence/visual/jaeger-cross-service.png"><img src="docs/testing/evidence/visual/jaeger-cross-service.png" width="760" alt="Gateway to fraud-service trace — two services, 11 spans"></a>
+
+*Gateway to fraud-service trace — two services, 11 spans.*
+
+<a href="docs/testing/evidence/visual/jaeger-rule-spans.png"><img src="docs/testing/evidence/visual/jaeger-rule-spans.png" width="760" alt="Individual rule spans in the same trace"></a>
+
+*Individual rule spans in the same trace.*
+
+<a href="docs/testing/evidence/visual/postgres-retained-payments.png"><img src="docs/testing/evidence/visual/postgres-retained-payments.png" width="760" alt="Five retained payment rows, version 1"></a>
+
+*Five retained payment rows, version 1.*
+
+<a href="docs/testing/evidence/visual/browserstack-pw003.png"><img src="docs/testing/evidence/visual/browserstack-pw003.png" width="760" alt="Historical build 12: two PW-003 checks passed"></a>
+
+*Historical build 12: two PW-003 checks passed.*
 
 ## Security and deployment considerations
 
