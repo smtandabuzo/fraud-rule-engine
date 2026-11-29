@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   // Real-service tests have a separate CI workflow and must never run with BFF mocks.
-  testIgnore: "**/integration/**",
+  testIgnore: ["**/integration/**", "**/report-diagnostic/**"],
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
