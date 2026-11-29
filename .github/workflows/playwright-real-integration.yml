@@ -225,7 +225,7 @@ jobs:
         working-directory: frontend
         env:
           E2E_KEYCLOAK_PASSWORD: local-only-password
-        run: npx playwright test --config=playwright.integration.config.ts
+        run: PW_VIS_REPORT_DIR=playwright-visual-reports/integration npx playwright test --config=playwright.integration.config.ts
 
       - name: Confirm and replay original synthetic reversal against shared payment DB
         shell: bash
@@ -264,7 +264,7 @@ jobs:
         env:
           E2E_KEYCLOAK_PASSWORD: local-only-password
           REVERSAL_UI_DEMO: 'true'
-        run: npx playwright test --config=playwright.integration.config.ts --grep 'REV-UI'
+        run: PW_VIS_REPORT_DIR=playwright-visual-reports/reversal npx playwright test --config=playwright.integration.config.ts --grep 'REV-UI'
 
       - name: Verify observed OA-02 metrics through Grafana datasource in same hosted run
         shell: bash
@@ -331,7 +331,7 @@ jobs:
         working-directory: frontend
         env:
           E2E_KEYCLOAK_PASSWORD: local-only-password
-        run: npx playwright test --config=playwright.maker-checker.config.ts --grep 'MC-PRE'
+        run: PW_VIS_REPORT_DIR=playwright-visual-reports/maker-checker-pre npx playwright test --config=playwright.maker-checker.config.ts --grep 'MC-PRE'
 
       - name: Submit fresh synthetic ISO withdrawal under independently approved threshold
         shell: bash
@@ -395,7 +395,7 @@ jobs:
         working-directory: frontend
         env:
           E2E_KEYCLOAK_PASSWORD: local-only-password
-        run: npx playwright test --config=playwright.maker-checker.config.ts --grep 'MC-POST'
+        run: PW_VIS_REPORT_DIR=playwright-visual-reports/maker-checker-post npx playwright test --config=playwright.maker-checker.config.ts --grep 'MC-POST'
 
 
       - name: Show only bounded redacted startup logs on failure
