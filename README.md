@@ -160,7 +160,7 @@ These technology-icon overviews are embedded in their detailed guides. Use the p
 <br>
 
 
-### Transaction sequencing and recovery
+### Architecture and system behaviour — Mermaid diagrams
 
 The technology maps above show component boundaries; the [interactive-source Mermaid walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) explains the order of interactions, atomic confirmation and recovery. Click a preview below to open the corresponding full Mermaid diagram and its technical explanation. These previews were captured on 29 November after modernisation and visual review; they explain implemented behaviour, not new test executions.
 
@@ -171,9 +171,9 @@ The technology maps above show component boundaries; the [interactive-source Mer
 
 <a href="docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#3-crash-windows-and-what-the-tests-distinguish"><img src="docs/testing/evidence/visual/rendered-crash-windows.png" width="640" alt="Three verified recovery scenarios — REV-05/06, REV-07 and TC-09-013 PASS"></a>
 
-*Crash-window decision flow — partial historical preview.*
+*Implemented recovery scenarios — REV-05/06, REV-07 and TC-09-013 PASS (bounded synthetic scope).*
 
-The walkthrough also covers [trust boundaries](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#1-system-responsibilities-and-trust-boundaries), both recovery windows and [confirmed reversal demonstration](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#confirmed-reversal-demonstration-flow).
+The walkthrough also covers [trust boundaries](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#1-system-responsibilities-and-trust-boundaries), the recovery windows and [confirmed reversal demonstration](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#confirmed-reversal-demonstration-flow).
 
 ## Technology stack
 
