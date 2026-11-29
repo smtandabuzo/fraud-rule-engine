@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 /**
  * REAL ephemeral Keycloak 26, React, Redis session BFF, Java gateway,
@@ -8,7 +9,8 @@ import { expect, test, type Page } from "@playwright/test";
 const approvedRrn = process.env.E2E_ATM_APPROVED_RRN;
 const blockedRrn = process.env.E2E_ATM_BLOCKED_RRN;
 const coreEvaluationId = process.env.E2E_CORE_EVALUATION_ID;
-const password = process.env.E2E_KEYCLOAK_PASSWORD;
+const passwordPath = process.env.E2E_KEYCLOAK_PASSWORD_FILE;
+const password = passwordPath ? readFileSync(passwordPath, "utf8").trim() : undefined;
 if (!approvedRrn || !blockedRrn || !coreEvaluationId || !password) {
   throw new Error("Missing isolated CI acceptance identifiers or login credential");
 }
