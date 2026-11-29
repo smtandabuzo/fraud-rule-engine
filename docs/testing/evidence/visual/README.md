@@ -1,6 +1,6 @@
 # Curated visual evidence
 
-Historical operator captures; cropped only, no retouching or fabricated results. Original files remain with the operator. Coordinates below refer to original 1920 × 1080 pixels. Captures are not new executions.
+Historical operator captures and current GitHub-rendered architecture previews; cropped only, no retouching or fabricated results. Original files remain with the operator. Coordinates below refer to original 1920 × 1080 pixels. Captures are not new executions.
 
 | Preview | Original filename | Crop (left, top, right, bottom) | Original SHA-256 | Interpretation |
 |---|---|---|---|---|
@@ -13,5 +13,5 @@ Historical operator captures; cropped only, no retouching or fabricated results.
 | [postgres-retained-payments](postgres-retained-payments.png) | Payment Demo DB Screen Shot.png | (626, 603, 1919, 879) | `621b175142885f2a20c20d7841b18002c857ddb0767b49d5eb2dd9f98fabfa86` | 29 Nov: five retained rows, version 1; corroborates RG-06. |
 | [browserstack-pw003](browserstack-pw003.png) | BrowserStack UI Compatibility.png | (656, 296, 1905, 757) | `56a7e38a2faf6dbb9e754cdf10cdcf456e8fb6c06f22de86718018586fe24e56` | 25 Nov: historical build 12, two PW-003 checks passed; not full matrix. |
 | [grafana-payment-recovery](grafana-payment-recovery.png) | Grafana Synthetic Payments.png | (382, 214, 1896, 1077) | `e0e0b8dcd16e2b4685eb907f624a247cfbbcce09f03b90a186e4f2e9bbf99c14` | 28 Nov: local scrape outage and recovery; authority panels have no data. |
-| [rendered-normal-reversal](rendered-normal-reversal.png) | Normal Reversal and Atomic.png | (638, 221, 1642, 885) | `59e219f65475f6da3e7a28cc9e954b72b8fa13a20231875c7bd1d80228184bb3` | 26 Nov: historical GitHub rendering, not review of updated diagram. |
-| [rendered-crash-windows](rendered-crash-windows.png) | Crash Windows and What Tests Distinguish.png | (638, 221, 1642, 1077) | `b6ae3032ba9704c0a44a17e653d6b9325ff44a68f9c47622165b267518f59213` | 26 Nov: partial historical rendering, not full diagram review. |
+| [rendered-normal-reversal](rendered-normal-reversal.png) | Screenshot from 2026-11-29 10-28-12.png | (675, 312, 1642, 943) | `93290dea76d90386a289809d2c344401fcd3bb1bdff096654ac8bc5f5441e069` | Modernised normal reversal rendering; explanatory diagram, not test execution. |
+| [rendered-crash-windows](rendered-crash-windows.png) | Screenshot from 2026-11-29 10-35-43.png | (765, 211, 1525, 919) | `bdf22faafa263116666a6026538b7f035b7162b4a8a37ed96efeaf6235028bd5` | Modernised three-stage recovery rendering, REV-05/06, REV-07 and TC-09-013 PASS; explanatory diagram, not test execution. |
