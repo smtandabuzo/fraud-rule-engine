@@ -1,7 +1,7 @@
 # Spec 18 — Dynamic Fraud Rule Management
 
 Status: PROPOSED — DFR-00 impact assessment open; no implementation or acceptance claimed.
-Baseline: 277a7927ca5362ee00a9d37571f8d8702d480477. PR #143 remains open; reconcile and preserve accepted baseline before application changes. DOC-08 paused, not closed; retain its separate documentation branch.
+Baseline: 277a7927ca5362ee00a9d37571f8d8702d480477. PR #143 merged at e84e02869dd3895264a148523cb2b3f9b95f5b10 after exact-head CI 1331 PASS. Post-merge CI and baseline tag remain outstanding. DOC-08 paused, not closed; retain its separate documentation branch.
 
 ## Objective and architectural decision (proposed)
 Retain Java FraudRule strategies and existing independent maker-checker governance. Separate executable template type, stable rule instance identity, immutable configuration revision and effective ATM policy revision. Start with a stateless amount comparison template; no arbitrary expressions, Drools, ML or new stateful velocity semantics. An analyst can create an additional rule instance without redeployment. Existing mandatory controls cannot be removed or disabled through this feature.
@@ -48,3 +48,10 @@ Proposed API operations (paths/schema subject to impact review): read template c
 
 ## Migration and release safeguards
 Additive migrations only; test against disposable representative legacy data before retained environment use. No database resets, credential rotation, weakening existing thresholds or modification of signed reversal authority. Preserve old evidence verification and document rollback compatibility; no destructive downgrade. Each increment requires focused PR, exact-head CI and recorded test outcomes. Do not mark skipped tests PASS. Resume DOC-08 only after functional acceptance; final integrated release and independent assessor review remain separate.
+
+## DFR-00 source findings — 2026-11-29
+- RuleConfigEntity uses rule_name (64 chars) as primary key, mutable weight/enabled/updated_at and parameter map (key 64, value 255). RuleConfigRepository pessimistically locks a configuration row. No schema change in DFR-A.
+- RuleConfigCache caches all configurations under rule-configs/all; RuleConfigService uses request-thread snapshot and CacheEvict on update. Commit/eviction ordering and concurrent repopulation are not proven safe for versioned activation. Future policy head must be authoritative, with immutable revision-keyed snapshots.
+- AuthenticatedAtmFraudHttpClient requires ATM-V1, 4096-byte maximum, five detailed fields, at most three two-field outcomes. JdbcAtmFraudEvidenceRepository enforces the three known names, distinct outcomes, exactly three non-triggered outcomes for approval and at least one triggered for blocking. Preserve legacy contract and rows; introduce explicit new contract before activation. Fraud evidence is authenticated, distinct from signed compensation receipts.
+- DFR-A limited to Java metadata for existing three mandatory ATM controls, parameter keys and mandatory classification. Preserve evaluator order, validators, fail-closed semantics, API shape, persistence, cache and all legacy evidence. No frontend/BFF change in A.
+- Remaining gates: inspect evidence DDL/read adapters and gate DTO, approval transaction/cache configuration, migration strategy and regression inventory; verify post-merge baseline CI and preserve tag. DFR-00 remains OPEN.
