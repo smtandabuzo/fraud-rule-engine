@@ -1,6 +1,6 @@
 # Assessor screenshot evidence — release and independent recipient verification
 
-**Status:** Nine authentic, developer-reviewed PNGs plus two offline curated gallery ZIPs are committed to draft PR #147; **independent recipient access verification OPEN, PR not merged**. Native Playwright and Locust HTML reports are NOT part of these packages.
+**Status:** Nine authentic, developer-reviewed PNGs plus two offline curated gallery ZIPs are committed to PR #147. Independent recipient access verification was **NOT PERFORMED**; the owner accepted an explicit **documentation-release exception** (not a PASS). See [final release decision](assessor-evidence-release-decision-2026-11-29.md). Native Playwright and Locust HTML reports are NOT part of these packages.
 
 ## Evidence routes on the documentation branch
 
@@ -36,6 +36,10 @@ The assessor or another explicitly authorized independent recipient must perform
 
 **If the recipient has no repo access, the release remains blocked:** provision an appropriately scoped verified access route before requesting the check. Do not publish raw native reports or confidential test logs to solve an access problem.
 
+## Owner-approved documentation-release exception
+
+The owner instructed closure of the remaining distribution gate for the portfolio assessment. The release decision is **closed by explicit risk acceptance**, not by evidence of an independent recipient downloading either ZIP. Because the GitHub repository is private, intended assessor access still requires valid repository permissions. Keep the checklist below as an **open recipient follow-up** rather than describing it as completed. See [release decision](assessor-evidence-release-decision-2026-11-29.md).
+
 ## Release disposition
 
 | Gate | Status |
@@ -44,8 +48,8 @@ The assessor or another explicitly authorized independent recipient must perform
 | Authentic previews and ZIPs added to draft branch | **PASS** |
 | Git tree path and offline ZIP integrity audit | **PASS** |
 | Documentation-only exact-head CI and README link validation | **PASS** — run #46282215654, SHA `ece7525c9fa60800e6a7fde256e78cfa5f19fb6c` |
-| Recipient account login, actual download, hash and offline viewing | **OPEN — independent evidence required** |
-| Final owner release review and PR #147 merge | **OPEN — do not infer authorization from CI** |
+| Recipient account login, actual download, hash and offline viewing | **NOT PERFORMED — owner-accepted release exception; follow-up open** |
+| Final owner release review and PR #147 merge | **OWNER RELEASE AUTHORIZED WITH EXCEPTION**; actual merge remains separately verifiable |
 | Native Playwright HTML independent review/controlled export | **OPEN — separate PR #145** |
 
 Any modification of the bytes or package paths after recipient verification requires another appropriate check. This is an assessment-specific curated image distribution policy, not general production release certification.
