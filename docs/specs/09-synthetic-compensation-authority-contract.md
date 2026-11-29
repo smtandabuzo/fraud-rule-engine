@@ -105,6 +105,15 @@ flowchart TD
     O -->|"CONFIRMED"| Y["0430/00"]
     O -->|"FAILED"| N["0430/91"]
     X --> N
+  classDef normal fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
+  classDef success fill:#ecfdf5,stroke:#059669,color:#064e3b,stroke-width:1.5px
+  classDef caution fill:#fff7ed,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
+  classDef failure fill:#fef2f2,stroke:#b91c1c,color:#7f1d1d,stroke-width:1.5px
+  classDef context fill:#f1f5f9,stroke:#64748b,color:#334155,stroke-width:1.5px
+  class V,B,P,A,D,E,L,R,Q normal
+  class C,O caution
+  class K,Y success
+  class X,N failure
 ```
 
 Both evidence writes and both state updates share one transaction; a failure must not produce a partial terminal outcome. The v2 receipt table retains the signed source reference with its original case, command digest, operation/payment identifiers, canonical timestamp, outcome and Base64 signature. The legacy evidence digest projection is retained for compatibility. Exact terminal replay is read-only. Invalid or missing receipts are handled outside this terminal transaction by guarded UNKNOWN persistence where applicable; a terminal attempt is never downgraded. No remote call is made while the payment locks are held.
