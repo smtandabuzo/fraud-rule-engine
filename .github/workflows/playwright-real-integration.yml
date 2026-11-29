@@ -398,6 +398,9 @@ jobs:
         run: PW_VIS_REPORT_DIR=playwright-visual-reports/maker-checker-post npx playwright test --config=playwright.maker-checker.config.ts --grep 'MC-POST'
 
 
+      - name: Verify fail-closed report export gate with synthetic fixtures
+        run: python3 -m unittest discover -s scripts -p test_playwright_visual_export.py -v
+
       - name: Show only bounded redacted startup logs on failure
         if: failure()
         shell: bash
