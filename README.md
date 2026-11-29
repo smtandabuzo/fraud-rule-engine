@@ -519,7 +519,41 @@ Follow matching synthetic evaluation/payment identifiers across HTTP responses, 
 | [Grafana — Spec 13](docs/specs/13-atm-prometheus-grafana-acceptance.md#operator-local-reconciliation--24-november-2026-non-destructive) | Recorded operator screenshots and CI datasource queries confirmed ATM preflight verdict-rate and latency panels. | Payment lifecycle or production load-performance acceptance |
 | [Jaeger / OpenTelemetry — Spec 14](docs/specs/14-opentelemetry-structured-logging-acceptance.md) | Operator-observed [gateway → fraud-service trace and safe structured-log correlation](docs/specs/14-opentelemetry-structured-logging-acceptance.md#operator-local-trace-and-json-log-evidence--24-november-2026). | Full payment JVM/authority/BFF distributed tracing |
 
-**Payment monitoring boundary:** [OA-01A](docs/testing/oa01a-payment-iso-metrics.md) and [OA-01B](docs/testing/oa01b-authority-lifecycle-metrics.md) implement process-local Micrometer metrics. The [default Prometheus configuration](docker/prometheus/prometheus.yml) retains the fraud-service scrape. Merged [OA-02 (PR #138)](https://github.com/smtandabuzo/fraud-rule-engine/pull/138) adds a disabled-by-default private host payment exporter, an [opt-in Compose overlay](docker-compose.payment-metrics.yml), and the Synthetic Payment Lifecycle Grafana dashboard for ISO, authority, reconciliation, replay and failure metrics. Hosted confirmed-reversal observability and all ten operator-local functional checkpoints, including restart recovery, passed; scoped firewall rollback was verified. Metrics are process-wide, reset on JVM restart, and are not an authoritative payment ledger. Hosted disposable reversal evidence does not populate local Grafana. See the [OA-02 acceptance and reproduction guide](docs/testing/oa02-payment-prometheus-grafana-acceptance.md) for prerequisites and evidence boundaries. Final evidence reconciliation and runtime cleanup confirmation remain outstanding under [issue #137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137). Existing local dashboards and passwords are development-only.
+**Payment monitoring boundary:** [OA-01A](docs/testing/oa01a-payment-iso-metrics.md) and [OA-01B](docs/testing/oa01b-authority-lifecycle-metrics.md) implement process-local Micrometer metrics. The [default Prometheus configuration](docker/prometheus/prometheus.yml) retains the fraud-service scrape. Merged [OA-02 (PR #138)](https://github.com/smtandabuzo/fraud-rule-engine/pull/138) adds a disabled-by-default private host payment exporter, an [opt-in Compose overlay](docker-compose.payment-metrics.yml), and the Synthetic Payment Lifecycle Grafana dashboard for ISO, authority, reconciliation, replay and failure metrics. Hosted confirmed-reversal observability and all ten operator-local functional checkpoints, including restart recovery, passed; scoped firewall rollback was verified. Metrics are process-wide, reset on JVM restart, and are not an authoritative payment ledger. Hosted disposable reversal evidence does not populate local Grafana. See the [OA-02 acceptance and reproduction guide](docs/testing/oa02-payment-prometheus-grafana-acceptance.md) for prerequisites and evidence boundaries. Latest hosted artifact inspection and operator-local runtime cleanup passed; independent review and final integrated release verification remain outstanding under [issue #137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137). Existing local dashboards and passwords are development-only.
+
+### Grafana evidence — Synthetic payment lifecycle
+
+Click each preview to open the original PNG. Hosted and operator-local captures are separate environments; metrics are aggregate process observations, not a payment ledger.
+
+#### Grafana preview — Hosted confirmed reversal
+
+[<img src="docs/testing/evidence/oa02/oa02-hosted-confirmed-reversal-2026-11-28.png" alt="Hosted confirmed reversal" width="640">](docs/testing/evidence/oa02/oa02-hosted-confirmed-reversal-2026-11-28.png)
+
+Isolated hosted reversal: positive ISO 0420 request and response-write observations, authority and reconciliation activity. Processing p95 is not visibly plotted; PostgreSQL assertions establish durable effects.
+
+#### Grafana preview — Operator-local payment activity
+
+[<img src="docs/testing/evidence/oa02/oa02-operator-local-01-payment-activity-2026-11-28.png" alt="Operator-local payment activity" width="640">](docs/testing/evidence/oa02/oa02-operator-local-01-payment-activity-2026-11-28.png)
+
+Fresh approved ISO traffic and positive scrape and request/response observations.
+
+#### Grafana preview — Operator-local dashboard coverage
+
+[<img src="docs/testing/evidence/oa02/oa02-operator-local-02-dashboard-coverage-2026-11-28.png" alt="Operator-local dashboard coverage" width="640">](docs/testing/evidence/oa02/oa02-operator-local-02-dashboard-coverage-2026-11-28.png)
+
+Sparse p95 approximately 794–802 ms is not a benchmark; unexercised authority/reconciliation/replay/failure panels show No data, not zero.
+
+#### Grafana preview — Operator-local exporter outage
+
+[<img src="docs/testing/evidence/oa02/oa02-operator-local-03-exporter-outage-2026-11-28.png" alt="Operator-local exporter outage" width="640">](docs/testing/evidence/oa02/oa02-operator-local-03-exporter-outage-2026-11-28.png)
+
+Payment scrape drops to zero availability; fraud monitoring and database readiness were checked separately.
+
+#### Grafana preview — Operator-local exporter recovery
+
+[<img src="docs/testing/evidence/oa02/oa02-operator-local-04-exporter-recovery-2026-11-28.png" alt="Operator-local exporter recovery" width="640">](docs/testing/evidence/oa02/oa02-operator-local-04-exporter-recovery-2026-11-28.png)
+
+Sustained scrape recovery after approximately 14:59; fresh request and reset counter verified separately. No local confirmed reversal claimed.
 
 <br>
 
