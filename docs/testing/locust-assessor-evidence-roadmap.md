@@ -1,6 +1,6 @@
 # LOC-VIS — Assessor-facing Locust evidence and documentation roadmap
 
-> **Release classification:** Documentation and evidence preparation only. The original HTML reports are recovered and checksum-verified, but remain **PRIVATE / NOT PRIVACY-REVIEWED / NOT APPROVED FOR ASSESSOR DISTRIBUTION**. This page is a readable index of historical measurements, **not** a claim that the latest application branch has been load-tested.
+> **Assessment release policy:** [Developer-reviewed assessment evidence](developer-reviewed-assessment-evidence.md) applies to **curated screenshots and summaries only**. Native full HTML/ZIP evidence is separately restricted. Documentation and evidence preparation only. The original HTML reports are recovered and checksum-verified, but remain **PRIVATE / NOT PRIVACY-REVIEWED / NOT APPROVED FOR ASSESSOR DISTRIBUTION**. This page is a readable index of historical measurements, **not** a claim that the latest application branch has been load-tested.
 
 ## Accepted historical benchmark — factual evidence
 
@@ -30,22 +30,22 @@ GitHub Actions artifact `spec15-atm-preflight-45571686649`, **artifact ID 150030
 | Priority | ID | Deliverable | Status and dependency |
 | --- | --- | --- | --- |
 | P0 | LOC-VIS-01 | Preserve original accepted artifact and verify provenance/hash | **PASS**; private, not public |
-| P1 | PW-VIS-04C | Independent privacy review of exact Playwright HTML bytes | **OPEN**, separate PR #145 |
-| P2 | PW-VIS-06/08 | Controlled, hash-bound Playwright distribution and independent viewing | **OPEN**, blocked on human review |
-| P3 | LOC-VIS-02 | Inspect retained original Locust reports offline; capture **genuine** report tables/charts | **OPEN**, privacy screening required |
-| P3 | LOC-VIS-03/04 | Assessor-facing performance page, 640px linked previews, explicit historical SHA/acceptance boundaries | **OPEN**, use only reviewed genuine images |
-| P3 | LOC-VIS-05 | Independent Locust privacy review, hash-bound package, controlled access and recipient download verification | **OPEN**, separate from Playwright review |
-| P4 | DOC-08 | Integrate reviewed Playwright, Locust, BrowserStack and Grafana into root README, testing navigation, assessor quick start | **DEFERRED** until distributable evidence is approved |
+| P1 | PW-VIS-04C | Independent privacy review of exact Playwright HTML bytes (**Class B**) | **OPEN**, separate PR #145; not a prerequisite to drafting Class A curated evidence |
+| P2 | PW-VIS-06/08 | Controlled, hash-bound native Playwright distribution and independent viewing (**Class B**) | **OPEN**, blocked on independent human review |
+| P3 | LOC-VIS-02 | Capture authentic report views and preserve private gallery draft | **DRAFT PREPARED** in private Library; exact images require Class A developer review |
+| P3 | LOC-VIS-03/04 | Class A developer privacy/content review; assessor-facing performance page with genuine 640px previews, historical SHA/acceptance boundaries | **OPEN**; screenshot draft is **NOT APPROVED** |
+| P3 | LOC-VIS-05 | **Class A:** developer-reviewed curated package and access verification. **Class B:** independent approval for native/complete reports | **OPEN**; two different release gates |
+| P4 | DOC-08 | Integrate reviewed **Class A** Playwright, Locust, BrowserStack and Grafana into root README, testing navigation, assessor quick start | **DEFERRED** until Class A exact outputs are screened, developer-reviewed and release-approved; native reports may remain restricted |
 | P5 | DOC-08 verification | Link integrity, hashes, actual screenshots, claim accuracy, independent assessor viewing | **OPEN** |
 | P6 | Documentation release | Owner approval and final reconciliation | **BLOCKED** |
 
-**Parallelism:** LOC-VIS-02 screenshot layout and text drafting may continue without publishing unreviewed source reports while Playwright independent review is arranged. The next repository integration pass remains **DOC-08**, not an additional application feature.
+**Parallelism:** LOC-VIS-02 screenshot layout and text drafting may continue while Playwright independent review is arranged. Release of curated material uses the Class A developer review gates; native-report publication remains blocked. The next repository integration pass remains **DOC-08**, not an additional application feature.
 
 ## Assessor-facing presentation contract (not yet published)
 
 The future performance page will use **three distinct historical Locust HTML sources**, genuine screenshots of statistics, response-time and throughput charts, the exact measured stage CSVs, resource-verdict evidence and a clear PASS/FAIL table. Screenshots must be attributable to the recovered report and must not be synthetic or recreated without labelling. Review-only access must not require a new benchmark or fork.
 
-The approved ZIP must carry exact run ID, tested SHA, original and released archive hashes, a screened inventory, reviewer decision, distribution scope and offline viewing instructions. A separate Locust-specific privacy validator is required; the Playwright native-report exporter is **not** a Locust HTML validation mechanism.
+Any assessor-facing **curated** ZIP must carry exact run ID, tested SHA, source report hash, screenshot/package hashes, documented developer review and distribution scope. A **native report** ZIP must separately satisfy the stricter Class B approval. A separate Locust-specific privacy validator is required; the Playwright native-report exporter is **not** a Locust HTML validation mechanism.
 
 **The release and README must retain these distinctions:** historical accepted 10-user preflight versus current code, client-side Locust latency versus server-side Prometheus latency, functional ISO payment throughput versus preflight HTTP request rate, and benchmark results versus illustrative application screenshots.
 
