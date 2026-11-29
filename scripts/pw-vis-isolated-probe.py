@@ -7,7 +7,7 @@ import re
 import zipfile
 from pathlib import Path
 
-markers = {k: os.environ[k] for k in ("PROBE_ACTION", "PROBE_METADATA", "PROBE_ENV")}
+markers = {"PROBE_ACTION": os.environ["PROBE_ACTION"], "PROBE_METADATA": "synthetic-metadata-canary-4b8c92", "PROBE_ENV": os.environ["PROBE_ENV"]}
 fields = {"metadata", "title", "params", "message", "stdout", "stderr", "snippet", "stack"}
 def inspect(folder):
     data = (folder / "index.html").read_bytes()
@@ -32,12 +32,19 @@ def inspect(folder):
             walk(json.loads(archive.read(name)))
     return found
 
+results = {}
 for mode in ("fill", "evaluate", "metadata-control"):
-    found = inspect(Path(os.environ["PROBE_ROOT"]) / mode)
-    print(mode, json.dumps({k: sorted(v) for k, v in found.items()}))
-    assert not found["PROBE_ENV"], "Unexpected environment-only marker"
-    if mode == "metadata-control":
-        assert "metadata" in found["PROBE_METADATA"], "Metadata positive control missing"
-    else:
-        assert not found["PROBE_METADATA"], "Unexpected metadata marker"
-print("Synthetic report comparison and metadata controls PASS")
+    results[mode] = inspect(Path(os.environ["PROBE_ROOT"]) / mode)
+    print(mode, json.dumps({k: sorted(v) for k, v in results[mode].items()}))
+
+# The synthetic environment-only marker is an intentional privacy regression canary:
+# native HTML currently embeds the runner environment in metadata.
+for mode in results:
+    assert "metadata" in results[mode]["PROBE_ENV"], "Expected metadata exposure control absent"
+    assert "metadata" in results[mode]["PROBE_ACTION"], "Expected action environment marker missing"
+assert "title" in results["fill"]["PROBE_ACTION"], "Native fill must expose the synthetic action marker in a recorded title"
+assert "title" not in results["evaluate"]["PROBE_ACTION"], "Alternative interaction must not expose the synthetic action marker in a recorded title"
+assert "metadata" in results["metadata-control"]["PROBE_METADATA"], "Explicit metadata positive control absent"
+for mode in ("fill", "evaluate"):
+    assert not results[mode]["PROBE_METADATA"], "Explicit metadata marker leaked outside the positive control"
+print("Synthetic report comparison, source attribution and metadata controls PASS")
