@@ -49,6 +49,28 @@ class ExportTest(unittest.TestCase):
         self.write("integration",self.secrets[0].decode())
         self.denied()
 
+    def test_password_marker_in_embedded_metadata_is_denied(self):
+        self.write("integration", {"metadata": {"env": {"LOGIN": self.secrets[0].decode()}}})
+        self.denied()
+
+    def test_password_marker_in_action_title_is_denied(self):
+        self.write("maker-checker-pre", {"tests": [{"title": "locator.fill(" + self.secrets[0].decode() + ")"}]})
+        self.denied()
+
+    def test_metadata_escape_does_not_bypass_detection(self):
+        encoded = "".join("\\u%04x" % ord(x) for x in self.secrets[0].decode())
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("report.json", '{"metadata":{"secret":"' + encoded + '"}}')
+        (self.root / "integration" / "index.html").write_bytes(
+            b'<html>data:application/zip;base64,' + base64.b64encode(buf.getvalue()) + b'</html>'
+        )
+        self.denied()
+
+    def test_heuristic_detects_unlisted_secret_in_report(self):
+        self.write("reversal", {"metadata": {"client_secret": "synthetic-another-secret-123"}})
+        self.denied()
+
     def test_attachment(self):
         (self.root/"integration"/"trace.zip").write_bytes(b"binary")
         self.denied()
