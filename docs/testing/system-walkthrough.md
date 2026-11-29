@@ -27,19 +27,33 @@ Historical history capture includes pending reversal, not confirmed reversal. [P
 ## 4. Maker–checker and audit
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","actorLineColor":"#64748b","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#ecfdf5","noteBorderColor":"#059669","noteTextColor":"#064e3b"},"sequence":{"mirrorActors":false,"actorMargin":35,"messageMargin":25}}}%%
 sequenceDiagram
     participant M as Maker
+    participant C as Checker
     participant B as Authenticated BFF
     participant F as Fraud service
-    participant C as Independent checker
-    M->>B: Propose threshold
-    B->>F: Signed actor assertion
-    F-->>B: Pending proposal
-    C->>B: Approve
-    B->>F: Signed checker assertion
-    F->>F: Validate independence and policy version
-    Note over F: Fresh ATM preflight uses approved policy
-    Note over F: Earlier payment evidence remains unchanged
+    rect rgb(234,242,255)
+        Note over M,F: 1. Propose configuration change
+        M->>B: Submit threshold change
+        B->>F: Signed maker assertion
+        F-->>B: Pending proposal
+        B-->>M: Await independent approval
+    end
+    rect rgb(255,247,237)
+        Note over C,F: 2. Independent approval
+        C->>B: Approve proposal
+        B->>F: Signed checker assertion
+        F->>F: Verify independence and config baseline
+        F->>F: Persist approved configuration and audit
+        F-->>B: Approved
+        B-->>C: Approval recorded
+    end
+    rect rgb(236,253,245)
+        Note over B,F: 3. Verified policy effect
+        Note over F: Fresh ATM preflight uses approved configuration
+        Note over F: Earlier payment evidence remains unchanged
+    end
 ```
 
 Run mutations only in disposable CI. [Spec 12 test matrix](../specs/12-maker-checker-iso-policy-acceptance.md) · [Executable Playwright test](../../frontend/e2e/integration/maker-checker.spec.ts) · [Unified real-service CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45615782554). Inspect independent actors, forbidden/self approval, rejected/stale proposals, fresh ISO decline and audit. Diagram abstracts gateway routing.
