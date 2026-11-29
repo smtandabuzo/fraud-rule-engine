@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 10
     env:
       PROBE_ACTION: synthetic-action-canary-9f3a71
+      PROBE_METADATA: synthetic-metadata-canary-4b8c92
       PROBE_ENV: synthetic-environment-canary-6d2e83
       PROBE_ROOT: /tmp/pw-vis-probe
     steps:
@@ -30,24 +31,39 @@ jobs:
           npm ci
           npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.56.1
           npx playwright install --with-deps chromium
-      - name: Compare native fill, evaluate and metadata positive control
+      - name: Compare unsafe and environment-isolated native reports
         working-directory: frontend
         shell: bash
         run: |
           set -euo pipefail
+          install -d -m 700 "$PROBE_ROOT/private"
+          printf '%s' "$PROBE_ACTION" > "$PROBE_ROOT/private/action"
+          printf '%s' "$PROBE_METADATA" > "$PROBE_ROOT/private/metadata"
+          chmod 600 "$PROBE_ROOT/private/"*
           for mode in fill evaluate metadata-control; do
             export PROBE_MODE="$mode"
             export PROBE_REPORT="$PROBE_ROOT/$mode"
             export PROBE_METADATA_ENABLED=no
-            if [[ "$mode" == metadata-control ]]; then export PROBE_METADATA_ENABLED=yes; fi
+            if [[ "$mode" == metadata-control ]]; then
+              export PROBE_METADATA_ENABLED=yes
+              export PROBE_METADATA_FILE="$PROBE_ROOT/private/metadata"
+            fi
             npx playwright test --config=playwright.report-diagnostic.config.ts
           done
-      - name: Inspect embedded JSON without publishing reports
+          for mode in isolated-evaluate isolated-fill; do
+            interaction=evaluate
+            if [[ "$mode" == isolated-fill ]]; then interaction=fill; fi
+            env -i PATH="$PATH" HOME="$HOME" CI=true \
+              PROBE_MODE="$interaction" PROBE_REPORT="$PROBE_ROOT/$mode" \
+              PROBE_ACTION_FILE="$PROBE_ROOT/private/action" \
+              npx playwright test --config=playwright.report-diagnostic.config.ts
+          done
+      - name: Verify unsafe report denial and isolated output using synthetic markers
         run: python3 scripts/pw-vis-isolated-probe.py
-      - name: Remove diagnostic reports
+      - name: Delete diagnostic reports and private synthetic marker files
         if: always()
         run: |
           set -euo pipefail
           rm -rf -- "$PROBE_ROOT"
           test ! -e "$PROBE_ROOT"
-          echo "Diagnostic report directory removed; no report artifact uploaded."
+          echo "Diagnostic directory removed; no report artifact published."
