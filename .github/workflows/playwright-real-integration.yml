@@ -11,6 +11,8 @@ on:
       - 'frontend/playwright.integration.config.ts'
       - 'frontend/playwright.maker-checker.config.ts'
       - 'scripts/ci-playwright-bootstrap.py'
+      - 'scripts/playwright-visual-export.py'
+      - 'scripts/test_playwright_visual_export.py'
       - 'frontend/src/**'
       - 'frontend/server/**'
       - 'docker-compose*.yml'
@@ -400,6 +402,32 @@ jobs:
 
       - name: Verify fail-closed report export gate with synthetic fixtures
         run: python3 -m unittest discover -s scripts -p test_playwright_visual_export.py -v
+
+      - name: Validate genuine native HTML reports before runner teardown
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          spec = importlib.util.spec_from_file_location("gate", "scripts/playwright-visual-export.py")
+          gate = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(gate)
+          markers = {b"local-only-password", b"oa02-hosted-fixture-only"}
+          for path in (Path(".env"), Path(".local/atm-secrets.env")):
+              for line in path.read_bytes().splitlines():
+                  key, sep, value = line.partition(b"=")
+                  if sep and any(k in key.upper() for k in (b"PASSWORD", b"SECRET", b"TOKEN", b"KEY")):
+                      value = value.strip().strip(b"'\"")
+                      if len(value) >= 6:
+                          markers.add(value)
+          try:
+              files = gate.inspect(Path("frontend/playwright-visual-reports"), tuple(markers))
+          except Exception:
+              raise SystemExit("DENIED: genuine report validation failed; no raw report uploaded") from None
+          print("PW-VIS genuine native report inspection PASS: four phases")
+          print(gate.json.dumps(gate.manifest(files), indent=2))
+          PY
 
       - name: Show only bounded redacted startup logs on failure
         if: failure()
