@@ -162,14 +162,14 @@ These technology-icon overviews are embedded in their detailed guides. Use the p
 
 ### Transaction sequencing and recovery
 
-The technology maps above show component boundaries; the [interactive-source Mermaid walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) explains the order of interactions, atomic confirmation and recovery. Click a historical rendering below to open the corresponding updated diagram and its technical explanation. The previews were captured before the theme update; they are not evidence of the updated rendering.
+The technology maps above show component boundaries; the [interactive-source Mermaid walkthrough](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) explains the order of interactions, atomic confirmation and recovery. Click a preview below to open the corresponding full Mermaid diagram and its technical explanation. These previews were captured on 29 November after modernisation and visual review; they explain implemented behaviour, not new test executions.
 
 <a href="docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#2-normal-reversal-and-atomic-confirmation"><img src="docs/testing/evidence/visual/rendered-normal-reversal.png" width="640" alt="Normal reversal — signed authority receipt, atomic persistence and correlated ISO response"></a>
 
 *Normal reversal — signed authority receipt, atomic persistence and correlated ISO response.*
 
 
-<a href="docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#3-crash-windows-and-what-the-tests-distinguish"><img src="docs/testing/evidence/visual/rendered-crash-windows.png" width="640" alt="Crash-window decision flow — partial historical preview"></a>
+<a href="docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md#3-crash-windows-and-what-the-tests-distinguish"><img src="docs/testing/evidence/visual/rendered-crash-windows.png" width="640" alt="Three verified recovery scenarios — REV-05/06, REV-07 and TC-09-013 PASS"></a>
 
 *Crash-window decision flow — partial historical preview.*
 
