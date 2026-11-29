@@ -34,7 +34,7 @@ GitHub Actions artifact `spec15-atm-preflight-45571686649`, **artifact ID 150030
 | P2 | PW-VIS-06/08 | Controlled, hash-bound native Playwright distribution and independent viewing (**Class B**) | **OPEN**, blocked on independent human review |
 | P3 | LOC-VIS-02 | Capture authentic report views and preserve private gallery draft | **DRAFT PREPARED** in private Library; exact images require Class A developer review |
 | P3 | LOC-VIS-03 | Class A developer review of exact six screenshots and gallery | **APPROVED for assessment evidence preparation** — owner sign-off 29 Nov 2026, SHA-256 `51c68fb628518dd360a38b303bee2da3f23cef4bf1e7c19b0ba0002fccfb3439`; not independently reviewed or published |
-| P3 | LOC-VIS-04 | Assessor-facing page with genuine 640px previews and historical SHA/acceptance boundaries | **OPEN**; prepare from approved exact sources only |
+| P3 | LOC-VIS-04 | Assessor-facing page with genuine 640px previews and historical SHA/acceptance boundaries | **PAGE PREPARED** from approved source captures; private gallery assembly awaiting exact-file review and LOC-VIS-05 controlled distribution |
 | P3 | LOC-VIS-05 | **Class A:** developer-reviewed curated package and access verification. **Class B:** independent approval for native/complete reports | **OPEN**; two different release gates |
 | P4 | DOC-08 | Integrate reviewed **Class A** Playwright, Locust, BrowserStack and Grafana into root README, testing navigation, assessor quick start | **DEFERRED** until Class A exact outputs are screened, developer-reviewed and release-approved; native reports may remain restricted |
 | P5 | DOC-08 verification | Link integrity, hashes, actual screenshots, claim accuracy, independent assessor viewing | **OPEN** |
@@ -56,7 +56,7 @@ Any assessor-facing **curated** ZIP must carry exact run ID, tested SHA, source 
 
 ## Parallel product workstream — Spec 18 dynamic rule creation (DFR)
 
-**Tracked separately; not a LOC-VIS, PW-VIS or DOC-08 implementation task.** [Spec 18](../specs/18-dynamic-fraud-rule-management.md) currently exists on [PR #144](https://github.com/smtandabuzo/fraud-rule-engine/pull/144), not yet merged to `main`. The spec and PR are the authoritative product-development tracking source. This roadmap links to them only so dynamic rule creation cannot disappear from the overall assessment backlog.
+**Tracked separately; not a LOC-VIS, PW-VIS or DOC-08 implementation task.** [Spec 18 (PR #144 branch)](https://github.com/smtandabuzo/fraud-rule-engine/blob/feature/spec18-dynamic-fraud-rules/docs/specs/18-dynamic-fraud-rule-management.md) currently exists on [PR #144](https://github.com/smtandabuzo/fraud-rule-engine/pull/144), not yet merged to `main`. The spec and PR are the authoritative product-development tracking source. This roadmap links to them only so dynamic rule creation cannot disappear from the overall assessment backlog.
 
 | Increment | Intended outcome | Current disposition |
 | --- | --- | --- |
@@ -73,6 +73,13 @@ Any assessor-facing **curated** ZIP must carry exact run ID, tested SHA, source 
 **Product acceptance remains open:** no user-facing rule creation or activation is claimed, and no DFR-B onward feature is authorized by the evidence-documentation work. Existing mandatory controls may not be removed or disabled. No arbitrary user-supplied executable rules. The key user-facing proof will be maker creates a proposed rule → independent checker approves → effective policy revision advances → fresh equivalent synthetic ISO transaction changes verdict without redeployment → historical evidence remains stable.
 
 **Roadmap decision:** Continue PW-VIS native-report privacy gate and LOC-VIS curated evidence preparation independently. Treat **DFR product development** as a separately prioritized workstream after PR #144 verification/merge, subject to owner direction. DOC-08 may integrate already-approved current-capability evidence before Spec 18 is complete, **provided dynamic rule creation remains explicitly marked NOT IMPLEMENTED / DEFERRED**. A later Spec 18 evidence increment must be incorporated only after its own functional and security acceptance; do not fabricate screenshots or mix proposed and implemented features.
+
+## LOC-VIS-04 and curated Playwright documentation preparation
+
+- **LOC-VIS-04: assessor-facing report page prepared** at [locust-assessor-report.md](locust-assessor-report.md), grounded in the developer-approved LOC-VIS-03 six screenshot sources and actual Spec 15 benchmark statistics. A new private gallery layout is staged for review, **not published**. The assembled gallery is a new artifact and still requires exact-file owner review and LOC-VIS-05 access verification; the earlier LOC-VIS-03 approval applies only to its exact source ZIP.
+- **PW-VIS Class A: curated evidence index prepared** at [playwright-curated-assessment-evidence.md](playwright-curated-assessment-evidence.md), with honest attribution to the genuine CI run. A separate private candidate includes three historical operator screenshots labelled **illustrations, not Playwright reporter screenshots**. The image selection and combined gallery are **PENDING developer sign-off**; no native report distribution.
+- **Restricted private candidate:** `LOC-VIS-04_PW-VIS-curated-private-review-candidate.zip` preserved in the owner's ChatGPT Library restricted evidence folder. Its exact SHA-256 is `eb63683e67ece5047f11977be25b151d3d0e4d680cfd2ff3f7e589d3f5c10295`. Candidate package includes 6 Locust PNGs, 3 historical operator PNGs, separate offline galleries and a hash inventory. **This is not an assessor download URL** and its hash is not a release approval.
+- **DOC-08** remains deferred until exact candidate package contents, captions, image privacy and link/access scope have received explicit assessment release approval. Do not claim native Playwright reports were retained by successful CI.
 
 ## Scope protection
 
