@@ -40,7 +40,7 @@ jobs:
           printf '%s' "$PROBE_ACTION" > "$PROBE_ROOT/private/action"
           printf '%s' "$PROBE_METADATA" > "$PROBE_ROOT/private/metadata"
           chmod 600 "$PROBE_ROOT/private/"*
-          for mode in fill evaluate metadata-control; do
+          for mode in fill evaluate; do
             export PROBE_MODE="$mode"
             export PROBE_REPORT="$PROBE_ROOT/$mode"
             export PROBE_METADATA_ENABLED=no
@@ -52,12 +52,16 @@ jobs:
             # for metadata-control; do not inherit its environment value.
             env -u PROBE_METADATA npx playwright test --config=playwright.report-diagnostic.config.ts
           done
-          for mode in isolated-evaluate isolated-fill; do
+          for mode in isolated-evaluate isolated-fill isolated-metadata-control; do
             interaction=evaluate
             if [[ "$mode" == isolated-fill ]]; then interaction=fill; fi
+            metadata_enabled=no
+            if [[ "$mode" == isolated-metadata-control ]]; then metadata_enabled=yes; fi
             env -i PATH="$PATH" HOME="$HOME" CI=true \
               PROBE_MODE="$interaction" PROBE_REPORT="$PROBE_ROOT/$mode" \
               PROBE_ACTION_FILE="$PROBE_ROOT/private/action" \
+              PROBE_METADATA_ENABLED="$metadata_enabled" \
+              PROBE_METADATA_FILE="$PROBE_ROOT/private/metadata" \
               npx playwright test --config=playwright.report-diagnostic.config.ts
           done
       - name: Verify unsafe report denial and isolated output using synthetic markers
