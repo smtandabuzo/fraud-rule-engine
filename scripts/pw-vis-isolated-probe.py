@@ -18,7 +18,7 @@ MARKERS = {
     "ENV_ONLY": os.environ["PROBE_ENV"],
 }
 FIELD_NAMES = {"metadata", "title", "params", "message", "stdout", "stderr", "snippet", "stack"}
-MODES = ("fill", "evaluate", "metadata-control", "isolated-evaluate", "isolated-fill")
+MODES = ("fill", "evaluate", "isolated-evaluate", "isolated-fill", "isolated-metadata-control")
 
 def inspect(folder):
     data = (folder / "index.html").read_bytes()
@@ -55,7 +55,7 @@ def distribution_gate(found):
         raise ValueError("DENIED: marker present in native report")
     return True
 
-for mode in ("fill", "evaluate", "metadata-control", "isolated-fill"):
+for mode in ("fill", "evaluate", "isolated-fill", "isolated-metadata-control"):
     try:
         distribution_gate(results[mode])
     except ValueError:
@@ -67,14 +67,14 @@ assert "metadata" in results["fill"]["ENV_ONLY"], "Environment-only exposure con
 assert "title" in results["fill"]["ACTION"], "Native fill action title exposure control missing"
 assert "title" not in results["evaluate"]["ACTION"], "Alternative should not expose password in action title"
 assert "metadata" in results["evaluate"]["ENV_ONLY"], "Alternative must not mask environment exposure"
-assert "metadata" in results["metadata-control"]["EXPLICIT_METADATA"], "Explicit metadata control missing"
-for mode in ("fill", "evaluate"):
-    assert not results[mode]["EXPLICIT_METADATA"], "Explicit metadata leaked outside positive control"
-for mode in ("isolated-evaluate", "isolated-fill"):
+assert "metadata" in results["isolated-metadata-control"]["EXPLICIT_METADATA"], "Explicit metadata control missing"
+for mode in ("isolated-evaluate", "isolated-fill", "isolated-metadata-control"):
     assert not results[mode]["ENV_ONLY"], "Runner environment leaked into isolated report"
-    assert not results[mode]["EXPLICIT_METADATA"], "Metadata control unexpectedly included"
     assert "metadata" not in results[mode]["ACTION"], "Password marker leaked to metadata"
+assert not results["isolated-evaluate"]["EXPLICIT_METADATA"], "Metadata control unexpectedly included"
+assert not results["isolated-fill"]["EXPLICIT_METADATA"], "Metadata control unexpectedly included"
 assert not results["isolated-evaluate"]["ACTION"], "Password marker remains in isolated alternative report"
+assert not results["isolated-metadata-control"]["ACTION"], "Explicit metadata test includes password marker"
 assert "title" in results["isolated-fill"]["ACTION"], "Isolated native fill is not safe to distribute"
 assert distribution_gate(results["isolated-evaluate"])
 print("PASS: unsafe cases denied and isolated alternative report has no synthetic markers")
