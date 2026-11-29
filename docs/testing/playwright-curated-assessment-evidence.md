@@ -1,6 +1,6 @@
 # PW-VIS — Curated functional evidence for a sole-developer assessment
 
-> **Classification:** Private assessor-facing *candidate*; **not yet developer-approved for publication**. The existing PW-VIS-04C independent review gate for native Playwright HTML remains OPEN. The curated developer-review path covers only screened images, accurate execution summaries and pointers to authentic CI, not the full native reports.
+> **Classification:** Private assessor-facing *candidate*; **exact private source packages developer-approved; distribution pending**. The existing PW-VIS-04C independent review gate for native Playwright HTML remains OPEN. The curated developer-review path covers only screened images, accurate execution summaries and pointers to authentic CI, not the full native reports.
 
 ## Verifiable genuine Playwright execution
 
@@ -19,7 +19,7 @@ The dedicated [credential isolation / export security workflow #46269758805](htt
 
 Three browser screenshots from the successful execution have now been recovered from the original `confirmed-reversal-evidence` GitHub Actions artifact (ID `15313788727`) and preserved privately. The executed Playwright source captures `original-approved.png` in `PW-004/005-REAL`, and `confirmed-row.png` plus `confirmed-details.png` in `REV-UI`. These are **authentic Playwright browser captures**, not developer/operator screenshots.
 
-See the [separate genuine Playwright evidence register](playwright-genuine-browser-evidence.md) for CI provenance, test-to-image mapping, precise limitations and the pending exact-file owner review. The screenshot bytes remain in a restricted private evidence package; **no screenshot has been approved or published through this document**. The run did not retain login or maker-checker screenshots, even though their executed browser checks passed.
+See the [separate genuine Playwright evidence register](playwright-genuine-browser-evidence.md) for CI provenance, test-to-image mapping, precise limitations and the pending exact-file owner review. The screenshot bytes remain in a restricted private evidence package; **the exact original curated screenshot package has been approved for assessment preparation, but its images have not been publicly distributed through this document**. The run did not retain login or maker-checker screenshots, even though their executed browser checks passed.
 
 ## Historical application visuals — separately documented
 
@@ -33,7 +33,7 @@ The developer-reviewed assessment evidence policy is defined in [developer-revie
 
 ## Next release gates
 
-1. **PW-VIS genuine Class A:** owner review of three actual Playwright screenshots and their separate private gallery, plus source/privacy/hash inspection. **PENDING.**
+1. **PW-VIS genuine Class A:** owner review of three actual Playwright screenshots and their separate private gallery, plus source/privacy/hash inspection. **SOURCE APPROVED; distribution pending.**
 2. **Historical application Class A:** separate owner review of three historical operator images. **PENDING; never relabel them as Playwright captures.**
 3. **PW-VIS native Class B:** independent review and controlled export of native HTML. **OPEN, and remains optional for the curated-only assessment presentation**.
 4. **DOC-08:** add only reviewed screenshot previews and a verified download after owner approval and recipient access test. **DEFERRED.**
