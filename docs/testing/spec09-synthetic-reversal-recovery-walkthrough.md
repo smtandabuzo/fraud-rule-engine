@@ -87,20 +87,22 @@ sequenceDiagram
 
 ## 3. Crash windows and what the tests distinguish
 
+**Implemented and verified — PASS (bounded synthetic scope).** REV-05–07 and TC-09-013 demonstrate deliberately induced interruptions and successful recovery. PENDING below is a temporary reversal state at the interruption checkpoint, not an outstanding implementation gap.
+
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, sans-serif","primaryColor":"#eaf2ff","primaryTextColor":"#172554","primaryBorderColor":"#2563eb","lineColor":"#64748b","actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#fff7e9","noteTextColor":"#78350f","noteBorderColor":"#b45309","activationBkgColor":"#dbeafe","activationBorderColor":"#2563eb"}}}%%
-flowchart TD
+flowchart LR
   classDef state fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
   classDef safe fill:#edf9ef,stroke:#15803d,color:#14532d,stroke-width:1.5px
   classDef hazard fill:#fff3e6,stroke:#c2410c,color:#7c2d12,stroke-width:1.5px
   START["Durable reversal attempt<br/>stable operation ID"]:::state --> AUTH["Authority commits<br/>signed synthetic outcome"]:::state
   AUTH --> W1{"Payment JVM terminated<br/>before local reconcile?"}:::hazard
-  W1 -->|"Yes · REV-05"| PENDING["Payment remains PENDING<br/>no local receipt/evidence"]:::hazard
-  PENDING --> RECOVER["Fresh JVM: read-only authority inquiry<br/>REV-06 · atomic reconciliation"]:::safe
-  W1 -->|"No"| COMMIT["Durable local CONFIRMED<br/>one receipt + evidence pair"]:::safe
+  W1 -->|"Yes · REV-05"| PENDING["Temporary reversal PENDING<br/>at interruption<br/>local receipt not yet persisted"]:::hazard
+  PENDING --> RECOVER["Fresh JVM recovery (REV-06)<br/>read-only inquiry<br/>atomic reconciliation"]:::safe
+  W1 -->|"No"| COMMIT["Reversal CONFIRMED<br/>one durable receipt<br/>and evidence pair"]:::safe
   RECOVER --> COMMIT
   COMMIT --> W2{"Correlated 0430<br/>acknowledgement delivered?"}:::hazard
-  W2 -->|"Yes"| DONE["Terminal outcome observed"]:::safe
+  W2 -->|"Yes"| DONE["Recovery complete<br/>correlated 0430/00<br/>no duplicate authority effect"]:::safe
   W2 -->|"No · REV-07"| REPLAY["Replay identical 0420<br/>return 0430/00 with no new effect"]:::safe
   REPLAY --> DONE
   COMMIT -.->|"TC-09-013 combined test"| KILL["Force-kill after DB COMMIT<br/>before ISO 0430 write"]:::hazard
@@ -109,7 +111,7 @@ flowchart TD
 
 Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) dropping a client response while the payment JVM remains running, and (c) **force-killing** the response-owning JVM **after local commit and before the response write**. Separate tests establish (a) and (b). The focused PR #124 tests (c), verified by CI #1212 and merged. The crash marker is test-only, placed at a default-no-op hook immediately before `0430` serialization. It cannot be interpreted as a production kill switch.
 
-### Window A — authority committed, payment still pending (REV-05/06)
+### Window A — Recovery after authority commit and before local reconciliation (REV-05/06)
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"fontFamily":"Arial, sans-serif","primaryColor":"#eaf2ff","primaryTextColor":"#172554","primaryBorderColor":"#2563eb","lineColor":"#64748b","actorBkg":"#eaf2ff","actorBorder":"#2563eb","actorTextColor":"#172554","signalColor":"#334155","signalTextColor":"#172554","noteBkgColor":"#fff7e9","noteTextColor":"#78350f","noteBorderColor":"#b45309","activationBkgColor":"#dbeafe","activationBorderColor":"#2563eb"}}}%%
@@ -129,7 +131,7 @@ sequenceDiagram
     A->>AD: Commit one synthetic authority effect
     A-->>P: Signed receipt
     P-->>T: AUTHORITY_COMMITTED_LOCAL_PENDING
-    T->>DB: Assert PENDING / zero local evidence
+    T->>DB: Assert temporary reversal PENDING / zero local evidence at checkpoint
     T->>AD: Assert exactly one authority record
     Note over T,P: REV-05: terminate child before local reconcile
     T-xP: Force terminate child JVM
@@ -139,7 +141,7 @@ sequenceDiagram
     A-->>N: Same signed committed receipt
     N->>DB: Verify and atomically reconcile
     N-->>T: READ_ONLY_INQUIRY_RECONCILED
-    T->>DB: Assert CONFIRMED / one evidence pair
+    T->>DB: Assert recovered CONFIRMED / one evidence pair
     Note over T,N: Additional recovery JVM must not change state
 ```
 
