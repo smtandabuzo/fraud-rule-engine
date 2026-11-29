@@ -54,6 +54,26 @@ Any assessor-facing **curated** ZIP must carry exact run ID, tested SHA, source 
 
 **The release and README must retain these distinctions:** historical accepted 10-user preflight versus current code, client-side Locust latency versus server-side Prometheus latency, functional ISO payment throughput versus preflight HTTP request rate, and benchmark results versus illustrative application screenshots.
 
+## Parallel product workstream — Spec 18 dynamic rule creation (DFR)
+
+**Tracked separately; not a LOC-VIS, PW-VIS or DOC-08 implementation task.** [Spec 18](../specs/18-dynamic-fraud-rule-management.md) currently exists on [PR #144](https://github.com/smtandabuzo/fraud-rule-engine/pull/144), not yet merged to `main`. The spec and PR are the authoritative product-development tracking source. This roadmap links to them only so dynamic rule creation cannot disappear from the overall assessment backlog.
+
+| Increment | Intended outcome | Current disposition |
+| --- | --- | --- |
+| DFR-00 / DFR-A | Impact review, baseline protection, immutable metadata registry of the **existing** mandatory controls | DFR-A implemented in PR #144; latest-head standard CI passed; PR open; DFR-00 residual impact checks open |
+| DFR-B | Versioned effective policy and additive migration | NOT STARTED |
+| DFR-C | Multiple stable rule instances with typed, bounded stateless amount template | NOT STARTED |
+| DFR-D | Governed creation proposal API and BFF contracts | NOT STARTED |
+| DFR-E | Metadata-driven React form to add a new rule | NOT STARTED |
+| DFR-F | Independent approval, atomic activation, revision/cache consistency and audit | NOT STARTED |
+| DFR-G | New rule changes a **fresh synthetic ISO** result without redeployment, while old evidence remains readable | NOT STARTED |
+| DFR-H | Bounded observability and verified feature evidence | NOT STARTED |
+| DFR-I | Regression, concurrency, resilience, browser and performance acceptance | NOT STARTED |
+
+**Product acceptance remains open:** no user-facing rule creation or activation is claimed, and no DFR-B onward feature is authorized by the evidence-documentation work. Existing mandatory controls may not be removed or disabled. No arbitrary user-supplied executable rules. The key user-facing proof will be maker creates a proposed rule → independent checker approves → effective policy revision advances → fresh equivalent synthetic ISO transaction changes verdict without redeployment → historical evidence remains stable.
+
+**Roadmap decision:** Continue PW-VIS native-report privacy gate and LOC-VIS curated evidence preparation independently. Treat **DFR product development** as a separately prioritized workstream after PR #144 verification/merge, subject to owner direction. DOC-08 may integrate already-approved current-capability evidence before Spec 18 is complete, **provided dynamic rule creation remains explicitly marked NOT IMPLEMENTED / DEFERRED**. A later Spec 18 evidence increment must be incorporated only after its own functional and security acceptance; do not fabricate screenshots or mix proposed and implemented features.
+
 ## Scope protection
 
 - No changes to fraud engine, policy, payment/ISO, authentication, PostgreSQL, or operational services.
