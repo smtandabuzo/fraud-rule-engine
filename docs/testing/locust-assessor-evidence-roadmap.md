@@ -81,6 +81,14 @@ Any assessor-facing **curated** ZIP must carry exact run ID, tested SHA, source 
 - **Restricted private candidate:** `LOC-VIS-04_PW-VIS-curated-private-review-candidate.zip` preserved in the owner's ChatGPT Library restricted evidence folder. Its exact SHA-256 is `eb63683e67ece5047f11977be25b151d3d0e4d680cfd2ff3f7e589d3f5c10295`. Candidate package includes 6 Locust PNGs, 3 historical operator PNGs, separate offline galleries and a hash inventory. **This is not an assessor download URL** and its hash is not a release approval.
 - **DOC-08** remains deferred until exact candidate package contents, captions, image privacy and link/access scope have received explicit assessment release approval. Do not claim native Playwright reports were retained by successful CI.
 
+## Genuine Playwright versus historical application evidence separation
+
+The successful [Real Playwright run #46269758560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46269758560) retained three **real Playwright browser captures** inside `confirmed-reversal-evidence` (GitHub artifact ID `15313788727`). The original CI archive and a three-image gallery are preserved privately. [Playwright genuine browser evidence](playwright-genuine-browser-evidence.md) maps each image to its actual test source: `PW-004/005-REAL` and `REV-UI`.
+
+The three earlier developer/operator screenshots are retained as a **different category** in [Historical application evidence](application-operator-evidence.md), with a separate private gallery and provenance limitations. The Grafana dashboard from the same CI run is kept as a **third category: operational observability**. The prior combined private draft must not be used to attribute operator screenshots to Playwright.
+
+Both newly separated curated galleries require their own **exact-file owner review and distribution checks**. The full native Playwright HTML reports remain restricted; this discovery does not close PW-VIS-04C or approve PR #145. DOC-08 integration may display only owner-approved material with accurate labels.
+
 ## Scope protection
 
 - No changes to fraud engine, policy, payment/ISO, authentication, PostgreSQL, or operational services.
