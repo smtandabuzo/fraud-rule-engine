@@ -15,6 +15,9 @@ spring:
       maximum-pool-size: 20
       minimum-idle: 5
       connection-timeout: 30000
+  flyway:
+    # I1A: no application-startup migration; dedicated migration lifecycle is future work.
+    enabled: false
   jpa:
     hibernate:
       # validate: verify schema matches entities, fail fast if not — safe for production.

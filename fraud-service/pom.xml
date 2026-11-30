@@ -130,6 +130,18 @@
             <artifactId>logstash-logback-encoder</artifactId>
         </dependency>
 
+        <!-- I1A: verify Boot-managed Flyway compatibility without enabling runtime migration. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Test -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
