@@ -58,3 +58,212 @@ COMMIT;
 Use PostgreSQL 16 for membership columns. Catalog output can contain sensitive defaults/identifiers; inspect privately before sharing. Query visibility depends on login; capture with authorized disposable inspection identity. This is a protocol, not executed SQL or migration.
 ### Acceptance
 B02-01 remains OPEN until fresh and representative legacy captures are compared and discrepancies resolved. TC-18-B-018 and TC-18-B-015 NOT RUN. No physical schema baseline approved yet. External writer inventory, ordering and effective privilege tests remain open. No runtime or migration changes.
+
+## B02-01A fresh catalogue evidence — 2026-11-30
+PR #150 head 37a75a7844469fee1326877b45491dce94984bba; CI 46363964334 job 141665271925 success. Actual execution revision 1756988e62bfa14ef5e6dd2d0fd49a322da07e75 (CI merge revision; parents 257f0833c9e01739158817f2ce9faeb751de9881, 37a75a7844469fee1326877b45491dce94984bba). Individual test: 2026-11-30T06:08:44.5722706Z [INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.663 s -- in com.fraudengine.persistence.PostgreSqlCatalogueCaptureTest. BEGIN/END present, PostgreSQL 16.16, read-only on, disposable catalogue_test superuser. Fresh public schema: ten tables, 16 constraints (all validated), 19 indexes, zero sequences, two enabled audit triggers and one invoker audit function. rule_config_parameters PK (param_key,rule_name), FK rule_name, nullable param_value; api_key_customer_scope has FK only, nullable customer_id; outbox unique evaluation_id but no FK observed; proposal status CHECK PENDING/APPROVED/REJECTED. Preserve these observed distinctions; do not silently strengthen legacy schema. All public relations and function owned by catalogue_test; null object ACLs mean defaults, not no privileges. Not evidence of deployed or restricted runtime grants. Fresh catalogue capture accepted as observed evidence only; legacy comparison, schema-only pg_dump, image digest, ordering, external writers and effective privilege tests remain open. No migration baseline approval.
+
+### Extracted catalogue (CI stdout, timestamps removed; unrelated Kafka log lines omitted)
+```text
+DFR-B02-01A BEGIN fresh catalogue; image=postgres:16-alpine; revision=1756988e62bfa14ef5e6dd2d0fd49a322da07e75
+DFR-CATALOGUE identity
+current_database=dfr_catalogue_test | current_user=catalogue_test | current_schema=public | version=PostgreSQL 16.16 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit | current_setting=on
+DFR-CATALOGUE tables
+tablename=api_key_customer_scope
+tablename=api_keys
+tablename=fraud_evaluation_outbox
+tablename=fraud_evaluations
+tablename=rule_config
+tablename=rule_config_parameters
+tablename=rule_results
+tablename=simulated_authorization_replays
+tablename=system_audit_events
+tablename=system_change_proposals
+DFR-CATALOGUE columns
+table_name=api_key_customer_scope | column_name=api_key_id | ordinal_position=1 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=api_key_customer_scope | column_name=customer_id | ordinal_position=2 | data_type=character varying | udt_name=varchar | character_maximum_length=64 | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=api_keys | column_name=active | ordinal_position=1 | data_type=boolean | udt_name=bool | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=api_keys | column_name=created_at | ordinal_position=2 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=api_keys | column_name=last_used_at | ordinal_position=3 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=api_keys | column_name=id | ordinal_position=4 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=api_keys | column_name=role | ordinal_position=5 | data_type=character varying | udt_name=varchar | character_maximum_length=50 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=api_keys | column_name=client_name | ordinal_position=6 | data_type=character varying | udt_name=varchar | character_maximum_length=100 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=api_keys | column_name=key_hash | ordinal_position=7 | data_type=character varying | udt_name=varchar | character_maximum_length=255 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=attempts | ordinal_position=1 | data_type=integer | udt_name=int4 | character_maximum_length=null | numeric_precision=32 | numeric_scale=0 | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=risk_score | ordinal_position=2 | data_type=integer | udt_name=int4 | character_maximum_length=null | numeric_precision=32 | numeric_scale=0 | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=created_at | ordinal_position=3 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=evaluated_at | ordinal_position=4 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=lease_expires_at | ordinal_position=5 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=next_attempt_at | ordinal_position=6 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=published_at | ordinal_position=7 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=claim_token | ordinal_position=8 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=evaluation_id | ordinal_position=9 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=id | ordinal_position=10 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=status | ordinal_position=11 | data_type=character varying | udt_name=varchar | character_maximum_length=16 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=decision | ordinal_position=12 | data_type=character varying | udt_name=varchar | character_maximum_length=20 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=last_error | ordinal_position=13 | data_type=character varying | udt_name=varchar | character_maximum_length=500 | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=customer_id | ordinal_position=14 | data_type=character varying | udt_name=varchar | character_maximum_length=255 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluation_outbox | column_name=transaction_id | ordinal_position=15 | data_type=character varying | udt_name=varchar | character_maximum_length=255 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=amount | ordinal_position=1 | data_type=numeric | udt_name=numeric | character_maximum_length=null | numeric_precision=19 | numeric_scale=4 | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=currency | ordinal_position=2 | data_type=character varying | udt_name=varchar | character_maximum_length=3 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=risk_score | ordinal_position=3 | data_type=integer | udt_name=int4 | character_maximum_length=null | numeric_precision=32 | numeric_scale=0 | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=created_at | ordinal_position=4 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=evaluated_at | ordinal_position=5 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=id | ordinal_position=6 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=decision | ordinal_position=7 | data_type=character varying | udt_name=varchar | character_maximum_length=20 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=account_id | ordinal_position=8 | data_type=character varying | udt_name=varchar | character_maximum_length=255 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=customer_id | ordinal_position=9 | data_type=character varying | udt_name=varchar | character_maximum_length=255 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=external_ref | ordinal_position=10 | data_type=character varying | udt_name=varchar | character_maximum_length=255 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=merchant_id | ordinal_position=11 | data_type=character varying | udt_name=varchar | character_maximum_length=255 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=fraud_evaluations | column_name=transaction_id | ordinal_position=12 | data_type=character varying | udt_name=varchar | character_maximum_length=255 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_config | column_name=enabled | ordinal_position=1 | data_type=boolean | udt_name=bool | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_config | column_name=weight | ordinal_position=2 | data_type=integer | udt_name=int4 | character_maximum_length=null | numeric_precision=32 | numeric_scale=0 | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_config | column_name=updated_at | ordinal_position=3 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_config | column_name=rule_name | ordinal_position=4 | data_type=character varying | udt_name=varchar | character_maximum_length=64 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_config_parameters | column_name=param_key | ordinal_position=1 | data_type=character varying | udt_name=varchar | character_maximum_length=64 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_config_parameters | column_name=rule_name | ordinal_position=2 | data_type=character varying | udt_name=varchar | character_maximum_length=64 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_config_parameters | column_name=param_value | ordinal_position=3 | data_type=character varying | udt_name=varchar | character_maximum_length=255 | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=rule_results | column_name=score | ordinal_position=1 | data_type=integer | udt_name=int4 | character_maximum_length=null | numeric_precision=32 | numeric_scale=0 | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_results | column_name=triggered | ordinal_position=2 | data_type=boolean | udt_name=bool | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_results | column_name=evaluated_at | ordinal_position=3 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_results | column_name=evaluation_id | ordinal_position=4 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_results | column_name=id | ordinal_position=5 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_results | column_name=rule_name | ordinal_position=6 | data_type=character varying | udt_name=varchar | character_maximum_length=100 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=rule_results | column_name=reason | ordinal_position=7 | data_type=text | udt_name=text | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=simulated_authorization_replays | column_name=response_code | ordinal_position=1 | data_type=character varying | udt_name=varchar | character_maximum_length=2 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=simulated_authorization_replays | column_name=created_at | ordinal_position=2 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=simulated_authorization_replays | column_name=context_fingerprint | ordinal_position=3 | data_type=character varying | udt_name=varchar | character_maximum_length=64 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=simulated_authorization_replays | column_name=replay_key | ordinal_position=4 | data_type=character varying | udt_name=varchar | character_maximum_length=64 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=simulated_authorization_replays | column_name=request_fingerprint | ordinal_position=5 | data_type=character varying | udt_name=varchar | character_maximum_length=64 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_audit_events | column_name=occurred_at | ordinal_position=1 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_audit_events | column_name=id | ordinal_position=2 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_audit_events | column_name=action_type | ordinal_position=3 | data_type=character varying | udt_name=varchar | character_maximum_length=32 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_audit_events | column_name=actor_id | ordinal_position=4 | data_type=character varying | udt_name=varchar | character_maximum_length=200 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_audit_events | column_name=correlation_id | ordinal_position=5 | data_type=character varying | udt_name=varchar | character_maximum_length=200 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_audit_events | column_name=target_resource_id | ordinal_position=6 | data_type=character varying | udt_name=varchar | character_maximum_length=200 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_audit_events | column_name=actor_roles | ordinal_position=7 | data_type=jsonb | udt_name=jsonb | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_audit_events | column_name=after_state | ordinal_position=8 | data_type=jsonb | udt_name=jsonb | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_audit_events | column_name=before_state | ordinal_position=9 | data_type=jsonb | udt_name=jsonb | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=enabled | ordinal_position=1 | data_type=boolean | udt_name=bool | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=weight | ordinal_position=2 | data_type=integer | udt_name=int4 | character_maximum_length=null | numeric_precision=32 | numeric_scale=0 | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=created_at | ordinal_position=3 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=updated_at | ordinal_position=4 | data_type=timestamp with time zone | udt_name=timestamptz | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=id | ordinal_position=5 | data_type=uuid | udt_name=uuid | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=status | ordinal_position=6 | data_type=character varying | udt_name=varchar | character_maximum_length=16 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=atm_config_baseline | ordinal_position=7 | data_type=character varying | udt_name=varchar | character_maximum_length=64 | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=rule_name | ordinal_position=8 | data_type=character varying | udt_name=varchar | character_maximum_length=64 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=approver_id | ordinal_position=9 | data_type=character varying | udt_name=varchar | character_maximum_length=200 | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=proposer_id | ordinal_position=10 | data_type=character varying | udt_name=varchar | character_maximum_length=200 | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=rejection_reason | ordinal_position=11 | data_type=character varying | udt_name=varchar | character_maximum_length=500 | numeric_precision=null | numeric_scale=null | is_nullable=YES | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=parameters | ordinal_position=12 | data_type=jsonb | udt_name=jsonb | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+table_name=system_change_proposals | column_name=proposer_roles | ordinal_position=13 | data_type=jsonb | udt_name=jsonb | character_maximum_length=null | numeric_precision=null | numeric_scale=null | is_nullable=NO | column_default=null | is_identity=NO
+DFR-CATALOGUE constraints
+relname=api_key_customer_scope | conname=fk8g9nb53e7fwyctlqyrcd5tksc | convalidated=t | pg_get_constraintdef=FOREIGN KEY (api_key_id) REFERENCES api_keys(id)
+relname=api_keys | conname=api_keys_client_name_key | convalidated=t | pg_get_constraintdef=UNIQUE (client_name)
+relname=api_keys | conname=api_keys_pkey | convalidated=t | pg_get_constraintdef=PRIMARY KEY (id)
+relname=fraud_evaluation_outbox | conname=fraud_evaluation_outbox_pkey | convalidated=t | pg_get_constraintdef=PRIMARY KEY (id)
+relname=fraud_evaluation_outbox | conname=uk_fraud_outbox_evaluation | convalidated=t | pg_get_constraintdef=UNIQUE (evaluation_id)
+relname=fraud_evaluations | conname=fraud_evaluations_pkey | convalidated=t | pg_get_constraintdef=PRIMARY KEY (id)
+relname=fraud_evaluations | conname=fraud_evaluations_transaction_id_key | convalidated=t | pg_get_constraintdef=UNIQUE (transaction_id)
+relname=rule_config | conname=rule_config_pkey | convalidated=t | pg_get_constraintdef=PRIMARY KEY (rule_name)
+relname=rule_config_parameters | conname=fkh2hcuh8dxw0t8xwiqcfprob3o | convalidated=t | pg_get_constraintdef=FOREIGN KEY (rule_name) REFERENCES rule_config(rule_name)
+relname=rule_config_parameters | conname=rule_config_parameters_pkey | convalidated=t | pg_get_constraintdef=PRIMARY KEY (param_key, rule_name)
+relname=rule_results | conname=fkn8rsnd2s85m3a76milkodoj8h | convalidated=t | pg_get_constraintdef=FOREIGN KEY (evaluation_id) REFERENCES fraud_evaluations(id)
+relname=rule_results | conname=rule_results_pkey | convalidated=t | pg_get_constraintdef=PRIMARY KEY (id)
+relname=simulated_authorization_replays | conname=simulated_authorization_replays_pkey | convalidated=t | pg_get_constraintdef=PRIMARY KEY (replay_key)
+relname=system_audit_events | conname=system_audit_events_pkey | convalidated=t | pg_get_constraintdef=PRIMARY KEY (id)
+relname=system_change_proposals | conname=system_change_proposals_pkey | convalidated=t | pg_get_constraintdef=PRIMARY KEY (id)
+relname=system_change_proposals | conname=system_change_proposals_status_check | convalidated=t | pg_get_constraintdef=CHECK (((status)::text = ANY ((ARRAY['PENDING'::character varying, 'APPROVED'::character varying, 'REJECTED'::character varying])::text[])))
+DFR-CATALOGUE indexes
+tablename=api_keys | indexname=api_keys_client_name_key | indexdef=CREATE UNIQUE INDEX api_keys_client_name_key ON public.api_keys USING btree (client_name)
+tablename=api_keys | indexname=api_keys_pkey | indexdef=CREATE UNIQUE INDEX api_keys_pkey ON public.api_keys USING btree (id)
+tablename=api_keys | indexname=idx_ak_active | indexdef=CREATE INDEX idx_ak_active ON public.api_keys USING btree (active)
+tablename=api_keys | indexname=idx_ak_role | indexdef=CREATE INDEX idx_ak_role ON public.api_keys USING btree (role)
+tablename=fraud_evaluation_outbox | indexname=fraud_evaluation_outbox_pkey | indexdef=CREATE UNIQUE INDEX fraud_evaluation_outbox_pkey ON public.fraud_evaluation_outbox USING btree (id)
+tablename=fraud_evaluation_outbox | indexname=idx_fraud_outbox_due | indexdef=CREATE INDEX idx_fraud_outbox_due ON public.fraud_evaluation_outbox USING btree (status, next_attempt_at)
+tablename=fraud_evaluation_outbox | indexname=uk_fraud_outbox_evaluation | indexdef=CREATE UNIQUE INDEX uk_fraud_outbox_evaluation ON public.fraud_evaluation_outbox USING btree (evaluation_id)
+tablename=fraud_evaluations | indexname=fraud_evaluations_pkey | indexdef=CREATE UNIQUE INDEX fraud_evaluations_pkey ON public.fraud_evaluations USING btree (id)
+tablename=fraud_evaluations | indexname=fraud_evaluations_transaction_id_key | indexdef=CREATE UNIQUE INDEX fraud_evaluations_transaction_id_key ON public.fraud_evaluations USING btree (transaction_id)
+tablename=fraud_evaluations | indexname=idx_fe_customer_id | indexdef=CREATE INDEX idx_fe_customer_id ON public.fraud_evaluations USING btree (customer_id)
+tablename=fraud_evaluations | indexname=idx_fe_decision | indexdef=CREATE INDEX idx_fe_decision ON public.fraud_evaluations USING btree (decision)
+tablename=fraud_evaluations | indexname=idx_fe_evaluated_at | indexdef=CREATE INDEX idx_fe_evaluated_at ON public.fraud_evaluations USING btree (evaluated_at)
+tablename=rule_config | indexname=rule_config_pkey | indexdef=CREATE UNIQUE INDEX rule_config_pkey ON public.rule_config USING btree (rule_name)
+tablename=rule_config_parameters | indexname=rule_config_parameters_pkey | indexdef=CREATE UNIQUE INDEX rule_config_parameters_pkey ON public.rule_config_parameters USING btree (param_key, rule_name)
+tablename=rule_results | indexname=idx_rr_evaluation_id | indexdef=CREATE INDEX idx_rr_evaluation_id ON public.rule_results USING btree (evaluation_id)
+tablename=rule_results | indexname=rule_results_pkey | indexdef=CREATE UNIQUE INDEX rule_results_pkey ON public.rule_results USING btree (id)
+tablename=simulated_authorization_replays | indexname=simulated_authorization_replays_pkey | indexdef=CREATE UNIQUE INDEX simulated_authorization_replays_pkey ON public.simulated_authorization_replays USING btree (replay_key)
+tablename=system_audit_events | indexname=system_audit_events_pkey | indexdef=CREATE UNIQUE INDEX system_audit_events_pkey ON public.system_audit_events USING btree (id)
+tablename=system_change_proposals | indexname=system_change_proposals_pkey | indexdef=CREATE UNIQUE INDEX system_change_proposals_pkey ON public.system_change_proposals USING btree (id)
+DFR-CATALOGUE sequences
+DFR-CATALOGUE triggers
+tgname=system_audit_events_append_only | relname=system_audit_events | tgenabled=O | pg_get_triggerdef=CREATE TRIGGER system_audit_events_append_only BEFORE DELETE OR UPDATE ON public.system_audit_events FOR EACH ROW EXECUTE FUNCTION prevent_system_audit_event_mutation()
+tgname=system_audit_events_no_truncate | relname=system_audit_events | tgenabled=O | pg_get_triggerdef=CREATE TRIGGER system_audit_events_no_truncate BEFORE TRUNCATE ON public.system_audit_events FOR EACH STATEMENT EXECUTE FUNCTION prevent_system_audit_event_mutation()
+DFR-CATALOGUE functions
+proname=prevent_system_audit_event_mutation | pg_get_function_identity_arguments= | pg_get_functiondef=CREATE OR REPLACE FUNCTION public.prevent_system_audit_event_mutation()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+    RAISE EXCEPTION 'system_audit_events is append-only';
+END;
+$function$
+ | pg_get_userbyid=catalogue_test | proacl=null | prosecdef=f
+DFR-CATALOGUE ownership
+relname=api_key_customer_scope | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=api_keys | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=api_keys_client_name_key | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=api_keys_pkey | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=fraud_evaluation_outbox | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=fraud_evaluation_outbox_pkey | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=fraud_evaluations | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=fraud_evaluations_pkey | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=fraud_evaluations_transaction_id_key | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=idx_ak_active | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=idx_ak_role | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=idx_fe_customer_id | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=idx_fe_decision | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=idx_fe_evaluated_at | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=idx_fraud_outbox_due | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=idx_rr_evaluation_id | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=rule_config | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=rule_config_parameters | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=rule_config_parameters_pkey | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=rule_config_pkey | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=rule_results | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=rule_results_pkey | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=simulated_authorization_replays | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=simulated_authorization_replays_pkey | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=system_audit_events | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=system_audit_events_pkey | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=system_change_proposals | relkind=r | pg_get_userbyid=catalogue_test | relacl=null
+relname=system_change_proposals_pkey | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+relname=uk_fraud_outbox_evaluation | relkind=i | pg_get_userbyid=catalogue_test | relacl=null
+DFR-CATALOGUE schemas
+nspname=information_schema | pg_get_userbyid=catalogue_test | nspacl={catalogue_test=UC/catalogue_test,=U/catalogue_test}
+nspname=pg_catalog | pg_get_userbyid=catalogue_test | nspacl={catalogue_test=UC/catalogue_test,=U/catalogue_test}
+nspname=pg_toast | pg_get_userbyid=catalogue_test | nspacl=null
+nspname=public | pg_get_userbyid=pg_database_owner | nspacl={pg_database_owner=UC/pg_database_owner,=U/pg_database_owner}
+DFR-CATALOGUE extensions
+extname=plpgsql | extversion=1.0
+DFR-CATALOGUE roles
+rolname=catalogue_test | rolsuper=t | rolinherit=t | rolcreaterole=t | rolcreatedb=t | rolcanlogin=t | rolbypassrls=t
+rolname=pg_checkpoint | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_create_subscription | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_database_owner | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_execute_server_program | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_monitor | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_read_all_data | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_read_all_settings | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_read_all_stats | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_read_server_files | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_signal_backend | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_stat_scan_tables | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_use_reserved_connections | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_write_all_data | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+rolname=pg_write_server_files | rolsuper=f | rolinherit=t | rolcreaterole=f | rolcreatedb=f | rolcanlogin=f | rolbypassrls=f
+DFR-CATALOGUE memberships
+pg_get_userbyid=pg_read_all_settings | pg_get_userbyid=pg_monitor | admin_option=f | inherit_option=t | set_option=t
+pg_get_userbyid=pg_read_all_stats | pg_get_userbyid=pg_monitor | admin_option=f | inherit_option=t | set_option=t
+pg_get_userbyid=pg_stat_scan_tables | pg_get_userbyid=pg_monitor | admin_option=f | inherit_option=t | set_option=t
+DFR-CATALOGUE default-acl
+DFR-B02-01A END fresh catalogue
+```
