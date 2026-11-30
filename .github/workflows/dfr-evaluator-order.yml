@@ -53,7 +53,7 @@ jobs:
           assert root.attrib['tests']=='1'
           assert all(root.attrib[k]=='0' for k in ('failures','errors','skipped'))
           lines = [s for s in Path('../evidence/test.log').read_text().splitlines() if s.startswith('DFR-ORDER ')]
-          assert len(lines)==18, lines
+          assert len(lines)==19, lines
           assert lines[-1]=='DFR-ORDER complete=true'
           Path('../evidence/ordering.txt').write_text('\n'.join(lines)+'\n')
           print('\n'.join(lines))
