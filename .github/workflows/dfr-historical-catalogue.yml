@@ -34,6 +34,9 @@ jobs:
           distribution: temurin
           java-version: '25'
       - name: Run pinned application with test-only probe
+        env:
+          JAVA_TOOL_OPTIONS: -Dapi.version=1.41
+          DOCKER_API_VERSION: '1.41'
         working-directory: application
         shell: bash
         run: |
