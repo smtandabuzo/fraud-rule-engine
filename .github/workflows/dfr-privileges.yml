@@ -1,0 +1,57 @@
+name: DFR PostgreSQL privileges
+on:
+  pull_request:
+    paths:
+      - 'scripts/testing/dfr_privilege_probe.py'
+      - '.github/workflows/dfr-privileges.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  privilege-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Resolve immutable image and install test dependencies
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          docker pull postgres:16-alpine
+          ref=$(docker image inspect postgres:16-alpine --format '{{index .RepoDigests 0}}')
+          [[ "$ref" == *@sha256:* ]]
+          echo "PG_IMAGE=$ref" >> "$GITHUB_ENV"
+          expected=$(docker image inspect "$ref" --format '{{.Id}}')
+          [[ "$expected" == sha256:* ]]
+          echo "PG_EXPECTED_IMAGE_ID=$expected" >> "$GITHUB_ENV"
+          printf '%s\n' "$expected" > evidence/expected-image-id.txt
+          printf '%s\n' "$ref" > evidence/registry-reference.txt
+          git rev-parse HEAD > evidence/harness-revision.txt
+          python -m pip install 'testcontainers[postgres]==4.10.0' 'psycopg[binary]==3.2.9' 'unittest-xml-reporting==3.2.0'
+          python -m pip freeze > evidence/dependencies.txt
+      - name: Execute genuine independent login tests
+        run: |
+          set -euo pipefail
+          python scripts/testing/dfr_privilege_probe.py 2>&1 | tee evidence/test.log
+          python - <<'PY'
+          import json
+          import xml.etree.ElementTree as E
+          from pathlib import Path
+          files=list(Path('evidence').glob('TEST-*.xml'))
+          assert files
+          roots=[E.parse(f).getroot() for f in files]
+          totals={k:sum(int(r.attrib.get(k,0)) for r in roots) for k in ('tests','failures','errors','skipped')}
+          print(totals)
+          assert totals==dict(tests=18,failures=0,errors=0,skipped=0)
+          for name in ('container-provenance.txt','container-provenance.json','expected-image-id.txt','operation-results.json','final-state-verification.txt','effective-privileges.txt','function-security.txt','role-catalogue.txt'):
+              assert (Path('evidence')/name).stat().st_size>0
+          Path('evidence/acceptance-summary.json').write_text(json.dumps(totals,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dfr-privilege-evidence
+          path: evidence/
