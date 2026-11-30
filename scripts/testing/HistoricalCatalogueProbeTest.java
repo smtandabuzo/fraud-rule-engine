@@ -23,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Testcontainers(disabledWithoutDocker = true)
 class HistoricalCatalogueProbeTest {
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(org.testcontainers.utility.DockerImageName.parse(
+            System.getProperty("catalogue.postgres.image", "postgres:16-alpine")).asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("dfr_catalogue_test").withUsername("catalogue_test").withPassword("disposable-test");
     @Container
     static GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
