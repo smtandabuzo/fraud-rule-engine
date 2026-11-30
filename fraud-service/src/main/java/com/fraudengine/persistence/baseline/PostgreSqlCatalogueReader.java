@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Standalone inspection; deliberately not wired into application startup. */
 public final class PostgreSqlCatalogueReader {
-    public record Identity(String database, String user, int version, String schema) {}
+    public record Identity(String database, String user, int version, String schema, String serverAddress, int serverPort, long databaseOid) {}
     public record Snapshot(Identity identity, List<String> structure, List<String> security,
                            boolean historyPresent) {
         public Snapshot {
@@ -14,7 +14,7 @@ public final class PostgreSqlCatalogueReader {
             security = List.copyOf(security);
         }
     }
-    public Snapshot read(DataSource source, String expectedDatabase, String expectedUser) throws SQLException {
+    public Snapshot read(DataSource source, Identity expected) throws SQLException {
         try (Connection c = source.getConnection()) {
             if (!c.getAutoCommit()) throw new SQLException("Dedicated idle connection required");
             c.setReadOnly(true);
@@ -23,11 +23,10 @@ public final class PostgreSqlCatalogueReader {
             try {
                 Identity identity;
                 try (var s = c.createStatement(); var r = s.executeQuery(
-                        "SELECT current_database(), current_user, current_setting('server_version_num')::int, current_schema(), current_setting('transaction_read_only'), current_setting('transaction_isolation')")) {
+                        "SELECT current_database(), current_user, current_setting('server_version_num')::int, current_schema(), current_setting('transaction_read_only'), current_setting('transaction_isolation'), inet_server_addr()::text, inet_server_port(), (SELECT oid::bigint FROM pg_database WHERE datname=current_database())")) {
                     if (!r.next()) throw new SQLException("Missing identity");
-                    identity = new Identity(r.getString(1),r.getString(2),r.getInt(3),r.getString(4));
-                    if (!Objects.equals(expectedDatabase,identity.database()) ||
-                        !Objects.equals(expectedUser,identity.user()) ||
+                    identity = new Identity(r.getString(1),r.getString(2),r.getInt(3),r.getString(4),r.getString(7),r.getInt(8),r.getLong(9));
+                    if (!Objects.equals(expected,identity) || identity.serverAddress()==null || identity.serverPort()<=0 || identity.databaseOid()<=0 ||
                         identity.version()<160000 || identity.version()>=170000 ||
                         !"public".equals(identity.schema()) || !"on".equals(r.getString(5)) ||
                         !"repeatable read".equals(r.getString(6))) throw new SQLException("Unverified database identity or transaction");
@@ -45,6 +44,15 @@ public final class PostgreSqlCatalogueReader {
                 capture(c,security,"relations","SELECT c.relname,pg_get_userbyid(c.relowner),c.relacl FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'");
                 capture(c,security,"functions","SELECT p.proname,pg_get_function_identity_arguments(p.oid),pg_get_userbyid(p.proowner),p.proacl FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'");
                 capture(c,security,"schemas","SELECT nspname,pg_get_userbyid(nspowner),nspacl FROM pg_namespace WHERE nspname='public'");
+                capture(c,structure,"types","SELECT t.typname,t.typtype,format_type(t.typbasetype,t.typtypmod),t.typnotnull,t.typdefault FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public'");
+                capture(c,structure,"enum","SELECT t.typname,e.enumsortorder,e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public'");
+                capture(c,structure,"policies","SELECT schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check FROM pg_policies WHERE schemaname='public'");
+                capture(c,structure,"partitions","SELECT c.relname,pg_get_expr(c.relpartbound,c.oid),p.relname,pg_get_partkeydef(p.oid) FROM pg_inherits i JOIN pg_class c ON c.oid=i.inhrelid JOIN pg_class p ON p.oid=i.inhparent JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'");
+                capture(c,structure,"object-inventory","SELECT n.nspname,c.relname,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND n.nspname NOT LIKE 'pg_temp_%'");
+                capture(c,security,"roles","SELECT rolname,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolcanlogin,rolbypassrls FROM pg_roles");
+                capture(c,security,"memberships","SELECT pg_get_userbyid(roleid),pg_get_userbyid(member),admin_option,inherit_option,set_option FROM pg_auth_members");
+                capture(c,security,"default-acl","SELECT pg_get_userbyid(d.defaclrole),n.nspname,d.defaclobjtype,d.defaclacl FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace");
+                capture(c,security,"effective-table","SELECT c.relname,has_table_privilege(c.oid,'SELECT'),has_table_privilege(c.oid,'INSERT'),has_table_privilege(c.oid,'UPDATE'),has_table_privilege(c.oid,'DELETE'),has_table_privilege(c.oid,'TRUNCATE'),has_table_privilege(c.oid,'REFERENCES'),has_table_privilege(c.oid,'TRIGGER') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')");
                 boolean history;
                 try(var s=c.createStatement();var r=s.executeQuery("SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname='flyway_schema_history')")) {
                     if(!r.next()) throw new SQLException("Missing history detection");
