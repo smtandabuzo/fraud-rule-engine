@@ -452,21 +452,9 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 
 The verification layers answer complementary engineering questions: does the system behave correctly, how does the HTTP fraud-preflight API perform under controlled load, and does the frontend behave consistently across supported browsers?
 
-```mermaid
-flowchart TD
-    A[Engineering requirements] --> B[JUnit and frontend tests: component correctness]
-    A --> C[Playwright: authenticated business journeys]
-    A --> D[Locust: controlled HTTP preflight load]
-    A --> E[BrowserStack: browser compatibility]
-    B --> F[CI execution and acceptance evidence]
-    C --> F
-    D --> F
-    E --> F
-    A --> G[BrowserStack test-case catalogue]
-    G --> H[Requirements traceability, not execution results]
-    F --> I[Bounded acceptance and residual gaps]
-    H --> I
-```
+![Technology-branded verification layers: JUnit 5 and Vitest, Playwright, Locust, BrowserStack compatibility and separate test management, GitHub Actions execution evidence and bounded acceptance](docs/architecture/testing-verification-layers.svg)
+
+[View full-size verification diagram](docs/architecture/testing-verification-layers.svg) · [Icon sources](docs/architecture/architecture-icon-sources.md#verification-layers-illustration)
 
 
 | Suite | How to run / locate | What it verifies |
