@@ -450,6 +450,25 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 
 ## Automated testing and test management
 
+The verification layers answer complementary engineering questions: does the system behave correctly, how does the HTTP fraud-preflight API perform under controlled load, and does the frontend behave consistently across supported browsers?
+
+```mermaid
+flowchart TD
+    A[Engineering requirements] --> B[JUnit and frontend tests: component correctness]
+    A --> C[Playwright: authenticated business journeys]
+    A --> D[Locust: controlled HTTP preflight load]
+    A --> E[BrowserStack: browser compatibility]
+    B --> F[CI execution and acceptance evidence]
+    C --> F
+    D --> F
+    E --> F
+    A --> G[BrowserStack test-case catalogue]
+    G --> H[Requirements traceability, not execution results]
+    F --> I[Bounded acceptance and residual gaps]
+    H --> I
+```
+
+
 | Suite | How to run / locate | What it verifies |
 | --- | --- | --- |
 | Java unit and integration | `mvn verify -B --no-transfer-progress` (Java 25; Docker/Testcontainers when required) | Rules, security, outbox, payment contracts, database behaviour |
@@ -463,6 +482,8 @@ Use [Spec 09 recovery](docs/specs/09-payment-lifecycle-reversals-recovery.md), [
 
 
 ### Genuine Playwright execution evidence — verified CI captures
+
+**Does the system behave correctly?** Real-service browser tests exercise authentication, independent maker–checker governance and persisted synthetic payment evidence. The screenshots below illustrate actual executed payment journeys; they do not substitute for the CI assertions.
 
 The [real Playwright E2E run #46269758560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46269758560) **PASSED** against exact checkout `feef25b18d2d8048bfaf25ad6bcfd5d4da4cfcdd`, using genuine Keycloak, React/BFF and synthetic persisted ATM payment services. The retained `confirmed-reversal-evidence` artifact contains **three actual Playwright-generated browser screenshots**: approved-payment detail (`PW-004/005-REAL`), confirmed-reversal history row (`REV-UI`) and confirmed-reversal detail (`REV-UI`). Login and maker–checker phases have executed CI assertions but **no retained screenshots in this artifact**.
 
@@ -497,6 +518,8 @@ Three separately retained operator/developer views show historical React ATM tra
 This historical image source was developer-approved separately on 29 November 2026 (private ZIP SHA-256 `f104882fd395fe7c7a7f2a88a41412c075defdbb97688ddca3e466e6bccfad3b`). These images are not merged into the real-Playwright screenshot inventory. Assessor distribution checks are pending.
 
 ### Recorded Locust benchmark — historical synthetic HTTP preflight
+
+**How does the fraud-preflight API behave under controlled load?** The benchmark measures client-facing HTTP latency, throughput and errors. The [operational interpretation](#performance-observations-and-operational-evidence) below connects these results to server and resource diagnostics without assuming request-level correlation.
 
 The [assessor-facing performance evidence page](docs/testing/locust-assessor-report.md) records actual [Spec 15 run #45571686649](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45571686649), exact tested checkout `33727d2d63b3ac1e87e48634f20d6990a74f876c`. At **10 users for 120 seconds**, the accepted stage measured **1,180 requests, zero failures, 9.912 HTTP requests/s, p95 110 ms and p99 130 ms**. The six genuine developer-reviewed screenshot crops are included as clickable previews and in a downloadable offline gallery ZIP; independent recipient-access verification remains open. The 5-user warmup HTML/CSV counts differ (140 versus 137 requests); neither is the acceptance baseline. **Not ISO payment TPS, physical ATM capacity or a current-commit benchmark.**
 
@@ -538,7 +561,17 @@ The [assessor-facing performance evidence page](docs/testing/locust-assessor-rep
 
 **Gallery viewing:** Click any preview for the **authentic full-size report crop**. [Download the genuine Locust evidence ZIP](docs/testing/evidence/locust-spec15/Locust_Authentic_Performance_Evidence.zip) and open offline `index.html` for all six source crops and their SHA-256 manifest (ZIP SHA-256 `3086e55988250118535c9c5bdf8fb6d863639701ab7083ba9508744632166746`). The [performance report](docs/testing/locust-assessor-report.md) identifies the original run, CSVs, resource verdict and limitations. **No original native Locust HTML reports are included**. GitHub repository access may be required.
 
+#### Reproduce the benchmark — optional
+
+| Review route | Instructions |
+| --- | --- |
+| Review retained results | Inspect the visual evidence above and [performance report](docs/testing/locust-assessor-report.md); no execution required. |
+| Execute dedicated benchmark | With repository access and workflow permission, use [Spec 15 Actions](https://github.com/smtandabuzo/fraud-rule-engine/actions/workflows/spec15-atm-benchmark.yml) and Run workflow. |
+| Fork and run independently | If repository policy permits forking, enable Actions in the fork and dispatch the same workflow. Follow the [testing guide](docs/testing/README.md) for prerequisites. |
+
 ### BrowserStack test-case catalogue evidence
+
+**Does the frontend behave consistently across supported browsers?** Compatibility execution and test-case management are complementary but distinct. The catalogue below documents requirements; the compatibility execution evidence follows it.
 
 BrowserStack Test Management: the private Fraud Rule Engine — ATM project displayed **253 case records**. The evidence pack includes original full-size PNGs, readable crops and an offline HTML gallery. It is published as a [GitHub evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-browserstack-catalogue-2026-11-28); reviewers with access to this private repository do **not** need BrowserStack credentials.
 
@@ -573,6 +606,25 @@ The accepted isolated ten-user HTTP fraud-preflight benchmark is documented in [
 <br>
 
 
+#### Browser compatibility execution and retained Safari evidence
+
+The [Spec 16 evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) provides a [downloadable ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-spec16-2026-11-27/Spec16_BrowserStack_Evidence_Distribution_2026-11-27.zip) (SHA-256 `18cb9f6cc671ad4637e95863ce583125acaa50ac2b7da488e6fecf5eb1f4d6fc`) containing real historical Safari PW-003 screenshots and provenance; it is **not** a screenshot of the accepted 24/24 matrix. See [Spec 16 acceptance](docs/specs/16-browserstack-compatibility-acceptance.md) for the separately verified 24/24 CI run. The evidence requires no BrowserStack login; private-repository GitHub access may still be necessary.
+
+<br>
+
+
+
+### Acceptance summary
+
+| Verification layer | Recorded result | Boundary |
+| --- | --- | --- |
+| Real-service Playwright | PASS for cited historical run | Synthetic payment and authenticated journeys; screenshots cover selected tests only |
+| Locust | 1,180 requests, zero failures, p95 110 ms, p99 130 ms | Historical 10-user HTTP preflight, not ISO TPS |
+| BrowserStack compatibility | 24/24 PASS in cited Spec 16 run | Synthetic browser contracts, not live payment certification |
+| BrowserStack catalogue | 253 historical case records | Definitions, not execution; six duplicate logical PW IDs awaiting archive confirmation |
+
+See [current engineering acceptance](docs/testing/current-acceptance.md) and [submission scope](docs/testing/assessor-submission-2026-11-30.md) for remaining boundaries. Independent recipient access and clean-checkout verification remain open.
+
 ## Operations and observability
 
 After starting the relevant services, these local interfaces are available:
@@ -602,6 +654,20 @@ Follow matching synthetic evaluation/payment identifiers across HTTP responses, 
 | [Jaeger / OpenTelemetry — Spec 14](docs/specs/14-opentelemetry-structured-logging-acceptance.md) | Operator-observed [gateway → fraud-service trace and safe structured-log correlation](docs/specs/14-opentelemetry-structured-logging-acceptance.md#operator-local-trace-and-json-log-evidence--24-november-2026). | Full payment JVM/authority/BFF distributed tracing |
 
 **Payment monitoring boundary:** [OA-01A](docs/testing/oa01a-payment-iso-metrics.md) and [OA-01B](docs/testing/oa01b-authority-lifecycle-metrics.md) implement process-local Micrometer metrics. The [default Prometheus configuration](docker/prometheus/prometheus.yml) retains the fraud-service scrape. Merged [OA-02 (PR #138)](https://github.com/smtandabuzo/fraud-rule-engine/pull/138) adds a disabled-by-default private host payment exporter, an [opt-in Compose overlay](docker-compose.payment-metrics.yml), and the Synthetic Payment Lifecycle Grafana dashboard for ISO, authority, reconciliation, replay and failure metrics. Hosted confirmed-reversal observability and all ten operator-local functional checkpoints, including restart recovery, passed; scoped firewall rollback was verified. Metrics are process-wide, reset on JVM restart, and are not an authoritative payment ledger. Hosted disposable reversal evidence does not populate local Grafana. See the [OA-02 acceptance and reproduction guide](docs/testing/oa02-payment-prometheus-grafana-acceptance.md) for prerequisites and evidence boundaries. Latest hosted artifact inspection and operator-local runtime cleanup passed; independent review and final integrated release verification remain outstanding under [issue #137](https://github.com/smtandabuzo/fraud-rule-engine/issues/137). Existing local dashboards and passwords are development-only.
+
+### Performance observations and operational evidence
+
+Locust measures the client-facing experience. Prometheus/Micrometer and retained gateway diagnostics help investigate where latency and resource pressure may arise. These are complementary observations, not a single correlated request trace.
+
+| Performance observation | Supporting operational evidence | Interpretation |
+| --- | --- | --- |
+| Client-facing p95/p99 | [Locust report](docs/testing/locust-assessor-report.md) | Accepted historical 10-user stage: 110/130 ms |
+| Server-side fraud-preflight latency | [Spec 13](docs/specs/13-atm-prometheus-grafana-acceptance.md) | Micrometer duration histograms and Prometheus/Grafana panels; separate observation windows |
+| JVM heap and process CPU | [Spec 15 measured evidence](docs/testing/spec15-performance-disposition-2026-11-25.md) | Resource samples and benchmark gates, not production sizing |
+| Gateway versus service latency | [Spec 15 diagnostics](docs/testing/spec15-performance-disposition-2026-11-25.md) | Bounded comparison used to investigate overhead and contention |
+| Circuit-breaker behaviour | [Spec 15 diagnostics](docs/testing/spec15-performance-disposition-2026-11-25.md) and [operational runbook](docs/testing/operational-runbook.md) | Resilience4j protection and retained diagnostic observations; not proof of every transition in the accepted load window |
+
+Do not subtract percentiles across different observation windows or infer direct request-level correlation. Jaeger traces support individual request investigation where available; the historical load evidence does not establish a joined trace for every Locust request.
 
 ### Grafana evidence — Synthetic payment lifecycle
 
@@ -647,13 +713,6 @@ Sustained scrape recovery after approximately 14:59; fresh request and reset cou
 - Preserve existing volumes and registered credentials on restarts. Do not assume that replacing an environment variable rotates a persisted API-key hash; never delete database rows to make a test pass.
 - The local Compose setup uses development defaults, a fixed subnet and non-production identity settings. The [AWS production reference](docs/architecture/aws-production-reference.md) describes a **proposed** multi-AZ architecture, while [Spec 17](docs/specs/17-aws-kubernetes-readiness-audit.md) identifies controls needed before a production deployment.
 - The synthetic ATM simulator is intentionally **not** a certified financial switch. Real issuers, device protocols, settlement and physical cash dispense require separate implementation, certification and testing. Signed synthetic authority reconciliation is verified in disposable fixtures, not enabled in ordinary local startup.
-
-<br>
-
-
-## Authentic BrowserStack evidence
-
-The [Spec 16 evidence prerelease](https://github.com/smtandabuzo/fraud-rule-engine/releases/tag/evidence-spec16-2026-11-27) provides a [downloadable ZIP](https://github.com/smtandabuzo/fraud-rule-engine/releases/download/evidence-spec16-2026-11-27/Spec16_BrowserStack_Evidence_Distribution_2026-11-27.zip) (SHA-256 `18cb9f6cc671ad4637e95863ce583125acaa50ac2b7da488e6fecf5eb1f4d6fc`) containing real historical Safari PW-003 screenshots and provenance; it is **not** a screenshot of the accepted 24/24 matrix. See [Spec 16 acceptance](docs/specs/16-browserstack-compatibility-acceptance.md) for the separately verified 24/24 CI run. The evidence requires no BrowserStack login; private-repository GitHub access may still be necessary.
 
 <br>
 
