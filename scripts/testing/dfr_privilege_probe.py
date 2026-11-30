@@ -63,7 +63,25 @@ class Privileges(unittest.TestCase):
         a.execute("RESET ROLE")
         cls.connections = {r:cls.connect(r) for r in roles}
         for c in cls.connections.values(): cls.addClassCleanup(c.close)
-        (OUT/"container-provenance.txt").write_text(str(cls.container.get_wrapped_container().image.id)+"\n"+os.environ["PG_IMAGE"]+"\n")
+        wrapped = cls.container.get_wrapped_container()
+        wrapped.reload()
+        image = wrapped.image
+        image.reload()
+        reference = os.environ["PG_IMAGE"]
+        expected = os.environ["PG_EXPECTED_IMAGE_ID"]
+        running = wrapped.attrs["Image"]
+        digests = image.attrs.get("RepoDigests") or []
+        version, version_num = a.execute("SELECT version(), current_setting('server_version_num')").fetchone()
+        provenance = {"registry_reference": reference, "expected_image_id": expected,
+                      "running_image_id": running, "inspected_image_id": image.id,
+                      "repo_digests": digests, "container_id": wrapped.id,
+                      "server_version": version, "server_version_num": int(version_num)}
+        (OUT/"container-provenance.json").write_text(json.dumps(provenance, indent=2))
+        (OUT/"container-provenance.txt").write_text(json.dumps(provenance, indent=2)+"\n")
+        if not (expected == running == image.id and reference in digests
+                and 160000 <= int(version_num) < 170000):
+            raise AssertionError("PostgreSQL image or server provenance mismatch")
+        print("Verified PostgreSQL provenance:", json.dumps(provenance), flush=True)
     @classmethod
     def connect(cls, role):
         return psycopg.connect(host=cls.host,port=cls.port,dbname="privilege_fixture",user=role,password="fixture_only",autocommit=True)
