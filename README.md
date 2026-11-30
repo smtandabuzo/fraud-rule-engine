@@ -10,11 +10,7 @@ A React web application provides an interface for configuring fraud rules, manag
 
 The ATM integration uses synthetic transactions and simulated payment processing. It does not connect to physical ATMs, card networks or external issuers, and does not perform cash dispensing or financial settlement.
 
-## Assessor submission — 30 November 2026
-
 **Start here:** [Submission guide and evidence map](docs/testing/assessor-submission-2026-11-30.md). The frozen application baseline is `1a6a4c093d464366347fa45592e0792a8d9c2e4a`, with [successful main CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46430724556). Historical browser, performance and recovery evidence retains its original tested revision.
-
-Existing rule parameters can be changed through independent maker–checker approval without redeployment. Creation of additional rule instances and immutable policy publication (Spec 18) are deferred; they are not implemented submission capabilities. No real issuer, physical ATM dispense, settlement or deployed AWS environment is claimed.
 
 ## Contents
 
@@ -28,7 +24,7 @@ A quick navigation guide for first-time readers, assessors and contributors. Beg
 | **Run locally** | [Getting started](#getting-started) · [End-to-end testing](#end-to-end-testing) | Safe startup, live fraud decisions, synthetic ISO and React journeys |
 | **Verification** | [Automated testing and test management](#automated-testing-and-test-management) | CI, acceptance evidence, BrowserStack and performance results |
 | **Operations** | [Operations and observability](#operations-and-observability) | Prometheus, Grafana, tracing and documented limitations |
-| **Assurance** | [Security and deployment considerations](#security-and-deployment-considerations) · [Further documentation](#further-documentation) | Explicit boundaries, proposed AWS design and deeper reference material |
+| **Assurance** | [Security and deployment considerations](#security-and-deployment-considerations) · [Scope not covered](#scope-not-covered) · [Further documentation](#further-documentation) | Explicit boundaries, proposed AWS design and deeper reference material |
 
 <br>
 
@@ -75,6 +71,8 @@ An approved policy assessment can proceed through the simulated authorization fl
 
 
 ### Fraud operations interface
+
+Existing rule parameters can be changed through independent maker–checker approval without redeployment.
 
 The React application is served behind an Express **backend-for-frontend (BFF)**. Development authentication uses Keycloak (OIDC) with role-based permissions and Redis-backed sessions. The UI includes:
 
@@ -736,6 +734,10 @@ Sustained scrape recovery after approximately 14:59; fresh request and reset cou
 
 <br>
 
+
+## Scope not covered
+
+Creation of additional rule instances and immutable policy publication ([Spec 18](docs/specs/18-dynamic-fraud-rule-management.md)) are deferred; they are not implemented submission capabilities. No real issuer integration, physical ATM cash dispensing, financial settlement or deployed AWS environment is claimed. The ATM integration is synthetic, and the AWS architecture is a proposed reference design.
 
 ## Further documentation
 
