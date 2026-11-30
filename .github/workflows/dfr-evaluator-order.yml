@@ -1,0 +1,95 @@
+name: DFR evaluator ordering
+on:
+  pull_request:
+    paths:
+      - 'scripts/testing/EvaluatorOrderingProbeTest.java'
+      - '.github/workflows/dfr-evaluator-order.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['01','02','03','04','05']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: 49c838ccd0ad8cc59383af03ba7561648f443bb6
+          path: application
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Execute independent full context
+        working-directory: application
+        env:
+          JAVA_TOOL_OPTIONS: -Dapi.version=1.41
+          DOCKER_API_VERSION: '1.41'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ../evidence
+          git rev-parse HEAD > ../evidence/application-revision.txt
+          git -C ../harness rev-parse HEAD > ../evidence/harness-revision.txt
+          java -version 2> ../evidence/java-version.txt
+          docker pull postgres:16-alpine
+          docker pull redis:7-alpine
+          docker image inspect postgres:16-alpine redis:7-alpine --format '{{.Id}} {{json .RepoDigests}}' > ../evidence/images.txt
+          cp ../harness/scripts/testing/EvaluatorOrderingProbeTest.java fraud-service/src/test/java/com/fraudengine/engine/
+          mvn -B --no-transfer-progress -pl fraud-service -am test -Dtest=EvaluatorOrderingProbeTest -Dsurefire.failIfNoSpecifiedTests=false > ../evidence/test.log 2>&1
+          cp fraud-service/target/surefire-reports/TEST-com.fraudengine.engine.EvaluatorOrderingProbeTest.xml ../evidence/test-result.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as E
+          from pathlib import Path
+          root = E.parse('../evidence/test-result.xml').getroot()
+          print({k:root.attrib[k] for k in ('tests','failures','errors','skipped')})
+          assert root.attrib['tests']=='1'
+          assert all(root.attrib[k]=='0' for k in ('failures','errors','skipped'))
+          lines = [s for s in Path('../evidence/test.log').read_text().splitlines() if s.startswith('DFR-ORDER ')]
+          assert len(lines)==19, lines
+          assert lines[-1]=='DFR-ORDER complete=true'
+          Path('../evidence/ordering.txt').write_text('\n'.join(lines)+'\n')
+          print('\n'.join(lines))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dfr-order-${{ matrix.run }}
+          path: evidence/
+  compare:
+    needs: capture
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dfr-order-*
+          path: evidence
+      - name: Compare unsorted observed sequences
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir comparison
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          runs = sorted(Path('evidence').glob('dfr-order-*'))
+          assert len(runs)==5
+          files = ['application-revision.txt','harness-revision.txt','images.txt','java-version.txt','ordering.txt']
+          differences = {f:[p.name for p in runs if (p/f).read_text()!=(runs[0]/f).read_text()] for f in files}
+          result = {'runs':[p.name for p in runs],'differences':differences,'stable':not any(differences.values())}
+          Path('comparison/result.json').write_text(json.dumps(result,indent=2))
+          print(json.dumps(result,indent=2))
+          assert result['stable'], 'Ordering or environment differs; review raw evidence before assigning ordinals'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dfr-order-comparison
+          path: comparison/
