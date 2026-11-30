@@ -22,7 +22,7 @@ A quick navigation guide for first-time readers, assessors and contributors. Beg
 | **Architecture** | [System architecture](#architecture) · [Technology stack](#technology-stack) | Existing implementation diagrams and a [technology-icon diagram gallery](#architecture-gallery) |
 | **Engineering** | [Development approach](#development-approach) · [Repository structure](#repository-structure) | Specifications, quality gates and module responsibilities |
 | **Run locally** | [Getting started](#getting-started) · [End-to-end testing](#end-to-end-testing) | Safe startup, live fraud decisions, synthetic ISO and React journeys |
-| **Verification** | [Automated testing and test management](#automated-testing-and-test-management) | CI, acceptance evidence, BrowserStack and performance results |
+| **Verification** | [Automated testing and test management](#automated-testing-and-test-management) · [CI workflows](#ci-workflows-and-verification-responsibilities) | Configured GitHub Actions, execution evidence, BrowserStack and performance results |
 | **Operations** | [Operations and observability](#operations-and-observability) | Prometheus, Grafana, tracing and documented limitations |
 | **Assurance** | [Security and deployment considerations](#security-and-deployment-considerations) · [Scope not covered](#scope-not-covered) · [Further documentation](#further-documentation) | Explicit boundaries, proposed AWS design and deeper reference material |
 
@@ -480,6 +480,35 @@ The verification layers answer complementary engineering questions: does the sys
 
 <br>
 
+
+### CI workflows and verification responsibilities
+
+The repository uses GitHub Actions for selective build verification, isolated integration checks, operational diagnostics, and targeted engineering probes. The illustration below groups the **configured workflows**, not historical outcomes or a live Actions dashboard.
+
+#### GitHub Actions preview — configured verification workflows
+
+<a href="docs/architecture/github-actions-workflow-overview.svg"><img src="docs/architecture/github-actions-workflow-overview.svg" alt="GitHub Actions workflow overview showing core CI, isolated Playwright, BrowserStack, Locust, monitoring and database-design checks" width="640"></a>
+
+[View full-size workflow illustration](docs/architecture/github-actions-workflow-overview.svg) · [Open actual GitHub Actions runs](https://github.com/smtandabuzo/fraud-rule-engine/actions)
+
+The image is a technology-branded **architecture illustration of the CI catalogue**, not a screenshot of an executed workflow. Actual pass/fail results belong to individual run pages and their retained test artifacts.
+
+| Verification category | Configured workflow | Purpose and execution trigger |
+| --- | --- | --- |
+| **Core CI** | [CI](.github/workflows/ci.yml) | Selective Java and frontend verification, credential safeguards, infrastructure checks, and SVG/README references; PR, main push or manual. Individual jobs may skip when irrelevant. |
+| **Clean checkout** | [Assessor fresh bootstrap](.github/workflows/assessor-fresh-bootstrap.yml) | Isolated fraud-core bootstrap and smoke tests; relevant PR or manual. |
+| **Synthetic payment** | [Payment Demo Smoke](.github/workflows/payment-demo-smoke.yml) | Compose-based payment integration smoke; selected pushes or manual. |
+| **Browser contract** | [Playwright browser contract](.github/workflows/playwright-browser.yml) | Isolated frontend contract checks without real backend/Keycloak; relevant PR or manual. |
+| **Real browser E2E** | [Real Playwright integration](.github/workflows/playwright-real-integration.yml) | Keycloak, Express BFF, persisted ATM and maker–checker journeys; relevant PR or manual. |
+| **Monitoring** | [Spec 13 operational monitoring](.github/workflows/spec13-operational-monitoring.yml) | Disposable Prometheus/Grafana and preflight telemetry checks; relevant PR or manual. |
+| **Performance** | [Spec 15 Locust benchmark](.github/workflows/spec15-atm-benchmark.yml) | Disposable HTTP fraud-preflight benchmarking, **not ISO TPS**; manual only. |
+| **Browser compatibility** | [Spec 16 BrowserStack](.github/workflows/spec16-browserstack.yml) | Remote browser contract compatibility; manual and narrowly triggered workflow change. |
+| **Test-case management** | [BrowserStack inventory](.github/workflows/browserstack-testmanagement-inventory.yml) · [Duplicate reconciliation](.github/workflows/browserstack-reconcile-duplicates.yml) | Read-only case inventory and identity comparison; manual only. These do not execute browser tests. |
+| **Additional quality** | [PIT mutation testing](.github/workflows/pit-mutation.yml) | Mutation testing; manual only. |
+| **Deferred design probes** | [DFR evaluator ordering](.github/workflows/dfr-evaluator-order.yml) · [Historical catalogue](.github/workflows/dfr-historical-catalogue.yml) · [PostgreSQL privileges](.github/workflows/dfr-privileges.yml) | Disposable empirical probes for Spec 18 architecture, not activated runtime policy or production schema acceptance; relevant PR or manual. |
+| **Migration packaging probe** | [I1A Flyway packaging](.github/workflows/i1a-flyway-packaging.yml) | Verifies packaging exclusion of test-scoped Flyway and probe files; relevant PR. |
+
+**How to interpret the evidence:** Check the execution result, tested commit SHA, individual jobs and artifacts. The [verified main application CI run](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46430724556) belongs to its recorded baseline; the [Playwright](#playwright-execution-evidence--verified-ci-captures), [Locust](#recorded-locust-benchmark--historical-synthetic-http-preflight) and [BrowserStack](#browserstack-test-case-catalogue-evidence) sections below explain separate tested windows. A configured workflow, skipped job or historical screenshot is not proof of a passing execution on the current commit.
 
 ### Playwright execution evidence — verified CI captures
 
