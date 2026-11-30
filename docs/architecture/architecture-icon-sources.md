@@ -52,3 +52,7 @@ The requirements, specifications and test-case catalogue nodes use locally drawn
 ## Verification layers illustration
 
 [Testing verification layers](testing-verification-layers.svg) embeds JUnit 5, Vitest, Locust and GitHub Actions marks from [Simple Icons](https://github.com/simple-icons/simple-icons/tree/develop/icons), and Playwright and BrowserStack marks from [Devicon](https://github.com/devicons/devicon/tree/master/icons). All vectors are embedded locally. BrowserStack compatibility execution and case management are distinct nodes; the latter does not establish test execution. Existing upstream licensing and trademark guidance applies.
+
+## Proposed AWS reference topology
+
+The [detailed proposed AWS service topology](aws-proposed-detailed-technology-topology.svg), embedded in [AWS production reference](aws-production-reference.md#2-logical-aws-deployment), uses vector technology marks already present in the existing project architecture diagrams: Amazon API Gateway and Elastic Load Balancing from the AWS architecture icon set; Spring, React, PostgreSQL, Redis, Apache Kafka and OpenTelemetry from the Devicon sources linked above. The icons are embedded in the repository SVG; no external image network calls are required. VPC Link, user/client identity, CloudFront+WAF, transactional outbox, ECR, Secrets Manager and IAM are named architecture components whose generic placeholders are **not** presented as vendor logos. The diagram is a **proposal only**; nothing indicates AWS deployment or actual issuer integration.
