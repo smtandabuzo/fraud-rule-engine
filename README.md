@@ -10,6 +10,12 @@ A React web application provides an interface for configuring fraud rules, manag
 
 The ATM integration uses synthetic transactions and simulated payment processing. It does not connect to physical ATMs, card networks or external issuers, and does not perform cash dispensing or financial settlement.
 
+## Assessor submission — 30 November 2026
+
+**Start here:** [Submission guide and evidence map](docs/testing/assessor-submission-2026-11-30.md). The frozen application baseline is `1a6a4c093d464366347fa45592e0792a8d9c2e4a`, with [successful main CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46430724556). Historical browser, performance and recovery evidence retains its original tested revision.
+
+Existing rule parameters can be changed through independent maker–checker approval without redeployment. Creation of additional rule instances and immutable policy publication (Spec 18) are deferred; they are not implemented submission capabilities. No real issuer, physical ATM dispense, settlement or deployed AWS environment is claimed.
+
 ## Contents
 
 A quick navigation guide for first-time readers, assessors and contributors. Begin with the [illustrated walkthrough](#system-walkthrough), or use the section relevant to your task.
