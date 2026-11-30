@@ -42,12 +42,20 @@ jobs:
           git rev-parse HEAD > "$GITHUB_WORKSPACE/evidence/application-revision.txt"
           git -C "$GITHUB_WORKSPACE/harness" rev-parse HEAD > "$GITHUB_WORKSPACE/evidence/harness-revision.txt"
           cp "$GITHUB_WORKSPACE/harness/scripts/testing/HistoricalCatalogueProbeTest.java" fraud-service/src/test/java/com/fraudengine/persistence/
+          docker version
+          docker info --format '{{.ServerVersion}}'
           mvn -B --no-transfer-progress -pl fraud-service -am test -Dtest=HistoricalCatalogueProbeTest -Dsurefire.failIfNoSpecifiedTests=false -Dcatalogue.legacy=${{ matrix.legacy }} -Dcatalogue.output="$GITHUB_WORKSPACE/evidence" > "$GITHUB_WORKSPACE/evidence/test.log" 2>&1
+          cp fraud-service/target/surefire-reports/TEST-com.fraudengine.persistence.HistoricalCatalogueProbeTest.xml "$GITHUB_WORKSPACE/evidence/test-result.xml"
+          grep -E 'Tests run:|Could not find a valid Docker environment|DockerClientProviderStrategy|DFR-B02-01A (BEGIN|END)' "$GITHUB_WORKSPACE/evidence/test.log" || true
           python - <<'PY'
           import xml.etree.ElementTree as E
           from pathlib import Path
           p = Path('fraud-service/target/surefire-reports/TEST-com.fraudengine.persistence.HistoricalCatalogueProbeTest.xml')
           r = E.parse(p).getroot()
+          print('Surefire counters:', {k: r.attrib.get(k) for k in ('tests','failures','errors','skipped')}, flush=True)
+          for case in r.findall('testcase'):
+              for skipped in case.findall('skipped'):
+                  print('Skipped:', case.attrib.get('name'), skipped.attrib.get('message'), flush=True)
           assert r.attrib['tests'] == '1'
           assert all(r.attrib[k] == '0' for k in ('failures','errors','skipped'))
           PY
