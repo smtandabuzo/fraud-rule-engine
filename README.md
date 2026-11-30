@@ -279,6 +279,20 @@ curl -fsS http://127.0.0.1:5173/healthz
 
 Open **http://localhost:5173**. The local Keycloak realm is `fraud-local`, imported from `frontend/keycloak/`. For the isolated development realm, sign in as `local-admin` with the seeded password `local-only-password` (as configured in the local Keycloak Compose service). These are **development-only fixture credentials**; never use them in a shared or production deployment.
 
+#### Assessor login — local Keycloak
+
+After starting the local services, open the React application at **http://localhost:5173** to exercise OIDC login. For direct Keycloak administration in the disposable local lab, open **http://localhost:8180/admin/** and use the bootstrap administrator `local-admin` / `local-only-password` in the master realm. The application uses the separate `fraud-local` realm. Do not use the master administrator as a substitute for the application's independent maker and checker identities.
+
+| Local application identity | Purpose | Fixture password |
+| --- | --- | --- |
+| `local-admin` | SSO_Admin | `local-only-password` |
+| `local-approver` | SSO_Admin | `local-only-password` |
+| `local-editor` | SSO_Editor | `local-only-password` |
+| `local-user` | User | `local-only-password` |
+
+These accounts are seeded fixtures for a fresh isolated lab; existing realm passwords may differ. Sign out between maker and checker sessions. Do not expose this development realm to the internet or reset an existing realm to recover fixture credentials.
+
+
 Navigate to **Evaluations**, choose **Refresh core results**, then **Find evaluation by ID** using the `ASSESSOR_EVALUATION_ID` from the smoke test. Compare the UUID, transaction ID, decision and rule results with the API response. Searching an ATM RRN in this view will not find an ISO payment.
 
 <br>
@@ -469,25 +483,25 @@ The verification layers answer complementary engineering questions: does the sys
 <br>
 
 
-### Genuine Playwright execution evidence — verified CI captures
+### Playwright execution evidence — verified CI captures
 
 **Does the system behave correctly?** Real-service browser tests exercise authentication, independent maker–checker governance and persisted synthetic payment evidence. The screenshots below illustrate actual executed payment journeys; they do not substitute for the CI assertions.
 
 The [real Playwright E2E run #46269758560](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/46269758560) **PASSED** against exact checkout `feef25b18d2d8048bfaf25ad6bcfd5d4da4cfcdd`, using genuine Keycloak, React/BFF and synthetic persisted ATM payment services. The retained `confirmed-reversal-evidence` artifact contains **three actual Playwright-generated browser screenshots**: approved-payment detail (`PW-004/005-REAL`), confirmed-reversal history row (`REV-UI`) and confirmed-reversal detail (`REV-UI`). Login and maker–checker phases have executed CI assertions but **no retained screenshots in this artifact**.
 
-#### Genuine Playwright preview — approved ATM fraud evidence
+#### Playwright preview — approved ATM fraud evidence
 
 <a href="docs/testing/evidence/playwright-real/original-approved.png"><img src="docs/testing/evidence/playwright-real/original-approved.png" width="640" alt="Actual PW-004/005-REAL Playwright browser screenshot of approved ATM payment with persisted ATM-V1 fraud evidence"></a>
 
 **What it demonstrates:** The executed **PW-004/005-REAL** test displays an approved synthetic ATM payment, issuer response `00` and persisted non-triggered ATM-V1 rule outcomes.
 
-#### Genuine Playwright preview — confirmed reversal in transaction history
+#### Playwright preview — confirmed reversal in transaction history
 
 <a href="docs/testing/evidence/playwright-real/confirmed-row.png"><img src="docs/testing/evidence/playwright-real/confirmed-row.png" width="640" alt="Actual REV-UI Playwright browser screenshot of confirmed reversal history row"></a>
 
 **What it demonstrates:** The executed **REV-UI** test finds an originally approved transaction with failed dispensing and confirmed reversal.
 
-#### Genuine Playwright preview — reversal details retain original fraud decision
+#### Playwright preview — reversal details retain original fraud decision
 
 <a href="docs/testing/evidence/playwright-real/confirmed-details.png"><img src="docs/testing/evidence/playwright-real/confirmed-details.png" width="640" alt="Actual REV-UI Playwright browser screenshot of payment details showing confirmed reversal and original persisted fraud evidence"></a>
 
@@ -499,7 +513,7 @@ The [real Playwright E2E run #46269758560](https://github.com/smtandabuzo/fraud-
 
 These three authentic captures were separately developer-approved for assessment evidence preparation on 29 November 2026 (private curated ZIP SHA-256 `747e7ec9c8a3fcfa981dedc56ba039689e6869db724865279bad1a3f5ddadbc0`). **Approved screenshot pixels are included as clickable 640px GitHub previews and in a downloadable offline gallery ZIP.** Independent recipient access/digest verification remains open; original native Playwright HTML reports are not included. Complete native Playwright HTML reports remain restricted.
 
-### Historical application illustrations — NOT Playwright screenshots
+### Application illustrations
 
 Three separately retained operator/developer views show historical React ATM transaction history, payment fraud details and PostgreSQL records. They demonstrate application appearance, **not** execution of the Playwright CI run; an earlier transaction-history screenshot includes a pending reversal. [Review the separately documented application evidence](docs/testing/application-operator-evidence.md).
 
