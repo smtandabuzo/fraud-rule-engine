@@ -10,8 +10,8 @@ Navigate by architectural concern or follow the sections in order to understand 
 
 | Explore | Section | What you will find |
 | :--- | :--- | :--- |
-| **Purpose and evolution** | [System purpose and evolution](#system-purpose-and-evolution) · [Business context](#business-context) · [Architecture orientation](#architecture-orientation--implemented-flows-and-scope) · [Design evolution](#implementation-baseline-and-design-evolution--15-november-2026) | Business drivers, implemented core/ATM pathways, boundaries and evolution |
-| **Core architecture** | [Decision boundaries and data flow](#decision-boundaries-and-data-flow) · [End-to-end application and payment flows](#end-to-end-application-and-payment-flows) · [Fraud Rule Engine Design](#fraud-rule-engine-design) | Implemented ISO ATM preflight, payment evidence, reversal recovery and core fraud decisions |
+| **Purpose and evolution** | [System purpose and evolution](#system-purpose-and-evolution) · [Business context](#business-context) · [Architecture orientation](#architecture-orientation--implemented-flows-and-scope) · [Design evolution](#implementation-baseline-and-design-evolution) | Business drivers, implemented core/ATM pathways, boundaries and evolution |
+| **Core architecture** | [Decision boundaries and data flow](#decision-boundaries-and-data-flow) · [Synthetic ATM design](#synthetic-atm-design--policy-persistence-and-recovery) · [End-to-end application and payment flows](#end-to-end-application-and-payment-flows) · [Fraud Rule Engine Design](#fraud-rule-engine-design) | Implemented ISO ATM preflight, payment evidence, reversal recovery and core fraud decisions |
 | **Events and persistence** | [Event-Driven Design](#event-driven-design) · [Event Schema Contract](#event-schema-contract) · [ORM and Schema Management](#orm-and-schema-management) | Kafka events, Avro compatibility, PostgreSQL and schema governance |
 | **Platform and security** | [Service boundaries and platform architecture](#service-boundaries-and-platform-architecture) · [API Gateway](#api-gateway) · [Security](#security) · [Resilience](#resilience) | Service responsibilities, ingress, access controls, fault isolation and scaling |
 | **Engineering decisions** | [Engineering choices and delivery](#engineering-choices-and-delivery) · [Design Patterns](#design-patterns) · [Trade-Off Table](#trade-off-table) | Java and virtual threads, implementation trade-offs, ADRs and development workflow |
@@ -52,13 +52,13 @@ This design distinguishes **the core fraud-screening system**, **the separate sy
 
 The main ATM path calls the **existing** Spring Cloud Gateway and fraud service; payment and fraud histories have distinct PostgreSQL ownership and read models. [Illustrated walkthrough](testing/system-walkthrough.md) and [README architecture](../README.md#architecture) show the integrated components. No production AWS environment has been deployed.
 
-### Implementation baseline and design evolution — 15 November 2026
+### Implementation baseline and design evolution
 
 > [Current implementation and CI evidence](CURRENT-IMPLEMENTATION-STATUS.md) distinguishes merged code, draft-branch implementation, target infrastructure and deferred scope. This design document retains the original core fraud-engine design; the newer authorization and ATM demonstration work **extends** it rather than replacing the existing architecture.
 
 ### Implementation evolution — from baseline to integrated ATM demonstration
 
-The following is the **current implemented progression**, replacing the obsolete 15 November checkpoint's references to draft PR #4 and future Specs 08–09. The historical sections retained later in this document describe design rationale, not the present release status.
+The following is the **implemented progression**. Earlier development notes in this document are historical design rationale rather than current acceptance; the runtime and tested scopes are identified in the linked acceptance records.
 
 1. **Spec 05 — transactional outbox:** A core fraud evaluation and its pending outbox event commit together; publication to Kafka is at least once, with downstream idempotency required.
 2. **Spec 06 — internal synthetic authorization:** Durable `0100/0110` JSON authorization/replay contract separate from ISO financial-message processing. This does not represent a real issuer.
@@ -115,6 +115,34 @@ For ATM-V1, three mandatory controls (`AMOUNT_THRESHOLD`, `TIME_OF_DAY`, `COUNTR
 | Payment integration and separate payment-demo PostgreSQL | Durable synthetic payment lifecycle, independently associated fraud-evidence records, correlated reversal/recovery fixtures and read-only history API |
 | React frontend / Express BFF | Keycloak OIDC sessions, transaction/evaluation views, existing-rule maker–checker operations, audit and payment-history readback |
 | Keycloak / Redis / Kafka | Development identity and roles, session/cache/rate limiting and event transport respectively; not sources of authoritative payment settlement |
+
+
+
+### Synthetic ATM design — policy, persistence, and recovery
+
+The ATM extension is **not** simply another caller of the core scoring endpoint. It has a separate ISO financial-message boundary, a dedicated policy assessment, durable payment evidence, and a UI read model. The boundaries below explain the implementable responsibilities without implying production device or issuer integration.
+
+#### Authorization and fraud-policy separation
+
+A headless synthetic ATM client sends a framed financial `0200` to a loopback-only Java listener. The payment component validates supported fields and correlation identity, then calls the authenticated `POST /api/v2/atm/assessments` fraud-preflight route via **Spring Cloud Gateway**. ATM-V1 requires `AMOUNT_THRESHOLD`, `TIME_OF_DAY`, and `COUNTRY_BLOCKLIST`. Missing, disabled, or unavailable mandatory assessment controls are not silently treated as approval.
+
+The returned fraud-policy verdict informs the **simulated** authorization path; the ISO `0210` response is a financial-message response in the demonstration, not the internal JSON Spec 06 `0110` contract or a real issuer decision. Parameter changes to existing rules can take effect after independent maker–checker approval without application redeployment. New rule-instance creation and immutable policy publication remain deferred.
+
+#### Durable evidence and authenticated readback
+
+The core fraud engine persists evaluations and outbox records in its own PostgreSQL domain. The Java payment integration independently persists the **synthetic payment lifecycle** and correlated **ATM fraud-evidence record** in a separate payment-demo database. This allows the React ATM Transactions view to show payment status and issuer-response information separately from policy verdict, correlation ID and individual rule outcomes.
+
+An authenticated read-only payment history API passes through the Express BFF to the React application. RRN/STAN, payment ID and evidence correlation are distinct identifiers and must not be interchanged or inferred from the issuer response code. See [the live payment-history journey](../README.md#journey-b--synthetic-iso-atm-transaction--fraud-policy--postgresql--react) and [persisted evidence acceptance](submission/2026-11-20/06-atm-fraud-evaluation-traceability-acceptance.md).
+
+#### Reversal, independent authority and replay boundaries
+
+The reversal fixture correlates ISO `0420/0430` to the original transaction, maintains a durable reversal-attempt identity, and uses a separately authenticated **synthetic compensation authority** with signed Ed25519 receipt verification. Reconciliation is bounded to disposable authority/payment processes and stores. The implemented tests cover selected JVM-crash and lost-acknowledgement paths, safe replay and original fraud-evidence preservation; they do not establish real cash movement or settlement.
+
+The [recovery architecture and reproducibility guide](testing/spec09-synthetic-reversal-recovery-walkthrough.md) describes exact tested windows and open cases. A confirmed fixture outcome is never evidence of actual external financial posting; **TC-09-014 remains open**.
+
+#### Local and proposed deployment boundaries
+
+The running demonstration uses Docker Compose, Spring Cloud Gateway, the fraud service, Keycloak, Kafka, Redis and React/BFF; the payment-demo database, payment history API and headless Java listener are separate opt-in components. The [AWS production reference](architecture/aws-production-reference.md) is a **proposed topology only** and has not been deployed. The local loopback ATM port must not be exposed as a public payment endpoint.
 
 
 ---
