@@ -1,22 +1,31 @@
 # Fraud Rule Engine — System Design and Engineering Decisions
 
-> **Assessor navigation:** [README and end-to-end project map](../README.md) → this design → [implementation status and CI evidence](CURRENT-IMPLEMENTATION-STATUS.md) → [Specs 05–07](specs/07-iso8583-atm-profile.md). This document explains the merchant fraud-screening baseline **and** the synthetic authorization/ATM evolution; it does not claim a deployed payment switch.
+This document traces the Fraud Rule Engine from its original merchant fraud-screening design through the synthetic authorization and ATM extensions. It describes architectural decisions and implementation evolution; it does **not** represent a deployed payment switch.
 
-## How to read this design
+**Reading path:** Start with the [project overview and application walkthrough](../README.md), explore the design below, then review [implementation status and CI evidence](CURRENT-IMPLEMENTATION-STATUS.md) and the [synthetic ATM protocol specification](specs/07-iso8583-atm-profile.md).
 
-**26 November orientation:** historical design checkpoints below are not current acceptance. See the [system walkthrough](testing/system-walkthrough.md) and [acceptance matrix](submission/2026-11-20/11-current-acceptance-matrix.md).
+## Contents
 
-- Core screening: REST/Kafka → rules → PostgreSQL evaluation and outbox → at-least-once Kafka publication.
-- Spec 06: internal synthetic JSON 0100/0110 authorization, distinct from ATM policy.
-- ATM: framed 0200 → loopback listener → authenticated ATM-V1 gateway preflight → synthetic authorization and separate payment database → 0210; read-only history via BFF to React. Independent authority reconciliation and 0420/0430 replay are verified in disposable fixtures. See [recovery architecture](testing/spec09-synthetic-reversal-recovery-walkthrough.md). TC-09-013 closed for bounded synthetic scope; TC-09-014 open. No real issuer, physical dispense or settlement.
+Navigate by architectural concern or follow the sections in order to understand the design decisions, implementation boundaries and verification approach.
 
-## Design navigation
+| Explore | Section | What you will find |
+| :--- | :--- | :--- |
+| **Purpose and evolution** | [System purpose and evolution](#system-purpose-and-evolution) · [Business context](#business-context) · [Design evolution](#implementation-baseline-and-design-evolution--15-november-2026) | Business drivers, original screening capabilities, subsequent synthetic authorization and ATM extensions |
+| **Core architecture** | [End-to-end application and payment flows](#end-to-end-application-and-payment-flows) · [Fraud Rule Engine Design](#fraud-rule-engine-design) | Fraud evaluations, scoring, configurable rules and transaction-processing paths |
+| **Events and persistence** | [Event-Driven Design](#event-driven-design) · [Event Schema Contract](#event-schema-contract) · [ORM and Schema Management](#orm-and-schema-management) | Kafka events, Avro compatibility, PostgreSQL and schema governance |
+| **Platform and security** | [Service boundaries and platform architecture](#service-boundaries-and-platform-architecture) · [API Gateway](#api-gateway) · [Security](#security) · [Resilience](#resilience) | Service responsibilities, ingress, access controls, fault isolation and scaling |
+| **Engineering decisions** | [Engineering choices and delivery](#engineering-choices-and-delivery) · [Design Patterns](#design-patterns) · [Trade-Off Table](#trade-off-table) | Java and virtual threads, implementation trade-offs, ADRs and development workflow |
+| **Verification and operations** | [Verification, operability and future work](#verification-operability-and-future-work) · [Testing](#testing) · [Performance Results](#performance-results) · [Distributed Tracing](#distributed-tracing) | Automated testing, measured performance, observability and explicitly deferred work |
 
-- **System purpose and evolution:** [Business Context](#business-context) · [Implementation baseline and design evolution — 15 November 2026](#implementation-baseline-and-design-evolution--15-november-2026) · [System Overview](#system-overview) · [Module Responsibilities](#module-responsibilities)
-- **End-to-end application and payment flows:** [Fraud Rule Engine Design](#fraud-rule-engine-design) · [Event-Driven Design](#event-driven-design) · [Event Schema Contract](#event-schema-contract) · [ORM and Schema Management](#orm-and-schema-management)
-- **Service boundaries and platform architecture:** [Layering (Separation of Concerns)](#layering-separation-of-concerns) · [API Gateway](#api-gateway) · [Load Balancing](#load-balancing) · [Security](#security) · [Resilience](#resilience) · [Scalability](#scalability)
-- **Engineering choices and delivery:** [Why Java Fits This System](#why-java-fits-this-system) · [Virtual Threads](#virtual-threads) · [Design Patterns](#design-patterns) · [Trade-Off Table](#trade-off-table) · [Architecture Decision Records](#architecture-decision-records) · [SDLC and Team Workflow](#sdlc-and-team-workflow)
-- **Verification, operability and future work:** [Testing](#testing) · [Performance Results](#performance-results) · [Metrics and Monitoring](#metrics-and-monitoring) · [Distributed Tracing](#distributed-tracing) · [Code Quality](#code-quality) · [What I Would Add With More Time](#what-i-would-add-with-more-time)
+### Design context
+
+The historical design checkpoints in this document are not a substitute for the [current acceptance matrix](submission/2026-11-20/11-current-acceptance-matrix.md) or [system walkthrough](testing/system-walkthrough.md). The main flows are:
+
+- **Core screening:** REST/Kafka → fraud rules → PostgreSQL evaluations and transactional outbox → at-least-once Kafka publication.
+- **Synthetic authorization (Spec 06):** internal JSON `0100/0110` exchange, distinct from ATM policy.
+- **Synthetic ATM:** framed `0200` → loopback listener → authenticated ATM-V1 preflight → synthetic authorization and separate payment database → `0210` → read-only React history. Independent authority reconciliation and `0420/0430` replay were verified in disposable fixtures; see the [recovery walkthrough](testing/spec09-synthetic-reversal-recovery-walkthrough.md). TC-09-013 is closed only for its bounded synthetic scope, while TC-09-014 remains open.
+
+No live issuer, physical cash dispensing or financial settlement is claimed.
 
 ## System purpose and evolution
 
