@@ -270,3 +270,56 @@ DFR-B02-01A END fresh catalogue
 
 ## B02-01B — Historical fixture execution plan
 PR #150 merged at 43f19c2295f2942abb84b027415a8d33391e7cf2; fresh capture accepted. Separate test/evidence PR #151 head a0406aaf52365dd30bc2da5f2f82abb14318a143 introduces a portable probe and matrix workflow. Historical candidate c61ba533b59c2db4d0c8f733c209e983cadd6cd4 is the parent of authorization replay entity introduction fa7535dba706bfed7939c548476e1177dc7c8d95; historical test source confirms Java 25 and PostgreSQL Testcontainers patterns. Current comparison revision 43f19c2295f2942abb84b027415a8d33391e7cf2. Both are independently checked out; only test probe injected. Capture catalogue, schema-only dump without owner/ACL statements, separate catalogue ownership/ACL, image ID and revisions. Require one executed non-skipped test per side. Textual diff requires manual semantic review; no upgrade execution or deployed legacy equivalence claimed. Historical fixture execution and discrepancies NOT YET VERIFIED. B02-01 remains OPEN.
+
+## B02-01B — Executed historical comparison, 2026-11-30
+PR #151 head 6ec299fe6bdf93148aa00bf77c91f9e0993dfe08: standard CI 46372019376 and dedicated run 46372019378 SUCCESS. Previous runs 46369534812 and 46370323496 rejected skipped tests; Docker API 1.41 settings copied from existing CI resolved execution. Checkout logs confirm legacy c61ba533b59c2db4d0c8f733c209e983cadd6cd4 and fresh 43f19c2295f2942abb84b027415a8d33391e7cf2. Harness marker revision 5ee1c294d09d68e4c8a38f7da9e915a3d1e023c7 is workflow merge SHA, not application SHA. Legacy job 141690813705: 1 test, 0 failures/errors/skips, 41.23s; fresh job 141690813159: same counters, 40.45s. Both BEGIN/END markers and nonempty dump/image-ID gates passed. Comparison job 141691761470 passed. Artifact IDs/digests: legacy 15355525188 sha256:733b8620d5cdb9b68f5f76e656fb9ec81e520d0b03d07367600afea57decce75; fresh 15355061788 sha256:64c81306c01b2ce1ab40ee4dc81799bf75b88426edd2dea223a37472f16effe0; comparison 15355455447 sha256:24effa16c0e8bd5a2e41b82dcafd84776186cd5a8f1c4c2068296e0e5b546b96. Artifact metadata and complete diff inspected via CI logs, not archive contents. Digests are ZIP digests, not registry image digests.
+
+Observed normalized DDL changes: nullable outbox lease_expires_at timestamptz(6) and claim_token uuid; new simulated_authorization_replays table with five NOT NULL columns and replay_key PK; nullable system_change_proposals.atm_config_baseline varchar(64). No other textual differences reported (including standalone indexes, functions, triggers); ownership/ACL excluded from dumps, separate catalogue comparison not yet inspected. Rule config tables unchanged in diff. Migration must distinguish old/current catalogs, preserve existing rows, add lease columns without inventing claims, create replay table without fabricating history, preserve null legacy proposal baseline and require explicit governance for pending proposals. Do not baseline old schema as current; validate upgrade paths and Hibernate validate after migration. Historical fixture is source-derived, not deployed DB proof. No actual upgrade run, data parity or restricted privilege proof. B02-01B execution/diff accepted; full catalogue/ACL comparison and registry digest provenance remain open. PR #151 not merged.
+
+### Actual normalized schema diff from CI
+```diff
+--- comparison/legacy.sql	2026-11-30 07:15:28.518595411 +0000
++++ comparison/fresh.sql	2026-11-30 07:15:28.519595411 +0000
+@@ -35,8 +35,10 @@
+     risk_score integer NOT NULL,
+     created_at timestamp(6) with time zone NOT NULL,
+     evaluated_at timestamp(6) with time zone NOT NULL,
++    lease_expires_at timestamp(6) with time zone,
+     next_attempt_at timestamp(6) with time zone NOT NULL,
+     published_at timestamp(6) with time zone,
++    claim_token uuid,
+     evaluation_id uuid NOT NULL,
+     id uuid NOT NULL,
+     status character varying(16) NOT NULL,
+@@ -79,6 +81,13 @@
+     rule_name character varying(100) NOT NULL,
+     reason text
+ );
++CREATE TABLE public.simulated_authorization_replays (
++    response_code character varying(2) NOT NULL,
++    created_at timestamp(6) with time zone NOT NULL,
++    context_fingerprint character varying(64) NOT NULL,
++    replay_key character varying(64) NOT NULL,
++    request_fingerprint character varying(64) NOT NULL
++);
+ CREATE TABLE public.system_audit_events (
+     occurred_at timestamp(6) with time zone NOT NULL,
+     id uuid NOT NULL,
+@@ -97,6 +106,7 @@
+     updated_at timestamp(6) with time zone NOT NULL,
+     id uuid NOT NULL,
+     status character varying(16) NOT NULL,
++    atm_config_baseline character varying(64),
+     rule_name character varying(64) NOT NULL,
+     approver_id character varying(200),
+     proposer_id character varying(200) NOT NULL,
+@@ -121,6 +131,8 @@
+     ADD CONSTRAINT rule_config_pkey PRIMARY KEY (rule_name);
+ ALTER TABLE ONLY public.rule_results
+     ADD CONSTRAINT rule_results_pkey PRIMARY KEY (id);
++ALTER TABLE ONLY public.simulated_authorization_replays
++    ADD CONSTRAINT simulated_authorization_replays_pkey PRIMARY KEY (replay_key);
+ ALTER TABLE ONLY public.system_audit_events
+     ADD CONSTRAINT system_audit_events_pkey PRIMARY KEY (id);
+ ALTER TABLE ONLY public.system_change_proposals
+```
