@@ -72,6 +72,30 @@ class PostgreSqlCatalogueReaderTest {
         assertFalse(snapshot.structure().stream().anyMatch(x->x.startsWith("effective-table:")));
     }
     @Test void CAT09_history() throws Exception {assertTrue(inspect().historyPresent());}
+    @Test void CAT09_historyAbsent() throws Exception {
+        try(var c=owner.getConnection();var s=c.createStatement()){
+            s.execute("ALTER TABLE public.flyway_schema_history RENAME TO history_fixture_hidden");
+            try {assertFalse(inspect().historyPresent());}
+            finally {s.execute("ALTER TABLE public.history_fixture_hidden RENAME TO flyway_schema_history");}
+        }
+    }
+    @Test void CAT03_actualUnsupportedServer() throws Exception {
+        try(var other=new PostgreSQLContainer<>("postgres:15-alpine")){
+            other.start();
+            var ds=new PGSimpleDataSource();ds.setURL(other.getJdbcUrl());ds.setUser(other.getUsername());ds.setPassword(other.getPassword());
+            PostgreSqlCatalogueReader.Identity actual;
+            try(var c=ds.getConnection();var s=c.createStatement();var r=s.executeQuery("SELECT current_database(),current_user,current_setting('server_version_num')::int,current_schema(),inet_server_addr()::text,inet_server_port(),(SELECT oid::bigint FROM pg_database WHERE datname=current_database())")){
+                assertTrue(r.next());actual=new PostgreSqlCatalogueReader.Identity(r.getString(1),r.getString(2),r.getInt(3),r.getString(4),r.getString(5),r.getInt(6),r.getLong(7));
+            }
+            assertTrue(actual.version()<160000);
+            assertThrows(SQLException.class,()->probe.read(ds,actual));
+        }
+    }
+    @Test void CAT08_exactFixturePermissions() throws Exception {
+        var rows=inspect().security();
+        assertTrue(rows.contains("effective-table:7:fixture:1:t:1:f:1:f:1:f:1:f:1:f:1:f"));
+        assertTrue(rows.contains("effective-schema:6:public:1:t:1:f"));
+    }
     @Test void CAT10_failedConnection(){assertThrows(SQLException.class,()->probe.read(source("catalogue_reader","wrong-password"),expected));}
     @Test void CAT11_restrictedIdentity() throws Exception {
         assertEquals("catalogue_reader",inspect().identity().user());
