@@ -486,7 +486,7 @@ export default function App() {
       <main className="login-screen">
         <div className="login-card">
           <div className="brand-mark">F</div>
-          <p className="eyebrow">CAPITEC · FRAUD OPERATIONS</p>
+          <p className="eyebrow">FRAUD OPERATIONS</p>
           <h1>Stronger decisions.<br />Safer transactions.</h1>
           <p className="login-copy">
             Sign in with your organisation account to view fraud activity and rule
