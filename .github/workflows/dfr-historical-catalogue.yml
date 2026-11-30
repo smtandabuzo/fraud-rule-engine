@@ -8,7 +8,26 @@ on:
 permissions:
   contents: read
 jobs:
+  resolve-image:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.pin.outputs.image }}
+      image_id: ${{ steps.pin.outputs.image_id }}
+    steps:
+      - name: Resolve PostgreSQL registry digest once
+        id: pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull postgres:16-alpine
+          image=$(docker image inspect postgres:16-alpine --format '{{index .RepoDigests 0}}')
+          image_id=$(docker image inspect postgres:16-alpine --format '{{.Id}}')
+          [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+          echo "Pinned image: $image; config ID: $image_id"
   capture:
+    needs: resolve-image
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -37,6 +56,8 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: -Dapi.version=1.41
           DOCKER_API_VERSION: '1.41'
+          PINNED_POSTGRES: ${{ needs.resolve-image.outputs.image }}
+          EXPECTED_IMAGE_ID: ${{ needs.resolve-image.outputs.image_id }}
         working-directory: application
         shell: bash
         run: |
@@ -45,9 +66,13 @@ jobs:
           git rev-parse HEAD > "$GITHUB_WORKSPACE/evidence/application-revision.txt"
           git -C "$GITHUB_WORKSPACE/harness" rev-parse HEAD > "$GITHUB_WORKSPACE/evidence/harness-revision.txt"
           cp "$GITHUB_WORKSPACE/harness/scripts/testing/HistoricalCatalogueProbeTest.java" fraud-service/src/test/java/com/fraudengine/persistence/
+          docker pull "$PINNED_POSTGRES"
+          test "$(docker image inspect "$PINNED_POSTGRES" --format '{{.Id}}')" = "$EXPECTED_IMAGE_ID"
+          printf '%s\n' "$PINNED_POSTGRES" > "$GITHUB_WORKSPACE/evidence/registry-image.txt"
+          printf '%s\n' "$EXPECTED_IMAGE_ID" > "$GITHUB_WORKSPACE/evidence/expected-image-id.txt"
           docker version
           docker info --format '{{.ServerVersion}}'
-          mvn -B --no-transfer-progress -pl fraud-service -am test -Dtest=HistoricalCatalogueProbeTest -Dsurefire.failIfNoSpecifiedTests=false -Dcatalogue.legacy=${{ matrix.legacy }} -Dcatalogue.output="$GITHUB_WORKSPACE/evidence" > "$GITHUB_WORKSPACE/evidence/test.log" 2>&1
+          mvn -B --no-transfer-progress -pl fraud-service -am test -Dtest=HistoricalCatalogueProbeTest -Dsurefire.failIfNoSpecifiedTests=false -Dcatalogue.legacy=${{ matrix.legacy }} -Dcatalogue.postgres.image="$PINNED_POSTGRES" -Dcatalogue.output="$GITHUB_WORKSPACE/evidence" > "$GITHUB_WORKSPACE/evidence/test.log" 2>&1
           cp fraud-service/target/surefire-reports/TEST-com.fraudengine.persistence.HistoricalCatalogueProbeTest.xml "$GITHUB_WORKSPACE/evidence/test-result.xml"
           grep -E 'Tests run:|Could not find a valid Docker environment|DockerClientProviderStrategy|DFR-B02-01A (BEGIN|END)' "$GITHUB_WORKSPACE/evidence/test.log" || true
           python - <<'PY'
@@ -64,6 +89,7 @@ jobs:
           PY
           test -s "$GITHUB_WORKSPACE/evidence/schema-only.sql"
           test -s "$GITHUB_WORKSPACE/evidence/image-id.txt"
+          test "$(cat "$GITHUB_WORKSPACE/evidence/image-id.txt")" = "$EXPECTED_IMAGE_ID"
           grep -q 'DFR-B02-01A END fresh catalogue' "$GITHUB_WORKSPACE/evidence/test.log"
           sed -n '/DFR-B02-01A BEGIN/,/DFR-B02-01A END/p' "$GITHUB_WORKSPACE/evidence/test.log" | grep -v '^{' > "$GITHUB_WORKSPACE/evidence/catalogue.txt"
           rm "$GITHUB_WORKSPACE/evidence/test.log"
@@ -85,6 +111,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir comparison
+          for file in registry-image.txt image-id.txt expected-image-id.txt; do
+            cmp "evidence/dfr-catalogue-legacy/$file" "evidence/dfr-catalogue-fresh/$file"
+            cat "evidence/dfr-catalogue-fresh/$file"
+            cp "evidence/dfr-catalogue-fresh/$file" comparison/
+          done
           for label in legacy fresh; do
             sed -E '/^\\(un)?restrict /d; /^--/d; /^$/d' "evidence/dfr-catalogue-$label/schema-only.sql" > "comparison/$label.sql"
           done
