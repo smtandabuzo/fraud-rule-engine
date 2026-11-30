@@ -48,3 +48,7 @@ The [spec-driven development lifecycle diagram](spec-driven-development-lifecycl
 | GitHub | [Simple Icons — GitHub](https://github.com/simple-icons/simple-icons/blob/develop/icons/github.svg) |
 
 The requirements, specifications and test-case catalogue nodes use locally drawn generic glyphs because those nodes are processes, not technologies. The BrowserStack Test Management catalogue is represented as a **case-recording activity**, not an assertion that backend tests ran on BrowserStack. Icons are embedded, not remotely loaded, and trademark ownership remains with the respective projects.
+
+## Verification layers illustration
+
+[Testing verification layers](testing-verification-layers.svg) embeds JUnit 5, Vitest, Locust and GitHub Actions marks from [Simple Icons](https://github.com/simple-icons/simple-icons/tree/develop/icons), and Playwright and BrowserStack marks from [Devicon](https://github.com/devicons/devicon/tree/master/icons). All vectors are embedded locally. BrowserStack compatibility execution and case management are distinct nodes; the latter does not establish test execution. Existing upstream licensing and trademark guidance applies.
