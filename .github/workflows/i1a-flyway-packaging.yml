@@ -1,0 +1,40 @@
+name: I1A Flyway packaging verification
+on:
+  pull_request:
+    paths:
+      - 'fraud-service/pom.xml'
+      - '.github/workflows/i1a-flyway-packaging.yml'
+      - 'pom.xml'
+permissions:
+  contents: read
+jobs:
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Package executable fraud service
+        run: mvn -B --no-transfer-progress -pl fraud-service -am package -DskipTests
+      - name: Verify actual executable archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          jar tf fraud-service/target/fraud-service-1.0.0.jar > evidence/jar-entries.txt
+          grep -q '^BOOT-INF/lib/postgresql-' evidence/jar-entries.txt
+          if grep -Ei '(^|/)(flyway[^/]*\.jar|i1a-probe/|org/flywaydb/)' evidence/jar-entries.txt; then
+            echo "Unexpected Flyway or probe content in production archive"
+            exit 1
+          fi
+          sha256sum fraud-service/target/fraud-service-1.0.0.jar > evidence/jar-sha256.txt
+          git rev-parse HEAD > evidence/checkout-sha.txt
+          echo "PASS: executable archive contains JDBC but no Flyway or probe SQL" | tee evidence/result.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: i1a-packaging-evidence
+          path: evidence/
+          if-no-files-found: error
