@@ -669,6 +669,24 @@ Locust measures the client-facing experience. Prometheus/Micrometer and retained
 | Gateway versus service latency | [Spec 15 diagnostics](docs/testing/spec15-performance-disposition-2026-11-25.md) | Bounded comparison used to investigate overhead and contention |
 | Circuit-breaker behaviour | [Spec 15 diagnostics](docs/testing/spec15-performance-disposition-2026-11-25.md) and [operational runbook](docs/testing/operational-runbook.md) | Resilience4j protection and retained diagnostic observations; not proof of every transition in the accepted load window |
 
+### Jaeger / OpenTelemetry — distributed tracing evidence
+
+Operator-local captures from 24 November 2026 demonstrate trace discovery and cross-service propagation for the synthetic ATM preflight.
+
+#### Jaeger preview — gateway trace search
+
+<a href="docs/testing/evidence/jaeger/jaeger-search.png"><img src="docs/testing/evidence/jaeger/jaeger-search.png" width="640" alt="Jaeger gateway trace search showing 20 returned traces"></a>
+
+The search shows 20 returned traces, including gateway health checks; it does not represent 20 ATM assessments.
+
+#### Jaeger preview — gateway to fraud-service trace timeline
+
+<a href="docs/testing/evidence/jaeger/jaeger-timeline.png"><img src="docs/testing/evidence/jaeger/jaeger-timeline.png" width="640" alt="Jaeger timeline showing gateway HTTP POST and nested fraud-service ATM assessment and rule spans"></a>
+
+The expanded trace shows **391.29 ms, two services, 11 spans and depth five**, including the gateway HTTP client span, fraud-service POST /api/v2/atm/assessments, security and rule spans. Click either preview for the full-size readable crop. Cropping removes unrelated desktop/browser chrome and notification areas; measurements are unchanged.
+
+These are historical operator observations, not CI or Locust-correlated traces. The local runtime revision was not independently attested. See [Spec 14 operator acceptance](docs/specs/14-opentelemetry-structured-logging-acceptance.md#operator-local-trace-and-json-log-evidence--24-november-2026) for provenance and limitations.
+
 Do not subtract percentiles across different observation windows or infer direct request-level correlation. Jaeger traces support individual request investigation where available; the historical load evidence does not establish a joined trace for every Locust request.
 
 ### Grafana evidence — Synthetic payment lifecycle
