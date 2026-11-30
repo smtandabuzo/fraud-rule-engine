@@ -1,0 +1,85 @@
+name: DFR historical catalogue comparison
+on:
+  pull_request:
+    paths:
+      - 'scripts/testing/HistoricalCatalogueProbeTest.java'
+      - '.github/workflows/dfr-historical-catalogue.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: legacy
+            revision: c61ba533b59c2db4d0c8f733c209e983cadd6cd4
+            legacy: 'true'
+          - label: fresh
+            revision: 43f19c2295f2942abb84b027415a8d33391e7cf2
+            legacy: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          path: application
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Run pinned application with test-only probe
+        working-directory: application
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/evidence"
+          git rev-parse HEAD > "$GITHUB_WORKSPACE/evidence/application-revision.txt"
+          git -C "$GITHUB_WORKSPACE/harness" rev-parse HEAD > "$GITHUB_WORKSPACE/evidence/harness-revision.txt"
+          cp "$GITHUB_WORKSPACE/harness/scripts/testing/HistoricalCatalogueProbeTest.java" fraud-service/src/test/java/com/fraudengine/persistence/
+          mvn -B --no-transfer-progress -pl fraud-service -am test -Dtest=HistoricalCatalogueProbeTest -Dsurefire.failIfNoSpecifiedTests=false -Dcatalogue.legacy=${{ matrix.legacy }} -Dcatalogue.output="$GITHUB_WORKSPACE/evidence" > "$GITHUB_WORKSPACE/evidence/test.log" 2>&1
+          python - <<'PY'
+          import xml.etree.ElementTree as E
+          from pathlib import Path
+          p = Path('fraud-service/target/surefire-reports/TEST-com.fraudengine.persistence.HistoricalCatalogueProbeTest.xml')
+          r = E.parse(p).getroot()
+          assert r.attrib['tests'] == '1'
+          assert all(r.attrib[k] == '0' for k in ('failures','errors','skipped'))
+          PY
+          test -s "$GITHUB_WORKSPACE/evidence/schema-only.sql"
+          test -s "$GITHUB_WORKSPACE/evidence/image-id.txt"
+          grep -q 'DFR-B02-01A END fresh catalogue' "$GITHUB_WORKSPACE/evidence/test.log"
+          sed -n '/DFR-B02-01A BEGIN/,/DFR-B02-01A END/p' "$GITHUB_WORKSPACE/evidence/test.log" | grep -v '^{' > "$GITHUB_WORKSPACE/evidence/catalogue.txt"
+          rm "$GITHUB_WORKSPACE/evidence/test.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dfr-catalogue-${{ matrix.label }}
+          path: evidence/
+  compare:
+    needs: capture
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dfr-catalogue-*
+          path: evidence
+      - name: Compare schema dumps
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir comparison
+          for label in legacy fresh; do
+            sed -E '/^\\(un)?restrict /d; /^--/d; /^$/d' "evidence/dfr-catalogue-$label/schema-only.sql" > "comparison/$label.sql"
+          done
+          diff -u comparison/legacy.sql comparison/fresh.sql > comparison/schema.diff || test "$?" -eq 1
+          cat comparison/schema.diff
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dfr-schema-comparison
+          path: comparison/
