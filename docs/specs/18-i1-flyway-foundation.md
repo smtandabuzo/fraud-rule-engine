@@ -17,3 +17,23 @@ I1A dependency and disposable probe: one migration, repeat no-op, validate, actu
 
 ## I1B-01 bounded classifier acceptance
 Functional head a0e70680b7b87b7f0cc99e7db3051c96a576663e; CI 46416209207 SUCCESS. Surefire artifact 15378056768 independently verified SHA256 b050d93e691644b31d17ddb6cc36a038af9f9c26ebc6abf169f27d00fa908977. Individual XML: exactMatchesAndOrderIndependence, rejectsDriftAndUnverifiedInputs, rejectsAmbiguousManifests all passed (3 tests, 0 failures/errors/skips, suite 0.014s). Backend XML totals: fraud 375, payment 148, transaction 80, gateway 25; 628 total, 625 passed, 3 skipped, zero failures/errors. Synthetic comparison only: exact sorted definitions, unique match, preliminary name/PG16/completeness checks, history rejected. No genuine BASE-01–16 acceptance; no approved manifests, fingerprint, full identity, catalogue reader, managed history validation or startup wiring. I1B-01 bounded acceptance pending documentation CI and merge. I1B-02 next: read-only repeatable-read catalogue and explicit identity verification, no mutation or migration SQL.
+
+## I1B-02 catalogue reader — provisional acceptance ledger
+PR #156; implementation/test head 4786e45faf815f257214299072635fd9d6202525. Disposable PG16 fixture with independently authenticated restricted reader; no retained database. All execution results PENDING.
+
+| ID | Test method | Scope / qualification |
+|---|---|---|
+| CAT-01 | CAT01_identity | Exact fixture identity |
+| CAT-02 | CAT02_wrongIdentity | Wrong database and OID |
+| CAT-03 | CAT03_versionMismatch | Expected version mismatch, not actual unsupported server |
+| CAT-04 | CAT04_readOnly | Successful reader requires server read-only setting |
+| CAT-05 | CAT05_repeatableRead | Successful reader requires server isolation setting |
+| CAT-06 | CAT06_representativeStructure | Category presence only; exhaustive coverage not proven |
+| CAT-07 | CAT07_unexpectedObjects | Unexpected schema relation |
+| CAT-08 | CAT08_securitySeparate | Representative security categories |
+| CAT-09 | CAT09_history | Presence only |
+| CAT-10 | CAT10_failedConnection | Authentication failure, not mid-extraction failure |
+| CAT-11 | CAT11_restrictedIdentity | No superuser/INSERT/CREATE; denied INSERT |
+| CAT-12 | CAT12_statePreserved | Reader snapshots and owner fixture rows/sequence/history count |
+
+No CAT acceptance yet. Remaining gaps include independently verified target TLS/cluster identity, unsupported server test, mid-extraction failure, exact definitions and unsupported object handling, independent schema/grant comparison, and history absence. No classifier wiring or migration authority. BASE-01–16 remain pending.
