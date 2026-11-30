@@ -542,9 +542,33 @@ These three authentic captures were separately developer-approved for assessment
 
 ### Application illustrations
 
-Three separately retained operator/developer views show historical React ATM transaction history, payment fraud details and PostgreSQL records. They demonstrate application appearance, **not** execution of the Playwright CI run; an earlier transaction-history screenshot includes a pending reversal. [Review the separately documented application evidence](docs/testing/application-operator-evidence.md).
+These are historical **operator/developer views** of the running React application and its PostgreSQL payment-demo records. They show application functionality and persisted evidence, **not** screenshots produced by the real Playwright CI run. The first three images are original, unchanged pixels from the separately approved 29 November evidence ZIP. The system-audit view is a separately sourced, privacy-cropped historical screenshot.
 
-This historical image source was developer-approved separately on 29 November 2026 (private ZIP SHA-256 `f104882fd395fe7c7a7f2a88a41412c075defdbb97688ddca3e466e6bccfad3b`). These images are not merged into the real-Playwright screenshot inventory. Assessor distribution checks are pending.
+#### Application preview — ATM transaction history — live payment states
+
+<a href="docs/testing/evidence/application-illustrations/atm-live-history.png"><img src="docs/testing/evidence/application-illustrations/atm-live-history.png" width="640" alt="Historical React ATM Transactions screen with approved and declined payment entries, plus a failed-dispense payment whose reversal is pending."></a>
+
+**What it demonstrates:** The React view makes separate authorization, issuer response, dispense and reversal states visible; the pending reversal shown is **not** a confirmed synthetic reversal.
+
+#### Application preview — Payment details — persisted ATM fraud evaluation
+
+<a href="docs/testing/evidence/application-illustrations/atm-payment-fraud-details.png"><img src="docs/testing/evidence/application-illustrations/atm-payment-fraud-details.png" width="640" alt="Historical React payment details illustrating a synthetic ATM payment and the separately persisted fraud evaluation."></a>
+
+**What it demonstrates:** Payment details distinguish synthetic payment outcome from fraud decision and per-rule evidence.
+
+#### Application preview — PostgreSQL — retained payment lifecycle records
+
+<a href="docs/testing/evidence/application-illustrations/postgres-retained-payments.png"><img src="docs/testing/evidence/application-illustrations/postgres-retained-payments.png" width="640" alt="Original operator screenshot of payment-demo PostgreSQL payment_lifecycle rows in DBeaver."></a>
+
+**What it demonstrates:** Database inspection shows durable synthetic lifecycle records; this is not independently attested CI or proof of external settlement.
+
+#### Application preview — System audit — authenticated detail access and state
+
+<a href="docs/testing/evidence/application-illustrations/react-system-audit-state-cropped.png"><img src="docs/testing/evidence/application-illustrations/react-system-audit-state-cropped.png" width="640" alt="Cropped historical React System audit screenshot showing login events, ATM_PAYMENT_DETAILS_VIEWED and expanded state information."></a>
+
+**What it demonstrates:** The operations UI exposes recorded access and authentication events, actor roles, correlation identifiers and state details. The crop removes unrelated desktop/browser tabs; it is **not** an unmodified CI screenshot.
+
+**Provenance and limitations:** The three original ATM/database images were developer-approved in a private package on 29 November 2026 (ZIP SHA-256 `f104882fd395fe7c7a7f2a88a41412c075defdbb97688ddca3e466e6bccfad3b`). The audit image was sourced separately and cropped to exclude unrelated desktop and browser content; it does **not** inherit the ZIP's approval or hash. Historical transaction rows may show a **PENDING** reversal; only the separately evidenced hosted confirmed-reversal tests establish `CONFIRMED` within their bounded synthetic scope. [Historical application evidence notes](docs/testing/application-operator-evidence.md) · [Genuine Playwright screenshot inventory](docs/testing/playwright-genuine-browser-evidence.md).
 
 ### Recorded Locust benchmark — historical synthetic HTTP preflight
 
