@@ -1,7 +1,7 @@
 # Provides the Confluent Maven JARs without touching packages.confluent.io.
 # The cp-schema-registry image ships kafka-avro-serializer and its Confluent
 # transitive deps; using it as a source stage works on any machine where
-# Docker Hub is reachable (Capitec or external).
+# Docker Hub is reachable.
 FROM confluentinc/cp-schema-registry:7.8.0 AS confluent-jars
 
 FROM maven:3.9-eclipse-temurin-25 AS build
