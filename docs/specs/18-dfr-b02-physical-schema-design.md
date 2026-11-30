@@ -267,3 +267,6 @@ pg_get_userbyid=pg_stat_scan_tables | pg_get_userbyid=pg_monitor | admin_option=
 DFR-CATALOGUE default-acl
 DFR-B02-01A END fresh catalogue
 ```
+
+## B02-01B — Historical fixture execution plan
+PR #150 merged at 43f19c2295f2942abb84b027415a8d33391e7cf2; fresh capture accepted. Separate test/evidence PR #151 head a0406aaf52365dd30bc2da5f2f82abb14318a143 introduces a portable probe and matrix workflow. Historical candidate c61ba533b59c2db4d0c8f733c209e983cadd6cd4 is the parent of authorization replay entity introduction fa7535dba706bfed7939c548476e1177dc7c8d95; historical test source confirms Java 25 and PostgreSQL Testcontainers patterns. Current comparison revision 43f19c2295f2942abb84b027415a8d33391e7cf2. Both are independently checked out; only test probe injected. Capture catalogue, schema-only dump without owner/ACL statements, separate catalogue ownership/ACL, image ID and revisions. Require one executed non-skipped test per side. Textual diff requires manual semantic review; no upgrade execution or deployed legacy equivalence claimed. Historical fixture execution and discrepancies NOT YET VERIFIED. B02-01 remains OPEN.
