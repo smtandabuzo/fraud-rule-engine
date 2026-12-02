@@ -299,7 +299,7 @@ Navigate to **Evaluations**, choose **Refresh core results**, then **Find evalua
 
 ### 4. Enable the separate synthetic ATM/payment-history environment
 
-The following is an **additional setup for a new lab**, not a restart procedure for an existing retained database. The ATM adapter requires a dedicated SYSTEM API key registered at initial fraud-service seeding and its own payment-demo PostgreSQL credential. If the fraud-service database is already populated, **do not introduce a new environment key and assume it rotates the persisted registration**. Follow the [local credentials and adoption procedure](docs/release/2026-11-17-local-atm-credentials.md) for an existing installation.
+The following is an **additional setup for a new lab**, not a restart procedure for an existing retained database. The ATM adapter requires a dedicated SYSTEM API key registered at initial fraud-service seeding and its own payment-demo PostgreSQL credential. If the fraud-service database is already populated, **do not introduce a new environment key and assume it rotates the persisted registration**. Follow the [Existing credential troubleshooting](docs/release/2026-11-17-local-atm-credentials.md) for an existing installation.
 
 For a **brand-new full-stack setup**, perform the following **after creating `.env` in step 1, but before running the first `docker compose up`**. Use only if both the core fraud database and payment-demo database are empty. This is a one-time interactive operation:
 
@@ -343,7 +343,7 @@ PY
 python3 scripts/setup-atm-live-history.py
 ```
 
-Now return to **step 1** and start `fraud-service` and `api-gateway`. The first database initialization can seed the registered SYSTEM key. Then continue with the payment and UI services below. **Never run this fresh-credential sequence on an existing initialized database**; use the [existing-key adoption guide](docs/release/2026-11-17-local-atm-credentials.md) instead.
+Now return to **step 1** and start `fraud-service` and `api-gateway`. The first database initialization can seed the registered SYSTEM key. Then continue with the payment and UI services below. **Never run this fresh-credential sequence on an existing initialized database**; retain the registered credentials and database state instead.
 
 The BFF/history integration requires the private `SESSION_SECRET` and `PAYMENT_HISTORY_API_TOKEN` values created above. The `setup-atm-live-history.py` helper refuses to replace an existing history token. Do not use Compose's development default session secret for environments shared beyond the lab.
 
@@ -372,7 +372,7 @@ bash scripts/local-atm.sh verify
 bash scripts/local-atm.sh verify-blocked
 ```
 
-The `verify` checks call the **real ATM-V1 fraud endpoint** with the registered SYSTEM identity. If they return 401 or report missing credentials, consult the [credential guide](docs/release/2026-11-17-local-atm-credentials.md); do **not** reset a persisted database or regenerate credentials to bypass registration.
+The `verify` checks call the **real ATM-V1 fraud endpoint** with the registered SYSTEM identity. If they return 401 or report missing credentials, verify the stored SYSTEM credential; do **not** reset a persisted database or regenerate credentials to bypass registration.
 
 **Existing development environment:** Start only missing services, retain `.env` and `.local/atm-secrets.env`, and follow the non-destructive [Deployment Guide](docs/DEPLOYMENT.md). Never use `docker compose down -v` on retained data.
 
