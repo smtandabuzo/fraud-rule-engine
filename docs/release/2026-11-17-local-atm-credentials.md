@@ -6,7 +6,9 @@
 
 ## Why
 
-`SYN000000902` and `SYN000000903` received `0210/91` after the host payment JVM submitted an authenticated ATM V2 request that returned HTTP `401`. Direct curl with a separately configured SYSTEM key returned HTTP `200`. Manually copying keys among terminals caused silent configuration drift. Importantly, `ApiKeyDataSeeder` only inserts a previously absent `payment-gateway` client: changing `API_KEY_PAYMENT_GATEWAY` **does not rotate** the key hash already registered in fraud PostgreSQL.
+Earlier synthetic ATM transactions (`SYN000000902` and `SYN000000903`) failed with ISO `0210/91` after the payment service received HTTP `401` responses from the fraud assessment endpoint. A separate request using a verified SYSTEM credential succeeded with HTTP `200`, indicating a possible credential mismatch between the payment runtime and the registered API key.
+
+`ApiKeyDataSeeder` registers the `payment-gateway` client only when it does not already exist. Changing `API_KEY_PAYMENT_GATEWAY` does not rotate an existing database-stored key hash. The credential bootstrap ensures the payment service uses a verified, registered SYSTEM credential.
 
 ## First-time adoption on the existing developer environment
 
