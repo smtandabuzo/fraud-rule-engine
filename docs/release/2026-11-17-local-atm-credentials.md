@@ -2,7 +2,7 @@
 
 **Scope:** one local payment-to-fraud SYSTEM credential and the **existing** isolated payment-demo database password. Does not alter merchant Keycloak/BFF or other service identities. AWS deployment must use Secrets Manager or equivalent; this is not production secret distribution.
 
-> **Current usage (reviewed 2 December 2026):** This is the **existing-installation credential adoption and troubleshooting guide**, linked from the main README. The incident and example RRNs below are historical (17 November 2026). For a **new, empty assessor checkout**, follow the [README Getting started](../../README.md#getting-started), including the [one-time fresh ATM credential setup](../../README.md#4-enable-the-separate-synthetic-atmpayment-history-environment) **before the initial fraud-service database seed**. Do not use the existing-key adoption steps below as a replacement for fresh setup.
+> For fresh setup, see [Getting started](../../README.md#getting-started). The steps below cover existing installations.
 
 ## Why
 
@@ -10,7 +10,7 @@
 
 ## First-time adoption on the existing developer environment
 
-1. Use the current reviewed `main` branch (the old `spec/09-payment-lifecycle-recovery` branch is historical). Inspect `git status` before any source update; preserve local changes and existing credentials. **Stop the old persistent payment listener** so it cannot retain an old SYSTEM key in its JVM environment. Do not stop or erase PostgreSQL.
+1. Use the `main` branch and check `git status` before updating. **Stop the old persistent payment listener** so it cannot retain an old SYSTEM key in its JVM environment. Do not stop or erase PostgreSQL.
 2. In a shell that has the **verified registered SYSTEM API key** as `SYNTHETIC_ATM_FRAUD_SYSTEM_KEY` and the *existing* payment database password as `SYNTHETIC_PAYMENT_DB_PASSWORD`, run:
 
    ```bash
