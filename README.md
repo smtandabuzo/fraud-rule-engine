@@ -22,6 +22,7 @@ A quick navigation guide for first-time readers, assessors and contributors. Beg
 | **Architecture** | [System architecture](#architecture) · [Technology stack](#technology-stack) | Existing implementation diagrams and a [technology-icon diagram gallery](#architecture-gallery) |
 | **Engineering** | [Development approach](#development-approach) · [Repository structure](#repository-structure) | Specifications, quality gates and module responsibilities |
 | **Run locally** | [Getting started](#getting-started) · [End-to-end testing](#end-to-end-testing) | Safe startup, live fraud decisions, synthetic ISO and React journeys |
+| **Payment recovery** | [Payment reversal and recovery](docs/testing/spec09-synthetic-reversal-recovery-walkthrough.md) | Synthetic ISO reversal, signed authority evidence, JVM crash recovery and safe replay |
 | **Verification** | [Automated testing and test management](#automated-testing-and-test-management) · [CI workflows](#ci-workflows-and-verification-responsibilities) | Configured GitHub Actions, execution evidence, BrowserStack and performance results |
 | **Operations** | [Operations and observability](#operations-and-observability) | Prometheus, Grafana, tracing and documented limitations |
 | **Assurance** | [Security and deployment considerations](#security-and-deployment-considerations) · [Scope not covered](#scope-not-covered) · [Further documentation](#further-documentation) | Explicit boundaries, proposed AWS design and deeper reference material |
