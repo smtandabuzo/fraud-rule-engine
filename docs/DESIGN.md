@@ -746,14 +746,34 @@ Callers — `VelocityRule`, `DuplicateDetectionRule`, `GeographicAnomalyRule` �
 
 ### Architecture Decision Records
 
-Key decisions are recorded as ADRs in `docs/adr/`. Each ADR documents the context at the time of the decision, the alternatives considered, and the consequences accepted.
+The register below distinguishes formally identified ADRs from architectural decisions maintained in specifications and design references. A decision's **accepted** status does not necessarily mean that its implementation is deployed or fully verified.
 
-| ADR | Title | Status |
+#### Architecture Decision Records
+
+| ADR | Decision | Status |
 |---|---|---|
 | [ADR-0001](adr/0001-avro-schema-registry.md) | Use Apache Avro with Confluent Schema Registry for Kafka event serialization | Accepted |
 | [ADR-0002](adr/0002-redis-rate-limiting.md) | Use Redis-backed token bucket for API rate limiting | Accepted |
 | [ADR-0003](adr/0003-append-only-evaluation-entity.md) | Append-only `FraudEvaluationEntity` with Hibernate `@Immutable` | Accepted |
 | [ADR-0004](adr/0004-command-query-separation.md) | Separate `FraudEvaluationService` (commands) from `FraudEvaluationQueryService` (queries) | Accepted |
+| [ADR-006](ADR-006-hybrid-low-cost-hosting.md) | Cost-optimised hybrid hosting | Accepted **future direction**; not provisioned |
+| [ADR B01-01](specs/18-dfr-b01-policy-versioning-contract.md#adr-b01-01--controlled-fraud-service-schema-lifecycle) | Controlled fraud-service schema lifecycle using Flyway and separated migration privileges | Accepted for **bounded design scope**; migration implementation subject to separate gates |
+
+ADR-006 is stored directly under `docs/`, and ADR B01-01 is embedded in the Spec 18 design contract; neither should be mistaken for an additional deployed capability.
+
+#### Additional architectural decisions
+
+These references record architectural rationale, alternatives, and constraints without implying that each is a separately numbered or formally accepted ADR.
+
+| Area | Decision and trade-offs | Primary reference | Scope / maturity |
+|---|---|---|---|
+| Synthetic payment lifecycle | Durable authorization outcomes, reversal intent, replay and recovery boundaries | [Spec 09 — payment lifecycle](specs/09-payment-lifecycle-reversals-recovery.md) | Synthetic scope; consult [current acceptance](testing/current-acceptance.md) for tested and deferred cases |
+| Independent compensation authority | Authenticated independent authority, signed confirmation and correlated `0420/0430` recovery | [Spec 09 authority contract](specs/09-synthetic-compensation-authority-contract.md) · [recovery walkthrough](testing/spec09-synthetic-reversal-recovery-walkthrough.md) | Bounded synthetic acceptance; not issuer settlement or physical dispense |
+| Dynamic fraud-rule management | Versioned policy configuration, publication controls, and schema/evaluator compatibility | [Spec 18](specs/18-dynamic-fraud-rule-management.md) · [B01 contract](specs/18-dfr-b01-policy-versioning-contract.md) · [B02 physical design](specs/18-dfr-b02-physical-schema-design.md) | Design and incremental implementation gates; do not infer live cutover |
+| Event delivery reliability | Transactional outbox, publication failure handling and lease design | [Spec 05](specs/05-transactional-outbox.md) · [outbox lease design](specs/05-outbox-lease-design.md) | Refer to individual evidence and merge status; not an unconditional deployment claim |
+| AWS gateway and hosting | Proposed managed API edge, private integration, and hosting trade-offs | [AWS production reference](architecture/aws-production-reference.md) | **Proposed target only**; AWS resources not provisioned |
+
+For implementation and release claims, use the linked [current acceptance register](testing/current-acceptance.md) rather than inferring execution from a design decision.
 
 ### SDLC and Team Workflow
 
