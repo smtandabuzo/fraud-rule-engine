@@ -2,13 +2,17 @@
 
 **Scope:** one local payment-to-fraud SYSTEM credential and the **existing** isolated payment-demo database password. Does not alter merchant Keycloak/BFF or other service identities. AWS deployment must use Secrets Manager or equivalent; this is not production secret distribution.
 
+> For fresh setup, see [Getting started](../../README.md#getting-started). The steps below cover existing installations.
+
 ## Why
 
-`SYN000000902` and `SYN000000903` received `0210/91` after the host payment JVM submitted an authenticated ATM V2 request that returned HTTP `401`. Direct curl with a separately configured SYSTEM key returned HTTP `200`. Manually copying keys among terminals caused silent configuration drift. Importantly, `ApiKeyDataSeeder` only inserts a previously absent `payment-gateway` client: changing `API_KEY_PAYMENT_GATEWAY` **does not rotate** the key hash already registered in fraud PostgreSQL.
+Earlier synthetic ATM transactions (`SYN000000902` and `SYN000000903`) failed with ISO `0210/91` after the payment service received HTTP `401` responses from the fraud assessment endpoint. A separate request using a verified SYSTEM credential succeeded with HTTP `200`, indicating a possible credential mismatch between the payment runtime and the registered API key.
+
+`ApiKeyDataSeeder` registers the `payment-gateway` client only when it does not already exist. Changing `API_KEY_PAYMENT_GATEWAY` does not rotate an existing database-stored key hash. The credential bootstrap ensures the payment service uses a verified, registered SYSTEM credential.
 
 ## First-time adoption on the existing developer environment
 
-1. Fetch branch `spec/09-payment-lifecycle-recovery`; inspect `git status` before pull. **Stop the old persistent payment listener** so it cannot retain an old SYSTEM key in its JVM environment. Do not stop or erase PostgreSQL.
+1. Use the `main` branch and check `git status` before updating. **Stop the old persistent payment listener** so it cannot retain an old SYSTEM key in its JVM environment. Do not stop or erase PostgreSQL.
 2. In a shell that has the **verified registered SYSTEM API key** as `SYNTHETIC_ATM_FRAUD_SYSTEM_KEY` and the *existing* payment database password as `SYNTHETIC_PAYMENT_DB_PASSWORD`, run:
 
    ```bash
