@@ -10,7 +10,7 @@ This guide explains **what executes**, **where the durable boundary lies**, **wh
 
 ![Technology-aware synthetic payment reversal and independent authority architecture](../architecture/spec09-reversal-technology-map.svg)
 
-The illustration uses embedded vector technology symbols for Java, Spring Boot, PostgreSQL and React; the six Mermaid diagrams below remain authoritative for detailed ISO and crash/replay ordering. All authority and persistence boundaries shown are **synthetic disposable fixtures**.
+The overview and five focused illustrations below embed technology-specific vector symbols for Java, PostgreSQL, React and, in the trust-boundary overview, Spring Boot. The six Mermaid diagrams remain authoritative for detailed ISO and crash/replay ordering; the technology views provide an assessor-friendly map without replacing executable evidence. All authority and persistence boundaries shown are **synthetic disposable fixtures**.
 
 
 ```mermaid
@@ -47,6 +47,11 @@ flowchart LR
 The payment application receives no authority-store write credentials or private signing key; the fixture uses separate processes and database roles, not production OS-level key isolation. The **persisted reversal attempt UUID** is the authority operation identity; repeated requests must inquire using that same identifier, not submit a new compensation. A CONFIRMED result means one committed *synthetic fixture* effect, never a real transfer of funds.
 
 ## 2. Normal reversal and atomic confirmation
+
+![Java and PostgreSQL signed synthetic reversal: authority commit, verified Ed25519 receipt, atomic reconciliation and ISO 0430 response](../architecture/spec09-normal-reversal-technology-flow.svg)
+
+[View the full-size signed reversal architecture](../architecture/spec09-normal-reversal-technology-flow.svg). The Mermaid sequence below retains the exact transaction and ISO ordering.
+
 
 ```mermaid
 sequenceDiagram
@@ -85,6 +90,11 @@ sequenceDiagram
 
 ## 3. Crash windows and what the tests distinguish
 
+![Technology-aware summary of REV-05, REV-06, REV-07 and TC-09-013 crash and safe replay windows](../architecture/spec09-crash-recovery-technology-map.svg)
+
+[View the full-size crash-window map](../architecture/spec09-crash-recovery-technology-map.svg). The diagrams below distinguish termination before reconciliation, lost acknowledgements and termination after durable commit.
+
+
 ```mermaid
 flowchart TD
   classDef state fill:#eaf2ff,stroke:#2563eb,color:#172554,stroke-width:1.5px
@@ -107,6 +117,11 @@ flowchart TD
 Do not conflate (a) killing a payment JVM **before** local reconciliation, (b) dropping a client response while the payment JVM remains running, and (c) **force-killing** the response-owning JVM **after local commit and before the response write**. Separate tests establish (a) and (b). The focused PR #124 tests (c), verified by CI #1212 and merged. The crash marker is test-only, placed at a default-no-op hook immediately before `0430` serialization. It cannot be interpreted as a production kill switch.
 
 ### Window A — authority committed, payment still pending (REV-05/06)
+
+![JUnit, Java JVMs and PostgreSQL flow for authority-committed payment-pending crash recovery](../architecture/spec09-rev0506-technology-flow.svg)
+
+[View the full-size REV-05/06 recovery flow](../architecture/spec09-rev0506-technology-flow.svg).
+
 
 ```mermaid
 sequenceDiagram
@@ -142,6 +157,11 @@ sequenceDiagram
 The parent also launches another recovery JVM and checks the attempt remains unchanged. No second compensation is required.
 
 ### Window B — payment committed, ISO acknowledgement not written (TC-09-013)
+
+![Java and PostgreSQL post-commit JVM crash and correlated ISO 0430 replay verification](../architecture/spec09-tc09013-technology-flow.svg)
+
+[View the full-size TC-09-013 replay flow](../architecture/spec09-tc09013-technology-flow.svg).
+
 
 ```mermaid
 sequenceDiagram
@@ -280,6 +300,11 @@ To reproduce in a new isolated hosted workflow:
 The UI does not expose the signed receipt or reversal response code separately. Those require backend evidence. Fixture-only browser tests and history API tests do not by themselves establish this live path; the separate real-service REV-UI test does. **Status: backend and isolated hosted UI PASS at the recorded revision.** Do not insert or update database rows manually to manufacture evidence.
 
 ### Confirmed reversal demonstration flow
+
+![Java ISO listener, independent authority, PostgreSQL persistence and React read-back for isolated confirmed synthetic reversal](../architecture/spec09-confirmed-reversal-ui-flow.svg)
+
+[View the full-size confirmed reversal and UI read-back flow](../architecture/spec09-confirmed-reversal-ui-flow.svg). The Mermaid flow below remains the detailed test-execution reference.
+
 
 The following diagram describes the verified isolated-hosted workflow. It is not a production payment integration.
 
