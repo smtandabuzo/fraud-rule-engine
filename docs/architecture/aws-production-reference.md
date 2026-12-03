@@ -38,6 +38,24 @@ The first figure provides the high-level proposal; this second figure shows the 
 
 **Observability:** OpenTelemetry propagation for gateway→service→outbox/consumer traceability, low-cardinality Prometheus/Micrometer measurements, structured masked logs, dashboards and alarms for p95/p99, errors, CPU, JVM/GC, connection pools, Redis latency, Kafka lag, outbox age and circuit-breaker states. Prevent raw card/customer/credential values in telemetry.
 
+### Infrastructure management — Terraform remote state and locking (proposed)
+
+![Terraform infrastructure management boundary with Terraform, Amazon S3 and Amazon DynamoDB technology icons](aws-terraform-state-management-boundary.svg)
+
+[View full-size infrastructure management diagram](aws-terraform-state-management-boundary.svg) · [Terraform backend example](../../terraform/backend.tf.example) · [Icon provenance](architecture-icon-sources.md)
+
+This **separate infrastructure management/control-plane boundary** describes the proposed Terraform backend; it is **not** an application runtime data flow or evidence of provisioned AWS resources. An authorised engineer or CI runner invokes Terraform to reconcile AWS services through AWS APIs. Terraform **reads and writes state** to an S3 bucket and uses a DynamoDB table for **exclusive state locking** before changes. Spring Boot services, Kafka consumers and the synthetic ATM flow do **not** access the state backend.
+
+| Control-plane concern | Documented backend setting | Purpose |
+| --- | --- | --- |
+| State store | S3 bucket `fraud-engine-tfstate` in `eu-west-1` | Durable shared state instead of developer-local production state |
+| State object | `fraud-engine/terraform.tfstate` | Terraform resource mappings, outputs and potentially sensitive metadata |
+| State protection | `encrypt = true`; bootstrap guidance enables S3 versioning and SSE-KMS | Encryption at rest and recovery of previous object versions |
+| Concurrency guard | DynamoDB `fraud-engine-tfstate-lock`, `LockID` partition key | Serialises concurrent `plan/apply` operations with state lock acquisition |
+| Bootstrap and execution | `terraform/backend.tf.example` copied to `backend.tf` after bucket/table creation | Initialise remote backend before infrastructure changes |
+
+**Configuration versus deployment:** The tracked backend is an **example** that must be bootstrapped and enabled; CI currently runs `terraform init -backend=false` for static validation, not remote state access. The repository does not demonstrate an existing AWS state bucket, lock table or applied production environment. DynamoDB locking is the **documented legacy configuration**, not a new recommendation: current S3 backends can use native S3 lockfiles (`use_lockfile = true`), and migrating that mechanism should be a separately reviewed IaC decision. Restrict state object and lock access through dedicated IAM roles, block public S3 access, and never publish state files or credentials in repository artifacts.
+
 ## 2.1 Gateway modernization gap — current vs proposed
 
 | Concern | Current local implementation | Proposed AWS production responsibility |
