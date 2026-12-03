@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="760" viewBox="0 0 1560 760" role="img" aria-labelledby="title desc">
+<title id="title">Proposed infrastructure management — Terraform, Amazon S3 state, DynamoDB locking</title>
+<desc id="desc">Separate control plane, proposed only. An authorised engineer or CI runner invokes Terraform. Terraform reads and writes encrypted versioned state in S3, uses DynamoDB to lock the state, and calls AWS APIs to reconcile EKS, VPC, RDS and supporting resources. Runtime application workloads do not access Terraform state.</desc>
+<defs>
+ <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 L9 5 L0 9 Z" fill="#6484a3"/></marker>
+ <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 L9 5 L0 9 Z" fill="#7b61ae"/></marker>
+ <style>text{font-family:Arial,Helvetica,sans-serif}.h{font-size:30px;font-weight:bold;fill:#fff}.strap{font-size:17px;fill:#d7e5f7}.lane{font-size:18px;font-weight:bold;letter-spacing:.7px;fill:#30445b}.name{font-size:20px;font-weight:bold;fill:#23384f}.note{font-size:16px;fill:#4b6178}.small{font-size:15px;fill:#4b6178}.edge{stroke:#6484a3;stroke-width:3;fill:none;marker-end:url(#arrow)}.edge2{stroke:#7b61ae;stroke-width:3;fill:none;marker-end:url(#arrow-purple)}.card{fill:#fff;stroke:#c6d6e6;stroke-width:2}</style>
+</defs>
+<rect width="1560" height="760" fill="#f6f9fc"/>
+<rect width="1560" height="105" fill="#172f4b"/>
+<text x="36" y="47" class="h">Infrastructure management boundary · PROPOSED ONLY</text>
+<text x="36" y="77" class="strap">Terraform state is control-plane data — separate from runtime fraud decisions and payment lifecycle state</text>
+<rect x="28" y="133" width="1504" height="438" rx="18" fill="#edf3fb" stroke="#b7cae2" stroke-width="2"/>
+<text x="54" y="167" class="lane">INFRASTRUCTURE MANAGEMENT / CONTROL PLANE</text>
+<rect x="54" y="205" width="280" height="132" rx="16" class="card"/>
+<g transform="translate(75 224)" fill="none" stroke="#315779" stroke-width="3"><rect x="0" y="4" width="53" height="35" rx="5"/><path d="M-3 43h60M20 39v4M32 39v4"/><path d="M16 20l6 6-6 6M29 32h11"/></g>
+<text x="145" y="246" class="name">Engineer / CI runner</text>
+<text x="75" y="302" class="note">Identity + least-privilege IAM</text>
+<rect x="386" y="205" width="282" height="132" rx="16" class="card"/>
+<!-- Terraform technology logo: HashiCorp Terraform glyph rendered as vector blocks -->
+<g transform="translate(404 222)" fill="#844FBA"><path d="M0 0 15 9v18L0 18Z"/><path d="M18 11 33 20v18L18 29Z"/><path d="M18 32 33 41v18L18 50Z"/><path d="M36 22 51 31v18L36 40Z"/></g>
+<text x="470" y="250" class="name">Terraform</text>
+<text x="406" y="302" class="note">Plan / apply via AWS APIs</text>
+<path d="M334 271H386" class="edge"/>
+<rect x="752" y="190" width="746" height="324" rx="18" fill="#fff9ed" stroke="#e6c48e" stroke-width="2"/>
+<text x="776" y="224" class="lane">REMOTE STATE BACKEND · AWS eu-west-1</text>
+<rect x="778" y="251" width="331" height="199" rx="14" class="card"/>
+<!-- Amazon S3: AWS Storage-category icon treatment -->
+<g transform="translate(800 269)"><rect width="58" height="58" rx="7" fill="#7AA116"/><g stroke="#fff" stroke-width="2.5" fill="none" stroke-linejoin="round"><path d="M14 16h30v28H14Z"/><path d="M14 22h30M20 13v6M38 13v6M19 32h20M19 38h20"/></g></g>
+<text x="874" y="297" class="name">Amazon S3</text>
+<text x="798" y="353" class="note">fraud-engine-tfstate</text>
+<text x="798" y="382" class="small">fraud-engine/terraform.tfstate</text>
+<text x="798" y="413" class="small">Versioned • SSE-KMS (bootstrap)</text>
+<rect x="1134" y="251" width="337" height="199" rx="14" class="card"/>
+<!-- Amazon DynamoDB: AWS Database-category icon treatment -->
+<g transform="translate(1154 269)"><rect width="58" height="58" rx="7" fill="#C925D1"/><g stroke="#fff" stroke-width="2.4" fill="none"><ellipse cx="29" cy="17" rx="17" ry="6"/><path d="M12 17v25c0 8 34 8 34 0V17"/><path d="M12 27c0 8 34 8 34 0M12 36c0 8 34 8 34 0"/></g></g>
+<text x="1230" y="297" class="name">Amazon DynamoDB</text>
+<text x="1154" y="353" class="note">fraud-engine-tfstate-lock</text>
+<text x="1154" y="382" class="small">LockID table • concurrent apply guard</text>
+<text x="1154" y="413" class="small">Configured legacy lock strategy</text>
+<path d="M668 245H715V307H778" class="edge2"/>
+<text x="703" y="232" class="small">Read / write state</text>
+<path d="M668 303H726V472H1302V450" class="edge2"/>
+<text x="800" y="491" class="small">Acquire / release state lock</text>
+<rect x="54" y="385" width="614" height="129" rx="15" fill="#e7f4ec" stroke="#add0b9" stroke-width="2"/>
+<text x="76" y="419" class="lane">AWS RESOURCE PROVISIONING</text>
+<text x="76" y="459" class="name">AWS API / IAM → VPC · EKS · RDS · ECR · ACM · WAF</text>
+<text x="76" y="491" class="small">Terraform reconciles resources; it does not serve application traffic.</text>
+<path d="M526 337V385" class="edge"/>
+<rect x="28" y="602" width="1504" height="110" rx="18" fill="#ecf7f1" stroke="#b8dac6" stroke-width="2"/>
+<text x="54" y="638" class="lane">SEPARATE APPLICATION RUNTIME / DATA PLANE</text>
+<text x="54" y="674" class="name">Spring Boot fraud services · synthetic ATM flow · PostgreSQL domain state · Kafka events</text>
+<text x="54" y="698" class="small">No application-service access to Terraform state or lock table; both boundaries are proposed, not deployed.</text>
+<path d="M360 514V590" stroke="#8a9cae" stroke-width="2" stroke-dasharray="7 7"/>
+<text x="375" y="550" class="small">Provisioned environment only</text>
+</svg>
