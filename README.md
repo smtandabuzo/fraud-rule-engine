@@ -34,7 +34,7 @@ A quick navigation guide for first-time readers, assessors and contributors. Beg
 
 **First-time route:** [Illustrated system walkthrough](docs/testing/system-walkthrough.md) → [Current engineering acceptance](docs/testing/current-acceptance.md) → [Assessor reproducibility checklist](docs/testing/assessor-reproducibility-checklist.md).
 
-The walkthrough connects core fraud assessment, synthetic ATM transactions, maker–checker policy governance, signed-authority recovery, monitoring and quality evidence. TC-09-013 is closed only for its bounded synthetic recovery scope; TC-09-014 and final release approval remain open. AWS is a proposed architecture, **not a deployed environment**.
+The walkthrough connects core fraud assessment, synthetic ATM transactions, maker–checker policy governance, signed-authority recovery, monitoring and quality evidence. TC-09-013 is closed only for its bounded synthetic recovery scope; TC-09-014 remains partially complete, with outstanding operational requirements deferred. Formal release approval is tracked separately. AWS is a proposed architecture, **not a deployed environment**.
 
 <br>
 
