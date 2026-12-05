@@ -66,6 +66,62 @@ mvn verify -B --no-transfer-progress
 
 This requires the configured Maven/Java toolchain and Docker/Testcontainers availability. Focused integration tests may additionally require the documented isolated Compose dependencies. For the core fraud REST smoke use the [clean environment bootstrap](../../README.md#getting-started). For synthetic ATM ISO/DB/UI checks use [deployment guide](../DEPLOYMENT.md).
 
+## Assessor test — outbox retry exhaustion (TC-05-015)
+
+Use a disposable fraud-core Compose stack with freshly provisioned credentials and no other traffic. Follow the [core fraud startup instructions](../../README.md#getting-started) first. This test writes a terminal row to PostgreSQL. The existing focused unit test mocks both Kafka and the repository.
+
+Run the following in Bash from the repository root. The temporary override sends the fraud-service Kafka producer to an unreachable address and caps outbox attempts at two. The exit trap restores the normal service configuration even if the smoke request or database check fails.
+
+```bash
+(
+  set -e
+  override=$(mktemp)
+  restore_outbox_demo() {
+    docker compose -f docker-compose.yml up -d --no-deps --force-recreate --wait fraud-service
+    rm -f "$override"
+  }
+  trap restore_outbox_demo EXIT
+  cat > "$override" <<'YAML'
+services:
+  fraud-service:
+    environment:
+      FRAUD_OUTBOX_MAX_ATTEMPTS: '2'
+      SPRING_KAFKA_PRODUCER_BOOTSTRAP_SERVERS: '127.0.0.1:1'
+      SPRING_KAFKA_PRODUCER_PROPERTIES_MAX_BLOCK_MS: '5000'
+YAML
+  docker compose -f docker-compose.yml -f "$override" \
+    up -d --no-deps --force-recreate --wait fraud-service
+
+  set -a
+  . ./.env
+  set +a
+  result=$(python3 scripts/submission-fraud-smoke.py)
+  printf '%s\n' "$result"
+  evaluation_id=$(printf '%s\n' "$result" | sed -n 's/^ASSESSOR_EVALUATION_ID=//p')
+  test -n "$evaluation_id"
+
+  for attempt in $(seq 1 45); do
+    row=$(docker compose exec -T postgres sh -c \
+      'psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v evaluation_id="$1"' \
+      sh "$evaluation_id" <<'SQL'
+SELECT status, attempts, published_at IS NULL
+FROM public.fraud_evaluation_outbox
+WHERE evaluation_id = :'evaluation_id'::uuid;
+SQL
+    )
+    printf 'Outbox state: %s\n' "$row"
+    if [ "$row" = 'DEAD_LETTER|2|t' ]; then
+      exit 0
+    fi
+    sleep 2
+  done
+  echo 'FAIL: expected one committed DEAD_LETTER row after two attempts' >&2
+  exit 1
+)
+```
+
+Record the tested commit (`git rev-parse HEAD`), the synthetic `ASSESSOR_EVALUATION_ID`, and `Outbox state: DEAD_LETTER|2|t`. The query confirms a committed row with two failed attempts and no publication timestamp. To inspect the retained row in DBeaver after the service is restored, run the same SELECT with the printed UUID as a quoted literal in place of `:'evaluation_id'`. The [outbox runbook](../specs/05-outbox-operations-runbook.md) describes the terminal state and operator handling. Inbound Kafka failures routed to `transaction.received.DLT` are a separate test path.
+
 ## CI and end-to-end workflow ownership
 
 The repository uses a smaller set of **specialized workflows**, rather than separate YAML files for every lightweight script check:
