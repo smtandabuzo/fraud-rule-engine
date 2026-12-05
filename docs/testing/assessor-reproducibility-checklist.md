@@ -19,6 +19,7 @@
 | Checkpoint | What to record | Interpretation |
 | --- | --- | --- |
 | Core fraud REST | Authenticated response status, synthetic evaluation UUID, verdict/rule outcomes, React matching evaluation | Core request alone does **not** prove Kafka outbox delivery |
+| Outbox retry exhaustion | Run the [outbox retry exhaustion test](README.md#assessor-test--outbox-retry-exhaustion-tc-05-015) on a disposable stack. Record the evaluation UUID and the committed `DEAD_LETTER` row with two attempts and no publication timestamp. |
 | Synthetic ATM | A fresh unique synthetic RRN, terminal ISO `0210/00` or `0210/05`, payment history and React details, correlation/policy/rule outcomes | Distinguish ISO response, simulated issuer result and fraud preflight verdict |
 | Independent maker–checker | Use existing [real-service CI](https://github.com/smtandabuzo/fraud-rule-engine/actions/runs/45991101372) if not running disposable acceptance. In a fresh isolated environment, follow [Spec 12](../specs/12-maker-checker-iso-policy-acceptance.md) | Do not alter policy on retained assessor data |
 | Confirmed reversal | Review [hosted confirmed-reversal evidence](spec09-synthetic-reversal-recovery-walkthrough.md#recorded-rev-ui-acceptance--27-november-2026), or run the documented disposable integration tests | Ordinary `run-dispense-recovery` remains **PENDING**, not confirmed authority outcome |
